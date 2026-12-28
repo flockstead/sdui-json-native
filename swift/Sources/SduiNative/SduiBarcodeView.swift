@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `barcode`（1 次元のバーコード。仕様 13 節）。線はコアの `SduiComponent.Barcode.code` が決める（Compose と同じ）。

@@ -9,6 +9,7 @@
 
 import { checkApp, checkComponentLibrary, checkDocument, checkScreenTests, checkTheme, type CheckedDocument } from "./document.ts";
 import { normalizeLocale } from "./locale.ts";
+import { SCREEN_NAME } from "./names.ts";
 import { APP_ENTRY_PREFIX, COMPONENTS_ENTRY_PREFIX, localeEntryName, TESTS_ENTRY_PREFIX, THEME_ENTRY, THEMES_ENTRY_PREFIX, type Screen, type Store } from "./store.ts";
 
 /** 公開する見本 1 つ。`kind` で検査と札の名前が決まる。 */
@@ -53,8 +54,6 @@ export interface EntryReport {
   message?: string;
 }
 
-const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
-
 /**
  * 見本の置き場（tools/editor/samples）のファイルを、公開する見本の並びにする。`path` は置き場からの相対パス（`/` 区切り）。
  * - `<アプリ>/<画面名>.json` → 画面（ファイル名が画面名）
@@ -98,7 +97,7 @@ export function collectSamples(
       entry = { kind: "screen", name: base.slice(0, -".json".length), source: file.path, text: file.text };
     }
     if (entry === null) continue;
-    if (entry.kind !== "theme" && !NAME.test(entry.name)) {
+    if (entry.kind !== "theme" && !SCREEN_NAME.test(entry.name)) {
       problems.push(`${file.path}: 名前は英数字で始まり、英数字・-・_ の 64 文字まで`);
       continue;
     }
@@ -116,40 +115,47 @@ export function collectSamples(
   return { entries: [...libraries, ...screens, ...locales, ...tests, ...themes, ...apps], problems };
 }
 
-/** 画面のテストの置き場のファイルを、公開する見本にする（collectSamples の続き）。`.json` でないもの・深さの違うものは無視する。 */
+/** `<アプリのフォルダ>/<名前>.json` のファイルを、場所の順に。`.json` でないもの・深さの違うものは飛ばす。 */
+function namedFiles(files: ReadonlyArray<{ path: string; text: string }>): Array<{ path: string; text: string; folder: string; name: string }> {
+  return [...files]
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    .flatMap((file) => {
+      const [folder = "", base = "", ...deeper] = file.path.split("/");
+      return deeper.length > 0 || !base.endsWith(".json") ? [] : [{ ...file, folder, name: base.slice(0, -".json".length) }];
+    });
+}
+
+/** 画面の名前から、見本の置き場のアプリのフォルダを引く表。 */
+const foldersOf = (screens: readonly SampleEntry[]) => new Map(screens.map((screen) => [screen.name, screen.source.split("/")[0]]));
+
+/** 画面のテストの置き場のファイルを、公開する見本にする（collectSamples の続き）。 */
 function collectTests(files: ReadonlyArray<{ path: string; text: string }>, screens: readonly SampleEntry[], problems: string[]): SampleEntry[] {
-  const folderOf = new Map(screens.map((screen) => [screen.name, screen.source.split("/")[0]]));
+  const folders = foldersOf(screens);
   const tests: SampleEntry[] = [];
-  for (const file of [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
-    const parts = file.path.split("/");
-    const base = parts[1] ?? "";
-    if (parts.length !== 2 || !base.endsWith(".json")) continue;
-    const name = base.slice(0, -".json".length);
-    const folder = folderOf.get(name);
-    if (folder === undefined) problems.push(`screen-tests/${file.path}: テストする画面「${name}」が見本に無い`);
-    else if (folder !== parts[0]) problems.push(`screen-tests/${file.path}: 画面は ${folder}/ にある（同じアプリのフォルダに置く）`);
-    else tests.push({ kind: "tests", name, source: `screen-tests/${file.path}`, text: file.text });
+  for (const file of namedFiles(files)) {
+    const source = `screen-tests/${file.path}`;
+    const folder = folders.get(file.name);
+    if (folder === undefined) problems.push(`${source}: テストする画面「${file.name}」が見本に無い`);
+    else if (folder !== file.folder) problems.push(`${source}: 画面は ${folder}/ にある（同じアプリのフォルダに置く）`);
+    else tests.push({ kind: "tests", name: file.name, source, text: file.text });
   }
   return tests;
 }
 
 /** 画面の言語の版の置き場のファイルを、公開する見本にする（collectSamples の続き）。 */
 function collectLocales(files: ReadonlyArray<{ path: string; text: string }>, screens: readonly SampleEntry[], problems: string[]): SampleEntry[] {
-  const folderOf = new Map(screens.map((screen) => [screen.name, screen.source.split("/")[0]]));
+  const folders = foldersOf(screens);
   const locales: SampleEntry[] = [];
-  for (const file of [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
-    const parts = file.path.split("/");
-    const base = parts[1] ?? "";
-    if (parts.length !== 2 || !base.endsWith(".json")) continue;
-    const name = base.slice(0, -".json".length);
-    const at = name.lastIndexOf("@");
-    const screen = at < 0 ? "" : name.slice(0, at);
-    const locale = at < 0 ? "" : name.slice(at + 1);
-    const folder = folderOf.get(screen);
-    if (at < 0 || normalizeLocale(locale) !== locale) problems.push(`screen-locales/${file.path}: 名前は <画面名>@<言語タグ>.json（言語タグは ${normalizeLocale(locale) ?? "ja・en-US など"} の形）`);
-    else if (folder === undefined) problems.push(`screen-locales/${file.path}: 画面「${screen}」が見本に無い`);
-    else if (folder !== parts[0]) problems.push(`screen-locales/${file.path}: 画面は ${folder}/ にある（同じアプリのフォルダに置く）`);
-    else locales.push({ kind: "locale", name, source: `screen-locales/${file.path}`, text: file.text });
+  for (const file of namedFiles(files)) {
+    const source = `screen-locales/${file.path}`;
+    const at = file.name.lastIndexOf("@");
+    const screen = at < 0 ? "" : file.name.slice(0, at);
+    const locale = at < 0 ? "" : file.name.slice(at + 1);
+    const folder = folders.get(screen);
+    if (at < 0 || normalizeLocale(locale) !== locale) problems.push(`${source}: 名前は <画面名>@<言語タグ>.json（言語タグは ${normalizeLocale(locale) ?? "ja・en-US など"} の形）`);
+    else if (folder === undefined) problems.push(`${source}: 画面「${screen}」が見本に無い`);
+    else if (folder !== file.folder) problems.push(`${source}: 画面は ${folder}/ にある（同じアプリのフォルダに置く）`);
+    else locales.push({ kind: "locale", name: file.name, source, text: file.text });
   }
   return locales;
 }

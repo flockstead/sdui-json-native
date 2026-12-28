@@ -3,7 +3,7 @@ import Foundation
 extension SduiComponent {
     /// 中身（子を横に並べたもの）を、帯の中で横に流し続ける（仕様 13 節）。中身の位置は ``offset(atSeconds:contentWidth:frameWidth:paused:)``
     /// で決め、両プラットフォームで同じにする。
-    public struct Marquee: Sendable, Hashable {
+    @_spi(Renderer) public struct Marquee: Sendable, Hashable {
         /// 流れる速さ（pt / dp 毎秒）。0 より大きく ``maxSpeed`` 以下。
         public private(set) var speed: Double
         /// 中身が進む向き。既定は `start`（書き始めの端へ向かう。左から右の画面なら左へ）。
@@ -46,7 +46,7 @@ extension SduiComponent {
 }
 
 /// `marquee` の中身が進む向き。書字方向に従う（左から右の画面なら `start` は左）。
-public enum SduiMarqueeDirection: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiMarqueeDirection: String, Sendable, Hashable, CaseIterable {
     case start, end
 }
 

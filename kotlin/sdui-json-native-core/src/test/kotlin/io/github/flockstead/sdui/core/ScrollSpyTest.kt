@@ -2,7 +2,6 @@ package io.github.flockstead.sdui.core
 
 import io.github.flockstead.sdui.core.component.SduiScrollPosition
 import io.github.flockstead.sdui.core.component.SduiScrollSpy
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -19,7 +18,7 @@ class ScrollSpyTest {
     fun table() = files.forEach { table(it) }
 
     private fun table(file: String) {
-        val cases = Samples.load(File(Samples.root, file))["cases"]?.arrayValue ?: fail("cases are missing")
+        val cases = Samples.rows(file)
         assertTrue(cases.size >= 25)
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"
@@ -52,7 +51,7 @@ class ScrollSpyTest {
     fun holds() = files.forEach { holds(it) }
 
     private fun holds(file: String) {
-        val cases = Samples.load(File(Samples.root, file))["holds"]?.arrayValue ?: fail("holds are missing")
+        val cases = Samples.rows(file, "holds")
         assertTrue(cases.size >= 10)
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"

@@ -1,10 +1,12 @@
 // `html`（仕様 13.7.1 節）の見本。読むのは `html-text.ts`（端末のコアと同じ読み方）で、ここは描くだけ。
 
-import type { ReactElement, ReactNode } from "react";
-import { readHtml, type HtmlBlock, type HtmlSpan, type HtmlTableCell } from "./html-text.ts";
+import type { ReactElement } from "react";
+import { readHtml, type HtmlBlock, type HtmlTableCell } from "./html-text.ts";
 import type { JsonObject } from "./json.ts";
+import { Spans, TextBlock, type BlockLook } from "./MarkdownBlocks.tsx";
 import { ImageView } from "./PreviewLeaves.tsx";
-import { CANVAS_DIVIDER, color, inlineSpanStyle, markdownHeadingSize } from "./preview-style.ts";
+import { CANVAS_DIVIDER } from "./preview-look.ts";
+import { color } from "./preview-paint.ts";
 
 /** 1 段の字下げ。 */
 const INDENT = 20;
@@ -13,76 +15,37 @@ const CELL_PADDING = { block: 8, inline: 12 };
 /** 列がこれより細くなるなら、表を横にスクロールさせる（中身がこれより狭い列は中身の幅まで）。 */
 const MIN_CELL_WIDTH = 96;
 
-/** 読んだかたまりを順に描く。`fontSize` はノードの文字の大きさ。 */
-export function HtmlBlocks({ text, props, fontSize, scale }: { text: string; props: JsonObject; fontSize: number; scale: number }): ReactElement {
-  const spans = (list: HtmlSpan[]): ReactNode =>
-    list.map((span, i) => (
-      <span key={i} style={inlineSpanStyle(span, props)}>
-        {span.text}
-      </span>
-    ));
+/** 読んだかたまりを順に描く。 */
+export function HtmlBlocks({ text, ...look }: { text: string } & BlockLook): ReactElement {
   return (
     <>
       {readHtml(text).map((block, i) => (
         <div key={i} style={{ marginInlineStart: block.indent * INDENT }}>
-          {content(block, spans, props, fontSize, scale)}
+          {content(block, look)}
         </div>
       ))}
     </>
   );
 }
 
-function content(block: HtmlBlock, spans: (list: HtmlSpan[]) => ReactNode, props: JsonObject, fontSize: number, scale: number): ReactElement {
+function content(block: HtmlBlock, look: BlockLook): ReactElement {
   switch (block.kind) {
-    case "paragraph":
-      return <div>{spans(block.spans)}</div>;
-    case "heading":
-      return (
-        <div role="heading" aria-level={block.level} style={{ fontSize: markdownHeadingSize(block.level) * scale, fontWeight: block.level <= 2 ? 700 : 600 }}>
-          {spans(block.spans)}
-        </div>
-      );
     case "list":
-      return (
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          {block.items.map((item, i) => (
-            <div key={i} style={{ display: "flex", gap: 6, alignItems: "baseline" }}>
-              <span>{block.ordered ? `${block.start + i}.` : "•"}</span>
-              <span>{spans(item)}</span>
-            </div>
-          ))}
-        </div>
-      );
-    case "code":
-      // コードのかたまりは、ノードの大きさより 2 小さく（下限 1。13.7 節）。
-      return (
-        <div
-          style={{
-            fontFamily: "ui-monospace, monospace",
-            fontSize: Math.max(1, fontSize - 2 * scale),
-            background: color(props.codeBackground) ?? "rgba(118, 118, 128, 0.12)",
-            borderRadius: 8,
-            padding: 12,
-          }}
-        >
-          {block.text}
-        </div>
-      );
-    case "divider":
-      return <div style={{ height: 1, background: CANVAS_DIVIDER }} />;
+      return <TextBlock block={{ kind: "list", markers: block.items.map((_, i) => (block.ordered ? `${block.start + i}.` : "•")), items: block.items }} {...look} />;
     case "image":
       return <ImageView url={block.url} contentMode="fit" alt={block.alt} style={{ display: "block", width: "100%", maxWidth: block.width ?? undefined, aspectRatio: block.aspectRatio }} />;
     case "table":
-      return <TableView cells={block.cells} rowCount={block.rowCount} columnCount={block.columnCount} spans={spans} props={props} fontSize={fontSize} />;
+      return <TableView cells={block.cells} rowCount={block.rowCount} columnCount={block.columnCount} props={look.props} fontSize={look.fontSize} />;
+    default:
+      return <TextBlock block={block} {...look} />;
   }
 }
 
 /** 表。列の幅はブラウザに任せ、読める幅を取れない表だけを横にスクロールさせる（端末の決め方の近い形）。 */
-function TableView({ cells, rowCount, columnCount, spans, props, fontSize }: {
+function TableView({ cells, rowCount, columnCount, props, fontSize }: {
   cells: HtmlTableCell[];
   rowCount: number;
   columnCount: number;
-  spans: (list: HtmlSpan[]) => ReactNode;
   props: JsonObject;
   fontSize: number;
 }): ReactElement {
@@ -108,7 +71,7 @@ function TableView({ cells, rowCount, columnCount, spans, props, fontSize }: {
           borderInlineEnd: cell.column + cell.columnSpan < columnCount ? line : undefined,
         }}
       >
-        {spans(cell.spans)}
+        <Spans spans={cell.spans} props={props} />
       </Tag>
     );
   };

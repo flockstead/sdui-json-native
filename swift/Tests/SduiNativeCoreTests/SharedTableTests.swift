@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/` の共有テスト表を読む。Kotlin 側（`SharedTableTest`）と同じ表・同じ判定。
 enum Samples {
@@ -20,6 +20,22 @@ enum Samples {
 
     static func load(_ url: URL) throws -> JsonValue {
         try JsonValue.parse(Data(contentsOf: url))
+    }
+
+    /// `schema/samples` の中の表 1 つ。
+    static func table(_ path: String) throws -> JsonValue {
+        try load(root.appendingPathComponent(path))
+    }
+
+    /// 表の行。無い・空のときは失敗にする。
+    static func rows(_ url: URL, _ key: String = "cases") throws -> [JsonValue] {
+        let rows = try XCTUnwrap(load(url)[key]?.arrayValue, "\(url.lastPathComponent): no \(key)")
+        XCTAssertFalse(rows.isEmpty, "\(url.lastPathComponent): \(key) is empty")
+        return rows
+    }
+
+    static func rows(_ path: String, _ key: String = "cases") throws -> [JsonValue] {
+        try rows(root.appendingPathComponent(path), key)
     }
 }
 
@@ -85,9 +101,7 @@ final class SharedTableTests: XCTestCase {
         let files = try Samples.files("parse")
         XCTAssertFalse(files.isEmpty)
         for file in files {
-            let table = try Samples.load(file)
-            let cases = try XCTUnwrap(table["cases"]?.arrayValue)
-            XCTAssertFalse(cases.isEmpty)
+            let cases = try Samples.rows(file)
             for c in cases {
                 let name = c["name"]?.stringValue ?? "?"
                 let input = c["input"] ?? .null
@@ -201,7 +215,7 @@ final class SharedTableTests: XCTestCase {
     }
 
     func testJsonTable() throws {
-        let table = try Samples.load(Samples.root.appendingPathComponent("json/cases.json"))
+        let table = try Samples.table("json/cases.json")
         let ok = table["ok"]?.arrayValue ?? []
         let bad = table["error"]?.arrayValue ?? []
         XCTAssertFalse(ok.isEmpty || bad.isEmpty, "json table is empty")

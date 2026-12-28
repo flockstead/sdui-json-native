@@ -1,7 +1,7 @@
 import Foundation
 
 /// アクション列を実行した結果。
-public enum SduiRunOutcome: Sendable, Hashable {
+@_spi(Renderer) public enum SduiRunOutcome: Sendable, Hashable {
     /// 最後まで実行した。
     case completed
     /// 途中で失敗して止まった（`finally` は実行した）。
@@ -17,7 +17,7 @@ public enum SduiRunOutcome: Sendable, Hashable {
 /// - パラメータの `${}` は、そのアクションを実行する直前に評価する（前のアクションの書き込みが見える）。
 /// - `finally` は、列が成功しても失敗しても実行する。
 @MainActor
-public struct SduiActionRunner {
+@_spi(Renderer) public struct SduiActionRunner {
     /// `call` の入れ子の上限（仕様 9 節）。
     static let maxCallDepth = 32
     /// 1 回の実行で実行するアクションの数の上限（仕様 9 節）。
@@ -34,6 +34,7 @@ public struct SduiActionRunner {
     private let report: SduiIssueReporter?
     private let reload: (@MainActor (String) async -> SduiActionResult)?
     private let loadMore: (@MainActor (String) async -> SduiActionResult)?
+    private let setData: (@MainActor (String, JsonValue) -> SduiActionResult)?
     private let scroll: (@MainActor (SduiScrollRequest) async -> SduiActionResult)?
     private let swipe: (@MainActor (String, SduiSwipeDirection) async -> SduiActionResult)?
     private let focus: (@MainActor (String?) async -> Bool)?
@@ -47,6 +48,7 @@ public struct SduiActionRunner {
     ///   - reload: `reload` で呼ぶ、データソースの取り直し。返事の扱いはアプリのハンドラと同じ（`notHandled` や `nil` なら
     ///     `actionNotHandled` を報告して続ける）。データソースの実行をコアに入れるときに、この引数はコアの型に置き換える予定。
     ///   - loadMore: `loadMore` で呼ぶ、データソースの続きのページの取得（`SduiDataSources.loadMore(_:)`）。返事の扱いは `reload` と同じ。
+    ///   - setData: `setData` で呼ぶ、データソースの値の差し替え（`SduiDataSources.write(_:to:)`）。返事の扱いは `reload` と同じ。
     ///   - scroll: `scrollTo` で呼ぶ、画面の並びのスクロール。画面は次の描画を待ってから（同じ列の前の `setState` が描かれてから）
     ///     行き先を引く。動かし始めたら `handled`（動き終わるのは待たない）、`target` の並びが無い・行き先が無いなら `notHandled`
     ///     （`actionNotHandled` を報告して続ける）。`nil` なら `scrollTo` を報告して飛ばす。
@@ -65,6 +67,7 @@ public struct SduiActionRunner {
         strings: SduiStrings = SduiStrings(),
         reload: (@MainActor (String) async -> SduiActionResult)? = nil,
         loadMore: (@MainActor (String) async -> SduiActionResult)? = nil,
+        setData: (@MainActor (String, JsonValue) -> SduiActionResult)? = nil,
         scroll: (@MainActor (SduiScrollRequest) async -> SduiActionResult)? = nil,
         swipe: (@MainActor (String, SduiSwipeDirection) async -> SduiActionResult)? = nil,
         focus: (@MainActor (String?) async -> Bool)? = nil
@@ -79,13 +82,14 @@ public struct SduiActionRunner {
         self.report = report
         self.reload = reload
         self.loadMore = loadMore
+        self.setData = setData
         self.scroll = scroll
         self.swipe = swipe
     }
 
     /// 式から `data` の範囲（ノードに書いた `data`。仕様 11.1 節）が見える実行器を返します。
     ///
-    /// レンダラは、`data` を持つノードに入るたびに、その子孫のイベントをこの実行器で実行します。`reload`・`loadMore` の先は
+    /// レンダラは、`data` を持つノードに入るたびに、その子孫のイベントをこの実行器で実行します。`reload`・`loadMore`・`setData` の先は
     /// 作るときに渡した処理のままなので、同じ範囲で引くものを渡してください。
     public func scoped(to data: SduiDataScope) -> SduiActionRunner {
         var copy = self
@@ -101,37 +105,42 @@ public struct SduiActionRunner {
     ///   - locals: 外側の一時スコープ（繰り返しの `item`・`index` など）。
     @discardableResult
     public func run(_ list: SduiActionList, at location: String, locals: [String: JsonValue] = [:]) async -> SduiRunOutcome {
-        await execute(list, location: location, locals: locals, depth: 0, budget: Budget())
-    }
-
-    /// 1 回の実行で数えるもの。
-    private final class Budget {
-        var count = 0
-        /// 上限に達した。以降は `finally` も含めて何も実行しない（報告は 1 回だけ）。
-        var exhausted = false
+        let chain = SduiRunningChain(named: actions)
+        let activity = SduiChainActivity.writer?.activity
+        activity?.begin(chain)
+        let outcome = await execute(list, location: location, locals: locals, depth: 0, budget: chain)
+        activity?.end(chain, cancelled: outcome == .cancelled)
+        return outcome
     }
 
     private func execute(
-        _ list: SduiActionList, location: String, locals: [String: JsonValue], depth: Int, budget: Budget
+        _ list: SduiActionList, location: String, locals: [String: JsonValue], depth: Int, budget: SduiRunningChain
     ) async -> SduiRunOutcome {
+        // 取り消されたときは外さない：どこで止まったかを、書き残した値の判定に使う。
+        budget.frames.append(.init(list: list))
         var outcome = await executeSteps(
             list.steps, at: { location + list.stepLocation($0) }, locals: locals, depth: depth, budget: budget
         )
         if outcome == .cancelled { return .cancelled }
+        if outcome != .completed { budget.skipRest() }
         if !list.finally.isEmpty {
+            budget.frames[budget.frames.count - 1].inFinally = true
             let after = await executeSteps(
                 list.finally, at: { location + list.finallyLocation($0) }, locals: locals, depth: depth, budget: budget
             )
+            if after == .cancelled { return .cancelled }
             if after != .completed { outcome = after }
         }
+        budget.frames.removeLast()
         return outcome
     }
 
     private func executeSteps(
-        _ steps: [SduiAction], at locationOf: (Int) -> String, locals: [String: JsonValue], depth: Int, budget: Budget
+        _ steps: [SduiAction], at locationOf: (Int) -> String, locals: [String: JsonValue], depth: Int, budget: SduiRunningChain
     ) async -> SduiRunOutcome {
         for (i, step) in steps.enumerated() {
             if Task.isCancelled { return .cancelled }
+            budget.frames[budget.frames.count - 1].index = i
             if budget.exhausted { return .failed }
             let location = locationOf(i)
             budget.count += 1
@@ -149,14 +158,14 @@ public struct SduiActionRunner {
     }
 
     private func perform(
-        _ action: SduiAction, location: String, locals: [String: JsonValue], depth: Int, budget: Budget
+        _ action: SduiAction, location: String, locals: [String: JsonValue], depth: Int, budget: SduiRunningChain
     ) async -> SduiRunOutcome {
         func eval(_ value: JsonValue, _ key: String) -> JsonValue {
             evaluate(value, at: "\(location).\(key)", locals: locals)
         }
         switch action {
         case let .setState(statePath, value):
-            return setState(statePath, value: value, location: location, locals: locals)
+            return setState(statePath, value: value, location: location, locals: locals, budget: budget)
 
         case let .reload(source):
             guard let reload else {
@@ -175,6 +184,19 @@ public struct SduiActionRunner {
             let result = await loadMore(source)
             if Task.isCancelled { return .cancelled }
             return resolve(result, action: action, location: location)
+
+        case let .setData(source, value):
+            guard let setData else {
+                issue(.actionNotHandled, location, "setData is not available")
+                return .completed
+            }
+            let v = eval(value, "value")
+            // 今の値を包み直す・つなぐ JSON で膨らみ続けないよう、書く値にも state と同じ上限を付ける（仕様 9 節）。
+            if let exceeded = SduiStateLimits.violation(of: v) {
+                issue(.actionFailed, location, "setData: the value has \(exceeded)")
+                return .failed
+            }
+            return resolve(setData(source, v), action: action, location: location)
 
         case let .request(request, onSuccess, onFailure):
             return await self.request(
@@ -202,8 +224,8 @@ public struct SduiActionRunner {
             return await delegate(.openURL(url: eval(url, "url")), location: location)
         case let .back(result):
             return await delegate(.back(result: result.map { eval($0, "result") }), location: location)
-        case let .focus(id):
-            return await moveFocus(to: id, location: location, locals: locals)
+        case let .focus(target):
+            return await moveFocus(to: target, location: location, locals: locals)
         case let .track(name, params):
             return await delegate(.track(name: eval(name, "name"), params: eval(params, "params")), location: location)
         case let .alert(title, message, buttons, style):
@@ -236,7 +258,7 @@ public struct SduiActionRunner {
 
     /// `setState` を実行する。書き先が決まらない・深すぎる・書けないときは報告して失敗。
     private func setState(
-        _ statePath: SduiStatePath, value: JsonValue, location: String, locals: [String: JsonValue]
+        _ statePath: SduiStatePath, value: JsonValue, location: String, locals: [String: JsonValue], budget: SduiRunningChain
     ) -> SduiRunOutcome {
         guard let path = resolve(statePath, location: location, locals: locals) else { return .failed }
         if path.segments.count > Self.maxStatePathSegments {
@@ -259,7 +281,10 @@ public struct SduiActionRunner {
             }
             try store.set(v, at: target)
             // 入力欄が「ほかのアクションが書いた値か」を見分けるため、どの列が書いたかを残す（仕様 13.1 節）。
-            if let writer = SduiChainActivity.writer { writer.activity.record(writer.chain, path: target) }
+            if let writer = SduiChainActivity.writer {
+                writer.activity.record(writer.chain, path: target)
+                writer.activity.wrote(budget, path: statePath, target: target, before: current.value(at: target) ?? .null, after: v)
+            }
             return .completed
         } catch {
             issue(.actionFailed, location, "setState failed: \(error)")
@@ -270,7 +295,7 @@ public struct SduiActionRunner {
     /// `request` を評価してアプリの Fetcher に渡し、成功なら `onSuccess`、失敗なら `onFailure` を実行する。
     private func request(
         _ request: JsonValue, onSuccess: SduiActionList, onFailure: SduiActionList,
-        location: String, locals: [String: JsonValue], depth: Int, budget: Budget
+        location: String, locals: [String: JsonValue], depth: Int, budget: SduiRunningChain
     ) async -> SduiRunOutcome {
         let resolved = evaluate(request, at: "\(location).request", locals: locals)
         guard let fetcher else {
@@ -303,9 +328,10 @@ public struct SduiActionRunner {
     /// 取り消されなければ、`onFailure` の結果によらず失敗にする。
     private func runOnFailure(
         _ onFailure: SduiActionList, error: SduiError,
-        location: String, locals: [String: JsonValue], depth: Int, budget: Budget
+        location: String, locals: [String: JsonValue], depth: Int, budget: SduiRunningChain
     ) async -> SduiRunOutcome {
         let value: JsonValue = ["error": ["message": .string(error.message), "data": error.data]]
+        budget.skipRest()
         let after = await execute(
             onFailure, location: "\(location).onFailure",
             locals: locals.merging(["result": value]) { $1 }, depth: depth, budget: budget
@@ -315,7 +341,7 @@ public struct SduiActionRunner {
 
     /// `call` を実行する。呼び出し先からは `args` だけが見える（呼び出し元の item などは見えない）。
     private func call(
-        _ name: String, args: JsonValue, location: String, locals: [String: JsonValue], depth: Int, budget: Budget
+        _ name: String, args: JsonValue, location: String, locals: [String: JsonValue], depth: Int, budget: SduiRunningChain
     ) async -> SduiRunOutcome {
         guard let target = actions.exactValue(forKey: name) else {
             issue(.unknownAction, location, "unknown action '\(name)'")
@@ -330,10 +356,10 @@ public struct SduiActionRunner {
     }
 
     /// `focus` を実行する。式の誤りで null になったときにフォーカスを外さない（setState の `${}` のパスと同じく、報告が出たら失敗）。
-    private func moveFocus(to id: JsonValue, location: String, locals: [String: JsonValue]) async -> SduiRunOutcome {
+    private func moveFocus(to action: JsonValue, location: String, locals: [String: JsonValue]) async -> SduiRunOutcome {
         let seen = ReportedFlag()
         let forward = report
-        let target = evaluate(id, at: "\(location).id", locals: locals) { issue in
+        let target = evaluate(action, at: "\(location).target", locals: locals) { issue in
             seen.set()
             forward?(issue)
         }
@@ -342,7 +368,7 @@ public struct SduiActionRunner {
         case .null where !seen.value: name = nil
         case let .string(s) where !s.isEmpty && !seen.value: name = s
         default:
-            issue(.actionFailed, location, "focus 'id' must be a node id (a non-empty string) or null")
+            issue(.actionFailed, location, "focus 'target' must be a node id (a non-empty string) or null")
             return .failed
         }
         guard let focus else {
@@ -370,7 +396,7 @@ public struct SduiActionRunner {
     /// 評価した `custom` をアプリに渡し、返事が `handled` なら `onSuccess`、`failed` なら `onFailure` を実行する。
     private func custom(
         _ resolved: SduiAction, onSuccess: SduiActionList, onFailure: SduiActionList,
-        location: String, locals: [String: JsonValue], depth: Int, budget: Budget
+        location: String, locals: [String: JsonValue], depth: Int, budget: SduiRunningChain
     ) async -> SduiRunOutcome {
         let result = await handler?.handle(resolved) ?? .notHandled
         if Task.isCancelled { return .cancelled }
@@ -390,7 +416,7 @@ public struct SduiActionRunner {
     /// `alert` を評価してアプリに渡し、選ばれたボタンの `onTap` を実行する。
     private func alert(
         title: JsonValue, message: JsonValue, buttons: [SduiAlertButton], style: SduiAlertStyle,
-        location: String, locals: [String: JsonValue], depth: Int, budget: Budget
+        location: String, locals: [String: JsonValue], depth: Int, budget: SduiRunningChain
     ) async -> SduiRunOutcome {
         let resolved = SduiAction.alert(
             title: evaluate(title, at: "\(location).title", locals: locals),
@@ -442,15 +468,7 @@ public struct SduiActionRunner {
         let request = SduiScrollRequest(target: target, position: position, animated: animated)
         let result = await scroll(request)
         if Task.isCancelled { return .cancelled }
-        switch result {
-        case .handled:
-            return .completed
-        case .failed:
-            return .failed
-        case .notHandled:
-            issue(.actionNotHandled, location, "scrollTo: nothing to scroll to in '\(target)'")
-            return .completed
-        }
+        return resolve(result, location: location, notHandled: "scrollTo: nothing to scroll to in '\(target)'")
     }
 
     /// `swipeCard` を画面に渡す。払えるカードが無いときは報告して続ける（失敗にしない。仕様 14.4 節）。
@@ -461,15 +479,7 @@ public struct SduiActionRunner {
         }
         let result = await swipe(target, direction)
         if Task.isCancelled { return .cancelled }
-        switch result {
-        case .handled:
-            return .completed
-        case .failed:
-            return .failed
-        case .notHandled:
-            issue(.actionNotHandled, location, "swipeCard: no card to swipe in '\(target)'")
-            return .completed
-        }
+        return resolve(result, location: location, notHandled: "swipeCard: no card to swipe in '\(target)'")
     }
 
     /// アプリのハンドラに渡す。
@@ -477,15 +487,21 @@ public struct SduiActionRunner {
         resolve(await handler?.handle(action) ?? .notHandled, action: action, location: location)
     }
 
-    /// アプリの返事をアクションの結果にする。`failed` は報告しない（アプリが自分で知っている失敗のため）。
+    /// アプリの返事をアクションの結果にする。
     private func resolve(_ result: SduiActionResult, action: SduiAction, location: String) -> SduiRunOutcome {
+        resolve(result, location: location, notHandled: "'\(action.typeName)' is not handled")
+    }
+
+    /// アプリ・画面の返事をアクションの結果にする。`failed` は報告しない（呼ばれた側が自分で知っている失敗のため）。
+    /// `notHandled` は渡した文を報告して続ける。
+    private func resolve(_ result: SduiActionResult, location: String, notHandled: String) -> SduiRunOutcome {
         switch result {
         case .handled:
             return .completed
         case .failed:
             return .failed
         case .notHandled:
-            issue(.actionNotHandled, location, "'\(action.typeName)' is not handled")
+            issue(.actionNotHandled, location, notHandled)
             return .completed
         }
     }

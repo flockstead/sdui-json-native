@@ -1,4 +1,5 @@
-import SduiNative
+@_spi(Renderer) import SduiNative
+@_spi(Renderer) import SduiNativeCore
 import XCTest
 
 /// 描画の記録の書き方と比べ方（``PaintRecord``。Android の `PaintRecordTest` と同じ）。

@@ -3,6 +3,7 @@
 // Figma の API には触らない（Node のテストで確かめる）。
 
 import type { SduiDocument, SduiNode } from "../../../schema/types/sdui.d.ts";
+import { BUILTIN_BY_NAME, builtinMismatch, propertyName, STYLE_KEYS } from "./layout-component-props.ts";
 import { placeInMinimum } from "./layout-minimum.ts";
 import type { FigmaNode, FigmaPaint, FigmaBoundLengths } from "./layout-tree.ts";
 
@@ -10,7 +11,7 @@ import type { FigmaNode, FigmaPaint, FigmaBoundLengths } from "./layout-tree.ts"
 export interface ConvertOptions {
   /**
    * Figma のコンポーネント名（バリアントならコンポーネントセットの名前）→ sdui-json-native の `type`。
-   * ここに無い名前でも、組み込みの部品（`BUILTIN_PROPS`）と同じ名前で、プロパティがその部品の props に合えば、その `type` にする。
+   * ここに無い名前でも、組み込みの部品（component-props.ts の `BUILTIN_PROPS`）と同じ名前で、プロパティがその部品の props に合えば、その `type` にする。
    * ここに書いた対応が先に効く（プロパティは確かめない）。
    */
   components?: Record<string, string>;
@@ -66,153 +67,10 @@ const MAX_TREE_DEPTH = MAX_JSON_DEPTH / 2;
 /** 深すぎて書き出さなかったときの警告。 */
 const TOO_DEEP = `入れ子が深すぎて（JSON の ${MAX_JSON_DEPTH} 段を超える）ライブラリが読めないので、深い所の中身を書き出さなかった`;
 
-/**
- * 対応表に書かなくても変換する組み込みの部品と、Figma のプロパティから書ける props（仕様の 13 節・13.1 節）。
- * `list` などのスロットを持つもの、`text`・`image` のように Figma のノードから直接作るものは入れない。
- * 値は props の名前 → 値の型と、必須かどうか（無いと仕様どおりに描けないもの）と、文字列の値の決まり（列挙・日付・パス・色。
- * スキーマの `$defs/<type>Props` と同じ。合わなければ props に合わないものとして中身を展開する）。
- */
-type PropSpec = { kind: "string" | "boolean"; required?: true; fits?: (value: string) => boolean };
-const S: PropSpec = { kind: "string" };
-const B: PropSpec = { kind: "boolean" };
-const oneOf = (...values: string[]): PropSpec => ({ kind: "string", fits: (value) => values.includes(value) });
-const pattern = (regex: RegExp): PropSpec => ({ kind: "string", fits: (value) => regex.test(value) });
-/** state の下のパス（空の段・先頭や末尾の `.` は誤り。区切りは 256 まで。スキーマの statePath）。 */
-const BIND: PropSpec = { kind: "string", required: true, fits: (value) => /^[^.]+(\.[^.]+){0,255}$/u.test(value) };
-/** YYYY-MM-DD（スキーマの date）。 */
-const DATE = pattern(/^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/);
-/** #RGB・#RGBA・#RRGGBB・#RRGGBBAA か @color/名前（スキーマの colorValue）。 */
-const COLOR = pattern(/^(?:@color\/[\s\S]+|#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8}))$/);
-const BUILTIN_PROPS: ReadonlyMap<string, ReadonlyMap<string, PropSpec>> = new Map(
-  Object.entries({
-    button: { title: { kind: "string", required: true }, disabled: B },
-    textField: {
-      bind: BIND,
-      placeholder: S,
-      keyboard: oneOf("text", "email", "number", "decimal", "phone", "url"),
-      contentType: oneOf(
-        "name", "givenName", "familyName", "email", "username", "password", "newPassword", "oneTimeCode",
-        "phone", "postalCode", "addressLine1", "addressLine2", "city", "region", "country", "creditCardNumber",
-      ),
-      secure: B,
-      disabled: B,
-      submitLabel: oneOf("done", "next", "send", "search", "go"),
-      autocorrect: B,
-      autocapitalize: oneOf("none", "words", "sentences", "characters"),
-    },
-    toggle: { bind: BIND, label: S, disabled: B, tint: COLOR, variant: oneOf("switch", "checkbox") },
-    picker: { bind: BIND, placeholder: S, disabled: B },
-    datePicker: {
-      bind: BIND,
-      placeholder: S,
-      min: DATE,
-      max: DATE,
-      disabled: B,
-      // y・M・d・E の並びと、'…' で囲んだ文字と、英字でない文字（スキーマの datePickerProps.format）。
-      format: pattern(/^(?:[^A-Za-z']|y{1,4}(?!y)|M{1,4}(?!M)|d{1,2}(?!d)|E{1,4}(?!E)|'(?:[^']|'')*'(?!'))+$/),
-      locale: pattern(/^(?:[Ee][Nn]|[Jj][Aa]|[Kk][Oo]|[Zz][Hh])(?![^_-])/),
-    },
-    map: { interactive: B, alt: S },
-    calendar: {
-      bind: BIND,
-      range: B,
-      min: DATE,
-      max: DATE,
-      weekStart: oneOf("sunday", "monday"),
-      locale: pattern(/^(?:[Ee][Nn]|[Jj][Aa]|[Kk][Oo]|[Zz][Hh])(?![^_-])/),
-      today: DATE,
-      disabled: B,
-      tint: COLOR,
-    },
-  }).map(([type, props]): [string, ReadonlyMap<string, PropSpec>] => [type, new Map(Object.entries(props))]),
-);
-
-/** 組み込みの部品の props のうち、数・配列なので Figma のプロパティ（文字列・真偽値）からは書けないもの（仕様 13.1 節）。 */
-const UNWRITABLE_PROPS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ["textField", new Set(["maxLength", "minRows", "maxRows"])],
-  ["picker", new Set(["options"])],
-  ["calendar", new Set(["disabledDates", "labels"])],
-  ["map", new Set(["latitude", "longitude", "zoom", "pins"])],
-]);
-
-/**
- * スキーマの `$defs/<type>Props` と突き合わせるテストのために、[BUILTIN_PROPS] と [UNWRITABLE_PROPS] を返す。
- * `accepts` は、その props に文字列・真偽値の値を書き出すか。
- */
-export function builtinPropRules(): { type: string; name: string; required: boolean; accepts: ((value: string | boolean) => boolean) | null }[] {
-  const rules: { type: string; name: string; required: boolean; accepts: ((value: string | boolean) => boolean) | null }[] = [];
-  for (const [type, props] of BUILTIN_PROPS) {
-    for (const [name, spec] of props) {
-      const accepts = (value: string | boolean) => typeof value === spec.kind && (typeof value !== "string" || spec.fits === undefined || spec.fits(value));
-      rules.push({ type, name, required: spec.required === true, accepts });
-    }
-    for (const name of UNWRITABLE_PROPS.get(type) ?? []) rules.push({ type, name, required: false, accepts: null });
-  }
-  return rules;
-}
-
-/** 組み込みの部品の名前（`type` そのものか、先頭を大文字にしたもの。ほかは完全一致）→ `type`。 */
-const BUILTIN_BY_NAME: ReadonlyMap<string, string> = new Map(
-  [...BUILTIN_PROPS.keys()].flatMap((type) => [
-    [type, type],
-    [type.charAt(0).toUpperCase() + type.slice(1), type],
-  ]),
-);
-
 /** 幅・高さの下限と上限（FigmaNode と style で同じ名前）。 */
 const LIMITS = ["minWidth", "maxWidth", "minHeight", "maxHeight"] as const;
-
-/**
- * どのコンポーネントにも書けるスタイルのキー（仕様の 12 節・15.1 節）。
- * コンポーネントのプロパティがこの名前だと、長さ・色として読まれて報告になるので書き出さない。
- */
-const STYLE_KEYS: ReadonlySet<string> = new Set([
-  "padding",
-  "width",
-  "height",
-  "minWidth",
-  "maxWidth",
-  "minHeight",
-  "maxHeight",
-  "aspectRatio",
-  "background",
-  "cornerRadius",
-  "border",
-  "opacity",
-  "shadow",
-  "offset",
-  "blur",
-  "material",
-  "animation",
-  "typography",
-  "fontSize",
-  "fontWeight",
-  "color",
-  "textAlign",
-  "maxLines",
-  "minimumScaleFactor",
-  "textOverflow",
-  "textScaling",
-  "fontFamily",
-  "italic",
-  "lineHeight",
-  "letterSpacing",
-  "textDecoration",
-  "style",
-  // 安全領域・読み上げ（仕様 12 節・12.1 節）。値の決まりがあるので、プロパティの値をそのまま書かない。
-  "ignoresSafeArea",
-  "backgroundIgnoresSafeArea",
-  "accessibilityLabel",
-  "accessibilityHint",
-  "accessibilityHidden",
-  "accessibilityHeading",
-  "accessibilitySelected",
-]);
-
-/** スキーマの共通の props と突き合わせるテストのために、[STYLE_KEYS] を並べて返す。 */
-export function styleKeys(): string[] {
-  return [...STYLE_KEYS];
-}
+/** 外の枠に移すときに、幅・高さと一緒に移す大きさの決め方。 */
+const SIZES = ["width", "height", ...LIMITS, "weight"] as const;
 
 /** スロット（`template`・`content` など）が要る組み込み（仕様 14 節）。対応表でこの type にしても、スロットは書けない。 */
 const SLOTTED_TYPES: ReadonlySet<string> = new Set(["list", "grid", "pager", "swipeCards", "async"]);
@@ -273,6 +131,7 @@ class Converter {
 
   node(node: FigmaNode, ctx: Context): OutNode | null {
     const out = this.convertNode(node, ctx);
+    // OutNode は interface なので Record に入らない。
     if (out !== null) this.decorate?.(node, out as unknown as Record<string, unknown>);
     return out;
   }
@@ -310,10 +169,10 @@ class Converter {
     }
   }
 
-  /** sdui-json-native に無い見た目（回転・影・文字の変換・混ざった線・文字の縁取り）を警告する。 */
+  /** 書き出しに対応していない見た目（回転・影・文字の変換・混ざった線・文字の縁取り）を警告する。 */
   private unsupported(node: FigmaNode, ctx: Context): void {
     if (node.rotation !== undefined && Math.abs(node.rotation) > 0.01) {
-      this.warn(ctx.path, "回転は書き出せないので、回さずに置いた");
+      this.warn(ctx.path, "回転は書き出せないので、回さずに置いた（傾けるなら、書き出した後に rotation を書く）");
     }
     if (node.effects !== undefined && node.effects > 0) {
       this.warn(ctx.path, "影・ぼかし（エフェクト）は書き出せないので飛ばした");
@@ -427,7 +286,7 @@ class Converter {
 
   /**
    * 主軸の揃え（中央・末尾・両端・等間隔）を spacer で表す。spacer と子の間に間隔が入らないよう、`props.spacing` を動かすことがある。
-   * `SPACE_AROUND`（両端の空きが子の間の半分）は等分の spacer では書けないので、`SPACE_EVENLY` として書いて警告する。
+   * `SPACE_AROUND`（両端の空きが子の間の半分）は、子の間に spacer を 2 つ置く（spacer は残りを等分するので、両端の 2 倍になる）。
    * 知らない値は先頭に寄せて警告する。
    */
   private arrange(
@@ -438,7 +297,7 @@ class Converter {
     props: Props,
     scrollAxis: Axis | null,
   ): OutNode[] {
-    let align: string = node.primaryAxisAlignItems ?? "MIN";
+    const align: string = node.primaryAxisAlignItems ?? "MIN";
     if (!["MIN", "CENTER", "MAX", "SPACE_BETWEEN", "SPACE_EVENLY", "SPACE_AROUND"].includes(align)) {
       this.warn(ctx.path, `主軸の揃え「${align}」は分からないので、先頭に寄せた`);
       return children;
@@ -461,9 +320,7 @@ class Converter {
       return children.flatMap((c, i) => (i === 0 ? [c] : [spacer(), c]));
     }
     if (align === "SPACE_AROUND") {
-      // 子が 1 つなら Figma でも中央に置かれ、見た目は同じ。
-      if (children.length > 1) this.warn(ctx.path, "両端を子の間の半分だけ空ける揃え（Space around）は書き出せないので、両端も子の間と同じだけ空けた");
-      align = "SPACE_EVENLY";
+      return children.flatMap((c) => [spacer(), c, spacer()]);
     }
     if (align === "SPACE_EVENLY") {
       return [...children.flatMap((c) => [spacer(), c]), spacer()];
@@ -554,7 +411,7 @@ class Converter {
     const align = props.textAlign;
     if ((align !== "center" && align !== "end") || props.width === undefined) return out;
     const frame: Props = { alignment: align };
-    for (const key of ["width", "height", ...LIMITS] as const) {
+    for (const key of SIZES) {
       if (props[key] !== undefined) {
         frame[key] = props[key];
         delete props[key];
@@ -734,6 +591,7 @@ class Converter {
       const value = node[key];
       if (value !== undefined && value > 0) setProp(out, key, this.clamp(value, ctx));
     }
+    if (node.weight !== undefined && node.weight !== 1 && (ctx.parent === "row" ? node.layoutSizingHorizontal : ctx.parent === "column" ? node.layoutSizingVertical : undefined) === "FILL") setProp(out, "weight", node.weight);
   }
 
   private corner(out: OutNode, node: FigmaNode, ctx: Context): void {
@@ -918,7 +776,7 @@ function wrapInScroll(out: OutNode, axis: Axis): OutNode {
   const inner: OutNode = { ...out, props: { ...out.props } };
   const scrollProps: Props = {};
   if (axis === "horizontal") scrollProps.axis = "horizontal";
-  for (const key of ["width", "height", ...LIMITS, "background", "border", "cornerRadius", "opacity"] as const) {
+  for (const key of [...SIZES, "background", "border", "cornerRadius", "opacity"] as const) {
     const value = inner.props?.[key];
     if (value !== undefined) {
       scrollProps[key] = value;
@@ -931,35 +789,6 @@ function wrapInScroll(out: OutNode, axis: Axis): OutNode {
   const scroll: OutNode = { type: "scroll", children: [inner] };
   if (Object.keys(scrollProps).length > 0) scroll.props = scrollProps;
   return scroll;
-}
-
-/**
- * Figma のコンポーネントのプロパティ名から、末尾の「#123:4」（文字・真偽値のプロパティに付く、同じ名前を見分ける ID）だけを落とす。
- * バリアントの名前は ID 無しで届くので、`# of tabs`・`No#1` のような `#` はそのまま残す。
- */
-function propertyName(key: string): string {
-  return key.replace(/#\d+:\d+$/, "");
-}
-
-/** 組み込みの部品のプロパティが props に合わないわけ（合えば undefined）。 */
-function builtinMismatch(type: string, properties: Record<string, string | boolean>): string | undefined {
-  const allowed = BUILTIN_PROPS.get(type);
-  if (allowed === undefined) return "props が分からない";
-  const seen = new Set<string>();
-  for (const [key, value] of Object.entries(properties)) {
-    const name = propertyName(key);
-    const spec = allowed.get(name);
-    if (spec === undefined && UNWRITABLE_PROPS.get(type)?.has(name)) return `プロパティ「${name}」は数・配列の props で、Figma のプロパティからは書けない`;
-    if (spec === undefined) return `プロパティ「${name}」が ${type} に無い`;
-    // バリアントの値は文字列なので、bool の props をバリアントで作ると型が合わない。
-    if (typeof value !== spec.kind) return `プロパティ「${name}」が${spec.kind === "boolean" ? "真偽値" : "文字列"}でない`;
-    if (typeof value === "string" && spec.fits !== undefined && !spec.fits(value)) return `プロパティ「${name}」の値「${value}」が読めない`;
-    seen.add(name);
-  }
-  for (const [name, spec] of allowed) {
-    if (spec.required && !seen.has(name)) return `プロパティ「${name}」が無い`;
-  }
-  return undefined;
 }
 
 function setProp(out: OutNode, key: string, value: unknown): void {

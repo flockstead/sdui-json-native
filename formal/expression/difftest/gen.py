@@ -42,7 +42,7 @@ STR_LITS = ["''", "'a'", "'abc'", "'b'", "'B'", "'1'", "'0.1'", "' 1 '", "'æ—¥æœ
 FUNCS = {
     "length": 1, "isEmpty": 1, "trim": 1, "contains": 2, "toNumber": 1,
     "append": 2, "remove": 2, "toggle": 2, "concat": 2, "slice": (2, 3), "move": 3,
-    "filter": 3, "sortBy": (2, 3),
+    "filter": (3, 4), "sortBy": (2, 3),
 }
 
 
@@ -148,6 +148,10 @@ class Gen:
                                  "state.huge", "-state.huge", "state.safe", "'1'", "null", "state.nz"])
             if name in ("filter", "sortBy") and i == 1:
                 return r.choice(["'k'", "'n'", "'id'", "'k.d'", "'a..b'", "''", "'.k'", "1", "'tags.0'"])
+            if name == "filter" and i == 2:
+                return r.choice(["'=='", "'!='", "'<'", "'<='", "'>'", "'>='", "'in'", "'in'", "'notIn'", "'notIn'", "'=>'", "1", "'a'"])
+            if name == "filter" and i == 3:
+                return r.choice(["state.list", "state.mixed", "state.empty", "state.nested", "null", "1", "2", "'a'", "state.n"])
             if name == "sortBy" and i == 2:
                 return r.choice(["'asc'", "'desc'", "'DESC'", "null", "1"])
             if name in ("length", "isEmpty", "trim", "toNumber", "contains"):

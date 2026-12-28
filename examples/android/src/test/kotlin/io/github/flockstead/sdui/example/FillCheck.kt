@@ -73,7 +73,7 @@ internal object FillCheck {
             }
         }
         if (ring.size < MIN_RING_PX) return null
-        val background = ContrastCheck.mode(ring)
+        val background = ContrastCheck.mode(ring.toIntArray())
         var visible = 0
         for (y in top until bottom) {
             for (x in left until right) {

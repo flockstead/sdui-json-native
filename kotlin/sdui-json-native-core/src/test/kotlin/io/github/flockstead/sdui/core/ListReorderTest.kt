@@ -2,19 +2,15 @@ package io.github.flockstead.sdui.core
 
 import io.github.flockstead.sdui.core.component.SduiComponent
 import io.github.flockstead.sdui.core.component.SduiListReorder
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /** 共有の表 `schema/samples/lists/reorder.json`（行を指で並べ替える操作の判定）。Swift の `ListReorderTests` と同じ。 */
 class ListReorderTest {
     @Test
     fun reorderTable() {
-        val rows = assertNotNull(Samples.load(File(Samples.root, "lists/reorder.json"))["rows"]?.arrayValue)
-        assertTrue(rows.isNotEmpty())
+        val rows = Samples.rows("lists/reorder.json", "rows")
         for (row in rows) {
             val name = row["name"]?.stringValue.orEmpty()
             fun number(key: String): Double = row[key]?.numberValue ?: fail("$name: $key")

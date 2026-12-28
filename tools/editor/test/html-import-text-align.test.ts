@@ -1,21 +1,20 @@
 // flex・grid でない枠の中の inline の行を text-align に合わせて寄せる。中央揃えの見出しの行が左に寄ると、
 // 端末・プレビューで文字が左へずれる。test/html/text-align.html を Chromium で描いた結果（text-align.snapshot.json）で確かめる。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
-import { inlineAlign } from "../src/html-geometry.ts";
+import { inlineAlign } from "../src/html-align.ts";
+import { readSnapshot } from "./html-page.ts";
 
 type Node = { type: string; props?: Record<string, unknown>; children?: Node[] };
-const snapshot = JSON.parse(readFileSync(join(import.meta.dirname, "html", "text-align.snapshot.json"), "utf8")) as SnapshotBox;
+const snapshot = readSnapshot("text-align");
 const column = (htmlToDocument(snapshot).document.body as unknown as Node).children![0]!.children!;
 const kinds = (node: Node): string[] => (node.children ?? []).map((c) => c.type);
 
-test("中央揃えの見出しは、折り返した行ごとに両側を spacer で空けて真ん中に置く", () => {
-  const [first, second] = column[0]!.children!;
-  assert.deepEqual(kinds(first!), ["spacer", "text", "text", "spacer"]);
-  assert.deepEqual(kinds(second!), ["spacer", "text", "spacer"]);
+test("中央揃えの見出しの語（inline-block）は、行を真ん中に寄せる折り返す row に並べる", () => {
+  const heading = column[0]!;
+  assert.deepEqual([heading.type, heading.props?.wrap, heading.props?.lineAlignment], ["row", true, "center"]);
+  assert.deepEqual(kinds(heading), ["text", "text", "text"]);
 });
 
 test("右揃えの 1 行の並びは、前だけを空けて右に寄せる", () => {

@@ -1,11 +1,11 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `pager`（仕様 14.3 節）。1 項目を 1 ページとして、`template` を `item`・`index` を足したスコープで描き、空なら `empty`。
 /// 枠いっぱいのページを横にめくる。今のページは `bind` の値（`SduiComponent.Pager.page`）で、値が変わればそのページへ動かし、
 /// めくって止まったページが値と違えば `commit` で書く（`onChange` も `commit` の側で実行する）。
-/// 点（ページの印）は今の選択（動いている間は行き先）のページを濃くし、下の中央に重ねる（ページが 2 つ以上で `showsIndicator` のとき）。
+/// 点（ページの印）は今の選択（動いている間は行き先）のページを濃くし、下の中央に重ねる（ページが 2 つ以上で `showsIndicators` のとき）。
 struct SduiPagerView: View {
     let node: SduiNode
     let location: String
@@ -20,6 +20,11 @@ struct SduiPagerView: View {
     let commit: (Int) -> Void
 
     @State private var selection: Int
+    /// ``move(to:)`` で動かしている数。0 でない間は指を受けない。
+    @State private var moves = 0
+    /// 項目の数が替わった後、ページの途中で止まっていないかを見ている間か（``SduiPagerSettleProbe``）。
+    @State private var checking = false
+    @Environment(\.layoutDirection) private var layoutDirection
 
     init(
         node: SduiNode, location: String, locals: [String: JsonValue], itemKeys: [String], context: SduiRenderContext,
@@ -53,13 +58,14 @@ struct SduiPagerView: View {
                 .onAppear { if pager.bind != nil, selection != page { selection = page } }
                 .onChange(of: page) { newPage in
                     // Store の値が変わったら、そのページへ動かす（めくって書いた値なら同じなので動かない）。
-                    if selection != newPage { withAnimation { selection = newPage } }
+                    if selection != newPage { move(to: newPage) }
                 }
                 // 項目が減ったら、今のページを最後のページに収める（bind が無いときも。Compose と同じ）。
                 .onChange(of: pager.entries.count) { count in
                     // 新しい数は引数から取る（`onChange` の閉包は前の描画の `self` を持つ）。
                     let current = Self.clamped(selection, count: count)
                     if selection != current { selection = current }
+                    checking = true
                 }
         }
     }
@@ -77,16 +83,35 @@ struct SduiPagerView: View {
                 else { return }
                 commit(written)
                 // onChange が値を書き戻したとき・書けなかったときは、Store の値のページへ戻す（表示と Store をずらさない。Compose と同じ）。
-                let now = SduiComponent.Pager.page(of: latestValue(), count: count, location: "", report: nil)
-                if now != written { withAnimation { selection = now } }
+                // 前と同じ値に書き戻すと page は変わらず、下の onChange(of: page) も走らないので、列が走った後に見る。
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                    let now = SduiComponent.Pager.page(of: latestValue(), count: count, location: "", report: nil)
+                    if selection == written, now != written { move(to: now) }
+                }
             }
         )
-        TabView(selection: binding) {
-            ForEach(pager.entries) { entry in
-                pageView(template, entry).tag(entry.index)
+        // 作り直すための .id が list の行の印になると、どの行も同じ印になって 1 行しか描かれないので、ZStack で包む。
+        ZStack {
+            TabView(selection: binding) {
+                ForEach(pager.entries) { entry in
+                    pageView(template, entry)
+                        .background { if checking, entry.index == current { SduiPagerSettleProbe { checking = false } } }
+                        .tag(entry.index)
+                }
             }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            // 右から左の向きの TabView は、めくった後に項目の数が替わると、選んでいるのと別のページを見せる（素の SwiftUI でも同じ）。
+            // 作り直して、選んだページに合わせる。
+            .id(layoutDirection == .rightToLeft ? pager.entries.count : 0)
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
+        // 動かしている間は、透明な板で指を受け止める（ページにも、後ろの部品・親の onTap にも渡さない）。
+        .overlay {
+            Color.clear.contentShape(Rectangle())
+                .onTapGesture {}
+                .allowsHitTesting(moves != 0)
+                .accessibilityHidden(true)
+        }
         #else
         // macOS にはページの TabView が無いので、今のページだけを描く（めくれない）。ZStack で包み、ページ（テンプレートの
         // ノード）が付ける並べ方の値（SduiStretchKey など。内側が勝つ）が、pager の値を上書きしないようにする。
@@ -96,6 +121,17 @@ struct SduiPagerView: View {
             }
         }
         #endif
+    }
+
+    /// 値に合わせてページを動かす。動いている途中に触ると、TabView は途中のページで止まっても選択を書き換えず、見えているページと
+    /// 番号がずれたままになる。動き終わるまで（動きは約 0.35 秒。少し余裕を見て 0.4 秒）は指を受けない。
+    private func move(to page: Int) {
+        withAnimation(SduiMotion.unlessReduced(.default)) { selection = page }
+        moves += 1
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            moves -= 1
+        }
     }
 
     /// 今のページ（項目の範囲に収めたもの）。
@@ -116,7 +152,7 @@ struct SduiPagerView: View {
 
     @ViewBuilder
     private var indicator: some View {
-        if pager.showsIndicator, pager.entries.count >= 2 {
+        if pager.showsIndicators, pager.entries.count >= 2 {
             HStack(spacing: Self.dotGap) {
                 ForEach(0..<pager.entries.count, id: \.self) { index in
                     Circle()

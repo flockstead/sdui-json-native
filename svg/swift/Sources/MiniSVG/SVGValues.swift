@@ -194,6 +194,15 @@ enum SVGValues {
                 } else {
                     m = nil
                 }
+            // 1 方向の書き方は CSS だけのもの。
+            case "translateX":
+                m = args.count == 1 ? translate(args[0], 0) : nil
+            case "translateY":
+                m = args.count == 1 ? translate(0, args[0]) : nil
+            case "scaleX":
+                m = args.count == 1 ? Matrix(a: args[0], b: 0, c: 0, d: 1, e: 0, f: 0) : nil
+            case "scaleY":
+                m = args.count == 1 ? Matrix(a: 1, b: 0, c: 0, d: args[0], e: 0, f: 0) : nil
             case "skewX":
                 m = args.count == 1 ? Matrix(a: 1, b: 0, c: tan(args[0] * Double.pi / 180.0), d: 1, e: 0, f: 0) : nil
             case "skewY":

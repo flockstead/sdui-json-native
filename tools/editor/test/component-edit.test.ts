@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { componentView, componentViewArgs, firstUseArgs, realDocs, viewDocs, viewedComponent, writeBackComponent } from "../src/component-edit.ts";
+import { componentView, componentViewArgs, firstUseArgs, placedAt, realDocs, viewDocs, viewedComponent, writeBackComponent, nestedSample } from "../src/component-edit.ts";
 import type { Json, JsonObject } from "../src/json.ts";
 import type { Docs } from "../src/workspace.ts";
 
@@ -112,4 +112,40 @@ test("初めに使う所の引数: 開いた画面を先に見て、無ければ
   assert.deepEqual(firstUseArgs("row", "b", docs), { title: "い" });
   assert.deepEqual(firstUseArgs("row", "c", docs), { title: "あ" });
   assert.deepEqual(firstUseArgs("nope", "a", docs), {});
+});
+
+test("中のコンポーネントを開く見本は、外側で渡している値で決める", () => {
+  const args = { title: "${args.title}", more: "${args.on ? 'すべて見る' : ''}", sort: "NEW", from: "${state.x}", none: "${args.nothing}" };
+  assert.deepEqual(nestedSample(args, { title: "新着", on: true }), { title: "新着", more: "すべて見る", sort: "NEW", from: "${state.x}", none: "${args.nothing}" });
+  assert.equal(nestedSample(args, undefined), args);
+});
+
+test("共通のコンポーネントの中だけで使うものは、外側の見本の値を見本にする", () => {
+  const library = { head: { args: { title: "" }, body: t("${args.title}") }, shelf: { args: { title: "棚" }, body: { type: "column", children: [{ type: "@component/head", args: { title: "${args.title}" } }] } } };
+  const docs = new Map<string, Json>([["a", { version: 1, body: { type: "column", children: [{ type: "@component/shelf", args: { title: "新着" } }] } }]]);
+  assert.deepEqual(firstUseArgs("head", "a", docs, library), { title: "新着" });
+  assert.deepEqual(firstUseArgs("head", "a", new Map(), library), { title: "棚" });
+  // 互いに使い合う壊れた定義でも止まる。
+  const loop = { a: { body: { type: "column", children: [{ type: "@component/b" }] } }, b: { body: { type: "column", children: [{ type: "@component/a" }] } } };
+  assert.deepEqual(firstUseArgs("a", "x", new Map(), loop), {});
+});
+
+test("一覧の 1 件の形から中身を開くと、1 件目の中身を見本にする", () => {
+  const card: Json = { args: { item: null }, body: { type: "text", props: { text: "${args.item.title}" } } };
+  const list = (items: Json): Json => ({ type: "list", props: { items }, template: { type: "@component/card", args: { item: "${item}" } } });
+  const items: Json = [{ title: "コート" }, { title: "靴" }];
+  for (const document of [{ version: 1, components: { card }, body: list(items) }, { version: 1, state: { rows: items }, components: { card }, body: list("${state.rows}") }] as Json[]) {
+    assert.deepEqual(firstUseArgs("card", "a", new Map([["a", document]])), { item: { title: "コート" } });
+  }
+  assert.deepEqual(firstUseArgs("card", "a", new Map([["a", { version: 1, components: { card }, body: list("${data.rows}") } as Json]])), { item: "${item}" });
+});
+
+test("中身から画面に戻る先は、開く前に選んでいた所。別の物を選んでいたら初めに置いた所、置いていなければ無い", () => {
+  const shelf = { type: "@component/shelf" };
+  const root: JsonObject = { type: "column", children: [{ type: "text" }, shelf, { type: "row", children: [shelf] }] };
+  const second = [{ slot: "children", index: 2 }, { slot: "children", index: 0 }];
+  assert.deepEqual(placedAt(root, "shelf", second), second);
+  assert.deepEqual(placedAt(root, "shelf", [{ slot: "children", index: 0 }]), [{ slot: "children", index: 1 }]);
+  assert.deepEqual(placedAt(root, "shelf", null), [{ slot: "children", index: 1 }]);
+  assert.equal(placedAt(root, "banner", null), null);
 });

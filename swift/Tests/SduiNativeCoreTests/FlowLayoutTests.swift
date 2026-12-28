@@ -1,12 +1,12 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/layout/flow.json` の表（`row` の `wrap` の置き方）と、Lean の模型（`formal/layout`）が決めた
 /// `flow-model-random.json`。Kotlin 側（`FlowLayoutTest`）と同じ表・同じ判定。
 final class FlowLayoutTests: XCTestCase {
     func testTable() throws {
         for file in ["flow.json", "flow-model-random.json"] {
-            try check(Samples.load(Samples.root.appendingPathComponent("layout/\(file)")), file: file)
+            try check(Samples.table("layout/\(file)"), file: file)
         }
     }
 
@@ -49,7 +49,7 @@ final class FlowLayoutTests: XCTestCase {
 
     /// 幅から列の数と幅を決める表（`minColumnWidth`。`row` の折り返しと `grid` で同じ）。
     func testColumnTable() throws {
-        let table = try Samples.load(Samples.root.appendingPathComponent("layout/flow.json"))
+        let table = try Samples.table("layout/flow.json")
         XCTAssertEqual(table["columnTolerance"]?.numberValue, SduiFlowLayout.columnTolerance)
         let cases = try XCTUnwrap(table["columnCases"]?.arrayValue)
         XCTAssertGreaterThanOrEqual(cases.count, 16)

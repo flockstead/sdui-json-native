@@ -10,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
 import androidx.compose.ui.platform.LocalDensity
 import io.github.flockstead.sdui.core.component.SduiBottomAnchor
 import kotlinx.coroutines.CancellationException
@@ -45,7 +44,7 @@ internal fun SduiBottomAnchorEffect(
     lastIndex: Int,
     lastKey: String?,
     count: Int,
-    echo: NestedScrollDispatcher?,
+    echo: SduiScrollEcho?,
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current.density

@@ -8,7 +8,7 @@ package enum SduiHiddenScrollTargets {
         // 再帰にせず、残りを積んでたどる（深い入れ子でもスタックを使い切らない）。
         var rest: [(node: SduiNode, inside: Bool)] = [(body, false)]
         while let (node, inside) = rest.popLast() {
-            if inside, let id = node.id, id.unicodeScalars.elementsEqual(target.unicodeScalars), scrolling.contains(node.type) { return true }
+            if inside, let id = node.id, sameText(id, target), scrolling.contains(node.type) { return true }
             let below = inside || node.type == "firstFit"
             rest += node.children.map { ($0, below) }
             rest += node.slots.values.map { ($0, below) }

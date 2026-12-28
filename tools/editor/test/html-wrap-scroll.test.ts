@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import { box } from "./html-page.ts";
 
 type Out = { type?: string; props?: Record<string, unknown>; children?: Out[] };
-const box = (p: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...p });
 const card = (i: number): SnapshotBox =>
   box({ kind: "text", tag: "a", name: "a.card", text: `商品 ${i}`, x: (i % 10) * 160, y: Math.floor(i / 10) * 100, width: 150, height: 90, style: { display: "block", "font-size": "16px", "background-color": "rgb(240, 240, 240)" } });
 
@@ -27,7 +27,9 @@ const nodes = (root: SnapshotBox): Out[] => all(htmlToDocument(root).document.bo
 test("横に送る枠の中の、窓より広い折り返す並びは、描いた幅のまま横の scroll にする", () => {
   const found = nodes(page("wrap"));
   assert.ok(found.some((n) => n.type === "scroll" && n.props?.axis === "horizontal"), "横の scroll が無い");
-  assert.ok(found.some((n) => n.props?.width === 1600), "帯の幅が描いた 1600 でない");
+  const lines = found.filter((n) => n.type === "row");
+  assert.deepEqual(lines.map((n) => n.children?.length), [10, 10]);
+  assert.ok(lines.every((n) => n.props?.width === undefined && n.children?.every((c) => c.props?.width === 151)), JSON.stringify(lines));
 });
 
 test("窓に収まる折り返す並び（札の一覧）は、横の scroll にしない", () => {

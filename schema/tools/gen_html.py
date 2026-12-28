@@ -5,9 +5,10 @@
 
     python3 schema/tools/gen_html.py schema/samples/components/html.json
 """
-import json
 import sys
 from html.entities import name2codepoint
+
+from table_rows import write_table
 
 cases = []
 CODE_BG = "#7676801F"
@@ -316,8 +317,4 @@ doc = {
     "description": "html の解釈（仕様 13.7.1 節）。表の形は markdown.json と同じで、読んだ後の部品も markdown。かたまりの indent は字下げの段（無ければ字下げなし）。image の aspectRatio は枠の幅 ÷ 高さ。table の cells は置いたマス（row・column は 0 から。align が null ならノードの textAlign）。textRepeat の行は、最初のかたまりが段落のときの文字数・部分の数・最後の部分と報告だけを比べる",
     "cases": cases,
 }
-out = json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
-if len(sys.argv) > 1:
-    open(sys.argv[1], "w", encoding="utf-8").write(out)
-else:
-    sys.stdout.write(out)
+write_table(sys.argv[1], doc)

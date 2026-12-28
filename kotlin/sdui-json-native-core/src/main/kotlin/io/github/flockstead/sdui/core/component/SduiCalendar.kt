@@ -3,13 +3,16 @@ package io.github.flockstead.sdui.core.component
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.expression.SduiTemplate
 import io.github.flockstead.sdui.core.style.PropReader
 
 /** `calendar` で選んでいる日。1 日のときは [start] と [end] が同じ日。範囲で始まりだけ選んだ途中は [end] が `null`。 */
+@SduiRendererApi
 public data class SduiCalendarSelection(val start: SduiDate, val end: SduiDate?)
 
 /** 升目の日に付ける選んだ印。 */
+@SduiRendererApi
 public enum class SduiCalendarMark(
     /** 表での書き方。 */
     public val rawValue: String,
@@ -31,6 +34,7 @@ public enum class SduiCalendarMark(
 }
 
 /** `calendar` の週の始まりの曜日。 */
+@SduiRendererApi
 public enum class SduiWeekStart(
     /** JSON での書き方。 */
     public val rawValue: String,
@@ -42,6 +46,7 @@ public enum class SduiWeekStart(
 }
 
 /** 年と月（`calendar` で出す月）。JSON では `"YYYY-MM"`。作るときは [of] か [parse]。 */
+@SduiRendererApi
 public class SduiCalendarMonth private constructor(
     public val year: Int,
     /** 1〜12。 */

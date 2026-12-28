@@ -41,22 +41,19 @@ extension SduiComponent {
 extension PropReader {
     /// `video` の `props` を読む（仕様 13 節）。`url` の読み方は `image` と同じ（キーが無ければ報告、`null` は報告しない）。
     func video(location: String, report: SduiIssueReporter?) -> SduiComponent.Video {
-        func url(_ key: String) -> String? {
-            read(key, "a non-empty string") { value in value.stringValue.flatMap { $0.isEmpty ? nil : $0 } }
-        }
         if props.exactValue(forKey: "url") == nil {
             report?(SduiIssue(.invalidProp, at: "\(location).url", "video needs a url"))
         }
         let autoplay = bool("autoplay") ?? false
         return SduiComponent.Video(
-            url: url("url"),
-            poster: url("poster"),
+            url: nonEmptyText("url"),
+            poster: nonEmptyText("poster"),
             autoplay: autoplay,
             loop: bool("loop") ?? false,
             muted: bool("muted") ?? autoplay,
             controls: bool("controls") ?? true,
             contentMode: choice("contentMode", SduiContentMode.allCases) ?? .fit,
-            alt: read("alt", "a string") { $0.stringValue }.flatMap { $0.isEmpty ? nil : $0 }
+            alt: alt()
         )
     }
 }
@@ -75,7 +72,7 @@ extension PropReader {
 /// - 利用者が止めた・最後まで再生した（`loop` でない）動画と、利用者が別の動画を再生して止めた動画は、割合が
 ///   ``visibleThreshold`` を下回るまで自動では再生しない。
 /// - 画面が裏に回る（アプリが裏に回る・別の画面が上に乗る）と何も再生せず、表に戻ると自動の再生だけを選び直す。
-public struct SduiVideoPlayback: Sendable, Hashable {
+@_spi(Renderer) public struct SduiVideoPlayback: Sendable, Hashable {
     /// 自動で再生する、見えている割合（動画の枠の面積のうち、画面に見えている面積の割合）の下限。この値ちょうどは再生する。
     public static let visibleThreshold: Double = 0.5
     /// 見えなくなっても準備しておく動画の数（``prepared``）。
@@ -92,8 +89,12 @@ public struct SduiVideoPlayback: Sendable, Hashable {
         case pause(id: String)
         /// 最後まで再生した（`loop` の動画は渡さない）。
         case ended(id: String)
-        /// 再生できなかった（プロバイダが失敗を知らせた）。描かなくなるまで、自動でも利用者の操作でも再生しない。
+        /// 再生できなかった（プロバイダが失敗を知らせた）。全く見えなくなる・描かなくなる・画面が裏から表に戻る・`url` か
+        /// `autoplay` が替わるまで、自動でも利用者の操作でも再生しない。
         case failed(id: String)
+        /// `url` か `autoplay` が替わった。前の失敗・止めた・最後まで再生したを忘れ、新しい `autoplay` に従う（利用者が再生していれば、
+        /// 替わった動画を続けて再生する）。
+        case changed(id: String, autoplay: Bool)
         /// 動画が画面から外れた（描かなくなった）。
         case removed(id: String)
         /// 画面が表に出た（`true`）・裏に回った（`false`）。
@@ -144,8 +145,10 @@ public struct SduiVideoPlayback: Sendable, Hashable {
     private var playingKey: Key?
     /// 自動では再生しない動画（利用者が止めた・最後まで再生した・別の動画に替えられた）。
     private var held: Set<Key> = []
-    /// 再生できなかった動画（描かなくなるまで候補にしない）。
+    /// 再生できなかった動画（候補にしない。いつまでかは ``Event/failed(id:)``）。
     private var failed: Set<Key> = []
+    /// 失敗を忘れて、読み込みをやり直すことにした回数。
+    private var attempts: [Key: Int] = [:]
     private var entries: [Key: Entry] = [:]
     /// 見えなくなっても準備しておく動画（見えなくなった順。古いものから手放す）。
     private var retained: [Key] = []
@@ -165,6 +168,10 @@ public struct SduiVideoPlayback: Sendable, Hashable {
         guard !failed.contains(key) else { return false }
         return playingKey == key || (entries[key]?.fraction ?? 0) > 0 || retained.contains(key)
     }
+
+    /// `id` の動画の読み込みをやり直した回数（失敗を忘れるたびに増える）。レンダラは、増えたらプロバイダのビューを作り直す。
+    /// 失敗とやり直しが同じコマに届くと ``isPrepared(_:)`` は真のままに見え、プロバイダはやり直しに気づけないため。
+    public func attempt(_ id: String) -> Int { attempts[Key(id.unicodeScalars)] ?? 0 }
 
     private struct Entry: Sendable, Hashable {
         var fraction: Double
@@ -201,6 +208,7 @@ public struct SduiVideoPlayback: Sendable, Hashable {
             }
             s.entries[id] = Entry(fraction: f, top: top.isFinite ? top : 0, leading: leading.isFinite ? leading : 0, autoplay: autoplay)
             if f < Self.visibleThreshold { s.held.remove(id) }
+            if f <= 0 { s.forgetFailure(id) }
             if s.playingKey == id, s.startedByUser ? f <= 0 : f < Self.visibleThreshold { s.stop() }
         case let .play(name):
             let id = Key(name.unicodeScalars)
@@ -219,18 +227,30 @@ public struct SduiVideoPlayback: Sendable, Hashable {
             s.failed.insert(id)
             s.retained.removeAll { $0 == id }
             if s.playingKey == id { s.stop() }
+        case let .changed(name, autoplay):
+            let id = Key(name.unicodeScalars)
+            s.entries[id]?.autoplay = autoplay
+            s.held.remove(id)
+            s.forgetFailure(id)
+            if s.playingKey == id, !s.startedByUser, !autoplay { s.stop() }
         case let .removed(name):
             let id = Key(name.unicodeScalars)
             s.entries[id] = nil
             s.held.remove(id)
             s.failed.remove(id)
+            s.attempts[id] = nil
             s.retained.removeAll { $0 == id }
             if s.playingKey == id { s.stop() }
         case let .active(active):
+            if active, !s.isActive { for id in s.failed { s.forgetFailure(id) } }
             s.isActive = active
             if !active { s.stop() }
         }
         return s
+    }
+
+    private mutating func forgetFailure(_ id: Key) {
+        if failed.remove(id) != nil { attempts[id, default: 0] += 1 }
     }
 
     private mutating func stop() {

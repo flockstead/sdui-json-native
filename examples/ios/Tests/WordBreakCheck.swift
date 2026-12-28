@@ -1,5 +1,5 @@
-import SduiNative
-import SduiNativeCore
+@_spi(Renderer) import SduiNative
+@_spi(Renderer) import SduiNativeCore
 import UIKit
 
 /// 見本の画面で、英数字の語が行の途中で切れて折り返していないかを見る（「high」が「hig / h」になるなど。
@@ -46,7 +46,7 @@ enum WordBreakCheck {
     /// [root] の下の文字の要素のうち、英数字の語の途中で折り返したもの（「語の前半 / 後半」か「文字（幅×高さ）」の形）。
     @MainActor
     static func brokenWords(in root: NSObject, tables: [TableText]) -> [String] {
-        elements(in: root).flatMap { element -> [String] in
+        AccessibilityTree.elements(in: root).flatMap { element -> [String] in
             guard let label = element.accessibilityLabel, !label.isEmpty,
                   !element.accessibilityTraits.contains(.button) else { return [] }
             if let lines = lines(of: element), lines.count > 1 {
@@ -62,13 +62,13 @@ enum WordBreakCheck {
     /// 読み上げの木はまだできていない。
     @MainActor
     static func hasTexts(in root: NSObject) -> Bool {
-        elements(in: root).contains { $0.accessibilityLabel?.isEmpty == false && !$0.accessibilityTraits.contains(.button) }
+        AccessibilityTree.elements(in: root).contains { $0.accessibilityLabel?.isEmpty == false && !$0.accessibilityTraits.contains(.button) }
     }
 
     /// [root] の下の要素の読み上げの文字。
     @MainActor
     static func labels(in root: NSObject) -> [String] {
-        elements(in: root).compactMap(\.accessibilityLabel)
+        AccessibilityTree.elements(in: root).compactMap(\.accessibilityLabel)
     }
 
     /// 行ごとの中身（返さない要素は nil）。
@@ -114,30 +114,6 @@ enum WordBreakCheck {
             if run >= 2 { return true }
         }
         return false
-    }
-
-    /// 読み上げの木の要素（AccessibilityFrameTests と同じたどり方）。
-    @MainActor
-    private static func elements(in root: NSObject) -> [NSObject] {
-        var found: [NSObject] = []
-        var seen: Set<ObjectIdentifier> = []
-        var stack: [NSObject] = [root]
-        // 木が循環していても止まるよう、一度見たものはたどらず、たどる数にも上限を置く。
-        while let node = stack.popLast(), seen.count < 20_000 {
-            guard seen.insert(ObjectIdentifier(node)).inserted else { continue }
-            if node.isAccessibilityElement { found.append(node) }
-            if let children = node.accessibilityElements as? [NSObject], !children.isEmpty {
-                stack.append(contentsOf: children)
-                continue
-            }
-            let count = node.accessibilityElementCount()
-            if count != NSNotFound, count > 0 {
-                stack.append(contentsOf: (0 ..< count).compactMap { node.accessibilityElement(at: $0) as? NSObject })
-            } else if let view = node as? UIView {
-                stack.append(contentsOf: view.subviews)
-            }
-        }
-        return found
     }
 }
 

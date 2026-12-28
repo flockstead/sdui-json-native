@@ -106,6 +106,14 @@ test("共有の表（アクションの実行）を見本の実行器で回す",
                 return result(c.loadMore);
               },
             }),
+        ...(c.setData === undefined
+          ? {}
+          : {
+              setData: (source: string, value: Json) => {
+                calls.push(`setData ${canonicalJson({ source, value })}`);
+                return result(c.setData);
+              },
+            }),
         ...(c.scroll === undefined
           ? {}
           : {
@@ -161,4 +169,18 @@ test("reload などの返事が undefined でも落とさず、処理しなか�
   assert.equal(await runner.run(list, "run"), "completed");
   assert.deepEqual(issues, ["actionNotHandled@run.do"]);
   assert.deepEqual(state, { done: true });
+});
+
+test("setData の値にも state と同じ上限を付ける（深さ 512 は書き、513 は書かずに列を止める）", async () => {
+  for (const [depth, over] of [[511, false], [512, false], [513, true]] as const) {
+    let deep: Json = 1;
+    for (let i = 0; i < depth; i++) deep = [deep];
+    const written: Json[] = [];
+    const issues: string[] = [];
+    const list = parseActionList([{ type: "setData", source: "s", value: "${state.v}" }, { type: "haptic", style: "light" }], "run", []);
+    const runner = new ActionRunner({ getState: () => ({ v: deep }), setState: () => {}, report: (issue) => issues.push(`${issue.code}@${issue.location}`), setData: (_, value) => (written.push(value), { handled: value }) });
+    assert.equal(await runner.run(list, "run"), over ? "failed" : "completed");
+    assert.deepEqual(issues, over ? ["actionFailed@run.0"] : ["actionNotHandled@run.1"]);
+    assert.equal(written.length, over ? 0 : 1);
+  }
 });

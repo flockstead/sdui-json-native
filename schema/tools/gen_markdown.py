@@ -8,8 +8,9 @@ textRepeat [文字, 数] のある行は、props.text をその文字の繰り�
 
     python3 schema/tools/gen_markdown.py schema/samples/components/markdown.json
 """
-import json
 import sys
+
+from table_rows import write_table
 
 cases = []
 CODE_BG = "#7676801F"
@@ -221,8 +222,4 @@ doc = {
     "description": "markdown の解釈（仕様 13.7 節）。表の形は basic.json と同じ。blocks の部分は短い形: text と、指定のあるものだけ bold・italic・strike・code（等幅で codeBackground の塗り）・link（URL の文字列）・color。expect.linkColor は解決したリンクの色（既定 #007AFFFF）で、リンクの部分の色はこれと同じ（color を書かない行は既定の色）。textRepeat [文字, 数, 後ろに足す文字（省略可）] の行は props.text をその文字の繰り返し（と後ろの文字）にして読み、最初のかたまりの expect.length（部分の文字数の和。コードポイント）・expect.spanCount（部分の数）・expect.lastSpan（あれば、最後の部分）と報告だけを比べる。色は #RRGGBBAA（大文字）",
     "cases": cases,
 }
-out = json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
-if len(sys.argv) > 1:
-    open(sys.argv[1], "w").write(out)
-else:
-    sys.stdout.write(out)
+write_table(sys.argv[1], doc)

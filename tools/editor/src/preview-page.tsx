@@ -5,9 +5,10 @@
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { FRAME_HEIGHT, FRAME_WIDTH } from "./board.ts";
-import { isObject, type JsonObject } from "./json.ts";
-import { ComponentLibraryContext, PictureContext, ScreenPreview } from "./ScreenPreview.tsx";
-import { themeColors, type Scheme } from "./theme.ts";
+import { type JsonObject, objectOf } from "./json.ts";
+import { ScreenPreview } from "./ScreenPreview.tsx";
+import { ComponentLibraryContext, PictureContext } from "./preview-context.ts";
+import { colorsByScheme } from "./theme.ts";
 import type { PreviewRequest } from "./preview-api.ts";
 
 let root: Root | null = null;
@@ -19,15 +20,16 @@ function render(request: PreviewRequest): void {
   container.style.height = `${request.height ?? FRAME_HEIGHT}px`;
   container.style.overflow = "hidden";
   const scheme = request.scheme ?? "light";
+  const schemes = colorsByScheme(request.theme ?? null, []);
   const given = request.componentLibrary;
-  const library: JsonObject = isObject(given) && isObject(given.components) ? given.components : {};
+  const library: JsonObject = objectOf(objectOf(given).components);
   root ??= createRoot(container);
   // 呼んだ側がすぐ撮れるよう、描き終えてから戻る。
   flushSync(() => {
     root?.render(
       <PictureContext.Provider value={true}>
         <ComponentLibraryContext.Provider value={library}>
-          <ScreenPreview document={request.document} platform={request.platform ?? "ios"} canvas={{ scheme, colors: themeColors(request.theme ?? null, scheme) }} env={request.env ?? null} />
+          <ScreenPreview document={request.document} platform={request.platform ?? "ios"} canvas={{ scheme, colors: schemes[scheme], schemes, app: request.app ?? null }} env={request.env ?? null} />
         </ComponentLibraryContext.Provider>
       </PictureContext.Provider>,
     );

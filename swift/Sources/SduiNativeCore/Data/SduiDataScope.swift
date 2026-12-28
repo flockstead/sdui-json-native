@@ -4,7 +4,7 @@
 /// レンダラは、`data` を持つノードに入るたびに `entering(owner:names:)` で 1 段足し、子孫の式は
 /// `SduiStore.scope(functions:data:)` で評価します。値は Store の `nodeData.<owner>.<名前>` に置かれます
 /// （そのノードの `SduiDataSources` を `owner` 付きで作る）。
-public struct SduiDataScope: Sendable, Equatable {
+@_spi(Renderer) public struct SduiDataScope: Sendable, Equatable {
     /// 1 つのノードの `data`。
     public struct Layer: Sendable, Equatable {
         /// ノードを区別する文字列。`SduiDataScope.owner(location:itemKeys:)` で作る。
@@ -62,7 +62,7 @@ public struct SduiDataScope: Sendable, Equatable {
     /// どの段にも無ければ画面の `data`。
     public func target(of name: String) -> Target? {
         for layer in layers.reversed() {
-            if layer.names.contains(where: { $0.unicodeScalars.elementsEqual(name.unicodeScalars) }) {
+            if layer.names.contains(where: { sameText($0, name) }) {
                 return .node(owner: layer.owner, name: name)
             }
             // Swift の String の == は正規等価で比べる。

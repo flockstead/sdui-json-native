@@ -1,8 +1,8 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 import XCTest
-@testable import SduiNative
+@_spi(Renderer) @testable import SduiNative
 
 /// `scrollState` の節（section）を、測った位置から決める ``SduiScrollStateTracker`` のテスト。
 /// 節 a（0〜400）・b（400〜1400）・c（1400〜1600。短く、末尾まで送っても上端に届かない）。上の余白 64・下の余白 83・

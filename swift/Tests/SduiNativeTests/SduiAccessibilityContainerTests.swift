@@ -1,6 +1,6 @@
 import XCTest
-import SduiNativeCore
-@testable import SduiNative
+@_spi(Renderer) import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
 
 /// 背景のある枠を読み上げの入れ物にするかの決め方（``SduiAccessibilityContainer``）。SwiftUI に依存しないので Linux でも回る。
 /// 読み上げの木の形そのものは、サンプルアプリのテスト（`AccessibilityFrameTests`）で見る。
@@ -58,12 +58,37 @@ final class SduiAccessibilityContainerTests: XCTestCase {
     }
 
     func testContainsOnlyPlainBackgroundFrames() {
-        XCTAssertTrue(Rule.contains(mayHaveBackground: true, definesAccessibility: false, pressable: false, hasMenu: false, insideGroup: false))
-        XCTAssertFalse(Rule.contains(mayHaveBackground: false, definesAccessibility: false, pressable: false, hasMenu: false, insideGroup: false))
-        XCTAssertFalse(Rule.contains(mayHaveBackground: true, definesAccessibility: true, pressable: false, hasMenu: false, insideGroup: false))
-        XCTAssertFalse(Rule.contains(mayHaveBackground: true, definesAccessibility: false, pressable: true, hasMenu: false, insideGroup: false))
-        XCTAssertFalse(Rule.contains(mayHaveBackground: true, definesAccessibility: false, pressable: false, hasMenu: true, insideGroup: false))
-        XCTAssertFalse(Rule.contains(mayHaveBackground: true, definesAccessibility: false, pressable: false, hasMenu: false, insideGroup: true))
+        XCTAssertTrue(Rule.contains(mayHaveBackground: true, arranges: false, definesAccessibility: false, pressable: false, hasMenu: false, insideGroup: false))
+        XCTAssertFalse(Rule.contains(mayHaveBackground: false, arranges: false, definesAccessibility: false, pressable: false, hasMenu: false, insideGroup: false))
+        XCTAssertFalse(Rule.contains(mayHaveBackground: true, arranges: false, definesAccessibility: true, pressable: false, hasMenu: false, insideGroup: false))
+        XCTAssertFalse(Rule.contains(mayHaveBackground: true, arranges: false, definesAccessibility: false, pressable: true, hasMenu: false, insideGroup: false))
+        XCTAssertFalse(Rule.contains(mayHaveBackground: true, arranges: false, definesAccessibility: false, pressable: false, hasMenu: true, insideGroup: false))
+        XCTAssertFalse(Rule.contains(mayHaveBackground: true, arranges: false, definesAccessibility: false, pressable: false, hasMenu: false, insideGroup: true))
+    }
+
+    /// 子を並べる枠は、背景が無くても入れ物にする（横に並んだかたまりの中身を交互に読まない）。背景のある枠と同じ所では挟まない。
+    func testContainsPlainArrangingFrames() {
+        XCTAssertTrue(Rule.contains(mayHaveBackground: false, arranges: true, definesAccessibility: false, pressable: false, hasMenu: false, insideGroup: false))
+        XCTAssertFalse(Rule.contains(mayHaveBackground: false, arranges: true, definesAccessibility: true, pressable: false, hasMenu: false, insideGroup: false))
+        XCTAssertFalse(Rule.contains(mayHaveBackground: false, arranges: true, definesAccessibility: false, pressable: true, hasMenu: false, insideGroup: false))
+        XCTAssertFalse(Rule.contains(mayHaveBackground: false, arranges: true, definesAccessibility: false, pressable: false, hasMenu: false, insideGroup: true))
+    }
+
+    func testArrangesTwoOrMoreChildren() throws {
+        let text = #"{"type": "text", "props": {"text": "a"}}"#
+        let cases: [(String, Bool)] = [
+            (#"{"type": "column", "children": [\#(text), \#(text)]}"#, true),
+            (#"{"type": "row", "children": [\#(text), \#(text)]}"#, true),
+            (#"{"type": "stack", "children": [\#(text), \#(text)]}"#, true),
+            (#"{"type": "column", "children": [\#(text)]}"#, false),
+            (#"{"type": "row", "props": {"items": [1]}, "template": \#(text)}"#, true),
+            (#"{"type": "list", "props": {"items": [1]}, "template": \#(text)}"#, false),
+            (text, false),
+        ]
+        for (json, expected) in cases {
+            let document = try SduiDocument.parse(Data(#"{"version": 1, "body": \#(json)}"#.utf8))
+            XCTAssertEqual(Rule.arranges(document.body), expected, json)
+        }
     }
 
     func testGroupsDescendants() {

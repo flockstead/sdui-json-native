@@ -3,11 +3,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import { plainBody as body, plainBox as box } from "./html-page.ts";
+import { texts } from "./node-paths.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
 const text = (t: string, y: number, style: Record<string, string> = {}): SnapshotBox => box({ kind: "text", tag: "span", name: "span", text: t, x: 20, y, width: 200, height: 20, style: { "font-size": "16px", ...style } });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
-const texts = (doc: unknown): string[] => [...JSON.stringify(doc).matchAll(/"text":"([^"]*)"/g)].map((m) => m[1]!);
 
 /** 高さ 45 の帯の中で、5 行（1 行 40）の列を 2 行ぶん上へ送ったところ（3 行目が見えている）。行の高さが帯と違うので、縦に送る帯（pager にする。html-import-carousel）とはみなさない。 */
 function ticker(overflowY: string | undefined, extra: Partial<SnapshotBox> = {}): SnapshotBox {

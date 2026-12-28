@@ -1,7 +1,7 @@
 /// `text` の `spans` の 1 つ（部分ごとに装飾した文字。仕様 13 節）。Kotlin の `SduiTextSpan` と同じ。
 ///
 /// どの見た目も `nil` は「指定なし」で、ノードの `props` の文字の見た目（`SduiTextStyle`）をそのまま使う。
-public struct SduiTextSpan: Sendable, Hashable {
+@_spi(Renderer) public struct SduiTextSpan: Sendable, Hashable {
     /// この部分の文字。数値・bool は `${}` の埋め込みと同じ形で文字にする。
     public var text: String
     /// 文字の大きさ（pt / sp）。

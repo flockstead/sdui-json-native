@@ -106,11 +106,4 @@ class SduiNowRedrawTest {
         rule.onNodeWithText("あと少し").assertExists()
         assertEquals(before, draws)
     }
-
-    /** 条件が満たされるまで待つ。2 秒で時間切れにする（待ち続けるテストは壊れた実装で止まるだけになる）。 */
-    private suspend fun waitUntil(condition: () -> Boolean) {
-        withTimeout(2_000) {
-            while (!condition()) delay(10)
-        }
-    }
 }

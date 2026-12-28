@@ -2,20 +2,14 @@
 import Foundation
 import SwiftUI
 import XCTest
-@testable import SduiNative
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 締め切りのイベント（`expiresAt` と `onExpire`。仕様 1.1 節）を、描いている画面で実行する（Compose の `SduiExpiryRenderTest` と同じ項目）。
 /// 判定の表は共有の `events/expire.json`（コアのテスト）。ここは、描いたノードが出たとき・締め切りの値が変わったときに判定し、
 /// 印をノード（一覧の項目）ごとに覚えることを確かめる。
 @MainActor
 final class SduiExpiryRenderTests: XCTestCase {
-    // 不変条件: テストと描画（どちらもメインアクター）からだけ触る。
-    private final class Box<Value>: @unchecked Sendable {
-        var value: Value
-        init(_ value: Value) { self.value = value }
-    }
-
     private final class EnvHolder: ObservableObject {
         @Published var env: JsonValue
         init(_ env: JsonValue) { self.env = env }
@@ -53,57 +47,42 @@ final class SduiExpiryRenderTests: XCTestCase {
                "onClose":{"type":"setState","path":"sheet","value":false}}
         ]}}
         """#)
-        let seen = Box<[String]>([])
-        let trigger = Box<SduiCustomNode?>(nil)
-        var components = SduiComponents()
-        components.register("probe") { node in
-            seen.value.append(node.props.string("label") ?? "nil")
-            return AnyView(Color.clear.frame(width: 1, height: 1))
-        }
-        components.register("trigger") { node in
-            trigger.value = node
-            return AnyView(Color.clear.frame(width: 1, height: 1))
-        }
+        let log = DrawLog()
         // env.now はアプリが入れた値（5 秒）で止め、最後に進める。
         let holder = EnvHolder(.object(["now": .number(5000)]))
-        let hosting = NSHostingView(rootView: Host(document: document, components: components, holder: holder))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
-        // close() で窓を解放させない（ARC が持つ窓を二重に解放して落ちる）。
-        window.isReleasedWhenClosed = false
-        window.contentView = hosting
-        window.orderFront(nil)
+        let window = openWindow(NSHostingView(rootView: Host(document: document, components: log.components, holder: holder)))
         defer { window.close() }
 
         // 締め切りが無い（null）ノードは走らない。過ぎた項目（1 秒。NFC の「が」と NFD の「か + U+3099」は別の項目）だけが 1 回ずつ走り、まだの項目（9 秒）・登録の無い type は走らない。
-        try await settle(on: "0/2/0", seen)
+        try await settle(on: "0/2/0", log)
         // 締め切りを過ぎた値にすると走る。
-        trigger.value?.fire("onA")
-        try await settle(on: "1/2/0", seen)
+        log.trigger?.fire("onA")
+        try await settle(on: "1/2/0", log)
         // 締め切りに関係のない描き直しでは、同じ締め切りでもう走らない。
-        trigger.value?.fire("onB")
-        try await settle(on: "1/2/0", seen)
+        log.trigger?.fire("onB")
+        try await settle(on: "1/2/0", log)
         // 隠して出し直しても（出たときの判定）、同じ締め切りでもう走らない（印は画面が持つ）。
-        trigger.value?.fire("onHide")
+        log.trigger?.fire("onHide")
         try await Task.sleep(for: .milliseconds(100))
-        trigger.value?.fire("onShow")
-        try await settle(on: "1/2/0", seen)
+        log.trigger?.fire("onShow")
+        try await settle(on: "1/2/0", log)
         // まだの締め切りでは走らない。ちょうど env.now と同じ時刻（日時の文字列）に変えても、さっき走ったときと同じ env.now の間は走らない。
-        trigger.value?.fire("onC")
-        try await settle(on: "1/2/0", seen)
-        trigger.value?.fire("onD")
-        try await settle(on: "1/2/0", seen)
+        log.trigger?.fire("onC")
+        try await settle(on: "1/2/0", log)
+        log.trigger?.fire("onD")
+        try await settle(on: "1/2/0", log)
         // env.now が進むと、待っていた締め切り（5 秒）と、達した項目（9 秒）が 1 回ずつ走る（済んだ項目はもう走らない）。さらに進めても増えない。
         holder.env = .object(["now": .number(9000)])
-        try await settle(on: "2/3/0", seen)
+        try await settle(on: "2/3/0", log)
         holder.env = .object(["now": .number(60000)])
-        try await settle(on: "2/3/0", seen)
+        try await settle(on: "2/3/0", log)
         // パネルの締め切り（7 秒）は過ぎているが、閉じている間は走らない。開いたら 1 回走り、閉じて開き直してももう走らない。
-        trigger.value?.fire("onOpen")
-        try await settle(on: "2/3/1", seen)
-        trigger.value?.fire("onClose")
+        log.trigger?.fire("onOpen")
+        try await settle(on: "2/3/1", log)
+        log.trigger?.fire("onClose")
         try await Task.sleep(for: .milliseconds(300))
-        trigger.value?.fire("onOpen")
-        try await settle(on: "2/3/1", seen)
+        log.trigger?.fire("onOpen")
+        try await settle(on: "2/3/1", log)
         #endif
     }
 
@@ -119,43 +98,29 @@ final class SduiExpiryRenderTests: XCTestCase {
           {"type":"trigger","onA":{"type":"setState","path":"rows","value":[{"id":"❤️","t":1000,"name":"か\u3099"}]}}
         ]}}
         """#)
-        let seen = Box<[String]>([])
-        let trigger = Box<SduiCustomNode?>(nil)
-        var components = SduiComponents()
-        components.register("probe") { node in
-            seen.value.append(node.props.string("label") ?? "nil")
-            return AnyView(Color.clear.frame(width: 1, height: 1))
-        }
-        components.register("trigger") { node in
-            trigger.value = node
-            return AnyView(Color.clear.frame(width: 1, height: 1))
-        }
+        let log = DrawLog()
         let holder = EnvHolder(.object(["now": .number(5000)]))
-        let hosting = NSHostingView(rootView: Host(document: document, components: components, holder: holder))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = hosting
-        window.orderFront(nil)
+        let window = openWindow(NSHostingView(rootView: Host(document: document, components: log.components, holder: holder)))
         defer { window.close() }
 
-        try await settle(on: "なし", seen)
-        trigger.value?.fire("onA")
-        try await settle(on: "か\u{3099}", seen)
+        try await settle(on: "なし", log)
+        log.trigger?.fire("onA")
+        try await settle(on: "か\u{3099}", log)
         #endif
     }
 
     /// 最後に描いた見出しが `expected` になり、少し待っても変わらない（余分に走らない）ことを確かめる。2 秒で時間切れにする。
-    private func settle(on expected: String, _ seen: Box<[String]>) async throws {
+    private func settle(on expected: String, _ log: DrawLog) async throws {
         let deadline = ContinuousClock.now + .seconds(2)
-        while seen.value.last != expected {
+        while log.seen.last != expected {
             if ContinuousClock.now > deadline {
-                XCTFail("timed out waiting for \(expected); seen \(seen.value)")
+                XCTFail("timed out waiting for \(expected); seen \(log.seen)")
                 return
             }
             try await Task.sleep(for: .milliseconds(10))
         }
         try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(seen.value.last, expected)
+        XCTAssertEqual(log.seen.last, expected)
     }
 }
 #endif

@@ -2,7 +2,7 @@ import Foundation
 
 /// `scrollTo` アクション（仕様 9 節）を評価したもの。ランナーが画面に渡し、画面が `target` の並びを動かす。
 /// Kotlin の `SduiScrollRequest` と同じ。
-public struct SduiScrollRequest: Sendable, Hashable {
+@_spi(Renderer) public struct SduiScrollRequest: Sendable, Hashable {
     /// 行き先。
     public enum Position: Sendable, Hashable {
         /// 先頭（横の並びでは書く向きの始まりの側。左から右の言語では左端）。

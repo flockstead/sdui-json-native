@@ -1,6 +1,8 @@
 // RS256 の JWT を Worker 自身で検証する（公開鍵の一覧は JWK で取る）。Cloudflare Access の署名（access.ts）と、
 // GitHub Actions の OIDC トークン（github-oidc.ts）が使う。発行元・宛先・期限までをここで見て、残りの中身は呼ぶ側が見る。
 
+import { isRecord } from "../../editor/src/json.ts";
+
 /** 公開鍵の一覧（JWK）を取る。Worker では fetch、テストでは手で作った鍵を返す。 */
 export type FetchKeys = () => Promise<JsonWebKey[]>;
 
@@ -9,8 +11,8 @@ export type JwtResult = { ok: true; payload: Record<string, unknown> } | { ok: f
 export interface JwtConfig {
   /** `iss` に要る値。 */
   issuer: string;
-  /** `aud`（文字列か配列）に含まれているべき値。 */
-  audience: string;
+  /** `aud`（文字列か配列）に含まれているべき値。いくつか書けば、どれかに合えばよい。 */
+  audience: string | readonly string[];
   /** 断った理由に付ける名前（「Access の公開鍵を取れない」など）。 */
   label: string;
 }
@@ -37,7 +39,7 @@ function decodeJsonPart(text: string): Record<string, unknown> | null {
   if (bytes === null) return null;
   try {
     const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
-    return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+    return isRecord(value) ? value : null;
   } catch {
     return null;
   }
@@ -121,7 +123,8 @@ export function createJwtVerifier(config: JwtConfig, fetchKeys: FetchKeys, now: 
     const seconds = now() / 1000;
     if (payload.iss !== config.issuer) return { ok: false, reason: "発行元が違う" };
     const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
-    if (!audiences.includes(config.audience)) return { ok: false, reason: "別のアプリ宛ての署名" };
+    const accepted = typeof config.audience === "string" ? [config.audience] : config.audience;
+    if (!accepted.some((audience) => audiences.includes(audience))) return { ok: false, reason: "別のアプリ宛ての署名" };
     if (typeof payload.exp !== "number" || payload.exp + LEEWAY_SECONDS <= seconds) return { ok: false, reason: "期限切れ" };
     if (typeof payload.nbf === "number" && payload.nbf - LEEWAY_SECONDS > seconds) return { ok: false, reason: "まだ有効でない" };
     return { ok: true, payload };

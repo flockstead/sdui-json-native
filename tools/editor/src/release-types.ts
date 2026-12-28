@@ -9,7 +9,9 @@
 // 能力表はスキーマから作る（schema/tools/gen_capabilities.py）。React に触れない。
 
 import capabilities from "../../../schema/capabilities.json" with { type: "json" };
-import { isObject, type Json } from "./json.ts";
+import { escapeToken, isObject, type Json } from "./json.ts";
+import { actionHint, componentHint } from "./release-names.ts";
+import { componentName } from "./component-type.ts";
 
 export interface TypeIssue {
   path: string;
@@ -47,41 +49,14 @@ export const NODE_SLOTS: ReadonlySet<string> = new Set([
   "error",
 ]);
 
-const pointerKey = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");
-
-/** 編集の距離（綴り違いの候補を出すため。短い名前だけなので素直に数える）。 */
-function distance(a: string, b: string): number {
-  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    let prev = row[0] ?? 0;
-    row[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const keep = row[j] ?? 0;
-      row[j] = Math.min(keep + 1, (row[j - 1] ?? 0) + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
-      prev = keep;
-    }
-  }
-  return row[b.length] ?? 0;
-}
-
-/** 綴り違いの候補（編集の距離が 2 以下でいちばん近い名前）を「（x の書き間違い？）」で返す。無ければ空。 */
-export function suggestion(name: string, known: ReadonlySet<string>): string {
-  let best: string | null = null;
-  let bestDistance = 3;
-  for (const candidate of [...known].sort()) {
-    const d = distance(name.toLowerCase(), candidate.toLowerCase());
-    if (d < bestDistance) {
-      best = candidate;
-      bestDistance = d;
-    }
-  }
-  return best ? `（${best} の書き間違い？）` : "";
-}
-
-/** 木をたどるときに呼ぶ関数。node はノード（type を持つ部品）、action はアクション（type を持つもの）。 */
+/**
+ * 木をたどるときに呼ぶ関数。node はノード（type を持つ部品）、action はアクション（type を持つもの）、event はイベントの列（ノード・menu などの項目・
+ * alert のボタンの `on` + 大文字。アクションの onSuccess などは含まない。key はイベントの名前、owner はノードに書いたときのそのノード）。
+ */
 export interface DocumentVisitor {
   node?: (node: Readonly<Record<string, Json>>, path: string) => void;
   action?: (action: Readonly<Record<string, Json>>, path: string) => void;
+  event?: (list: Json, path: string, key: string, owner?: Readonly<Record<string, Json>>) => void;
 }
 
 /**
@@ -98,9 +73,9 @@ export function walkDocument(document: Json, visitor: DocumentVisitor): void {
     if (!isObject(value)) return;
     if (typeof value.type === "string") visitor.action?.(value, path);
     for (const [key, child] of Object.entries(value)) {
-      if (EVENT_KEY.test(key) || NESTED_LISTS.has(key)) visitActions(child as Json, `${path}/${pointerKey(key)}`, depth + 1);
+      if (EVENT_KEY.test(key) || NESTED_LISTS.has(key)) visitActions(child as Json, `${path}/${escapeToken(key)}`, depth + 1);
       // alert のボタンの onTap など、アクションの中の項目のイベント（値・引数・リクエストのデータは見ない）。
-      else if (Array.isArray(child) && !DATA_KEYS.has(key)) child.forEach((item, i) => visitOther(item as Json, `${path}/${pointerKey(key)}/${i}`, depth + 2));
+      else if (Array.isArray(child) && !DATA_KEYS.has(key)) child.forEach((item, i) => visitOther(item as Json, `${path}/${escapeToken(key)}/${i}`, depth + 2));
     }
   };
 
@@ -108,10 +83,12 @@ export function walkDocument(document: Json, visitor: DocumentVisitor): void {
     if (depth > MAX_DEPTH || !isObject(value)) return;
     if (typeof value.type === "string") visitor.node?.(value, path);
     for (const [key, child] of Object.entries(value)) {
-      const at = `${path}/${pointerKey(key)}`;
+      const at = `${path}/${escapeToken(key)}`;
       if (key === "children" && Array.isArray(child)) child.forEach((item, i) => visitNode(item as Json, `${at}/${i}`, depth + 2));
-      else if (EVENT_KEY.test(key)) visitActions(child as Json, at, depth + 1);
-      else if (key === "data" || key === "visible" || key === "type" || key === "props") continue;
+      else if (EVENT_KEY.test(key)) {
+        visitor.event?.(child as Json, at, key, value);
+        visitActions(child as Json, at, depth + 1);
+      } else if (key === "data" || key === "visible" || key === "type" || key === "props" || key === "let") continue;
       else if (NODE_SLOTS.has(key)) visitNode(child as Json, at, depth + 1);
       // menu・swipeActions の項目、transition・appear など。イベントのキーだけを拾う。
       else visitOther(child as Json, at, depth + 1);
@@ -127,9 +104,11 @@ export function walkDocument(document: Json, visitor: DocumentVisitor): void {
     }
     if (!isObject(value)) return;
     for (const [key, child] of Object.entries(value)) {
-      const at = `${path}/${pointerKey(key)}`;
-      if (EVENT_KEY.test(key)) visitActions(child as Json, at, depth + 1);
-      else if (!DATA_KEYS.has(key)) visitOther(child as Json, at, depth + 1);
+      const at = `${path}/${escapeToken(key)}`;
+      if (EVENT_KEY.test(key)) {
+        visitor.event?.(child as Json, at, key);
+        visitActions(child as Json, at, depth + 1);
+      } else if (!DATA_KEYS.has(key)) visitOther(child as Json, at, depth + 1);
     }
   };
 
@@ -140,14 +119,14 @@ export function walkDocument(document: Json, visitor: DocumentVisitor): void {
     return;
   }
   for (const [key, child] of Object.entries(document)) {
-    const at = `/${pointerKey(key)}`;
+    const at = `/${escapeToken(key)}`;
     if (key === "body") visitNode(child as Json, at, 1);
     else if (key === "components" && isObject(child)) {
       for (const [name, def] of Object.entries(child)) {
-        if (isObject(def)) visitNode(def.body as Json, `${at}/${pointerKey(name)}/body`, 3);
+        if (isObject(def)) visitNode(def.body as Json, `${at}/${escapeToken(name)}/body`, 3);
       }
     } else if (key === "actions" && isObject(child)) {
-      for (const [name, list] of Object.entries(child)) visitActions(list as Json, `${at}/${pointerKey(name)}`, 2);
+      for (const [name, list] of Object.entries(child)) visitActions(list as Json, `${at}/${escapeToken(name)}`, 2);
     } else if (key === "state" || key === "data") continue;
     else visitOther(child as Json, at, 1);
   }
@@ -171,17 +150,17 @@ export function checkTypes(
       out.push({
         path: `${path}/type`,
         kind: "action",
-        message: `アクションの type「${type}」は組み込みにも${where}にも無い${suggestion(type, BUILTIN_ACTIONS)}。アプリが受けなければ何もしない（アプリの処理は custom と name で書く）`,
+        message: `アクションの type「${type}」は組み込みにも${where}にも無い${actionHint(type, BUILTIN_ACTIONS)}。アプリが受けなければ何もしない（アプリの処理は custom と name で書く）`,
       });
     },
     node: (value, path) => {
       const type = value.type as string;
-      if (type.startsWith("@component/") || BUILTIN_COMPONENTS.has(type) || appComponents?.has(type)) return;
+      if (componentName(type) !== null || BUILTIN_COMPONENTS.has(type) || appComponents?.has(type)) return;
       const where = appComponents ? "アプリの部品（--components）" : "アプリの部品（--components で渡す）";
       out.push({
         path: `${path}/type`,
         kind: "component",
-        message: `部品の type「${type}」は組み込みにも${where}にも無い${suggestion(type, BUILTIN_COMPONENTS)}。アプリが登録していなければ描かれない`,
+        message: `部品の type「${type}」は組み込みにも${where}にも無い${componentHint(type, BUILTIN_COMPONENTS)}。アプリが登録していなければ描かれない`,
       });
     },
   });

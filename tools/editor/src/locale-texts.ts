@@ -4,10 +4,13 @@
 // 配信には元と同じ形の JSON として置く（tools/hosting の札 `_locale.<元の札>@<言語タグ>`）。
 // 訳したときの原文は翻訳の画面の訳の表（translate.ts）が持つ。ここは文言の集め方と、表の無い版から訳を読み直す道具。
 
-import { isObject, type Json, type JsonObject } from "./json.ts";
+import { libraryLabel } from "./component-labels.ts";
+import { appLabel } from "./app-skeleton.ts";
+import { isObject, isUnseenFiller, type Json, type JsonObject } from "./json.ts";
 import { itemTextKeys } from "./item-texts.ts";
-import { segments } from "./sample.ts";
+import { segments } from "./embedded-text.ts";
 import { allTexts, skeletonOf, withWrittenText } from "./written-texts.ts";
+import { componentName } from "./component-type.ts";
 
 /** 訳す文言を持つキー（部品の props・画面のバー・アクションの文言）。 */
 const TEXT_KEYS = new Set([
@@ -15,6 +18,9 @@ const TEXT_KEYS = new Set([
   "confirmLabel", "cancelLabel", "badge", "caption", "helperText", "errorText", "emptyText",
   "alt", "leftLabel", "rightLabel", "valuePrefix", "valueSuffix",
 ]);
+
+/** 画面を閉じる前の確認（`navigation.confirmLeave`）のボタンの文字。ほかの所では文字と限らない名前なので、この中だけで見る。 */
+const LEAVE_KEYS = new Set(["leave", "stay"]);
 
 /** 訳さない所（式の名前・データ・状態の初めの値・アクションの名前など、文言でない値が入るキー）。 */
 const SKIP_KEYS = new Set(["state", "data", "request", "params", "env", "route", "id", "key", "bind", "type", "url", "src", "icon", "style", "name", "value", "visible", "format", "locale", "argTypes"]);
@@ -24,7 +30,7 @@ const SKIP_KEYS = new Set(["state", "data", "request", "params", "env", "route",
  * 「見出しの上の小さな文字」「添え書き」などが訳の一覧に出ず、訳した画面に日本語が残る。
  * 知らない名前は、日本語が入っていても集めない（部品の中で比べる・探すのに使う値を訳すと、言語の版だけ動かなくなる）。
  */
-const ARG_TEXT_KEYS = new Set(["eyebrow", "note", "heading", "body", "button", "cta", "tagline", "season", "added"]);
+const ARG_TEXT_KEYS = new Set(["eyebrow", "note", "heading", "body", "button", "cta", "tagline", "season", "added", "question", "answer"]);
 const ARG_TEXT_ENDING = /[a-z](Title|Text|Note|Label|Message|Caption|Heading|Placeholder)$/;
 
 /** キーの値が文言（お客さんに見える文字）か。inArgs は部品に渡す値の中か。URL・データの置き場所などは文言でない。 */
@@ -65,6 +71,9 @@ function unnamedTexts(node: JsonObject, props: JsonObject): Found[] {
       }
       case "chart":
         return [...list("items").flatMap((item, i) => textsAt(item, props.label, ["items", i])), ...list("series").flatMap((line, i) => textsAt(line, "name", ["series", i]))];
+      case "picker":
+        // 選択肢は、label が無ければ value がそのまま見える。value は選んだ印なので訳さず、label を足す場所として集める。
+        return props.labelKey !== undefined ? [] : list("options").flatMap((option, i) => (isObject(option) && (option.label ?? null) === null && typeof option.value === "string" ? [{ path: ["options", i, "label"], value: option.value }] : []));
       case "calendar":
         return isObject(props.labels) ? Object.entries(props.labels).map(([day, value]) => ({ path: ["labels", day], value })) : [];
       default: {
@@ -96,7 +105,9 @@ function spaced(text: string): { before: string; text: string; after: string } {
 
 /** 文書の、spot と同じ場所の文字（言語の版から訳を読む）。同じ形の式でなければ undefined。 */
 export function readSpot(document: Json, spot: TextSpot): string | undefined {
-  const value = at(document, spot.path);
+  const [last, , options] = spot.path.slice(-3).reverse();
+  // label の無い選択肢は、value が見える文字（unnamedTexts）。
+  const value = at(document, spot.path) ?? (last === "label" && options === "options" ? at(document, [...spot.path.slice(0, -1), "value"]) : undefined);
   if (typeof value !== "string") return undefined;
   if (spot.part === undefined) return value;
   if (skeletonOf(value) !== spot.shape) return undefined;
@@ -160,16 +171,19 @@ export function textSpots(document: Json, accept: (text: string) => boolean = is
       value.forEach((item, index) => walk(item, [...path, index], key, inArgs));
       return;
     }
-    if (!isObject(value)) return;
+    if (!isObject(value) || isUnseenFiller(value)) return;
     // 名前がキーで決まらない文言。キーで分かるもの（title など）は下でも見つかるので、同じ場所は 1 度だけ集める。
     const own = isObject(value.props) ? unnamedTexts(value, value.props) : [];
+    // 開く画面に渡す題（`params.title`）は、開いた先の上の帯や見出しに出る。ほかの値は、探す言葉・分類の印かもしれないので集めない。
+    if (value.type === "navigate" && isObject(value.params) && typeof value.params.title === "string") walk(value.params.title, [...path, "params", "title"], "title", false);
     for (const spot of own) walk(spot.value, [...path, "props", ...spot.path], "text", inArgs);
-    const component = typeof value.type === "string" && value.type.startsWith("@component/");
+    const component = componentName(value.type) !== null;
     for (const [name, child] of Object.entries(value)) {
       if (SKIP_KEYS.has(name)) continue;
       // グラフの `label` は、項目の名前を引くキー（見える文字ではない）。訳すと名前が出なくなる。
       if (name === "label" && chart) continue;
-      walk(child, [...path, name], name, inArgs || (name === "args" && (component || (path.length === 2 && path[0] === "components"))), name === "props" && value.type === "chart");
+      const leave = path.length === 2 && path[0] === "navigation" && path[1] === "confirmLeave" && LEAVE_KEYS.has(name);
+      walk(child, [...path, name], leave ? "text" : name, inArgs || (name === "args" && (component || (path.length === 2 && path[0] === "components"))), name === "props" && value.type === "chart");
     }
   };
   walk(document, [], null, false);
@@ -267,7 +281,7 @@ export function localeLabel(tag: string): string {
 
 /** 言語の版の元の札を、公開の窓の札の名前（release.ts の entryLabel）と同じ言葉で読む名前にする（画面「home」・アプリ全体の設定「shop」・店の共通のコンポーネント「shop」）。 */
 export function localeBaseLabel(base: string): string {
-  if (base.startsWith("_app.")) return `アプリ全体の設定「${base.slice("_app.".length)}」`;
-  if (base.startsWith("_components.")) return `店の共通のコンポーネント「${base.slice("_components.".length)}」`;
+  if (base.startsWith("_app.")) return appLabel(base.slice("_app.".length));
+  if (base.startsWith("_components.")) return libraryLabel(base.slice("_components.".length));
   return `画面「${base}」`;
 }

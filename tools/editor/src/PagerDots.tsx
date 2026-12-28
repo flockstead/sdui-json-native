@@ -22,10 +22,6 @@ export function PagerDots({ count, page, active, idle, onTurn }: { count: number
               event.stopPropagation();
               onTurn(i);
             }}
-            // Enter を「1 つ内側の部品へ」の操作に取られないようにする。
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") event.stopPropagation();
-            }}
             // 点は小さいので、見た目を変えずに押せる所だけ広げる（管理画面のボタンの見た目も付けない）。
             style={{ all: "unset", padding: 4, margin: -4, cursor: "pointer", pointerEvents: "auto" }}
           >

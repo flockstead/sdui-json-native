@@ -2,10 +2,12 @@
 // 計算済みの grid-template-columns（px の並び）と描いた箱から、セルが列の幅いっぱいに伸びているか、中身なりの幅か、
 // 列の組がどこに寄せてあるか（justify-content）を決める。
 
-import type { FigmaPrimaryAlign } from "./layout-tree.ts";
+import type { FigmaNode, FigmaPrimaryAlign } from "./layout-tree.ts";
 import type { SnapshotBox } from "./html-snapshot-types.ts";
-import { bounds, crossAlign, mainAlign } from "./html-geometry.ts";
-import { border, innerWidth, px } from "./html-style.ts";
+import { crossAlign, mainAlign } from "./html-align.ts";
+import { bounds, fillsInside } from "./html-geometry.ts";
+import { hugSingleLineTexts } from "./html-text-fit.ts";
+import { border, cssGap, innerWidth, px } from "./html-style.ts";
 
 type Rect = Pick<SnapshotBox, "x" | "y" | "width" | "height">;
 
@@ -37,11 +39,6 @@ function justifyOf(box: SnapshotBox): string {
 /** 列の組を右へ寄せる値か（Chromium は flex-end を flow-end と返すことがある）。 */
 const END = /^(end|flex-end|flow-end|right)$/;
 
-/** 列の間の空き（column-gap。normal は 0）。 */
-function columnGap(box: SnapshotBox): number {
-  return px(box.style["column-gap"]) ?? 0;
-}
-
 /** 列の組が占める幅（列の幅と間の空きの和）。 */
 function tracksWidth(tracks: readonly number[], gap: number): number {
   return tracks.reduce((a, b) => a + b, 0) + gap * Math.max(0, tracks.length - 1);
@@ -59,13 +56,13 @@ export function packedGrid(box: SnapshotBox): boolean {
   if (tracks === null) return false;
   const justify = justifyOf(box);
   if (justify !== "center" && !END.test(justify)) return false;
-  return innerWidth(box) - tracksWidth(tracks, columnGap(box)) > EPSILON;
+  return innerWidth(box) - tracksWidth(tracks, cssGap(box)) > EPSILON;
 }
 
 /** 列の組の左の端（justify-content で寄せた分を足す。space-* は列の間が広がるので null）。 */
 function tracksLeft(box: SnapshotBox, tracks: readonly number[]): number | null {
   const left = box.x + (px(box.style["padding-left"]) ?? 0) + border(box.style, "left");
-  const free = innerWidth(box) - tracksWidth(tracks, columnGap(box));
+  const free = innerWidth(box) - tracksWidth(tracks, cssGap(box));
   const justify = justifyOf(box);
   if (free <= EPSILON || /^(normal|stretch|start|flex-start|left)$/.test(justify)) return left;
   if (justify === "center") return left + free / 2;
@@ -73,15 +70,20 @@ function tracksLeft(box: SnapshotBox, tracks: readonly number[]): number | null 
   return null;
 }
 
-/**
- * grid のセルの「列の領域」の幅。セルの左の端が入る列から、右の端が入る列までの幅（間の空きを含む）。読めなければ null。
- */
+/** grid のセルの「列の領域」の幅（{@link gridArea}）。読めなければ null。 */
 export function gridAreaWidth(cell: Rect, grid: SnapshotBox): number | null {
+  return gridArea(cell, grid)?.width ?? null;
+}
+
+/**
+ * grid のセルの「列の領域」。セルの左の端が入る列から、右の端が入る列まで（間の空きを含む）。読めなければ null。
+ */
+function gridArea(cell: Rect, grid: SnapshotBox): { x: number; width: number } | null {
   const tracks = gridTracks(grid);
   if (tracks === null) return null;
   const left = tracksLeft(grid, tracks);
   if (left === null) return null;
-  const gap = columnGap(grid);
+  const gap = cssGap(grid);
   const starts: number[] = [];
   let x = left;
   for (const w of tracks) {
@@ -93,7 +95,62 @@ export function gridAreaWidth(cell: Rect, grid: SnapshotBox): number | null {
   const first = lastStart(cell.x + EPSILON);
   const last = lastStart(cell.x + cell.width - EPSILON);
   if (first < 0 || last < first) return null;
-  return starts[last]! + tracks[last]! - starts[first]!;
+  return { x: starts[first]!, width: starts[last]! + tracks[last]! - starts[first]! };
+}
+
+type Kid = { box: SnapshotBox; node: FigmaNode };
+
+/**
+ * 何列もある grid の、列より狭く描いた子（真ん中・右に寄せたボタン、幅の上限で止まった札）を、列の幅の枠で包んで寄せる。包まないと、列の残りが
+ * 子の間の決まった空きになり、幅の違う端末で子が列からずれる。列の組を寄せた grid・枠からはみ出す grid・ほかの子と重なる子はそのまま。
+ */
+export function fillTracks(kids: readonly Kid[], grid: SnapshotBox, made: (node: FigmaNode, box: SnapshotBox) => void): Kid[] {
+  const tracks = isGrid(grid) ? gridTracks(grid) : null;
+  if (tracks === null || tracks.length < 2 || kids.length < 2 || packedGrid(grid) || overflowingGrid(grid)) return [...kids];
+  return kids.map((kid) => {
+    const { box, node } = kid;
+    const area = gridArea(box, grid);
+    if (area === null) return kid;
+    const left = box.x - area.x;
+    const right = area.width - left - box.width;
+    if (left < -EPSILON || right < -EPSILON || (left <= EPSILON && right <= EPSILON)) return kid;
+    const over = (other: SnapshotBox): boolean => other !== box && other.x < area.x + area.width - 1 && other.x + other.width > area.x + 1 && other.y < box.y + box.height - 1 && other.y + other.height > box.y + 1;
+    if (kids.some((other) => over(other.box))) return kid;
+    const align = left <= EPSILON ? "MIN" : right <= EPSILON ? "MAX" : Math.abs(left - right) <= EPSILON ? "CENTER" : undefined;
+    const cell: SnapshotBox = { tag: "div", name: `${grid.name} のマス`, kind: "element", x: area.x, y: box.y, width: area.width, height: box.height, style: { display: "block" }, children: [box] };
+    // 列の決め方は、読み取りにあればそれで、無ければ、同じ幅の列をちょうど埋めたほかの子から分かる。
+    const track = box.written?.track;
+    if (track !== undefined) cell.written = track === "fraction" ? { width: "ratio", track } : { track };
+    else if (kids.some((other) => other.box.written?.width === "ratio" && Math.abs(other.box.width - area.width) < 1)) cell.written = { width: "ratio" };
+    const frame: FigmaNode = { type: "FRAME", name: cell.name, width: area.width, height: box.height, layoutMode: "VERTICAL", counterAxisAlignItems: align ?? "MIN", layoutSizingHorizontal: "HUG", layoutSizingVertical: "HUG", children: [node] };
+    const margin = (side: "left" | "right"): number => px(box.style[`margin-${side}`]) ?? 0;
+    // 左右の margin の分だけ狭いセルは、列いっぱいに伸びる。
+    const stretched = (margin("left") > 0 || margin("right") > 0) && Math.abs(left - margin("left")) <= EPSILON && Math.abs(right - margin("right")) <= EPSILON && node.layoutSizingHorizontal !== "FIXED" && box.written?.width !== "fixed";
+    if (stretched) node.layoutSizingHorizontal = "FILL";
+    // 1 行で描いた文字は中身なり（隣の行の高さまで伸びた箱は、何行かの文字とみなして描いた幅に決めている）。端末の字が少し広いだけで折れないように。
+    else if (node.type === "TEXT" && box.textLines === 1 && box.written?.width !== "fixed") node.layoutSizingHorizontal = "HUG";
+    // 中に幅いっぱいの孫を持つ中身なりの子は、列の幅まで広がるので、1 行の文字だけなら文字ごと中身なりに、ほかは描いた幅に決める。
+    else if (node.layoutSizingHorizontal === "HUG" && fillsInside(node).length > 0 && (!hugSingleLineTexts(node, align === "CENTER") || fillsInside(node).length > 0)) {
+      node.layoutSizingHorizontal = "FIXED";
+      node.width = box.width;
+    }
+    if (stretched || align === undefined) frame.paddingLeft = Math.round(left);
+    if (stretched) frame.paddingRight = Math.round(right);
+    made(frame, cell);
+    return { box: cell, node: frame };
+  });
+}
+
+/**
+ * 列の決め方を読んだ grid（fr の列がある）のセルの幅を、列のとおりにする：fr の列は残りを取り（比は html-weights.ts）、px と、何行もある grid の
+ * 中身なりの列は、右の端まで届いても描いた幅。決め方の分からないセルが混じれば、そのまま。
+ */
+export function trackCells(cells: readonly Kid[]): void {
+  if (cells.some((k) => k.box.written?.track === undefined) || !cells.some((k) => k.box.written?.track === "fraction")) return;
+  for (const { box, node } of cells) {
+    node.layoutSizingHorizontal = box.written!.track === "fraction" ? "FILL" : "FIXED";
+    if (node.layoutSizingHorizontal === "FIXED") node.width = box.width;
+  }
 }
 
 /**
@@ -107,6 +164,8 @@ export function hugsInGrid(cell: Rect | SnapshotBox, grid: SnapshotBox, gridPare
   // 何行もある寄せた grid は、行をまたいで列をそろえるため列の幅に固める（左の空きは packedInset）。
   if (oneRow && packedGrid(grid)) return true;
   if (gridParent !== null && packedGrid(gridParent) && tracksWidthFills(grid)) return true;
+  // 残りを fr の列が取る grid の、中身なりの列（値段・矢印）。何行もあれば列をそろえるため、描いた幅のまま。
+  if (oneRow && "written" in cell && cell.written?.track === "content") return true;
   const area = gridAreaWidth(cell, grid);
   // セルの左右の margin は列の領域の中の空き（margin のあるセルも列いっぱいに伸びる）。
   const margins = "style" in cell ? Math.max(0, px(cell.style["margin-left"]) ?? 0) + Math.max(0, px(cell.style["margin-right"]) ?? 0) : 0;
@@ -127,7 +186,7 @@ export function packedInset(box: SnapshotBox): number {
 /** 列の組がちょうど中身の幅に収まる（中身なりの大きさの grid）。 */
 function tracksWidthFills(box: SnapshotBox): boolean {
   const tracks = gridTracks(box);
-  return tracks !== null && Math.abs(innerWidth(box) - tracksWidth(tracks, columnGap(box))) <= EPSILON;
+  return tracks !== null && Math.abs(innerWidth(box) - tracksWidth(tracks, cssGap(box))) <= EPSILON;
 }
 
 /**
@@ -144,5 +203,5 @@ export function gridAlign(boxes: readonly Rect[], grid: SnapshotBox): FigmaPrima
 export function overflowingGrid(box: SnapshotBox): boolean {
   if (!isGrid(box)) return false;
   const tracks = gridTracks(box);
-  return tracks !== null && tracks.length > 1 && tracksWidth(tracks, columnGap(box)) > innerWidth(box) + 8;
+  return tracks !== null && tracks.length > 1 && tracksWidth(tracks, cssGap(box)) > innerWidth(box) + 8;
 }

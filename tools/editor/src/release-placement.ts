@@ -4,6 +4,7 @@
 // - `menu`: 効くのは button・icon だけ（仕様 13.5 節の menu）。ほかの部品に書くと、空の配列でも読まない。
 // - 項目のある `menu` を持つ button・icon の `onTap`・`onLongPress`: 押すとメニューが開き、列は走らない。
 // - `swipeActions`: 効くのは縦の list の template のルートだけ（14.1 節）。grid・横の list・scroll の子などでは何もしない。部品の中身のルートには書けない。
+// - `template`: 繰り返す `items` が無いと 1 つも描かれない（14.1 節・13 節の並びの繰り返し）。
 // - `onRefresh`: 横の list・scroll では引っ張れない（14.1 節）。
 // - `zoomable: true` の image の `onTap`・`onLongPress`: 押す操作は拡大に使うので走らない（13 節の image の拡大）。
 // - 締め切りのイベント: `expiresAt` だけで `onExpire` が無い（空）・`onExpire` だけで `expiresAt` が無いノードは、何も起きない（1.1 節）。
@@ -17,23 +18,24 @@
 //
 // 式で書いた値（axis が `${…}` など）は決められないので見ない。React に触れない。
 
-import { isObject, type Json } from "./json.ts";
+import { escapeToken, isObject, type Json } from "./json.ts";
+import { axisOf } from "./release-scroll-places.ts";
 import { walkDocument } from "./release-types.ts";
 import { parseStatePath } from "./screen-doc.ts";
+import { componentName } from "./component-type.ts";
 
 export interface PlacementIssue {
   path: string;
   message: string;
 }
 
+/** `items` の項目ごとに `template` を描く部品。 */
+const REPEATS = new Set(["list", "grid", "pager", "swipeCards", "stack", "column", "row"]);
 const MENU_TYPES = new Set(["button", "icon"]);
 /** progress の絵の大きさ（仕様 13 節。円の直径とバーの高さ）。 */
 const RING_SIZE = 40;
 const BAR_HEIGHT = 4;
 const COMPONENT_NODE_KEYS = new Set(["type", "args", "id", "visible", "sticky", "transition", "appear", "swipeActions"]);
-const PREFIX = "@component/";
-
-const pointerKey = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");
 
 /** JSON Pointer の場所の値（無ければ undefined）。 */
 function at(document: Json, pointer: string): Json | undefined {
@@ -47,27 +49,19 @@ function at(document: Json, pointer: string): Json | undefined {
   return value;
 }
 
-/** props.axis の値（書いていなければ vertical、式なら null）。 */
-function axisOf(node: Readonly<Record<string, Json>>): string | null {
-  const axis = isObject(node.props) ? node.props.axis : undefined;
-  if (axis === undefined || axis === null) return "vertical";
-  if (typeof axis !== "string" || axis.includes("${")) return null;
-  return axis;
-}
-
 /** 画面ドキュメント（か骨格・部品の束）の中の、書いても効かない所のキーを返す。 */
 export function checkPlacement(document: Json): PlacementIssue[] {
   const issues: PlacementIssue[] = [];
   walkDocument(document, {
     node: (node, path) => {
       const type = node.type as string;
-      if (type.startsWith(PREFIX)) {
+      if (componentName(type) !== null) {
         for (const key of Object.keys(node)) {
           if (COMPONENT_NODE_KEYS.has(key)) continue;
-          issues.push({ path: `${path}/${pointerKey(key)}`, message: `部品を使うノードに ${key} は書けない（読まない。部品の中身に書くか、args で渡す）` });
+          issues.push({ path: `${path}/${escapeToken(key)}`, message: `部品を使うノードに ${key} は書けない（読まない。部品の中身に書くか、args で渡す）` });
         }
       }
-      if (node.menu !== undefined && node.menu !== null && !type.startsWith(PREFIX)) {
+      if (node.menu !== undefined && node.menu !== null && componentName(type) === null) {
         if (!MENU_TYPES.has(type)) {
           issues.push({ path: `${path}/menu`, message: `menu は button・icon だけに効く（${type} では読まない）` });
         } else if (Array.isArray(node.menu) && node.menu.length > 0) {
@@ -80,11 +74,14 @@ export function checkPlacement(document: Json): PlacementIssue[] {
         const where = swipeActionsPlace(document, path);
         if (where !== null) issues.push({ path: `${path}/swipeActions`, message: where });
       }
-      if (!type.startsWith(PREFIX)) {
+      if (componentName(type) === null) {
         const deadline = node.expiresAt !== undefined && node.expiresAt !== null;
         const run = Array.isArray(node.onExpire) ? node.onExpire.length > 0 : node.onExpire !== undefined && node.onExpire !== null;
         if (deadline && !run) issues.push({ path: `${path}/expiresAt`, message: "expiresAt があるが onExpire が無い（締め切りに達しても何も起きない）" });
         if (run && !deadline) issues.push({ path: `${path}/onExpire`, message: "onExpire があるが expiresAt が無い（いつまでも走らない）" });
+      }
+      if (REPEATS.has(type) && isObject(node.template) && ((isObject(node.props) ? node.props.items : null) ?? null) === null) {
+        issues.push({ path: `${path}/template`, message: `items の無い ${type} の template は 1 つも描かれない（props.items に繰り返す配列を書く）` });
       }
       if (node.onRefresh !== undefined && (type === "list" || type === "scroll") && axisOf(node) === "horizontal") {
         issues.push({ path: `${path}/onRefresh`, message: `横の ${type} の onRefresh は走らない（引っ張って更新は縦だけ）` });

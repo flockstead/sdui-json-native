@@ -26,26 +26,14 @@ internal object SvgPathData {
         val ok: Boolean,
     )
 
+    /** 命令（大文字）ごとの、続く数の個数。Z は数を取らない。 */
+    private val ARGUMENTS = mapOf('M' to 2, 'L' to 2, 'H' to 1, 'V' to 1, 'C' to 6, 'S' to 4, 'Q' to 4, 'T' to 2, 'A' to 7)
+
     fun parse(d: String): Result {
         val sc = SvgScanner(d)
-        val out = ArrayList<PathSegment>()
-        var cx = 0.0
-        var cy = 0.0
-        var startX = 0.0
-        var startY = 0.0
-        // 直前の 3 次曲線の 2 つ目の制御点と、2 次曲線の制御点（S・T の折り返しに使う）。
-        var lastCubic: Pair<Double, Double>? = null
-        var lastQuad: Pair<Double, Double>? = null
+        val pen = Pen()
+        val out = pen.out
         var command: Char? = null
-        var closed = false
-
-        fun moveIfClosed() {
-            if (closed) {
-                out.add(MoveTo(startX, startY))
-                closed = false
-            }
-        }
-
         sc.skipSpace()
         while (!sc.atEnd) {
             val c = sc.peek() ?: break
@@ -55,134 +43,21 @@ internal object SvgPathData {
                 sc.i++
                 sc.skipSpace()
                 if (c == 'Z' || c == 'z') {
-                    if (out.isNotEmpty()) {
-                        out.add(Close)
-                        cx = startX
-                        cy = startY
-                        closed = true
-                    }
-                    lastCubic = null
-                    lastQuad = null
-                    sc.skipSpace()
+                    pen.close()
                     continue
                 }
-            } else if (command == null || command == 'Z' || command == 'z') {
-                return Result(out, false)
             }
-            val cmd = command
-            if (out.isEmpty() && cmd != 'M' && cmd != 'm') return Result(out, false)
+            val cmd = command ?: return Result(out, false)
+            val name = cmd.uppercaseChar()
+            if (name == 'Z' || (out.isEmpty() && name != 'M')) return Result(out, false)
             val before = out.size
-            val relative = cmd.isLowerCase()
-            val ox = if (relative) cx else 0.0
-            val oy = if (relative) cy else 0.0
-            when (cmd.uppercaseChar()) {
-                'M' -> {
-                    val x = sc.number() ?: return Result(out, false)
-                    sc.skipCommaSpace()
-                    val y = sc.number() ?: return Result(out, false)
-                    cx = ox + x
-                    cy = oy + y
-                    startX = cx
-                    startY = cy
-                    out.add(MoveTo(cx, cy))
-                    closed = false
-                    lastCubic = null
-                    lastQuad = null
-                    // 続く数の組は直線（m なら相対の直線）。
-                    command = if (relative) 'l' else 'L'
-                }
-                'L', 'H', 'V' -> {
-                    moveIfClosed()
-                    val up = cmd.uppercaseChar()
-                    if (up == 'L') {
-                        val x = sc.number() ?: return Result(out, false)
-                        sc.skipCommaSpace()
-                        val y = sc.number() ?: return Result(out, false)
-                        cx = ox + x
-                        cy = oy + y
-                    } else if (up == 'H') {
-                        cx = ox + (sc.number() ?: return Result(out, false))
-                    } else {
-                        cy = oy + (sc.number() ?: return Result(out, false))
-                    }
-                    out.add(LineTo(cx, cy))
-                    lastCubic = null
-                    lastQuad = null
-                }
-                'C', 'S' -> {
-                    moveIfClosed()
-                    val x1: Double
-                    val y1: Double
-                    if (cmd.uppercaseChar() == 'C') {
-                        x1 = ox + (sc.number() ?: return Result(out, false))
-                        sc.skipCommaSpace()
-                        y1 = oy + (sc.number() ?: return Result(out, false))
-                        sc.skipCommaSpace()
-                    } else {
-                        val last = lastCubic
-                        x1 = if (last != null) 2 * cx - last.first else cx
-                        y1 = if (last != null) 2 * cy - last.second else cy
-                    }
-                    val x2 = ox + (sc.number() ?: return Result(out, false))
-                    sc.skipCommaSpace()
-                    val y2 = oy + (sc.number() ?: return Result(out, false))
-                    sc.skipCommaSpace()
-                    val x = ox + (sc.number() ?: return Result(out, false))
-                    sc.skipCommaSpace()
-                    val y = oy + (sc.number() ?: return Result(out, false))
-                    out.add(CubicTo(x1, y1, x2, y2, x, y))
-                    cx = x
-                    cy = y
-                    lastCubic = x2 to y2
-                    lastQuad = null
-                }
-                'Q', 'T' -> {
-                    moveIfClosed()
-                    val qx: Double
-                    val qy: Double
-                    if (cmd.uppercaseChar() == 'Q') {
-                        qx = ox + (sc.number() ?: return Result(out, false))
-                        sc.skipCommaSpace()
-                        qy = oy + (sc.number() ?: return Result(out, false))
-                        sc.skipCommaSpace()
-                    } else {
-                        val last = lastQuad
-                        qx = if (last != null) 2 * cx - last.first else cx
-                        qy = if (last != null) 2 * cy - last.second else cy
-                    }
-                    val x = ox + (sc.number() ?: return Result(out, false))
-                    sc.skipCommaSpace()
-                    val y = oy + (sc.number() ?: return Result(out, false))
-                    out.add(quad(cx, cy, qx, qy, x, y))
-                    cx = x
-                    cy = y
-                    lastQuad = qx to qy
-                    lastCubic = null
-                }
-                'A' -> {
-                    moveIfClosed()
-                    val rx = sc.number() ?: return Result(out, false)
-                    sc.skipCommaSpace()
-                    val ry = sc.number() ?: return Result(out, false)
-                    sc.skipCommaSpace()
-                    val angle = sc.number() ?: return Result(out, false)
-                    sc.skipCommaSpace()
-                    val large = sc.flag() ?: return Result(out, false)
-                    sc.skipCommaSpace()
-                    val sweep = sc.flag() ?: return Result(out, false)
-                    sc.skipCommaSpace()
-                    val x = ox + (sc.number() ?: return Result(out, false))
-                    sc.skipCommaSpace()
-                    val y = oy + (sc.number() ?: return Result(out, false))
-                    arc(out, cx, cy, rx, ry, angle, large, sweep, x, y)
-                    cx = x
-                    cy = y
-                    lastCubic = null
-                    lastQuad = null
-                }
-            }
+            if (name != 'M') pen.moveIfClosed()
+            val numbers = arguments(sc, name) ?: return Result(out, false)
+            pen.draw(name, relative = cmd.isLowerCase(), numbers)
+            // M に続く数の組は直線（m なら相対の直線）。
+            if (name == 'M') command = if (cmd == 'm') 'l' else 'L'
             // 相対の命令の足し算などで無限になったら、その命令は描かずに止める（描き手に数でない座標を渡さない）。
-            if (!cx.isFinite() || !cy.isFinite() || !finite(out, before)) {
+            if (!pen.x.isFinite() || !pen.y.isFinite() || !finite(out, before)) {
                 while (out.size > before) out.removeAt(out.size - 1)
                 return Result(out, false)
             }
@@ -190,6 +65,125 @@ internal object SvgPathData {
             if (out.size > SvgDocument.MAX_SEGMENTS) return Result(out, false)
         }
         return Result(out, true)
+    }
+
+    /** 命令 [name] に続く数を、要る個数だけ読む（A の 4・5 番目の旗は 1 か 0）。足りない・読めないなら null。 */
+    private fun arguments(
+        sc: SvgScanner,
+        name: Char,
+    ): DoubleArray? {
+        val numbers = DoubleArray(ARGUMENTS[name] ?: return null)
+        for (i in numbers.indices) {
+            if (i > 0) sc.skipCommaSpace()
+            val isFlag = name == 'A' && (i == 3 || i == 4)
+            numbers[i] = (if (isFlag) sc.flag()?.let { if (it) 1.0 else 0.0 } else sc.number()) ?: return null
+        }
+        return numbers
+    }
+
+    /** 線を描き進めるペン。今の点・区切りの始まり・直前の曲線の制御点を覚え、描いた区切りを [out] に足す。 */
+    private class Pen {
+        val out = ArrayList<PathSegment>()
+        var x = 0.0
+        var y = 0.0
+        private var startX = 0.0
+        private var startY = 0.0
+        private var closed = false
+
+        // 直前の 3 次曲線の 2 つ目の制御点と、2 次曲線の制御点（S・T の折り返しに使う）。
+        private var lastCubic: Pair<Double, Double>? = null
+        private var lastQuad: Pair<Double, Double>? = null
+
+        fun close() {
+            if (out.isNotEmpty()) {
+                out.add(Close)
+                x = startX
+                y = startY
+                closed = true
+            }
+            lastCubic = null
+            lastQuad = null
+        }
+
+        /** 閉じた後に M なしで描き始めるなら、始まりの点へ移っておく。 */
+        fun moveIfClosed() {
+            if (closed) out.add(MoveTo(startX, startY))
+            closed = false
+        }
+
+        /** 命令 1 つ分を描く。[n] は [ARGUMENTS] の個数の数。 */
+        fun draw(
+            name: Char,
+            relative: Boolean,
+            n: DoubleArray,
+        ) {
+            val ox = if (relative) x else 0.0
+            val oy = if (relative) y else 0.0
+            val cubic = lastCubic
+            val quad = lastQuad
+            lastCubic = null
+            lastQuad = null
+            when (name) {
+                'M' -> {
+                    x = ox + n[0]
+                    y = oy + n[1]
+                    startX = x
+                    startY = y
+                    out.add(MoveTo(x, y))
+                    closed = false
+                }
+                'L' -> lineTo(ox + n[0], oy + n[1])
+                'H' -> lineTo(ox + n[0], y)
+                'V' -> lineTo(x, oy + n[0])
+                'C' -> cubicTo(ox + n[0] to oy + n[1], ox + n[2] to oy + n[3], ox + n[4], oy + n[5])
+                'S' -> cubicTo(mirrored(cubic), ox + n[0] to oy + n[1], ox + n[2], oy + n[3])
+                'Q' -> quadTo(ox + n[0] to oy + n[1], ox + n[2], oy + n[3])
+                'T' -> quadTo(mirrored(quad), ox + n[0], oy + n[1])
+                'A' -> {
+                    val endX = ox + n[5]
+                    val endY = oy + n[6]
+                    arc(out, x, y, n[0], n[1], n[2], n[3] != 0.0, n[4] != 0.0, endX, endY)
+                    x = endX
+                    y = endY
+                }
+            }
+        }
+
+        /** 直前の制御点を今の点で折り返した点。無ければ今の点。 */
+        private fun mirrored(control: Pair<Double, Double>?): Pair<Double, Double> =
+            if (control == null) x to y else 2 * x - control.first to 2 * y - control.second
+
+        private fun lineTo(
+            toX: Double,
+            toY: Double,
+        ) {
+            out.add(LineTo(toX, toY))
+            x = toX
+            y = toY
+        }
+
+        private fun cubicTo(
+            c1: Pair<Double, Double>,
+            c2: Pair<Double, Double>,
+            toX: Double,
+            toY: Double,
+        ) {
+            out.add(CubicTo(c1.first, c1.second, c2.first, c2.second, toX, toY))
+            x = toX
+            y = toY
+            lastCubic = c2
+        }
+
+        private fun quadTo(
+            control: Pair<Double, Double>,
+            toX: Double,
+            toY: Double,
+        ) {
+            out.add(quad(x, y, control.first, control.second, toX, toY))
+            x = toX
+            y = toY
+            lastQuad = control
+        }
     }
 
     /** [from] から後の区切りの座標がすべて有限か。 */

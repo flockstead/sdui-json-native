@@ -5,7 +5,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.flockstead.sdui.core.document.SduiDocument
@@ -15,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * `calendar` の `labels` の文字は端末の文字の大きさに合わせて大きくなり、日の丸と重ならないように、その分だけ升が高くなる
@@ -61,5 +67,26 @@ class SduiCalendarLabelTest {
     fun withoutLabelsTheCellsKeepTheirHeight() {
         val (normal, large) = heights("{}")
         assertEquals(normal, large)
+    }
+
+    /** 幅の狭い端末で文字を 2 倍にしても、月の見出し・曜日・日が切れない（入りきらない分は縮める）。 */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun titleAndWeekdaysFitWhenTheTextIsLarge() {
+        val document = SduiDocument.parse(
+            """
+            {"version": 1, "state": {"v": "2026-09-05"},
+             "body": {"type": "calendar", "props": {"bind": "v", "today": "2026-09-01", "locale": "en"}}}
+            """,
+        )
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 2f)) { SduiView(document, Modifier.width(264.dp)) }
+        }
+        val cut = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { node ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+            layouts.firstOrNull { it.isLineEllipsized(0) || it.multiParagraph.maxIntrinsicWidth > it.layoutInput.constraints.maxWidth }?.layoutInput?.text?.text
+        }
+        assertEquals(emptyList<String>(), cut)
     }
 }

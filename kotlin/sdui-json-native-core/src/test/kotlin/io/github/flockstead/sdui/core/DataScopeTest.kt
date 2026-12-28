@@ -19,8 +19,7 @@ class DataScopeTest {
         val files = Samples.files("datascope")
         assertTrue(files.isNotEmpty(), "data scope tables are missing")
         for (file in files) {
-            val cases = Samples.load(file)["cases"]?.arrayValue ?: fail(file.name)
-            assertTrue(cases.isNotEmpty(), file.name)
+            val cases = Samples.rows(file)
             for (c in cases) {
                 val name = "${file.name}: ${c["name"]?.stringValue}"
                 val store = SduiStore()
@@ -57,8 +56,7 @@ class DataScopeTest {
             }
             // Lean の模型が決めた scope-model-random.json は owner の表を持たない（owners は scope.json だけ）。
             if (file.name == "scope-model-random.json") continue
-            val owners = Samples.load(file)["owners"]?.arrayValue ?: fail(file.name)
-            assertTrue(owners.isNotEmpty(), file.name)
+            val owners = Samples.rows(file, "owners")
             for (o in owners) {
                 val location = o["location"]?.stringValue ?: fail(file.name)
                 val keys = o["itemKeys"]?.arrayValue.orEmpty().map { it.stringValue ?: fail(file.name) }

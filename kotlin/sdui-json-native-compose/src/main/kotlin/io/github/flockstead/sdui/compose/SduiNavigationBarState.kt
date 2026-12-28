@@ -18,6 +18,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.dp
 import io.github.flockstead.sdui.core.component.SduiComponent
@@ -77,7 +78,7 @@ public class SduiNavigationBarState {
 
     /**
      * 画面の中身のスクロールを受けて [isScrolled] を決める（中の `scroll`・`list` が実際に動いた量を足し合わせる）。
-     * `scrollTo` のようにスクロールの連鎖を通らない動きは数えない。
+     * `scrollTo`・先頭に戻る動きなど、指でない動きは `SduiView` の中の並びが同じ形で伝える。
      */
     public val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
@@ -127,6 +128,7 @@ public class SduiNavigationBarState {
                     if (name != null) {
                         contentDescription = name
                         role = Role.Image
+                        heading()
                     }
                 },
             propagateMinConstraints = true,

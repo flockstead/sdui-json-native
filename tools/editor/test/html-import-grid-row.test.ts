@@ -4,9 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import type { JsonObject } from "../src/json.ts";
+import { body, box } from "./html-page.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
 const button = (t: string, x: number, width: number): SnapshotBox =>
   box({ kind: "text", tag: "a", name: "a.button", text: t, x, y: 0, width, height: 34, style: { display: "block", "background-color": "rgb(0, 160, 200)", "padding-top": "8px", "padding-bottom": "8px", "font-size": "11px", "line-height": "18px", "text-align": "center" } });
 const grid = (columns: string, children: SnapshotBox[], extra: Record<string, string> = {}): SnapshotBox =>

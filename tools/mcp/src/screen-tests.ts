@@ -3,7 +3,7 @@
 
 import type { Json } from "../../editor/src/json.ts";
 import { mergeEquivalentKeys } from "../../editor/src/json-keys.ts";
-import { parseDataContract } from "../../editor/src/release-data.ts";
+import { parseDataContract } from "../../editor/src/data-contract.ts";
 import { parseScreenDocument, ScreenDocumentError } from "../../editor/src/screen-doc.ts";
 import { describeResult } from "../../editor/src/screen-test-source.ts";
 import { runScreenTest, withContractDefaults, type ScreenTestFailure } from "../../editor/src/screen-test.ts";

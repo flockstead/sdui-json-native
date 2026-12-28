@@ -13,7 +13,7 @@ Xcode のプロジェクトでは、File > Add Package Dependencies… に `http
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/flockstead/sdui-json-native.git", from: "0.3.0"),
+    .package(url: "https://github.com/flockstead/sdui-json-native.git", from: "0.4.0"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [.product(name: "SduiNative", package: "sdui-json-native")]),
@@ -29,13 +29,42 @@ Maven Central から取ります。
 ```kotlin
 // app/build.gradle.kts
 dependencies {
-    implementation("io.github.ryusei1026:sdui-json-native-compose:0.3.0")
+    implementation("io.github.ryusei1026:sdui-json-native-compose:0.4.0")
 }
 ```
 
 まだ出していない変更は、このリポジトリの `kotlin/` を composite build で取り込むか、ローカルに公開して使えます（手順は [取り込み方と版](installation.md)）。
 
 minSdk は 24、`compileSdk` は 37 以上、Android Gradle Plugin は 9.1.0 以上、Kotlin は 2.2.0 以上です（足りないとビルドが止まります）。
+
+Compose をまだ使っていないアプリ・空のプロジェクトから始めるときは、この文書のコードが使う Compose の部品（`foundation`・`activity-compose`）と、Compose のコンパイラのプラグインも要ります。全部を書くと次の形です（`gradle.properties` には `android.useAndroidX=true` を書きます）。
+
+```kotlin
+// app/build.gradle.kts
+plugins {
+    id("com.android.application") version "9.4.0"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
+}
+
+android {
+    namespace = "com.example.hello"
+    compileSdk = 37
+    defaultConfig {
+        applicationId = "com.example.hello"
+        minSdk = 24
+        targetSdk = 37
+        versionCode = 1
+        versionName = "1.0"
+    }
+}
+
+dependencies {
+    implementation("io.github.ryusei1026:sdui-json-native-compose:0.4.0")
+    implementation(platform("androidx.compose:compose-bom:2026.08.00"))
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.activity:activity-compose:1.10.1")
+}
+```
 
 ## 2. 画面を描く
 
@@ -50,9 +79,10 @@ minSdk は 24、`compileSdk` は 37 以上、Android Gradle Plugin は 9.1.0 以
     "props": { "padding": 24, "spacing": 16 },
     "children": [
       { "type": "text", "props": { "text": "こんにちは", "fontSize": 28, "fontWeight": "bold" } },
-      { "type": "text", "props": { "text": "${state.count} 回押しました" } },
+      { "type": "text", "id": "count", "props": { "text": "${state.count} 回押しました" } },
       {
         "type": "button",
+        "id": "plus",
         "props": { "title": "押す" },
         "onTap": { "type": "setState", "path": "count", "value": "${state.count + 1}" }
       }
@@ -102,7 +132,62 @@ fun HelloScreen() {
 }
 ```
 
-これを最初の画面に置いて動かすと、文字とボタンが出て、押すたびに数が増えます。Android で画面の端まで描くアプリ（`enableEdgeToEdge()`、または `targetSdk` 35 以上）では、ステータスバーと重ならないように `Box(Modifier.safeDrawingPadding()) { HelloScreen() }` のように余白を付けて置きます。
+これを最初の画面に置いて動かすと、文字とボタンが出て、押すたびに数が増えます。iOS の空のプロジェクトなら、アプリの入口を次の形にします（Xcode が作る `ContentView` の代わりに置きます）。
+
+```swift
+import SwiftUI
+
+@main
+struct HelloApp: App {
+    var body: some Scene {
+        WindowGroup { HelloScreen() }
+    }
+}
+```
+
+Android の Activity は次の形です。先頭に自分の `package` を書き、`AndroidManifest.xml` に `android:windowSoftInputMode="adjustResize"` を付けて登録します（付けないと、キーボードを出したときに入力欄が画面の中ほどまで浮きます）。`android:theme` は、OS が付ける題のバーを消すためのものです。アプリに自分のテーマがあれば、そちらを使ってください。
+
+```xml
+<activity
+    android:name=".MainActivity"
+    android:exported="true"
+    android:theme="@android:style/Theme.Material.Light.NoActionBar"
+    android:windowSoftInputMode="adjustResize">
+    <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+    </intent-filter>
+</activity>
+```
+
+```kotlin
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            // 色を書かない文字は、端末のライト・ダークに合わせて黒・白になる。地の色も合わせる。
+            val ground = if (isSystemInDarkTheme()) Color.Black else Color.White
+            // 画面の端まで描くアプリ（targetSdk 35 以上はいつも）では、ステータスバーと重ならないように余白を付ける。
+            Box(Modifier.fillMaxSize().background(ground).safeDrawingPadding()) { HelloScreen() }
+        }
+    }
+}
+```
+
+動きは、アプリを起動しなくても確かめられます（[画面のテストを書く](check-screens.md#画面のテストを書く)。`hello.json` の `id` は、テストからその部品を指すための名前です）。
 
 ### 値を渡して描く
 
@@ -160,7 +245,7 @@ SduiConfiguration(dataFetcher = remember(api) { ApiFetcher(api) }) {
 - 取得の結果は画面の JSON（`{"version": 1, "body": …}`）を返します。パースできない応答は失敗として扱い、キャッシュに書きません。
 - 出すものが無い間は `sduiAsyncPlaceholder` / `asyncPlaceholder` の `loading`、何も出せずに失敗したら `error` を描きます。
 - キャッシュはアプリが `SduiScreenCache`（`read` / `write`）で実装します。`SduiMemoryScreenCache` はメモリだけのものです。
-- キャッシュの後に新しいドキュメントが届くと、中のビューを作り直します（`state` は初めから）。
+- キャッシュの後に新しいドキュメントが届くと、中のビューを作り直します（`state` は初めから）。利用者が入力した・押した後の画面は替えず、キャッシュにだけ書いて、次に開いたときに出します。
 
 ## 3. アプリが渡すもの
 
@@ -170,7 +255,7 @@ SduiConfiguration(dataFetcher = remember(api) { ApiFetcher(api) }) {
 
 | 役割 | iOS | Android |
 | --- | --- | --- |
-| `data` のデータソースと `request` アクションの取得 | `.sduiDataFetcher(_:)` | `dataFetcher =` |
+| `data` のデータソースと `request` アクションの取得（Android では端末の回転の後も呼ぶことがあるので、Activity やそのスコープを持たせない） | `.sduiDataFetcher(_:)` | `dataFetcher =` |
 | `navigate`・`openURL`・`back`・`track`・`alert`・`toast`・`custom` | `.sduiActionHandler(_:)` | `actionHandler =` |
 | `share`・`copy`・`haptic`・`openSettings`（処理しなければ画面が OS の標準で共有シート・クリップボード・触覚・設定画面を使う） | `.sduiActionHandler(_:)` | `actionHandler =` |
 | `requestReview`（iOS は処理しなければ画面が OS の標準で頼む。Android はストアのレビュー依頼をアプリが出す） | `.sduiActionHandler(_:)` | `actionHandler =` |
@@ -192,9 +277,10 @@ Kotlin の例で使う型は、次のパッケージにあります（Swift は 
 
 | パッケージ | 型 |
 | --- | --- |
-| `io.github.flockstead.sdui.compose` | `SduiView`・`SduiScreenView`・`SduiConfiguration`・`SduiFixedAppearance`・`currentSduiTheme`・`LocalSduiAccentColor` |
+| `io.github.flockstead.sdui.compose` | `SduiView`・`SduiScreenView`・`SduiConfiguration`・`SduiComponents`・`SduiFixedAppearance`・`currentSduiTheme`・`LocalSduiAccentColor` |
+| `io.github.flockstead.sdui.compose.navigation`（`sdui-json-native-compose-navigation` を足す） | `SduiNavigationHost`・`SduiTabHost`・`SduiNavigator`・`SduiTopAppBar` |
 | `io.github.flockstead.sdui.core` | `JsonValue` |
-| `io.github.flockstead.sdui.core.document` | `SduiDocument`・`SduiAction`・`SduiAlertStyle`・`SduiScreenCache`・`SduiMemoryScreenCache` |
+| `io.github.flockstead.sdui.core.document` | `SduiDocument`・`SduiAppDocument`・`SduiAction`・`SduiPresentation`・`SduiAlertStyle`・`SduiNavigationStack`・`SduiScreenCache`・`SduiMemoryScreenCache` |
 | `io.github.flockstead.sdui.core.action` | `SduiDataFetcher`・`SduiActionHandler`・`SduiActionResult`・`SduiError` |
 | `io.github.flockstead.sdui.core.component` | `SduiContentMode` |
 | `io.github.flockstead.sdui.core.style` | `SduiTheme`・`SduiColor` |
@@ -364,7 +450,7 @@ SduiConfiguration(issueReporter = { issue -> Log.w("SduiNative", issue.toString(
 
 ### テーマ
 
-アプリのデザインシステムの値を名前で渡すと、JSON から `@color/primary`・`@space/m`・`@typography/body`・`@style/card` で参照できます。サーバから配るときは `SduiTheme.parse` で JSON から作れます（仕様 15 節）。
+アプリのデザインシステムの値を名前で渡すと、JSON から `@color/primary`・`@space/m`・`@typography/body`・`@style/card` で参照できます。サーバから配るときは、`SduiTheme.parse(JsonValue.parse(text), report = …)`（Swift は `SduiTheme.parse(JsonValue.parse(data), report: …)`）で JSON から作れます（仕様 15 節）。`report` には読めなかった値が届きます。
 
 スタイルを付けていない `button` は、プラットフォームの標準の塗りのボタン（iOS は青地・白い文字の角丸、Android は Material の塗りのボタン）で描きます。アプリのデザインのボタンにするときは、テーマの `defaults` の `button` に自分のスタイルを指定します（空の配列なら文字だけ。仕様 15.2 節）。
 
@@ -420,8 +506,10 @@ JSON では `"background": "@color/background"` のように参照します。`S
 
 ## 4. 次に読むもの
 
+- [2 画面の小さなアプリ](small-app.md): 一覧から詳細へ移る・独自の部品・テーマを入れた、写して動くコード
 - [画面の JSON の書き方（入門）](writing-screens.md): 並べる・動かす・データを出す・移るを順に
 - [画面ドキュメント v1 の仕様](../spec/schema-v1.md): ノード・式・アクション・データソース・スタイル・コンポーネントの決まり（リファレンス）
+- [公開の前に画面を検査する](check-screens.md): 綴り違いなどを動かす前に見つけ、動きを JSON のテストで確かめる
 - [カスタムコンポーネント](custom-components.md): アプリのコンポーネントを JSON から使う
 - [アプリが受け持つこと](app-responsibilities.md): 本番のアプリで用意するもの（キャッシュの保存・同梱の画面・認証・テーマの取得・多言語・ディープリンク・公開と巻き戻し）
 - [既存のアプリから移す](migration.md): 既存の画面を 1 つずつ移す順番と、旧い実装との切り替え・配信の運用

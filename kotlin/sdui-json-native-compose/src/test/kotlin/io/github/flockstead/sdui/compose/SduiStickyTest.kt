@@ -56,16 +56,14 @@ class SduiStickyTest {
         rule.waitForIdle()
     }
 
-    private fun top(text: String): Float = rule.onNodeWithText(text).getUnclippedBoundsInRoot().top.value
-
     @Test
     fun aStickyChildStaysAtTheTop() {
         render(document("true", listOf("見出し🌏")))
-        assertEquals(100f, top("見出し🌏"), 0.5f)
+        assertEquals(100f, rule.top("見出し🌏"), 0.5f)
         scrollBy(250f)
-        assertEquals(0f, top("見出し🌏"), 0.5f)
+        assertEquals(0f, rule.top("見出し🌏"), 0.5f)
         // 本文はその下を通っている（スクロールした）。
-        assertTrue(top("行 0-1") < 100f + 40f + 60f)
+        assertTrue(rule.top("行 0-1") < 100f + 40f + 60f)
     }
 
     /** 貼り付かない（false）ときは、同じだけスクロールすると見出しも上へ出ていく（上の確かめが空振りしていない）。 */
@@ -77,7 +75,7 @@ class SduiStickyTest {
         val header = rule.onAllNodesWithText("見出し🌏").fetchSemanticsNodes()
         assertTrue("見出しがスクロールしていない: ${header.map { it.boundsInRoot }}", header.all { it.boundsInRoot.top < -50f })
         // 本文はスクロールしている。
-        assertTrue(top("行 0-3") < 100f + 40f + 180f - 50f)
+        assertTrue(rule.top("行 0-3") < 100f + 40f + 180f - 50f)
     }
 
     /** 次の貼り付く子が来ると、前の見出しは押し出され、次の見出しが上端に残る。 */
@@ -86,7 +84,7 @@ class SduiStickyTest {
         render(document("true", listOf("が", "❤️")))
         // 2 つ目の見出しは 100 + 40 + 600 = 740dp から。それより 100dp 先までスクロールする。
         scrollBy(840f)
-        assertEquals(0f, top("❤️"), 0.5f)
+        assertEquals(0f, rule.top("❤️"), 0.5f)
         rule.onNodeWithText("が").assertDoesNotExist()
     }
 
@@ -104,8 +102,8 @@ class SduiStickyTest {
         }
         render(screen("r5", animated = false))
         rule.waitForIdle()
-        assertEquals(0f, top("見出し🍰"), 0.5f)
-        assertEquals(40f, top("行 が5"), 0.5f)
+        assertEquals(0f, rule.top("見出し🍰"), 0.5f)
+        assertEquals(40f, rule.top("行 が5"), 0.5f)
     }
 
     /** 動きを付けても（500 ミリ秒かけて動く）、着いた所は同じ。描いていない遠い子へも、見積もってから合わせる。 */
@@ -119,8 +117,8 @@ class SduiStickyTest {
         }
         render(screen("r12"))
         rule.waitForIdle()
-        assertEquals(0f, top("見出し🍰"), 0.5f)
-        assertEquals(40f, top("行 が12"), 0.5f)
+        assertEquals(0f, rule.top("見出し🍰"), 0.5f)
+        assertEquals(40f, rule.top("行 が12"), 0.5f)
     }
 
     /**
@@ -139,7 +137,7 @@ class SduiStickyTest {
             ]}}""",
         )
         render(document)
-        assertEquals(100f, top("見出し"), 0.5f)
-        assertEquals(140f, top("後"), 0.5f)
+        assertEquals(100f, rule.top("見出し"), 0.5f)
+        assertEquals(140f, rule.top("後"), 0.5f)
     }
 }

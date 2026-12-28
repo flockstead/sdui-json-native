@@ -25,6 +25,11 @@ enum SduiNumberFormat {
     static let table: [String: @Sendable ([JsonValue]) -> JsonValue] = [
         "formatNumber": formatNumber,
         "formatCurrency": formatCurrency,
+        "round": { args in rounded(args) { _, first, _ in first >= 5 } },
+        "floor": { args in rounded(args) { negative, _, rest in negative && rest } },
+        "ceil": { args in rounded(args) { negative, _, rest in !negative && rest } },
+        "min": { args in extreme(args) { Swift.min($0, $1) } },
+        "max": { args in extreme(args) { Swift.max($0, $1) } },
     ]
 
     /// `formatNumber(x)`・`formatNumber(x, 小数の桁数)`。
@@ -47,6 +52,43 @@ enum SduiNumberFormat {
         let (negative, body) = format(x, fraction: known?.fraction ?? 2)
         let prefix = known.map(\.symbol) ?? code + " "
         return .string((negative ? "-" : "") + prefix + body)
+    }
+
+    /// `min`・`max`（2 つ以上の数）: いちばん小さい・大きい数。有限の数でないものがあれば `null`。0 は `0`（`-0` にしない）。
+    private static func extreme(_ args: [JsonValue], _ choose: (Double, Double) -> Double) -> JsonValue {
+        var numbers: [Double] = []
+        for v in args {
+            guard case let .number(n) = v, n.isFinite else { return .null }
+            numbers.append(n)
+        }
+        guard numbers.count >= 2 else { return .null }
+        return .number(numbers.dropFirst().reduce(numbers[0], choose) + 0)
+    }
+
+    /// `round`・`floor`・`ceil`（`x`、小数の桁数）: `formatNumber` と同じく、最短の 10 進表記の桁で丸めた数（桁数の既定は 0）。
+    ///
+    /// `up` は、残す桁の末尾を絶対値で 1 つ増やすか（負の数か、捨てる最初の桁、捨てる桁に 0 でないものがあるか）。
+    /// 丸めて 0 になった値は `0`（`-0` にしない）。有限でなくなるなら `null`。
+    private static func rounded(_ args: [JsonValue], up: (Bool, Int, Bool) -> Bool) -> JsonValue {
+        guard args.count == 1 || args.count == 2, case let .number(x) = args[0], x.isFinite else { return .null }
+        var fraction = 0
+        if args.count == 2 {
+            guard let f = digitsCount(args[1]) else { return .null }
+            fraction = f
+        }
+        let (negative, digits, point) = decimal(JsonNumberFormat.canonical(x))
+        // 残す桁の数。負なら、捨てる最初の桁は（書いていない）0。
+        let keep = point + fraction
+        if keep >= digits.count { return .number(x == 0 ? 0 : x) }
+        var whole = [0] + digits.prefix(max(keep, 0))
+        let first = keep < 0 ? 0 : digits[keep]
+        if up(negative, first, digits.dropFirst(max(keep, 0)).contains { $0 != 0 }) {
+            var none: [Int] = []
+            increment(&whole, &none)
+        }
+        if whole.allSatisfy({ $0 == 0 }) { return .number(0) }
+        guard let n = Double("\(negative ? "-" : "")\(whole.map(String.init).joined())e-\(fraction)"), n.isFinite else { return .null }
+        return .number(n)
     }
 
     /// 0〜`maxFraction` の整数の数値なら、その数。

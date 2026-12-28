@@ -4,6 +4,7 @@ import io.github.flockstead.sdui.core.JsonPath
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.expression.SduiTemplate
 import io.github.flockstead.sdui.core.style.PropReader
 import io.github.flockstead.sdui.core.style.SduiColor
@@ -20,6 +21,7 @@ import io.github.flockstead.sdui.core.style.SduiTheme
  */
 public sealed interface SduiComponent {
     /** 文字。[text] は表示する文字列（数値・bool は `${}` の埋め込みと同じ形で文字にする）。 */
+    @SduiRendererApi
     public data class Text @JvmOverloads constructor(
         val text: String,
         /**
@@ -39,6 +41,7 @@ public sealed interface SduiComponent {
      * Markdown の文字（仕様 13.7 節）と、HTML の文字（`html`。13.7.1 節）。[blocks] を縦に [spacing] あけて並べる。リンクを押すとノードの `onLink` を、
      * 一時スコープ `link` に URL の文字列を入れて実行する。
      */
+    @SduiRendererApi
     public data class Markdown(
         /** 読んだかたまりの並び。 */
         val blocks: kotlin.collections.List<SduiMarkdownBlock>,
@@ -122,6 +125,7 @@ public sealed interface SduiComponent {
      * アイコン。組み込みの名前（`schema/icons.json`）は、iOS は SF Symbols、Android は Material Symbols の絵で描く。
      * アプリは同じ名前で上書き・追加できる。知らない名前は大きさぶんの空きにして、レンダラが報告する。
      */
+    @SduiRendererApi
     public data class Icon(
         /** アイコンの名前（塗りつぶし版は末尾に `.fill`）。`null` なら何も描かず大きさぶん空ける。 */
         val name: String?,
@@ -141,6 +145,7 @@ public sealed interface SduiComponent {
     }
 
     /** ボタン。押したときは `onTap` を実行する。 */
+    @SduiRendererApi
     public data class Button(
         /** ボタンの文字。 */
         val title: String,
@@ -149,6 +154,7 @@ public sealed interface SduiComponent {
     ) : SduiComponent
 
     /** 子を縦に並べる。ノードに `template` があれば、子の代わりに [entries] の数だけ `template` を並べる（仕様 13 節「並びの繰り返し」）。 */
+    @SduiRendererApi
     public data class Column @JvmOverloads constructor(
         /** 子と子の間隔（pt / dp）。 */
         val spacing: Double,
@@ -159,6 +165,7 @@ public sealed interface SduiComponent {
     ) : SduiComponent
 
     /** 子を横に並べる。ノードに `template` があれば、子の代わりに [entries] の数だけ `template` を並べる（仕様 13 節「並びの繰り返し」）。 */
+    @SduiRendererApi
     public data class Row @JvmOverloads constructor(
         /** 子と子の間隔（pt / dp）。 */
         val spacing: Double,
@@ -176,15 +183,22 @@ public sealed interface SduiComponent {
         val lineAlignment: SduiAlignment = SduiAlignment.START,
     ) : SduiComponent {
         public companion object {
-            /** `row`・`column` が繰り返す項目の数の上限（スクロールせずに全部を描くので、`list` より小さい）。超えた分は描かない。 */
+            /** `row`・`column`・`stack` が繰り返す項目の数の上限（スクロールせずに全部を描くので、`list` より小さい）。超えた分は描かない。 */
             public const val MAX_ITEMS: Int = 100
         }
     }
 
-    /** 子を重ねる（後の子が手前）。[alignment] の既定は `TOP_START`。 */
-    public data class Stack(val alignment: SduiStackAlignment) : SduiComponent
+    /** 子を重ねる（後の子が手前）。ノードに `template` があれば、子の代わりに [entries] の数だけ `template` を重ねる（仕様 13 節「並びの繰り返し」）。 */
+    @SduiRendererApi
+    public data class Stack @JvmOverloads constructor(
+        /** 子の置き場所。既定は `TOP_START`。 */
+        val alignment: SduiStackAlignment,
+        /** 繰り返す項目（`items`・`key`。[Row.MAX_ITEMS] 個まで）。既定は空。 */
+        val entries: kotlin.collections.List<SduiListEntry> = emptyList(),
+    ) : SduiComponent
 
     /** 子のうち、[axis] の向きに中身の大きさのまま入る最初の 1 つだけを描く（どれも入らなければ最後の子。仕様 13 節）。 */
+    @SduiRendererApi
     public data class FirstFit(val axis: SduiAxis) : SduiComponent {
         public companion object {
             /** 重ねられる `firstFit` の段数（自分を含む）。これより深いものは測らず、最後の子を描いて報告する。 */
@@ -196,9 +210,11 @@ public sealed interface SduiComponent {
     }
 
     /** `column` / `row` の中で残りの場所を埋める空き。[minLength] は最小の長さ（pt / dp）で、既定は 0。 */
+    @SduiRendererApi
     public data class Spacer(val minLength: Double = 0.0) : SduiComponent
 
     /** 中身をスクロールさせる。 */
+    @SduiRendererApi
     public data class Scroll(
         /** スクロールの向き。 */
         val axis: SduiAxis,
@@ -216,6 +232,7 @@ public sealed interface SduiComponent {
     ) : SduiComponent
 
     /** 区切り線。 */
+    @SduiRendererApi
     public data class Divider(
         /** 線の太さ（pt / dp）。 */
         val thickness: Double,
@@ -224,6 +241,7 @@ public sealed interface SduiComponent {
     ) : SduiComponent
 
     /** 進み具合のバー・円（13 節）。読み上げでは、進み具合を「何パーセント」と読む（名前は `accessibilityLabel`。12.1 節）。 */
+    @SduiRendererApi
     public data class Progress(
         /** 進み具合（0〜1）。`null` なら終わりの見えない形（流れるバー・回る円）。 */
         val value: Double? = null,
@@ -236,6 +254,7 @@ public sealed interface SduiComponent {
     ) : SduiComponent
 
     /** その場に出す月のカレンダー（13.1 節）。升目・選べる日・印・押したときに書く値は [SduiCalendar.kt] の関数で決める（Swift と同じ名前）。 */
+    @SduiRendererApi
     public data class Calendar(
         val bind: JsonPath?,
         /** `true` なら始まりと終わりの 2 日を選ぶ（`bind` の値は `{"start": …, "end": …}`）。 */
@@ -276,6 +295,7 @@ public sealed interface SduiComponent {
     }
 
     /** 中身（子を横に並べたもの）を帯の中で横に流し続ける（13 節）。位置は [offset] で決め、両プラットフォームで同じにする。 */
+    @SduiRendererApi
     public class Marquee(
         speed: Double = DEFAULT_SPEED,
         /** 中身が進む向き。既定は `START`（書き始めの端へ向かう）。 */
@@ -306,6 +326,7 @@ public sealed interface SduiComponent {
     }
 
     /** QR コード（13 節）。[value] が空なら何も描かない。升目は [code]（[SduiQRCode]。空・長すぎるときは `null`）。 */
+    @SduiRendererApi
     public data class QRCode(
         val value: String,
         val errorCorrection: SduiQRCode.ErrorCorrection = SduiQRCode.ErrorCorrection.MEDIUM,
@@ -322,6 +343,7 @@ public sealed interface SduiComponent {
     }
 
     /** 1 次元のバーコード（13 節）。[value] が空なら何も描かない。線は [code]（[SduiBarcode]。空・符号にできないときは `null`）。 */
+    @SduiRendererApi
     public data class Barcode(
         val value: String,
         val format: SduiBarcode.Format = SduiBarcode.Format.CODE128,
@@ -339,6 +361,7 @@ public sealed interface SduiComponent {
     }
 
     /** 行と列のある表（13 節）。[rows] はどの行も [columns] と同じ数のセル。列の幅は [SduiTableLayout.columnWidths] で決める。 */
+    @SduiRendererApi
     public data class Table(
         val columns: kotlin.collections.List<SduiTableColumn>,
         val rows: kotlin.collections.List<kotlin.collections.List<SduiTableCell>> = emptyList(),
@@ -383,10 +406,11 @@ public sealed interface SduiComponent {
     }
 
     /** 数の並びのグラフ（13 節）。並べ方は [SduiChartLayout]。上限・既定の色と、値から導くもの（`axis`・`legend` など）は SduiChart.kt の拡張。 */
+    @SduiRendererApi
     public data class Chart(
         val variant: SduiChartVariant = SduiChartVariant.BAR, val labels: kotlin.collections.List<String>,
         val series: kotlin.collections.List<SduiChartSeries>, val stacked: Boolean = false, val min: Double? = null, val max: Double? = null,
-        val showLegend: Boolean = variant.isCircular || series.size > 1, val showGrid: Boolean = true,
+        val showsLegend: Boolean = variant.isCircular || series.size > 1, val showsGrid: Boolean = true,
         val valuePrefix: String = "", val valueSuffix: String = "", val alt: String? = null,
         /** 棒・面をグラデーションで塗るか（棒は値の端から下端へ、面は描く所の上端から下端へ薄くする）。 */
         val gradient: Boolean = false,
@@ -399,6 +423,7 @@ public sealed interface SduiComponent {
     ) : SduiComponent { public companion object }
 
     /** 紙吹雪を一度だけ舞わせる（13 節）。各片は [pieces] で決め、両プラットフォームで同じにする（乱数は [seed] から作る mulberry32）。 */
+    @SduiRendererApi
     public class Confetti(
         count: Int = DEFAULT_COUNT,
         colors: kotlin.collections.List<SduiColor> = DEFAULT_COLORS,
@@ -453,6 +478,7 @@ public sealed interface SduiComponent {
      * 読み込み中に出す、形だけの仮の表示（スケルトン。13 節）。明滅の明るさと行の幅はここで決め、両プラットフォームで同じにする。
      * [lines] は 1〜[MAX_LINES] に収める。
      */
+    @SduiRendererApi
     public class Skeleton(
         /** 形。 */
         public val shape: SduiSkeletonShape = SduiSkeletonShape.TEXT,
@@ -506,6 +532,7 @@ public sealed interface SduiComponent {
     }
 
     /** 項目を縦（横）に並べる。見えている項目だけを描く（遅延描画）。項目が無いときはスロット `empty` を描く。 */
+    @SduiRendererApi
     public data class List @JvmOverloads constructor(
         /** 描く項目。 */
         val entries: kotlin.collections.List<SduiListEntry> = emptyList(),
@@ -529,6 +556,7 @@ public sealed interface SduiComponent {
     }
 
     /** 項目を格子に並べる（縦にスクロール）。見えている項目だけを描く。 */
+    @SduiRendererApi
     public data class Grid @JvmOverloads constructor(
         /** 描く項目。 */
         val entries: kotlin.collections.List<SduiListEntry> = emptyList(),
@@ -550,13 +578,14 @@ public sealed interface SduiComponent {
      * 横にめくる、1 項目 = 1 ページの並び（14.3 節）。項目が無いときはスロット `empty` を描く。
      * 今のページは [bind] の Store の値で、めくって止まったら番号（0 から）を書いてから `onChange` を実行する。
      */
+    @SduiRendererApi
     public data class Pager(
         /** 描く項目（1 項目が 1 ページ）。 */
         val entries: kotlin.collections.List<SduiListEntry> = emptyList(),
         /** 今のページを読み書きする Store のパス（`state.` から始まる）。`null` ならレンダラの中だけで持つ。 */
         val bind: JsonPath? = null,
         /** ページの印（点）を出すか。ページが 2 つ以上のときだけ出す。 */
-        val showsIndicator: Boolean = true,
+        val showsIndicators: Boolean = true,
         /** 今でないページの点の色。 */
         val indicatorColor: SduiColor = DEFAULT_INDICATOR_COLOR,
         /** 今のページの点の色。 */
@@ -601,6 +630,7 @@ public sealed interface SduiComponent {
      * 指で左右に払って 1 枚ずつ選ぶ、重ねたカード（14.4 節）。いちばん上のカードの番号は [SduiSwipeDeck.top] で決め、払い切ったら
      * 次の番号を [bind] に書いてから `onSwipeLeft` / `onSwipeRight` を実行する。残りのカードが無ければスロット `empty` を描く。
      */
+    @SduiRendererApi
     public data class SwipeCards(
         /** 描く項目（1 項目が 1 枚）。 */
         val entries: kotlin.collections.List<SduiListEntry> = emptyList(),
@@ -620,6 +650,7 @@ public sealed interface SduiComponent {
      * `async`（データソースの状態で `content`・`loading`・`error` を出し分ける）。`props` は持たない。
      * 出し分けは [SduiAsyncPhase.of]、`source`・スロットはノードから読む。
      */
+    @SduiRendererApi
     public data object Async : SduiComponent
 
     /**
@@ -627,6 +658,7 @@ public sealed interface SduiComponent {
      * 入力のたびに [edit] で受け付けるかを決めて `SduiStore.set` で書き、その後で `onChange` を実行する。
      * 作るときは `SduiComponent.TextField(...)`（[Companion.invoke]）で、行の数をならしてから持つ（Swift の `init` と同じ）。
      */
+    @SduiRendererApi
     @ConsistentCopyVisibility
     public data class TextField private constructor(
         /** 入力を書く Store のパス（`state.` から始まる）。読めなければ `null` で、入力できない。 */
@@ -705,6 +737,29 @@ public sealed interface SduiComponent {
                 return !composing || outside
             }
 
+            /**
+             * 欄の表示 [shown] を [value] に置き換えるとき、[caret] にあったカーソルを置く所（13.1 節）。位置はどちらも UTF-16 で数える
+             * （両 OS の欄の数え方。範囲の外なら端に収める）。
+             * - カーソルの後ろの文字がそのまま残るなら、その手前（途中に打った文字を断ったとき、区切りを足したとき）。
+             * - 前の文字がそのまま残るなら、その後ろ。
+             * - 区切り（ASCII の英数字でない、空白・`-`・`,` など）だけが動いたなら、前と同じ数の文字の後ろ（電話番号の区切り直し）。
+             * - 長さが同じ（大文字・半角にした）なら同じ位置。どれでもなければ末尾。
+             */
+            public fun caret(caret: Int, shown: String, value: String): Int {
+                val place = caret.coerceIn(0, shown.length)
+                val tail = shown.substring(place)
+                val isLetter = { unit: Char -> unit !in ' '..'~' || unit in '0'..'9' || unit in 'A'..'Z' || unit in 'a'..'z' }
+                val head = shown.substring(0, place).filter(isLetter)
+                return when {
+                    value.endsWith(tail) -> value.length - tail.length
+                    value.startsWith(shown.substring(0, place)) -> place
+                    head.isNotEmpty() && value.filter(isLetter).startsWith(head) -> value.indices.filter { isLetter(value[it]) }[head.length - 1] + 1
+                    // サロゲートの間には置かない。
+                    value.length == shown.length -> if (value.getOrNull(place)?.isLowSurrogate() == true) place + 1 else place
+                    else -> value.length
+                }
+            }
+
             /** [maxLength] の上限。 */
             public const val MAX_LENGTH_CAP: Int = 10_000
 
@@ -751,6 +806,7 @@ public sealed interface SduiComponent {
     }
 
     /** オン・オフの切り替え（13.1 節）。 */
+    @SduiRendererApi
     public data class Toggle(
         /** 状態を書く Store のパス（`state.` から始まる）。読めなければ `null` で、切り替えられない。 */
         val bind: JsonPath?,
@@ -762,6 +818,8 @@ public sealed interface SduiComponent {
         val tint: SduiColor? = null,
         /** 見た目（スイッチかチェックボックスか）。 */
         val variant: SduiToggleVariant = SduiToggleVariant.SWITCH,
+        /** `true` なら `bind` の代わりに `props.value` の値を映し、選んだ値は `onChange` に渡す（仕様 13.1 節「サーバの値を映す」）。 */
+        val showsValue: Boolean = false,
     ) : SduiComponent {
         public companion object {
             /** `bind` の値から、オンかを決めます。`null` はオフ。bool 以外は `invalidProp` を [location] に報告してオフ。 */
@@ -777,6 +835,7 @@ public sealed interface SduiComponent {
     }
 
     /** 画面の中に重ねるパネル（引き出し・シート。13 節）。[bind] が開いているか、[edge] が出てくる辺。判定は `SduiPanel.kt`。 */
+    @SduiRendererApi
     public data class Panel(val bind: JsonPath?, val edge: SduiPanelEdge = SduiPanelEdge.BOTTOM) : SduiComponent { public companion object }
 
     /**
@@ -785,6 +844,7 @@ public sealed interface SduiComponent {
      * 指を離したときに 1 回だけ、動かし始めたときの値から変わっていれば実行する（[shouldRunOnChange]）。
      * 作るときは `SduiComponent.Slider(...)`（[Companion.invoke]）で、値をならしてから持つ（Swift の `init` と同じ）。
      */
+    @SduiRendererApi
     @ConsistentCopyVisibility
     public data class Slider private constructor(
         /** 値を書く Store のパス（`state.` から始まる）。読めなければ `null` で、動かせない。 */
@@ -801,6 +861,8 @@ public sealed interface SduiComponent {
         val disabled: Boolean,
         /** 選んだ所（つまみと、つまみまでの溝）の色。`null` なら OS の既定。 */
         val tint: SduiColor?,
+        /** `true` なら `bind` の代わりに `props.value` の値を映し、選んだ値は `onChange` に渡す（仕様 13.1 節「サーバの値を映す」）。 */
+        val showsValue: Boolean,
     ) : SduiComponent {
         /**
          * `bind` の値から、つまみの位置（[isRange] が偽のとき）を決めます。`null` は `min`。数値は刻みに合わせ、`min`〜`max` の外なら
@@ -857,11 +919,12 @@ public sealed interface SduiComponent {
                 isRange: Boolean = false,
                 disabled: Boolean = false,
                 tint: SduiColor? = null,
+                showsValue: Boolean = false,
             ): Slider {
                 val lower = if (min.isFinite()) min.coerceIn(-MAX_MAGNITUDE, MAX_MAGNITUDE) else 0.0
                 val upper = if (max.isFinite()) max.coerceIn(-MAX_MAGNITUDE, MAX_MAGNITUDE) else 1.0
                 return Slider(
-                    bind, unsigned(lower), unsigned(maxOf(upper, lower)), step?.takeIf { it.isFinite() && it > 0 }, isRange, disabled, tint,
+                    bind, unsigned(lower), unsigned(maxOf(upper, lower)), step?.takeIf { it.isFinite() && it > 0 }, isRange, disabled, tint, showsValue,
                 )
             }
 
@@ -888,6 +951,7 @@ public sealed interface SduiComponent {
      * 選択肢から 1 つを選ぶ（13.1 節）。選んだ選択肢の `value` を [bind] に書く。レンダラは `bind` の値から [selectedIndex] で
      * 選んでいる選択肢を決めて表示し、選ばれたら [select] で書くかを決めて書き、その後で `onChange` を実行する。
      */
+    @SduiRendererApi
     public data class Picker(
         /** 選んだ値を書く Store のパス（`state.` から始まる）。読めなければ `null` で、選べない。 */
         val bind: JsonPath?,
@@ -897,6 +961,8 @@ public sealed interface SduiComponent {
         val placeholder: String = "",
         /** `true` なら選べない。 */
         val disabled: Boolean = false,
+        /** `true` なら `bind` の代わりに `props.value` の値を映し、選んだ値は `onChange` に渡す（仕様 13.1 節「サーバの値を映す」）。 */
+        val showsValue: Boolean = false,
     ) : SduiComponent {
         /** 選択肢。[value] は選んだときに `bind` に書く値（文字列・数値・bool）、[label] は表示する文字。 */
         public data class Option(val value: JsonValue, val label: String)
@@ -935,6 +1001,7 @@ public sealed interface SduiComponent {
      * 日付を選ぶ（13.1 節）。値は `"YYYY-MM-DD"` の文字列で [bind] に書く。日付の読み書きと範囲の判定はコアで行い、
      * レンダラは年・月・日を受け渡すだけにする（端末のロケール・暦・タイムゾーンに左右されないように）。
      */
+    @SduiRendererApi
     public data class DatePicker(
         /** 選んだ日付を書く Store のパス（`state.` から始まる）。読めなければ `null` で、選べない。 */
         val bind: JsonPath?,
@@ -948,6 +1015,8 @@ public sealed interface SduiComponent {
         val disabled: Boolean = false,
         /** 選んでいる日の出し方（`format`・`locale`）。`null` なら `"YYYY-MM-DD"` のまま出す。 */
         val format: SduiDateFormat? = null,
+        /** `true` なら `bind` の代わりに `props.value` の値を映し、選んだ値は `onChange` に渡す（仕様 13.1 節「サーバの値を映す」）。 */
+        val showsValue: Boolean = false,
     ) : SduiComponent {
         /** 選んでいる日 [date] を出す文字列。[format] があればその書式で、無ければ `"YYYY-MM-DD"`。 */
         public fun display(date: SduiDate): String = format?.format(date) ?: date.toString()
@@ -1012,6 +1081,7 @@ public sealed interface SduiComponent {
     }
 
     /** 組み込みでない `type`。アプリが登録したカスタムコンポーネント（#7）で描く。 */
+    @SduiRendererApi
     public data class Unknown(val type: String) : SduiComponent
 
     public companion object {
@@ -1019,6 +1089,7 @@ public sealed interface SduiComponent {
          * [type] と評価済みの [props] から読みます。[location] は `props` の場所（`body.children.0.props`）。
          * [type] は正規化せず、コードポイントの並びで比べる。長さ・色のトークンは [theme] で値に置き換える。
          */
+        @SduiRendererApi
         public fun resolve(
             type: String,
             props: kotlin.collections.Map<String, JsonValue>,
@@ -1031,6 +1102,7 @@ public sealed interface SduiComponent {
          * [resolve] と同じ。[entrySlot] を渡すと、`list`・`grid`・`pager` の項目を、`items`・`key` が前と同じ間は
          * 作り直さずに使い回す（仕様 14.1 節）。
          */
+        @SduiRendererApi
         public fun resolve(
             type: String,
             props: kotlin.collections.Map<String, JsonValue>,

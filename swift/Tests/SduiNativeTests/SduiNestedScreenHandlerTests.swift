@@ -1,8 +1,8 @@
 #if canImport(SwiftUI)
 import Foundation
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import XCTest
-@testable import SduiNative
+@_spi(Renderer) @testable import SduiNative
 
 /// 入れ子の `SduiView` から送った `navigate` の `onResult`（仕様 1.5 節）: 捨てて開き、報告する。
 /// Kotlin の `SduiNestedResultTest` と同じことを見る。

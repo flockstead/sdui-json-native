@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.map
  * （`collectAsState()` など）は `sdui-json-native-compose` の中に閉じ込め、ここには出しません。
  * 書き込みはメインスレッドから行ってください（Swift 側の `@MainActor` と同じ前提）。
  */
+@SduiRendererApi
 public class SduiStore(
     state: JsonValue = JsonValue.Object(emptyMap()),
     env: JsonValue = JsonValue.Object(emptyMap()),
@@ -73,6 +74,12 @@ public class SduiStore(
         write(value, if (owner == null) JsonPath.of(DATA_SCOPE, source) else JsonPath.of(NODE_DATA_SCOPE, owner, source))
     }
 
+    /** [owner] のノードの `data` の結果を消します（もう使わないノード。ランタイム専用）。 */
+    internal fun removeNodeData(owner: String) {
+        val nodes = value(NODE_DATA_PATH) as? JsonValue.Object ?: return
+        if (owner in nodes.fields) write(JsonValue.Object(nodes.fields - owner), NODE_DATA_PATH)
+    }
+
     private fun write(value: JsonValue, path: JsonPath) {
         root = root.setting(value, path)
         if (batchDepth == 0) published.value = root
@@ -112,9 +119,12 @@ public class SduiStore(
          * [SduiDataScope] を通して `data.<名前>` として見える。
          */
         public const val NODE_DATA_SCOPE: String = "nodeData"
+
+        private val NODE_DATA_PATH = JsonPath.of(NODE_DATA_SCOPE)
     }
 }
 
+@SduiRendererApi
 public sealed class SduiStoreException(message: String) : Exception(message) {
     /** `state` 以外への書き込み。 */
     public data class ReadOnly(val path: JsonPath) : SduiStoreException("'$path' is read-only")

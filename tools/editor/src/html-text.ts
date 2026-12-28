@@ -2,8 +2,9 @@
 // コアの `SduiHtml` を写したもので、共有の表（schema/samples/components/html.json）で同じ結果になることを確かめる。
 // 画面の DOM に流し込まない（スクリプトを動かさず、端末と同じ読み方で描くため）。React に触れない（Node のテストで確かめる）。
 
-import { namedReference, numberedReference } from "./html-text-entities.ts";
 import { MAX_TABLE_COLUMNS, orderedRows, placeCells, type TableRow, type TableSection } from "./html-table.ts";
+import { HtmlScanner, type HtmlTag, isWhite, lower } from "./html-text-scanner.ts";
+import { address, alignOf, type HtmlAlign, integer, linkOf, pixels, stylePixels, trimmed } from "./html-text-values.ts";
 import { MAX_INLINE_SPANS } from "./inline-markdown.ts";
 
 /** 読む長さの上限（コードポイント）。 */
@@ -12,8 +13,6 @@ const MAX_DEPTH = 256;
 const MAX_INDENT = 8;
 /** 画像の枠の幅 ÷ 高さの上限（逆数が下限）。 */
 const MAX_ASPECT_RATIO = 20;
-/** `&` から `;` までの長さの上限。 */
-const MAX_REFERENCE = 32;
 
 /** 読んだ部分 1 つ。見た目の指定の無いものは undefined。 */
 export interface HtmlSpan {
@@ -37,7 +36,6 @@ export interface HtmlTableCell {
   align: HtmlAlign | null;
   spans: HtmlSpan[];
 }
-export type HtmlAlign = "start" | "center" | "end";
 
 /** 字下げを除いたかたまり。 */
 type Body =
@@ -51,12 +49,6 @@ type Body =
 /** 読んだかたまり 1 つ。`indent` は字下げの段（0 なら字下げなし）。 */
 export type HtmlBlock = { indent: number } & Body;
 
-/** 中を文字のまま読み、丸ごと捨てるタグ。 */
-const RAW = new Set(["script", "style", "title", "textarea", "iframe", "noembed", "noframes", "xmp"]);
-/** 中のタグごと捨てるタグ。 */
-const DROPPED = new Set(["svg", "math", "template", "object", "applet", "select", "datalist", "video", "audio", "canvas"]);
-/** 中身を持たないタグ（`br`・`hr`・`img` は別に読む）。 */
-const VOID = new Set(["meta", "link", "input", "wbr", "col", "area", "base", "embed", "param", "source", "track"]);
 /** 前後で段落を切るタグ。 */
 const BLOCKS = new Set(
   (
@@ -99,6 +91,20 @@ const MARKS: ReadonlyMap<string, Omit<HtmlSpan, "text">> = new Map<string, Omit<
 ]);
 
 type Look = Omit<HtmlSpan, "text">;
+
+/** 開いたままのタグ。`before` は開く前の様子。 */
+interface Frame {
+  name: string;
+  block: boolean;
+  before: State;
+}
+
+/** タグ `name` の中の文字の見た目。`link` は `a` のときだけ使う。 */
+function dressed(look: Look, name: string, link: string | undefined): Look {
+  if (name !== "a") return { ...look, ...MARKS.get(name) };
+  const { link: _, ...rest } = look;
+  return link === undefined ? rest : { ...rest, link };
+}
 interface ListState {
   ordered: boolean;
   next: number;
@@ -153,106 +159,18 @@ interface ListDraft {
 
 const sameLook = (a: Look, b: Look): boolean =>
   a.bold === b.bold && a.italic === b.italic && a.strike === b.strike && a.underline === b.underline && a.code === b.code && a.link === b.link;
-const isLetter = (c: string | undefined): boolean => c !== undefined && /^[a-zA-Z]$/.test(c);
-/** HTML の空白（全角の空白・改行しない空白は文字のまま残す）。 */
-const isWhite = (c: string | undefined): boolean => c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\f";
-const lower = (text: string): string => text.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
 const isHeading = (name: string): boolean => /^h[1-6]$/.test(name);
-
-/** URL の前後の空白と、中のタブ・改行を外す（ブラウザと同じ）。`//` で始まれば `https:` を足す。 */
-function address(text: string): string {
-  // 長い空白でも後戻りしないように、手で外す。
-  let from = 0;
-  let to = text.length;
-  while (from < to && text.charCodeAt(from) <= 0x20) from++;
-  while (to > from && text.charCodeAt(to - 1) <= 0x20) to--;
-  const url = text.slice(from, to).replace(/[\t\n\r]/g, "");
-  return url.startsWith("//") ? `https:${url}` : url;
-}
-
-/** `href`。空・スクリプトを動かす URL はリンクにしない。 */
-function linkOf(href: string | undefined): string | undefined {
-  if (href === undefined) return undefined;
-  const url = address(href);
-  const scheme = url.includes(":") ? lower(url.slice(0, url.indexOf(":"))) : "";
-  return url === "" || scheme === "javascript" || scheme === "vbscript" || scheme === "data" ? undefined : url;
-}
-
-/** `start`・`value` の整数（後ろの文字は捨てる）。読めない・10 桁以上は null。 */
-function integer(text: string | undefined): number | null {
-  const digits = /^[ \t\n\r\f]*([-+]?)(\d+)/.exec(text ?? "");
-  if (digits === null || (digits[2] ?? "").length > 9) return null;
-  const n = Number(digits[2]);
-  return digits[1] === "-" && n !== 0 ? -n : n;
-}
-
-/** `style` の `width: 100px` のように、px で書いた大きさ（小数は切り捨て）。無い・px でなければ null。 */
-function stylePixels(style: string | undefined, name: string): number | null {
-  for (const declaration of (style ?? "").split(";")) {
-    const at = declaration.indexOf(":");
-    if (at < 0 || lower(trimmed(declaration.slice(0, at))) !== name) continue;
-    const value = trimmed(declaration.slice(at + 1));
-    const n = lower(value.slice(-2)) === "px" ? pixels(value) : null;
-    if (n !== null) return n;
-  }
-  return null;
-}
-
-/** マス・`tr` の横の揃え（`style` の `text-align`、無ければ `align`）。読めなければ null。 */
-function alignOf(attributes: ReadonlyMap<string, string>): HtmlAlign | null {
-  // CSS と同じく、後に書いたものが勝つ。
-  for (const declaration of (attributes.get("style") ?? "").split(";").reverse()) {
-    const at = declaration.indexOf(":");
-    const align = at >= 0 && lower(trimmed(declaration.slice(0, at))) === "text-align" ? alignNamed(declaration.slice(at + 1)) : null;
-    if (align !== null) return align;
-  }
-  return alignNamed(attributes.get("align") ?? "");
-}
-
-function alignNamed(text: string): HtmlAlign | null {
-  // 後ろの `!important` は捨てる。
-  switch (/^[a-z]*/.exec(lower(trimmed(text)))?.[0]) {
-    case "left":
-    case "start":
-    case "justify":
-      return "start";
-    case "center":
-      return "center";
-    case "right":
-    case "end":
-      return "end";
-    default:
-      return null;
-  }
-}
-
-/** 前後の空白（HTML の空白だけ）を外す。 */
-function trimmed(text: string): string {
-  let from = 0;
-  let to = text.length;
-  while (from < to && isWhite(text[from])) from++;
-  while (to > from && isWhite(text[to - 1])) to--;
-  return text.slice(from, to);
-}
-
-/** `width`・`height` の px。`50%` は読まない。読めない・6 桁以上は null。 */
-function pixels(text: string | undefined): number | null {
-  const s = trimmed(text ?? "");
-  const digits = /^\d+/.exec(s)?.[0] ?? "";
-  if (digits === "" || digits.length > 5 || s.endsWith("%")) return null;
-  return Number(digits);
-}
 
 /** HTML の文字列を読む（長さの上限を超えた分は捨てる）。 */
 export function readHtml(text: string): HtmlBlock[] {
-  return new Parser(Array.from(text).slice(0, MAX_HTML_LENGTH)).parse();
+  return new Parser(new HtmlScanner(Array.from(text).slice(0, MAX_HTML_LENGTH))).parse();
 }
 
 class Parser {
-  readonly #cps: string[];
-  #p = 0;
+  readonly #scanner: HtmlScanner;
   #state: State = { look: {}, heading: 0, pre: false, level: 0, list: null, item: null, table: null, section: "body", rowAlign: null, cell: null };
-  readonly #frames: { name: string; block: boolean; before: State }[] = [];
+  readonly #frames: Frame[] = [];
   readonly #out: Sink = [];
   /** 今のかたまりの文字。 */
   #runs: { look: Look; text: string }[] = [];
@@ -267,16 +185,19 @@ class Parser {
   /** `ul`・`ol` の外の `li` が使う箇条書き。 */
   readonly #orphans: ListState = { ordered: false, next: 1 };
 
-  constructor(cps: string[]) {
-    this.#cps = cps;
+  constructor(scanner: HtmlScanner) {
+    this.#scanner = scanner;
   }
 
   parse(): HtmlBlock[] {
-    while (this.#p < this.#cps.length) {
-      const c = this.#cps[this.#p];
-      if (c === "<") this.#markup();
-      else if (c === "&") this.#text(this.#reference(this.#cps.length));
-      else this.#plain();
+    const scanner = this.#scanner;
+    while (!scanner.isAtEnd) {
+      if (!scanner.startsMarkup) {
+        this.#text(scanner.character());
+        continue;
+      }
+      const tag = scanner.markup();
+      if (tag !== null) this.#tag(tag);
     }
     while (this.#frames.length > 0) this.#pop();
     this.#flush();
@@ -287,122 +208,11 @@ class Parser {
     );
   }
 
-  // ---- 字句 ----
-
-  #plain(): void {
-    this.#text(this.#cps[this.#p++] ?? "");
-  }
-
-  #markup(): void {
-    const cps = this.#cps;
-    const next = cps[this.#p + 1];
-    if (isLetter(next)) this.#tag();
-    else if (next === "/" && isLetter(cps[this.#p + 2])) this.#endTag();
-    else if (next === "!" && cps[this.#p + 2] === "-" && cps[this.#p + 3] === "-") {
-      let q = this.#p + 2;
-      while (q < cps.length && !(cps[q] === "-" && cps[q + 1] === "-" && cps[q + 2] === ">")) q++;
-      this.#p = Math.min(q + 3, cps.length);
-    } else if (next === "!" || next === "/" || next === "?") this.#skipTag();
-    else this.#plain();
-  }
-
-  #skipTag(): void {
-    while (this.#p < this.#cps.length && this.#cps[this.#p] !== ">") this.#p++;
-    if (this.#p < this.#cps.length) this.#p++;
-  }
-
-  /** 今の所から始まる `&…;` を読んで進める。文字参照でなければ `&` だけを進める。`end` は読んでよい終わり。 */
-  #reference(end: number): string {
-    const cps = this.#cps;
-    let q = this.#p + 1;
-    const limit = Math.min(end, this.#p + MAX_REFERENCE);
-    while (q < limit && /^[a-zA-Z0-9#]$/.test(cps[q] ?? "")) q++;
-    if (q < limit && cps[q] === ";") {
-      const name = cps.slice(this.#p + 1, q).join("");
-      const hex = /^#[xX]([0-9a-fA-F]+)$/.exec(name)?.[1];
-      const decimal = /^#([0-9]+)$/.exec(name)?.[1];
-      const found =
-        hex !== undefined
-          ? numberedReference(Number.parseInt(hex, 16))
-          : decimal !== undefined
-            ? numberedReference(Number.parseInt(decimal, 10))
-            : namedReference(name);
-      if (found !== undefined) {
-        this.#p = q + 1;
-        return String.fromCodePoint(found);
-      }
-    }
-    this.#p++;
-    return "&";
-  }
-
-  #name(): string {
-    const from = this.#p;
-    while (this.#p < this.#cps.length && !isWhite(this.#cps[this.#p]) && this.#cps[this.#p] !== "/" && this.#cps[this.#p] !== ">") this.#p++;
-    return lower(this.#cps.slice(from, this.#p).join(""));
-  }
-
-  /** タグの名前の後から `>` までの属性。同じ名前は先のもの。閉じていなければ（文の終わりまで来たら）null。 */
-  #attributes(): Map<string, string> | null {
-    const cps = this.#cps;
-    const out = new Map<string, string>();
-    const skipWhite = () => {
-      while (isWhite(cps[this.#p])) this.#p++;
-    };
-    for (;;) {
-      while (isWhite(cps[this.#p]) || cps[this.#p] === "/") this.#p++;
-      if (this.#p >= cps.length) return null;
-      if (cps[this.#p] === ">") {
-        this.#p++;
-        return out;
-      }
-      const from = this.#p++; // 先頭の `=` も名前の文字（HTML の決まり）。
-      while (this.#p < cps.length && !isWhite(cps[this.#p]) && !["/", ">", "="].includes(cps[this.#p] ?? "")) this.#p++;
-      const name = lower(cps.slice(from, this.#p).join(""));
-      skipWhite();
-      let value = "";
-      if (cps[this.#p] === "=") {
-        this.#p++;
-        skipWhite();
-        const quote = cps[this.#p];
-        if (quote === '"' || quote === "'") {
-          const end = cps.indexOf(quote, ++this.#p);
-          if (end < 0) {
-            this.#p = cps.length;
-            return null;
-          }
-          value = this.#value(end);
-          this.#p = end + 1;
-        } else {
-          let end = this.#p;
-          while (end < cps.length && !isWhite(cps[end]) && cps[end] !== ">") end++;
-          value = this.#value(end);
-        }
-      }
-      if (!out.has(name)) out.set(name, value);
-    }
-  }
-
-  /** `end` までの属性の値（文字参照を読む）。 */
-  #value(end: number): string {
-    let s = "";
-    while (this.#p < end) s += this.#cps[this.#p] === "&" ? this.#reference(end) : (this.#cps[this.#p++] ?? "");
-    return s;
-  }
-
   // ---- タグ ----
 
-  #tag(): void {
-    this.#p++;
-    const name = this.#name();
-    const attributes = this.#attributes();
-    if (attributes === null) return;
-    const closed = this.#cps[this.#p - 2] === "/";
-    if (RAW.has(name)) this.#skipRaw(name);
-    else if (DROPPED.has(name)) {
-      if (!closed) this.#skipNested(name);
-    } else if (VOID.has(name)) return;
-    else if (name === "br") this.#lineBreak();
+  #tag({ name, attributes, isClosing }: HtmlTag): void {
+    if (name === "br") this.#lineBreak();
+    else if (isClosing) this.#closeTag(name);
     else if (name === "hr") {
       this.#closeParagraph();
       this.#flush();
@@ -411,54 +221,13 @@ class Parser {
     else this.#open(name, attributes);
   }
 
-  #endTag(): void {
-    this.#p += 2;
-    const name = this.#name();
-    if (this.#attributes() === null) return;
-    if (name === "br") this.#lineBreak();
+  #closeTag(name: string): void {
     // 開いていない p の閉じも、段落を切る（ブラウザは空の段落を作る）。
-    else if (name === "p" && !this.#frames.some((frame) => frame.name === "p")) this.#flush();
+    if (name === "p" && !this.#frames.some((frame) => frame.name === "p")) this.#flush();
     else this.#close((n) => n === name || (isHeading(name) && isHeading(n)), scoped(name, IMPLIED.get(name)?.stops ?? NONE));
   }
 
-  /** `</name` まで（中は文字のまま）捨てる。閉じが無ければ最後まで。 */
-  #skipRaw(name: string): void {
-    const cps = this.#cps;
-    for (; this.#p < cps.length; this.#p++) {
-      if (cps[this.#p] !== "<" || cps[this.#p + 1] !== "/") continue;
-      const end = this.#p + 2 + name.length;
-      if (end > cps.length || lower(cps.slice(this.#p + 2, end).join("")) !== name) continue;
-      if (end < cps.length && !isWhite(cps[end]) && cps[end] !== "/" && cps[end] !== ">") continue;
-      this.#p = end;
-      this.#skipTag();
-      return;
-    }
-  }
-
-  /** 同じ名前の入れ子を数えて、対の閉じまで捨てる。閉じが無ければ最後まで。 */
-  #skipNested(name: string): void {
-    const cps = this.#cps;
-    let depth = 1;
-    while (this.#p < cps.length && depth > 0) {
-      if (cps[this.#p] !== "<") {
-        this.#p++;
-        continue;
-      }
-      const end = cps[this.#p + 1] === "/";
-      if (isLetter(cps[this.#p + (end ? 2 : 1)])) {
-        this.#p += end ? 2 : 1;
-        const inner = this.#name();
-        if (this.#attributes() === null) return;
-        if (inner === name) {
-          if (end) depth--;
-          else if (cps[this.#p - 2] !== "/") depth++;
-        } else if (!end && RAW.has(inner)) this.#skipRaw(inner);
-      } else if (cps[this.#p + 1] === "!") this.#markup();
-      else this.#p++;
-    }
-  }
-
-  #open(name: string, attributes: Map<string, string>): void {
+  #open(name: string, attributes: ReadonlyMap<string, string>): void {
     const block = BLOCKS.has(name);
     if (block) this.#closeParagraph();
     const implied = IMPLIED.get(name);
@@ -469,13 +238,8 @@ class Parser {
     if (block) this.#flush();
     const before = this.#state;
     const next: State = { ...before };
-    const mark = MARKS.get(name);
-    if (mark !== undefined) next.look = { ...before.look, ...mark };
-    else if (name === "a") {
-      const { link: _, ...look } = before.look;
-      const link = linkOf(attributes.get("href"));
-      next.look = link === undefined ? look : { ...look, link };
-    } else if (isHeading(name)) next.heading = Number(name[1]);
+    next.look = dressed(before.look, name, linkOf(attributes.get("href")));
+    if (isHeading(name)) next.heading = Number(name[1]);
     else if (name === "pre") {
       next.pre = true;
       this.#dropsNewline = true;
@@ -498,7 +262,7 @@ class Parser {
   }
 
   /** 表のタグを開いた後の様子を `next` に書く。表の外の `tr`・`td` などは、段落を切るだけ。 */
-  #openTablePart(name: string, attributes: Map<string, string>, next: State): void {
+  #openTablePart(name: string, attributes: ReadonlyMap<string, string>, next: State): void {
     if (name === "table") {
       const role = lower(trimmed(attributes.get("role") ?? ""));
       next.table = { plain: role === "presentation" || role === "none", rows: [], group: 0, row: null, loose: [] };
@@ -575,17 +339,30 @@ class Parser {
     this.#frames.splice(i, 1);
   }
 
-  /** 上から探して最初に `matches` するタグまで閉じる。`stops` に先に当たれば何もしない。閉じたか。 */
+  /** 上から探して最初に `matches` するタグまで閉じる（中に段落があれば、そのタグだけ）。`stops` に先に当たれば何もしない。閉じたか。 */
   #close(matches: (name: string) => boolean, stops: ReadonlySet<string>): boolean {
     for (let i = this.#frames.length - 1; i >= 0; i--) {
-      const name = this.#frames[i]?.name ?? "";
+      const { name, block } = this.#frames[i] as Frame;
       if (matches(name)) {
-        this.#popTo(i);
+        if (!block && this.#frames.slice(i).some((frame) => frame.block)) this.#unwrap(i);
+        else this.#popTo(i);
         return true;
       }
       if (stops.has(name)) return false;
     }
     return false;
+  }
+
+  /** 文の中のタグ（`index` 番目）だけを閉じる。その中で開いたタグは、開いたままにする。 */
+  #unwrap(index: number): void {
+    let look = this.#frames.splice(index, 1)[0]?.before.look ?? {};
+    for (const [i, frame] of this.#frames.entries()) {
+      if (i < index) continue;
+      const inside = (this.#frames[i + 1]?.before ?? this.#state).look;
+      this.#frames[i] = { ...frame, before: { ...frame.before, look } };
+      look = dressed(look, frame.name, inside.link);
+    }
+    this.#state = { ...this.#state, look };
   }
 
   #popTo(count: number): void {
@@ -617,7 +394,7 @@ class Parser {
       if (drops) return;
       // CRLF と CR は改行 1 つ。
       if (c === "\r") this.#append("\n", look);
-      else if (!(c === "\n" && this.#cps[this.#p - 1] === "\n" && this.#cps[this.#p - 2] === "\r")) this.#append(c, look);
+      else if (!(c === "\n" && this.#scanner.endsWithCrlf)) this.#append(c, look);
     } else if (isWhite(c)) this.#white();
     else {
       if (this.#space !== null && this.#last !== null && this.#last !== "\n") this.#append(" ", this.#space);
@@ -644,7 +421,7 @@ class Parser {
     this.#last = c;
   }
 
-  #image(attributes: Map<string, string>): void {
+  #image(attributes: ReadonlyMap<string, string>): void {
     const alt = (attributes.get("alt") ?? "")
       .split(/[ \t\n\r\f]/)
       .filter((word) => word !== "")

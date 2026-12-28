@@ -23,7 +23,7 @@ class ScreenExploreTableTest {
         var total = 0
         val failures = mutableListOf<String>()
         for (file in files) {
-            for (c in Samples.load(file)["cases"]?.arrayValue ?: fail("${file.name}: no cases")) {
+            for (c in Samples.rows(file)) {
                 total++
                 val name = "${file.name}: ${c["name"]?.stringValue}"
                 val document = SduiDocument.parse(c["screen"] ?: fail("$name: screen"))

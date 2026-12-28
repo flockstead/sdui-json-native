@@ -3,7 +3,7 @@
 /// 値は `"YYYY-MM-DD"` の文字列（グレゴリオ暦、時刻もタイムゾーンも持たない）で `bind` に書きます。端末のロケール・暦・
 /// タイムゾーンに左右されないように、日付の読み書きと範囲の判定はここで行い、レンダラは年・月・日を受け渡すだけにします。
 extension SduiComponent {
-    public struct DatePicker: Sendable, Hashable {
+    @_spi(Renderer) public struct DatePicker: Sendable, Hashable {
         /// 選んだ日付を書く Store のパス（`state.` から始まる）。読めなければ `nil` で、選べない。
         public var bind: JsonPath?
         /// 何も選んでいないときに出す文字。
@@ -16,10 +16,12 @@ extension SduiComponent {
         public var disabled: Bool
         /// 選んでいる日の出し方（`format`・`locale`）。`nil` なら `"YYYY-MM-DD"` のまま出す。
         public var format: SduiDateFormat?
+        /// `true` なら `bind` の代わりに `props.value` の値を映し、選んだ値は `onChange` に渡す（仕様 13.1 節「サーバの値を映す」）。
+        public var showsValue: Bool
 
         public init(
             bind: JsonPath?, placeholder: String = "", min: SduiDate? = nil, max: SduiDate? = nil, disabled: Bool = false,
-            format: SduiDateFormat? = nil
+            format: SduiDateFormat? = nil, showsValue: Bool = false
         ) {
             self.bind = bind
             self.placeholder = placeholder
@@ -27,6 +29,7 @@ extension SduiComponent {
             self.max = max
             self.disabled = disabled
             self.format = format
+            self.showsValue = showsValue
         }
 
         /// 選んでいる日 `date` を出す文字列。`format` があればその書式で、無ければ `"YYYY-MM-DD"`。
@@ -77,14 +80,14 @@ extension SduiComponent {
         /// 同じ文字列なら `nil`（Store を変えず、`onChange` も実行しない）。
         public func select(_ date: SduiDate, current: JsonValue) -> String? {
             let text = clamp(date).description
-            if case let .string(s) = current, s.unicodeScalars.elementsEqual(text.unicodeScalars) { return nil }
+            if case let .string(s) = current, sameText(s, text) { return nil }
             return text
         }
     }
 }
 
 /// 時刻とタイムゾーンを持たない日付（先発グレゴリオ暦。年は 1〜9999）。JSON では `"YYYY-MM-DD"`。
-public struct SduiDate: Sendable, Hashable, Comparable, CustomStringConvertible {
+@_spi(Renderer) public struct SduiDate: Sendable, Hashable, Comparable, CustomStringConvertible {
     public let year: Int
     /// 1〜12。
     public let month: Int

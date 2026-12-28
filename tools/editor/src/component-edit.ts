@@ -2,12 +2,18 @@
 // Figma のメインコンポーネントを開くのにならう。直している間は、その画面の代わりに「body が部品の中身の写し」を見せ、
 // 写しへの変更を本物の部品の定義に書き戻す（取り消しの段・保存は本物のドキュメントのまま）。
 
-import { componentName, componentsOf, declaredArgs } from "./components.ts";
+import { componentsOf, declaredArgs } from "./components.ts";
 import { readableText } from "./expression-words.ts";
 import { copyObject, isObject, put, type Json, type JsonObject } from "./json.ts";
+import { readsOnlyArgs } from "./expression-reads.ts";
+import { firstItemArgs } from "./item-values.ts";
+import { withWrittenItems } from "./state-items.ts";
 import { usedComponents } from "./release.ts";
-import { isNode, nodeAt, rootOf, treeRows } from "./tree.ts";
+import { segments } from "./embedded-text.ts";
+import { resolve } from "./sample.ts";
+import { isNode, nodeAt, rootOf, samePath, treeRows, type Path } from "./tree.ts";
 import { withDoc, type Docs } from "./workspace.ts";
+import { componentName } from "./component-type.ts";
 
 /**
  * 中身を直している部品（画面の名前と部品の名前）。`library` があれば、画面に無い部品を配信の部品の束から直している
@@ -27,6 +33,12 @@ export function screensUsing(editing: EditingComponent, screens: Iterable<readon
   return [...screens].filter(([, document]) => usedComponents([document], library).has(editing.name)).map(([name]) => name);
 }
 
+/** 画面の木 [root] に置いたコンポーネント [name] の場所。[last] に置いてあればそこ、無ければ初めの 1 つ。置いていなければ null。 */
+export function placedAt(root: JsonObject, name: string, last: Path | null): Path | null {
+  const places = treeRows(root).map(({ path }) => path).filter((path) => componentName(nodeAt(root, path)?.type) === name);
+  return places.find((path) => last !== null && samePath(path, last)) ?? places[0] ?? null;
+}
+
 /** 写しごとの、直している部品の名前と見本で使う引数。写しの JSON には書かない（保存しないため）。 */
 const views = new WeakMap<object, { name: string; args: JsonObject }>();
 
@@ -37,14 +49,47 @@ function sampleArgs(definition: Json | undefined, sample: JsonObject): JsonObjec
   return args;
 }
 
-/** 部品 [name] を使っている初めの所で渡す引数（画面 [first] を先に見る）。無ければ空。 */
-export function firstUseArgs(name: string, first: string, docs: Docs): JsonObject {
+/**
+ * コンポーネントの中身から、中のコンポーネントを開くときの見本。渡しているのが外側の引数の式（`${args.title}`）なら、
+ * 外側の見本の値 [outer] で決めておく（式のままだと、見出しの代わりに引数の名前が出て、並びも崩れて見える）。
+ */
+export function nestedSample(args: JsonObject, outer: JsonObject | undefined): JsonObject {
+  if (outer === undefined) return args;
+  const sample = copyObject(args);
+  for (const [key, value] of Object.entries(args)) {
+    if (typeof value !== "string" || !value.includes("${") || !segments(value).every((part) => part.kind !== "expression" || readsOnlyArgs(part.source))) continue;
+    const shown = resolve(value, { state: null, data: null, args: outer });
+    if (shown !== null && shown !== undefined) put(sample, key, shown);
+  }
+  return sample;
+}
+
+/** 使う所 [node]（場所 [path]）で渡す引数。一覧の 1 件の形の中なら、キャンバスに見えている 1 件目の中身で決める。 */
+export function shownArgs(document: Json | null, root: JsonObject, path: Path, node: JsonObject): JsonObject {
+  return isObject(node.args) ? firstItemArgs(withWrittenItems(document, root, path), path, node.args) : {};
+}
+
+/** [root] の中で、部品 [name] を使っている初めの所の引数。使っていなければ null（引数を書いていなければ空）。 */
+function argsIn(root: JsonObject | null, name: string, document: Json | null = null): JsonObject | null {
+  const row = root === null ? undefined : treeRows(root).find((r) => componentName(r.type) === name);
+  const node = root === null || row === undefined ? null : nodeAt(root, row.path);
+  return root === null || row === undefined || node === null ? null : shownArgs(document, root, row.path, node);
+}
+
+/**
+ * 部品 [name] を使っている初めの所で渡す引数（画面 [first] を先に見る）。画面にじかに置いていなければ、共通のコンポーネント [library] の
+ * 中で使う所を見て、その外側の見本の値で決める。無ければ空。
+ */
+export function firstUseArgs(name: string, first: string, docs: Docs, library: Readonly<Record<string, Json>> = {}, seen: ReadonlySet<string> = new Set()): JsonObject {
   for (const document of [docs.get(first), ...docs.values()]) {
-    const root = rootOf(document ?? null);
-    const rows = root === null ? [] : treeRows(root.node);
-    const row = rows.find((r) => componentName(r.type) === name);
-    const node = root === null || row === undefined ? null : nodeAt(root.node, row.path);
-    if (node !== null && isObject(node.args)) return node.args;
+    const args = argsIn(rootOf(document ?? null)?.node ?? null, name, document ?? null);
+    if (args !== null) return args;
+  }
+  const visited = new Set([...seen, name]);
+  for (const [outer, definition] of Object.entries(library)) {
+    if (visited.has(outer) || !isObject(definition) || !isNode(definition.body)) continue;
+    const args = argsIn(definition.body, name);
+    if (args !== null) return nestedSample(args, sampleArgs(definition, firstUseArgs(outer, first, docs, library, visited)));
   }
   return {};
 }

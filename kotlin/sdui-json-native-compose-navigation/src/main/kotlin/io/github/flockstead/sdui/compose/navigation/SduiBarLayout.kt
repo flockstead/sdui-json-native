@@ -2,9 +2,17 @@ package io.github.flockstead.sdui.compose.navigation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TopAppBarDefaults
@@ -13,6 +21,7 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +36,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import io.github.flockstead.sdui.compose.LocalSduiSafeArea
 import io.github.flockstead.sdui.compose.SduiNavigationBarState
 import io.github.flockstead.sdui.compose.SduiSafeArea
@@ -41,10 +51,12 @@ import io.github.flockstead.sdui.core.document.SduiNavigation
  *
  * どちらの並べ方でも子の並びは変えない（バーの値が届くのは最初の描画の後なので、並べ方が変わっても画面を作り直さない）。
  * 中身のスクロールは [SduiNavigationBarState.nestedScrollConnection] に渡す（`scrollEdge` でバーに背景を付けるか）。
+ * 左右と下（切り欠き・ナビゲーションバー・キーボード）は、アプリや外のホストが空けていない分だけ中身を内側に置く（iOS の安全領域と
+ * 同じ。[hostInsets]）。
  * 画面の `titleDisplay` が `large` なら、中身のスクロールを Material の `exitUntilCollapsedScrollBehavior` にも渡し、
  * その縮み方を [LocalSduiLargeTitleScroll] でバーに渡す（[SduiTopAppBar] が `LargeTopAppBar` を縮める）。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun BarAndContent(
     barState: SduiNavigationBarState,
@@ -66,11 +78,20 @@ internal fun BarAndContent(
     // 状態バーの裏まで広げ、ルートの背景で帯を塗る。仕様 1.4 節）。バーを描く画面はバー（Material の TopAppBar）が状態バーを空ける。
     // 画面を宣言していない層（アプリの画面・入れ子のホストを包む層）は渡さない（中の画面が自分で決める）。
     val hidden = barState.bar?.paintsStatusBarBand == true
-    val safeArea = when {
-        overlay -> SduiSafeArea(top = safeTop)
-        hidden -> SduiSafeArea(top = safeTop, extendsRootBackground = true)
-        else -> SduiSafeArea()
-    }
+    // SduiView のある画面だったか。戻った・作り直した直後の、中の画面が書き込む前から同じ余白を付ける（付けないと 1 フレームだけ
+    // 高くなり、末尾まで送ったスクロールの位置が詰められる）。
+    var showsView by rememberSaveable { mutableStateOf(barState.contentId != null) }
+    if (barState.contentId != null) SideEffect { showsView = true }
+    val pads = showsView || barState.contentId != null
+    // 下の分は [hostInsets] で空けてあり、`ignoresSafeArea: bottom` のノードだけがナビゲーションバーの裏まで広がる。
+    // キーボードの裏までは広げない（iOS と同じ）。
+    var navigationBar by remember { mutableIntStateOf(0) }
+    val safeArea = SduiSafeArea(
+        top = if (overlay || hidden) safeTop else 0.dp,
+        bottom = if (pads && !WindowInsets.isImeVisible) with(density) { navigationBar.toDp() } else 0.dp,
+        extendsRootBackground = hidden && !overlay,
+        isBottomPadded = true,
+    )
     // 大きなタイトルの縮み方。画面ごとに持つ（この関数は画面ごとに呼ぶ）。縮める画面でだけ中身のスクロールをつなぐ。
     val large = barState.bar?.bar != SduiNavigation.Bar.HIDDEN && barState.bar?.titleDisplay == SduiNavigation.TitleDisplay.LARGE
     // 縮める上限は 0 から始める（`LargeTopAppBar` が測ったときに入る）。既定の上限なしのままだと、大きなタイトルを描かない
@@ -99,12 +120,15 @@ internal fun BarAndContent(
             // 縮み方を内側につなぐ（上へのスクロールは先にバーを縮め、残りで中身を動かす）。外の `barState` は、中身とバーが
             // 動いた後の量を受ける（縮みきった後に中身が動いた分だけが `isScrolled` に入る）。
             val collapse = if (large) Modifier.nestedScroll(largeTitle.nestedScrollConnection) else Modifier
-            Box(Modifier.nestedScroll(barState.nestedScrollConnection).then(collapse)) {
+            // SduiView の無い画面（アプリが自分で描く地図・動画など）は、端まで描けるように空けない。
+            val sides = if (pads) Modifier.windowInsetsPadding(hostInsets) else Modifier
+            Box(Modifier.nestedScroll(barState.nestedScrollConnection).then(collapse).then(sides)) {
                 CompositionLocalProvider(LocalSduiSafeArea provides safeArea) {
                     content()
                 }
             }
             Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars).onSizeChanged { statusBar = it.height })
+            Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars).onSizeChanged { navigationBar = it.height })
             // バーを隠した画面の状態バーの帯。骨格の `navigationBar` の背景があればその色で塗る（無ければ画面の背景のまま）。
             // 中身の下に敷く（画面のルートに背景があれば、その色が上に描かれる）。
             val strip = LocalSduiAppBarBackground.current
@@ -120,9 +144,11 @@ internal fun BarAndContent(
         val contentPlaceable = measurables[1].measure(Constraints.fixed(width, (height - top).coerceAtLeast(0)))
         // 幅 0 で測る（高さだけ読む。描くものは無い）。
         val statusBarProbe = measurables[2].measure(Constraints(maxWidth = 0))
-        val stripPlaceable = measurables[3].measure(Constraints.fixed(width, strip.coerceAtMost(height)))
+        val navigationBarProbe = measurables[3].measure(Constraints(maxWidth = 0))
+        val stripPlaceable = measurables[4].measure(Constraints.fixed(width, strip.coerceAtMost(height)))
         layout(width, height) {
             statusBarProbe.place(0, 0)
+            navigationBarProbe.place(0, 0)
             stripPlaceable.place(0, 0)
             contentPlaceable.place(0, top)
             // バーは中身の後に置く（重ねたとき、中身の上に描く）。
@@ -130,6 +156,13 @@ internal fun BarAndContent(
         }
     }
 }
+
+/**
+ * ホストが中身のために空ける、左右と下の余白。`windowInsetsPadding` はアプリが先に空けた（消費した）分を引くので、
+ * アプリが自分で空けていれば何も足さない。
+ */
+internal val hostInsets: WindowInsets
+    @Composable get() = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
 
 /**
  * 画面の `titleDisplay` が `large` のとき、ホスト（[BarAndContent]）がバーに渡す縮み方（中身のスクロールにつないだもの）。

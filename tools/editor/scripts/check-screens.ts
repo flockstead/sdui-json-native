@@ -7,7 +7,7 @@
 //   --functions はアプリが登録した式の関数の名前（カンマ区切り）。渡さないと、組み込みでない関数を呼ぶ式を全部知らせる。
 //   --components・--actions はアプリが登録したカスタムコンポーネント・受けるアクションの type。渡さないと、組み込みでないものを全部知らせる。
 //   --library は届けるアプリの一番古いライブラリの版。それより新しい能力（能力表の since）を使う所を知らせる（古いアプリで黙って崩れる）。
-//   --min-library は画面ごとに要るライブラリの版と、それを決めた能力を出す（検査の結果は変えない）。
+//   --min-library は画面（渡せば骨格・部品の束・テーマも）ごとに要るライブラリの版と、それを決めた能力を出す（検査の結果は変えない）。
 //   --capabilities はアプリの能力宣言（schema/app-capabilities.schema.json）。宣言に無い custom・params・props・関数の引数の数・env の
 //   キーを知らせ、--functions・--components・--actions・--library を渡さなければ宣言から決める。
 //   --data はデータの契約（schema/data-contract.schema.json）。データソースの request に当てた見本の応答に無いパスを読む式
@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import { isObject, type Json } from "../src/json.ts";
 import { screensIn } from "../src/release-check-files.ts";
 import { checkForRelease, type GateIssue } from "../src/release-gate.ts";
-import { BASE_LIBRARY_VERSION, parseLibraryVersion, requiredLibrary } from "../src/release-library.ts";
+import { BASE_LIBRARY_VERSION, parseLibraryVersion, requiredLibrary, requiredThemeLibrary } from "../src/release-library.ts";
 import { createReleaseValidators } from "../src/validate.ts";
 
 const USAGE = "使い方: check-screens.ts <画面のフォルダ> [--app <骨格の JSON>] [--no-routes] [--functions <名前,名前>] [--components <type,type>] [--actions <type,type>] [--library <x.y.z>] [--min-library] [--capabilities <JSON>] [--data <JSON>] [--component-library <JSON>] [--theme <JSON>] [--tests <フォルダ>] [--explore]";
@@ -104,15 +104,20 @@ const report = await checkForRelease(
 const print = (issue: GateIssue) => console.log(`${issue.screen}${issue.path === "" ? "" : ` ${issue.path}`}: ${issue.message}`);
 for (const issue of report.issues) if (issue.stage === "input") print(issue);
 if (args.includes("--min-library")) {
-  for (const screen of [...screens, ...(app === null ? [] : [{ name: "(app)", document: app }])]) {
-    const req = requiredLibrary(screen.document);
+  const needed = [
+    ...screens.map(({ name, document }) => ({ name, req: requiredLibrary(document) })),
+    ...(app === null ? [] : [{ name: "(app)", req: requiredLibrary(app) }]),
+    ...(componentLibrary === null ? [] : [{ name: "(束)", req: requiredLibrary(componentLibrary) }]),
+    ...(theme === null ? [] : [{ name: "(テーマ)", req: requiredThemeLibrary(theme) }]),
+  ];
+  for (const { name, req } of needed) {
     const top = req.needs.filter((n) => n.since === req.version).map((n) => n.feature);
     // 最初の版で読めるなら能力は並べない（どの画面も column・text などで雑音になる）。
     if (req.version === BASE_LIBRARY_VERSION) {
-      console.log(`${screen.name}: ライブラリ ${req.version} 以上`);
+      console.log(`${name}: ライブラリ ${req.version} 以上`);
       continue;
     }
-    console.log(`${screen.name}: ライブラリ ${req.version} 以上${top.length > 0 ? `（${top.slice(0, 5).join("・")}${top.length > 5 ? " ほか" : ""}）` : ""}`);
+    console.log(`${name}: ライブラリ ${req.version} 以上${top.length > 0 ? `（${top.slice(0, 5).join("・")}${top.length > 5 ? " ほか" : ""}）` : ""}`);
   }
 }
 for (const issue of report.issues) if (issue.stage !== "input") print(issue);

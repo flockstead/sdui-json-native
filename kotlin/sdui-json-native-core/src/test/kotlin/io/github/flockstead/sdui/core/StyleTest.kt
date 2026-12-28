@@ -68,7 +68,7 @@ class StyleTest {
         var expandRows = 0
         var resolveRows = 0
         for (file in files) {
-            val cases = Samples.load(file)["cases"]?.arrayValue ?: fail("${file.name}: cases are missing")
+            val cases = Samples.rows(file)
             for (c in cases) {
                 total += 1
                 val name = "${file.name}: ${c["name"]?.stringValue}"
@@ -189,8 +189,7 @@ class StyleTest {
         assertTrue(files.isNotEmpty(), "style tables are missing")
         var total = 0
         for (file in files) {
-            val cases = Samples.load(file)["cases"]?.arrayValue ?: fail("${file.name}: cases are missing")
-            assertTrue(cases.isNotEmpty(), "${file.name}: no cases")
+            val cases = Samples.rows(file)
             for (c in cases) {
                 total += 1
                 val name = "${file.name}: ${c["name"]?.stringValue}"
@@ -236,6 +235,10 @@ class StyleTest {
         style.minWidth?.let { out["minWidth"] = num(it) }
         style.maxWidth?.let { out["maxWidth"] = num(it) }
         style.minHeight?.let { out["minHeight"] = num(it) }
+        style.weight?.let { out["weight"] = num(it) }
+        if (style.hugsWidth) out["hugsWidth"] = JsonValue.Bool(true)
+        style.stackPoint?.let { out["stackAlignment"] = JsonValue.Object(mapOf("x" to num(it.x), "y" to num(it.y))) }
+        style.stackAlignment?.let { out["stackAlignment"] = JsonValue.Str(it.rawValue) }
         style.maxHeight?.let { out["maxHeight"] = num(it) }
         style.height?.let { out["height"] = size(it) }
         style.aspectRatio?.let { out["aspectRatio"] = num(it) }
@@ -259,6 +262,7 @@ class StyleTest {
         } else if (radius != null) {
             out["cornerRadius"] = num(radius)
         }
+        style.rotation?.let { out["rotation"] = num(it) }
         style.offset?.let { out["offset"] = JsonValue.Object(mapOf("x" to num(it.x), "y" to num(it.y))) }
         style.border?.let { out["border"] = JsonValue.Object(mapOf("width" to num(it.width), "color" to JsonValue.Str(it.color.toString()))) }
         style.backgroundGradient?.let { out["background"] = gradientJson(it) }
@@ -288,6 +292,7 @@ class StyleTest {
         text.textAlign?.let { out["textAlign"] = JsonValue.Str(it.rawValue) }
         text.maxLines?.let { out["maxLines"] = num(it) }
         text.minimumScaleFactor?.let { out["minimumScaleFactor"] = num(it) }
+        text.lineHeightMode?.let { out["lineHeightMode"] = JsonValue.Str(it.rawValue) }
         text.textOverflow?.let {
             out["textOverflow"] = JsonValue.Str(it.rawValue)
             // … なしで切るのが実際に効くか（縮める指定があれば効かない）。
@@ -336,17 +341,8 @@ class StyleTest {
     /** 共有の表 `schema/samples/corners/fit.json`（角ごとの半径を枠に収める）。Swift の `CornerFitTableTests` と同じ。 */
     @Test
     fun cornerFitTable() {
-        val file = Samples.files("corners").first { it.name == "fit.json" }
-        val cases = Samples.load(file)["cases"]?.arrayValue ?: fail("cases")
-        assertTrue(cases.isNotEmpty(), "cases")
+        val cases = Samples.rows("corners/fit.json")
 
-        // 数か、"Infinity" / "NaN" と書いた数。
-        fun number(value: JsonValue?): Double = when (value) {
-            is JsonValue.Number -> value.value
-            JsonValue.Str("Infinity") -> Double.POSITIVE_INFINITY
-            JsonValue.Str("NaN") -> Double.NaN
-            else -> fail("not a number: $value")
-        }
         fun radii(value: JsonValue?): SduiCornerRadii = SduiCornerRadii(
             topStart = number(value?.get("topStart")),
             topEnd = number(value?.get("topEnd")),

@@ -1,5 +1,5 @@
 body scroll @0,116 402x675 w=fill h=fill bg=#1C1814
-body.children.0 column @0,116 402x613 pad=12,16,32,16 w=fill
+body.children.0 column @0,116 402x876 pad=12,16,32,16 w=fill
 body.children.0.children.0 column @16,128 370x387 w=fill
 body.children.0.children.0.children.0 text @16,128 61x16 | font=13 weight=600 color=#A89C8F ink=#B8AB9D
 body.children.0.children.0.children.1 column @16,152 370x245 pad=16,16,16,16 w=fill bg=#26211C r=12 fill=#25201B tl=#1C1814
@@ -23,3 +23,10 @@ body.children.0.children.1.children.1 column @16,563 370x135 pad=16,16,16,16 w=f
 body.children.0.children.1.children.1.children.0 text @32,579 160x18 | font=15 color=#EDE6DC ink=#FFFFF5
 body.children.0.children.1.children.1.children.1 button @32,609 191x40 pad=10,16,10,16 bg=#007AFF r=10 | weight=600 color=#FFFFFF align=center fill=#0079FE tl=#26211C
 body.children.0.children.1.children.1.children.2 button @32,661 96x20 pad=0,0,0,0 bg=#00000000 r=10 | color=#F07070 align=center fill=#25201B tl=#26211C
+body.children.0.children.2 column @16,721 370x238 w=fill
+body.children.0.children.2.children.0 text @16,721 97x16 | font=13 weight=600 color=#A89C8F ink=#B6A99B
+body.children.0.children.2.children.1 column @16,745 370x82 pad=16,16,16,16 w=fill bg=#26211C r=12 fill=#25201B tl=#1C1814
+body.children.0.children.2.children.1.children.0 datePicker #saved-date @32,761 338x20 w=fill
+body.children.0.children.2.children.1.children.1 text #saved-text @32,793 218x18 | font=15 color=#EDE6DC
+body.children.0.children.2.children.2 text @16,835 370x73 pad=8,10,8,10 w=fill bg=#332C25 r=8 | font=12 family=monospace color=#A89C8F
+body.children.0.children.2.children.3 text @16,917 370x43 | font=12 color=#A89C8F

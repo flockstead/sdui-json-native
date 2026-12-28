@@ -1,12 +1,15 @@
 #if canImport(SwiftUI)
 import SwiftUI
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 
 extension View {
     /// 読み上げの指定（`SduiAccessibility.applied(toType:)` の結果）を写す（仕様 12.1 節）。
     /// 何を掛けるかはコアが決めるので、ここは SwiftUI のモディファイアに置き換えるだけ。
-    func sduiAccessibility(_ accessibility: SduiAccessibility, isButton: Bool, isImage: Bool) -> some View {
-        modifier(SduiAccessibilityModifier(accessibility: accessibility, isButton: isButton, isImage: isImage))
+    /// [keepsElement] は ``SduiAccessibilityPlan``。
+    func sduiAccessibility(_ accessibility: SduiAccessibility, isButton: Bool, isImage: Bool, isInput: Bool, keepsElement: Bool, pressesPieces: Bool) -> some View {
+        modifier(SduiAccessibilityModifier(
+            accessibility: accessibility, isButton: isButton, isImage: isImage, isInput: isInput, keepsElement: keepsElement, pressesPieces: pressesPieces
+        ))
     }
 }
 
@@ -16,11 +19,16 @@ struct SduiAccessibilityModifier: ViewModifier {
     let isButton: Bool
     /// ラベルで子孫をまとめ直すと画像の役割が消えるので、`image` には付け直す。
     let isImage: Bool
+    /// ラベルを欄の名前として読む入力（ラベルは欄の側が足す）。
+    let isInput: Bool
+    let keepsElement: Bool
+    /// 押す操作を中の文字と絵にだけ渡した枠か（``SduiPressReading/pieces``）。
+    let pressesPieces: Bool
 
     /// 分岐は `SduiAccessibilityPlan` が決める（Linux でテストする）。ここは置き換えるだけ。
     @ViewBuilder
     func body(content: Content) -> some View {
-        let plan = SduiAccessibilityPlan(accessibility, isButton: isButton, isImage: isImage)
+        let plan = SduiAccessibilityPlan(accessibility, isButton: isButton, isImage: isImage, isInput: isInput, keepsElement: keepsElement)
         switch plan.element {
         case .unchanged:
             content
@@ -42,7 +50,8 @@ struct SduiAccessibilityModifier: ViewModifier {
         case let .replace(label):
             content.accessibilityElement(children: .ignore).accessibilityLabel(SwiftUI.Text(verbatim: label))
         case .combine:
-            content.accessibilityElement(children: .combine)
+            // まとめた要素の既定の操作は、文字と絵に渡した枠のものにする（渡さないと、中の最初の部品の操作になる）。
+            content.accessibilityElement(children: .combine).modifier(SduiPressPiece(enabled: pressesPieces))
         case .keep(nil), .unchanged, .hidden:
             content
         }
@@ -67,6 +76,42 @@ struct SduiAccessibilityModifier: ViewModifier {
                 content
             }
         }
+    }
+}
+
+/// [enabled] なら枠を読み上げの入れ物にする。掛けるかは ``SduiAccessibilityContainer`` がノードの定義から決める
+/// （式の値では変わらないので、付け外しで子が作り直されない）。要素はまとめないので、読み上げる内容は変わらない（中を続けて読む）。
+struct AccessibilityContainer: ViewModifier {
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.accessibilityElement(children: .contain)
+        } else {
+            content
+        }
+    }
+}
+
+private struct AccessibilityGroupedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private struct AccessibilityCombinedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// ライブラリが行・カードを 1 つの読み上げの要素にまとめている（`.combine`）か。`sduiAccessibilityGrouped` は `onTap` などでも真になる。
+    var sduiAccessibilityCombined: Bool {
+        get { self[AccessibilityCombinedKey.self] }
+        set { self[AccessibilityCombinedKey.self] = newValue }
+    }
+
+    /// 祖先が子孫の読み上げをまとめる・役割を足すか（子孫の枠を読み上げの入れ物にしない。``SduiAccessibilityContainer``）。
+    var sduiAccessibilityGrouped: Bool {
+        get { self[AccessibilityGroupedKey.self] }
+        set { self[AccessibilityGroupedKey.self] = newValue }
     }
 }
 #endif

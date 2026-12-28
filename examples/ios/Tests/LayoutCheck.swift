@@ -1,5 +1,6 @@
 import CoreGraphics
-import SduiNative
+@_spi(Renderer) import SduiNative
+@_spi(Renderer) import SduiNativeCore
 
 /// 見本の画面の配置の検査（Android の `LayoutCheck` と同じ規則）。スクショの絵に頼らず、描いた後のノードの枠
 /// （``SduiLayoutRecorder``）で崩れを見つける。

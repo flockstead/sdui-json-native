@@ -1,0 +1,6 @@
+{
+  // hook を本物の React で流すテスト（test/hook-host.ts を使うもの）。画面のコードを読むので、エディタと同じ設定に Node の型を足す。
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["test/hook-host.ts"]
+}

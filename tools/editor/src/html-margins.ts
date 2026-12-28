@@ -5,14 +5,14 @@
 // 余白で打ち消せないはみ出し（端まで広げた画像・色の帯など、わざと親の余白へ出したもの）は触らない。
 import type { SnapshotBox } from "./html-snapshot-types.ts";
 import { extent } from "./html-geometry.ts";
-import { border, innerWidth, px } from "./html-style.ts";
-import { centeredByMargins } from "./html-min-size.ts";
+import { border, innerWidth, paintsGround, px, inFlow } from "./html-style.ts";
+import { centeredByMargins, centeredFixed } from "./html-min-size.ts";
 import { trimBleedPadding } from "./html-bleed.ts";
 import { liftBleedingScrolls } from "./html-bleed-scroll.ts";
+import { MAX_DEPTH, mapChildren } from "./html-walk.ts";
 
 /** 描いた位置の比べの許し（px）。 */
 const SLACK = 1.5;
-const MAX_DEPTH = 512;
 
 type Side = "left" | "right";
 
@@ -28,11 +28,6 @@ function overflow(child: SnapshotBox, edge: number, side: Side): number {
   return over > SLACK ? over : 0;
 }
 
-/** 流れに乗った子か（absolute・fixed は親の中身に置かないので数えない）。 */
-function inFlow(box: SnapshotBox): boolean {
-  return box.style.position !== "absolute" && box.style.position !== "fixed";
-}
-
 /** 置き換え要素（中身を自分で描く。読み取りの REPLACED と同じ）と、入力の部品。 */
 const REPLACED = ["img", "svg", "video", "audio", "canvas", "iframe", "object", "embed", "picture", "hr", "input", "textarea", "select", "button"];
 
@@ -40,13 +35,7 @@ const REPLACED = ["img", "svg", "video", "audio", "canvas", "iframe", "object", 
 function paints(box: SnapshotBox): boolean {
   if (box.kind === "text" || box.kind === "#text") return true;
   if (REPLACED.includes(box.tag)) return true;
-  const background = box.style["background-color"];
-  if (background !== undefined && background !== "transparent" && !/^rgba\([^)]*,\s*0\)$/.test(background)) return true;
-  const image = box.style["background-image"];
-  if (image !== undefined && image !== "none") return true;
-  const shadow = box.style["box-shadow"];
-  if (shadow !== undefined && shadow !== "none") return true;
-  return (["top", "right", "bottom", "left"] as const).some((side) => border(box.style, side) > 0);
+  return paintsGround(box.style) || (["top", "right", "bottom", "left"] as const).some((side) => border(box.style, side) > 0);
 }
 
 /** 送る・切り取る枠か（子のはみ出しはわざと。横に送る札・窓の外の板）。 */
@@ -123,14 +112,10 @@ function shrink(box: SnapshotBox, side: Side, amount: number, depth: number): Sn
 function fit(box: SnapshotBox, side: Side, depth: number, allowance: number): SnapshotBox[] {
   if (depth > MAX_DEPTH) return box.children;
   const edge = contentEdge(box, side);
-  let changed = false;
-  const children = box.children.map((child) => {
+  return mapChildren(box, (child) => {
     const amount = reach(box, child, edge, side, allowance);
-    const next = amount > 0 && absorbable(child, side, amount, depth + 1) ? shrink(child, side, amount, depth + 1) : visit(child, side, depth + 1);
-    if (next !== child) changed = true;
-    return next;
-  });
-  return changed ? children : box.children;
+    return amount > 0 && absorbable(child, side, amount, depth + 1) ? shrink(child, side, amount, depth + 1) : visit(child, side, depth + 1);
+  }).children;
 }
 
 function visit(box: SnapshotBox, side: Side, depth: number): SnapshotBox {
@@ -166,13 +151,7 @@ function released(box: SnapshotBox, side: Side): SnapshotBox {
 function release(box: SnapshotBox, depth: number): SnapshotBox {
   if (depth > MAX_DEPTH || box.children.length === 0) return box;
   const self = released(released(box, "left"), "right");
-  let changed = self !== box;
-  const children = box.children.map((child) => {
-    const next = release(child, depth + 1);
-    if (next !== child) changed = true;
-    return next;
-  });
-  return changed ? { ...self, children } : box;
+  return mapChildren(self, (child) => release(child, depth + 1));
 }
 
 /**
@@ -226,6 +205,16 @@ export function marginInsets(box: SnapshotBox, kids: readonly SnapshotBox[], mar
   return { left: left > SLACK ? Math.round(left) : 0, right: right > SLACK ? Math.round(right) : 0 };
 }
 
+/**
+ * 子がみな、枠の余白に移す左右の空き `shared` の間をちょうど埋めるか。左右の同じ空きは真ん中寄せに見えるが、空きを余白に移すと子は幅いっぱいで、
+ * 揃えは文字の寄せ方（text-align）が決める。真ん中寄せのまま書くと、中身なりの短い見出しが真ん中へ動く。
+ * 描いた幅に決めた子（max-width の入れ物）がある列には使わない（広い端末で真ん中に置く）。
+ */
+export function spansGutters(kids: readonly SnapshotBox[], box: SnapshotBox, shared: { left: number; right: number }): boolean {
+  if (shared.left <= 0 || shared.right <= 0 || kids.length === 0) return false;
+  return kids.every((kid) => Math.abs(kid.x - contentEdge(box, "left") - shared.left) <= SLACK && Math.abs(contentEdge(box, "right") - shared.right - kid.x - kid.width) <= SLACK);
+}
+
 /** 読み取りが要素の margin を残しているか（どこかの箱に margin-* がある。前の読み取り・保存した snapshot には無い）。 */
 export function readsMargins(root: SnapshotBox): boolean {
   const stack: SnapshotBox[] = [root];
@@ -240,8 +229,8 @@ export function readsMargins(root: SnapshotBox): boolean {
 
 /** `marginInsets` の空きの上限：margin があればその値、margin の無い 1 行の切り取らない文字なら 0（中身なりの幅で狭い）、それ以外は上限なし。 */
 function marginLimit(kid: SnapshotBox, side: Side, room: number): number {
-  // 幅の上限（max-width）で決まり真ん中に置いた箱の左右は、余白でなく使わなかった残り（html-limits.ts が上限と揃えで書く）。
-  if (centeredByMargins(kid, room)) return 0;
+  // 幅の上限（max-width）・決めた幅で決まり真ん中に置いた箱の左右は、余白でなく使わなかった残り（html-limits.ts が上限と揃えで書く）。
+  if (centeredByMargins(kid, room) || centeredFixed(kid, room)) return 0;
   const margin = px(kid.style[`margin-${side}`]);
   if (margin !== undefined) return Math.max(0, margin);
   // 切り取る文字（overflow・省略）は幅を決めて置いているので数えない。

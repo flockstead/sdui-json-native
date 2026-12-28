@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import { box } from "./html-page.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...partial });
 const text = (t: string, x: number, y: number): SnapshotBox => box({ kind: "text", tag: "p", name: "p", text: t, x, y, width: 200, height: 20, style: { display: "block", "font-size": "16px" } });
 const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 1600, viewportWidth: 390, viewportHeight: 844, children });
 

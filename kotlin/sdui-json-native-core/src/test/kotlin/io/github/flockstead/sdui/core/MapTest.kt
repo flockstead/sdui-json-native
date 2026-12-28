@@ -13,8 +13,7 @@ import kotlin.test.fail
 class MapTest {
     @Test
     fun cameraTable() {
-        val file = Samples.files("map").first { it.name == "camera.json" }
-        val cases = Samples.load(file)["cases"]?.arrayValue ?: fail("cases")
+        val cases = Samples.rows("map/camera.json")
         assertTrue(cases.size > 10, "cases")
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"

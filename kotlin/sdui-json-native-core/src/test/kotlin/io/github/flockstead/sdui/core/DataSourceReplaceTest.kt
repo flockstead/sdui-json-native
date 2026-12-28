@@ -60,7 +60,7 @@ class DataSourceReplaceTest {
             val pending = async { old.reload("detail") }
             withTimeout(5_000) { while (calls < 2) delay(1) }
             // 同じ owner の項目が替わった: 前のデータソースを止めて作り直し、すぐ読む（SduiScreenModel.prepareNodeData と同じ）。
-            old.stop()
+            old.close()
             assertEquals(SduiActionResult.Failed(SduiError("stopped")), withTimeout(5_000) { pending.await() })
             val replaced = node("みかん🍊")
             replaced.start()

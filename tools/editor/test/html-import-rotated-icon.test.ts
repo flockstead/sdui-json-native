@@ -2,8 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
-
-const box = (p: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...p });
+import { box } from "./html-page.ts";
 
 /** 幅 170 の inline の行に、文字（153）と、`transform` の 8px の矢印（外接の箱は 11.3px で行から 1.9px 出る）。 */
 function heading(transform: string): SnapshotBox {

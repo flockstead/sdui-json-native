@@ -37,9 +37,7 @@ final class NavigationBarTintTests: XCTestCase {
     private func draw() throws -> ScreenshotFile.Pixels {
         let app = try SduiAppDocument.parse(Data(Self.app.utf8))
         let document = try SduiDocument.parse(Data(Self.screen.utf8))
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
-            throw XCTSkip("窓の場面が無い（テストはアプリの中で回す）")
-        }
+        let scene = try Self.windowScene()
         let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = .light
         window.rootViewController = UIHostingController(rootView: SduiTabHost(app: app) { _, _ in SduiView(document: document) })

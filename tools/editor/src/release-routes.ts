@@ -8,8 +8,8 @@
 // - 部品の束の navigate も開く所に数える（どの画面から走っても同じ params を渡す）。
 // 逆向き（渡すのに画面が読まない params）は見ない。params は画面を返すサーバへの問い合わせにも使う（JSON の外で読む）ため。
 
-import { isObject, type Json } from "./json.ts";
-import { segments } from "./sample.ts";
+import { isObject, type Json, perDocument, visitObjects, visitValues } from "./json.ts";
+import { expressionsIn } from "./embedded-text.ts";
 import { memberChains } from "./expression-reads.ts";
 
 export interface RouteIssue {
@@ -18,11 +18,6 @@ export interface RouteIssue {
   path: string;
   message: string;
 }
-
-/** 木をたどる深さの上限（壊れた入力でも止まる）。 */
-const MAX_DEPTH = 256;
-
-const pointerKey = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");
 
 /** 開く所 1 つ。keys が null なら params のキーが分からない（式 1 つで渡す）。 */
 interface Opener {
@@ -36,13 +31,12 @@ interface RouteReads {
   whole: boolean;
 }
 
-function readsIn(value: Json, path: string, out: RouteReads, depth: number): void {
-  if (depth > MAX_DEPTH) return;
-  if (typeof value === "string") {
-    if (!value.includes("${")) return;
-    for (const part of segments(value)) {
-      if (part.kind !== "expression") continue;
-      for (const chain of memberChains(part.source, ["env"])) {
+function readsIn(document: Json): RouteReads {
+  const out: RouteReads = { keys: new Map(), whole: false };
+  visitValues(document, (value, path) => {
+    if (typeof value !== "string") return;
+    for (const source of expressionsIn(value)) {
+      for (const chain of memberChains(source, ["env"])) {
         const [first, second] = chain.steps;
         if (first === undefined || first === null || !("key" in first) || first.key !== "route") continue;
         if (second === undefined || second === null || !("key" in second)) {
@@ -52,14 +46,8 @@ function readsIn(value: Json, path: string, out: RouteReads, depth: number): voi
         if (!out.keys.has(second.key)) out.keys.set(second.key, path);
       }
     }
-    return;
-  }
-  if (Array.isArray(value)) {
-    value.forEach((item, i) => readsIn(item, `${path}/${i}`, out, depth + 1));
-    return;
-  }
-  if (!isObject(value)) return;
-  for (const [key, child] of Object.entries(value)) readsIn(child as Json, `${path}/${pointerKey(key)}`, out, depth + 1);
+  });
+  return out;
 }
 
 /** params のキー（式 1 つ・オブジェクトでない値なら null。無い・null なら空）。 */
@@ -68,17 +56,12 @@ function paramKeys(params: Json | undefined): string[] | null {
   return isObject(params) ? Object.keys(params) : null;
 }
 
-function navigationsIn(value: Json, out: Opener[], depth: number): void {
-  if (depth > MAX_DEPTH) return;
-  if (Array.isArray(value)) {
-    for (const item of value) navigationsIn(item, out, depth + 1);
-    return;
-  }
-  if (!isObject(value)) return;
-  if (value.type === "navigate" && typeof value.route === "string" && !value.route.includes("${")) {
-    out.push({ route: value.route, keys: paramKeys(value.params) });
-  }
-  for (const child of Object.values(value)) navigationsIn(child as Json, out, depth + 1);
+function navigationsIn(document: Json, out: Opener[]): void {
+  visitObjects(document, (value) => {
+    if (value.type === "navigate" && typeof value.route === "string" && !value.route.includes("${")) {
+      out.push({ route: value.route, keys: paramKeys(value.params) });
+    }
+  });
 }
 
 /**
@@ -92,17 +75,12 @@ export function unopenedRouteReaders(screens: ReadonlyArray<{ name: string; docu
 
 /** 画面（自分の components を含む）の式が env.route を読むか。 */
 export function readsRoute(document: Json): boolean {
-  const reads: RouteReads = { keys: new Map(), whole: false };
-  readsIn(document, "", reads, 0);
+  const reads = readsIn(document);
   return reads.whole || reads.keys.size > 0;
 }
 
 /** 画面（自分の components を含む）の式が読む env.route のキー（出てきた順）。丸ごと・式の添字で読む分は数えない。 */
-export function routeKeys(document: Json): string[] {
-  const reads: RouteReads = { keys: new Map(), whole: false };
-  readsIn(document, "", reads, 0);
-  return [...reads.keys.keys()];
-}
+export const routeKeys: (document: Json) => readonly string[] = perDocument((document) => [...readsIn(document).keys.keys()]);
 
 /** 画面の組・骨格・部品の束から、画面に渡す値の渡し忘れを見つける。 */
 export function checkRouteParams(
@@ -113,8 +91,7 @@ export function checkRouteParams(
   const openers = openersOf(screens, app, componentLibrary);
   const issues: RouteIssue[] = [];
   for (const screen of screens) {
-    const reads: RouteReads = { keys: new Map(), whole: false };
-    readsIn(screen.document, "", reads, 0);
+    const reads = readsIn(screen.document);
     const mine = openers.filter((o) => o.route === screen.name);
     if (reads.whole || mine.length === 0 || mine.some((o) => o.keys === null)) continue;
     const passed = new Set(mine.flatMap((o) => o.keys ?? []));
@@ -133,7 +110,7 @@ export function checkRouteParams(
 /** 組の画面・骨格のタブとリンク・部品の束の、画面を開く所。 */
 function openersOf(screens: ReadonlyArray<{ name: string; document: Json }>, app: Json | null, componentLibrary: Json | null): Opener[] {
   const openers: Opener[] = [];
-  for (const screen of screens) navigationsIn(screen.document, openers, 0);
+  for (const screen of screens) navigationsIn(screen.document, openers);
   if (isObject(app)) {
     for (const key of ["tabs", "links"] as const) {
       const list = app[key];
@@ -143,6 +120,6 @@ function openersOf(screens: ReadonlyArray<{ name: string; document: Json }>, app
       }
     }
   }
-  if (componentLibrary !== null) navigationsIn(componentLibrary, openers, 0);
+  if (componentLibrary !== null) navigationsIn(componentLibrary, openers);
   return openers;
 }

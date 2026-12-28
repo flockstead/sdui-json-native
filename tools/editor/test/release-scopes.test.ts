@@ -16,6 +16,22 @@ test("どこにも囲まれていない所では、どの名前も見えない�
   assert.deepEqual(found({ body: text("${state.rows[index]} ${length(item.tags)} ${item ? 1 : -item.n}") }), ["/body/props/text item", "/body/props/text index"]);
 });
 
+test("どこにも無い名前を知らせ、画面の state・data に同じ名前があればそれを勧める", () => {
+  const messages = checkScopes({
+    state: { count: 0 },
+    data: { cart: { request: {} } },
+    body: { type: "list", props: { items: [] }, template: text("${item.a} ${state.count} $${count}"), sectionHeader: text("${section}"), header: text("${count + cart.value.total} ${count}") },
+  } as unknown as Json);
+  assert.deepEqual(new Set(messages.map((i) => `${i.path} ${i.message.split(" ")[0]}`)), new Set(["/body/sectionHeader/props/text section", "/body/header/props/text count", "/body/header/props/text cart"]));
+  assert.equal(messages.length, 3);
+  const all = messages.map((i) => i.message).join(" / ");
+  assert.match(all, /section という名前は無いので、いつも null（名前は state/);
+  assert.match(all, /count という名前は無いので、いつも null（state\.count と書く/);
+  const card = { state: { title: "x" }, components: { card: { args: { title: "" }, body: text("${title}") } }, body: text("a") } as unknown as Json;
+  assert.match(checkScopes(card)[0]?.message ?? "", /args\.title と書く/);
+  assert.match(all, /cart という名前は無いので、いつも null（data\.cart と書く/);
+});
+
 test("item・index は項目の中と、ピン・行・カードの列で見える。header・empty では見えない", () => {
   const row = text("${item.a} ${index}");
   const tap = set("${item.a}${index}");
@@ -118,4 +134,14 @@ test("骨格の params に書いた式は、式の誤り・要る版としては
   assert.deepEqual(issues.map((i) => `${i.kind} ${i.path}`).sort(), [
     "args /tabs/0/params/w", "args /tabs/0/params/x", "args /tabs/0/params/y", "args /tabs/0/params/z", "expression /tabs/0/label",
   ]);
+});
+
+test("value は、値を映す入力（props.value）の onChange の中でだけ見える", () => {
+  const shows = (props: unknown, type = "toggle") => found({ body: { type, props, onChange: set("${value}"), onAppear: set("${value}") } });
+  assert.deepEqual(shows({ value: "${data.a.value.on}" }), ["/body/onAppear/0/value value"]);
+  assert.deepEqual(shows({ value: null, bind: null }, "slider"), ["/body/onAppear/0/value value"]);
+  // bind があれば bind を使うので、value は入らない。ほかの入力も同じ。
+  for (const issues of [shows({ value: true, bind: "on" }), shows({ bind: "on" }), shows({ value: "a" }, "textField")]) {
+    assert.deepEqual(issues, ["/body/onChange/0/value value", "/body/onAppear/0/value value"]);
+  }
 });

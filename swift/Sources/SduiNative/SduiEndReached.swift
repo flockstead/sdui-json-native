@@ -1,5 +1,6 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+import Foundation
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// 一覧の末尾に近づいたとき（`onEndReached`）・先頭に近づいたとき（`onStartReached`。仕様 14.1 節）の処理。
@@ -12,22 +13,28 @@ struct SduiEndReached {
     let list: SduiActionList
     let location: String
     let gateKey: String
-    let locals: [String: JsonValue]
+    /// 列が読む一時スコープ。列を始めるたびに呼ぶ（モデルが持つので、モデルを強く持たせない）。
+    let locals: @MainActor () -> [String: JsonValue]
     let runner: SduiActionRunner
     /// 真を返す間は、描かれたことを伝えない（前に足した項目の位置を戻している間。``SduiKeepPositionBox/holds(_:)``。
     /// 下から並べる `list` を開いて下端へ合わせ終えるまで。``SduiBottomAnchorBox/holdsStart``）。
     var paused: (@MainActor () -> Bool)?
 
-    func appeared(index: Int, count: Int) {
+    func appeared(index: Int, count: Int, owner: UUID) {
         if paused?() == true { return }
-        model.itemAppeared(
-            index: index, count: count, threshold: threshold, edge: edge,
+        model.events.itemAppeared(
+            index: index, count: count, owner: owner, threshold: threshold, edge: edge,
             list: list, at: location, gateKey: gateKey, locals: locals, runner: runner
         )
     }
 
-    func disappeared(index: Int, count: Int) {
-        model.itemDisappeared(index: index, count: count, gateKey: gateKey)
+    /// 見る端の範囲（末尾・先頭の `threshold` 個）の項目か。
+    func watches(index: Int, count: Int) -> Bool {
+        edge == .end ? index >= count - threshold : index < threshold
+    }
+
+    func disappeared(index: Int, count: Int, owner: UUID) {
+        model.events.itemDisappeared(index: index, count: count, owner: owner, gateKey: gateKey)
     }
 }
 
@@ -37,10 +44,15 @@ extension View {
     /// 前に項目を足したときは添字も変わる。Compose と同じ）。`epoch` が変わったときも伝え直す（止めていた判定を、
     /// 見えている行で始め直す）。
     @ViewBuilder
-    func sduiEndReached(_ endReached: SduiEndReached?, index: Int, count: Int, epoch: Int = 0) -> some View {
+    ///
+    /// `checksPlace` なら、見る端の範囲の項目は、描かれただけでなくスクロールの見せている範囲に入ってから伝える（``SduiRowPlaceProbe``）。
+    func sduiEndReached(
+        _ endReached: SduiEndReached?, index: Int, count: Int, epoch: Int = 0, checksPlace: Bool = false
+    ) -> some View {
         if let endReached {
             modifier(SduiEndReachedRow(
-                endReached: endReached, told: SduiEndReachedRow.Told(index: index, count: count, epoch: epoch)
+                endReached: endReached, told: SduiEndReachedRow.Told(index: index, count: count, epoch: epoch),
+                measures: checksPlace && endReached.watches(index: index, count: count)
             ))
         } else {
             self
@@ -60,7 +72,13 @@ struct SduiEndReachedRow: ViewModifier {
 
     let endReached: SduiEndReached
     let told: Told
+    /// 位置を測って、見せている範囲に入ってから伝えるか。
+    let measures: Bool
+    /// 見せている範囲に入っているか（`measures` のときだけ測る）。
+    @State private var inPlace = false
     @State private var last: Told?
+    /// この行の印（同じ添字の古い行が後から消えても、この行まで消えたと数えない）。
+    @State private var owner = UUID()
     /// 今の描画の ``endReached``（`onChange` の閉包は前の描画の `self` を持ち、前の `item` で読み足してしまう）。
     @State private var latest = SduiLastMeasured<SduiEndReached>()
 
@@ -69,21 +87,57 @@ struct SduiEndReachedRow: ViewModifier {
         content
             // 前もって組んだだけで見えていない間は伝えない（``SduiShownLifecycle``）。
             .modifier(SduiShownLifecycle(
+                inPlace: !measures || inPlace,
+                leavesAtOnce: true,
                 appear: {
-                    endReached.appeared(index: told.index, count: told.count)
+                    endReached.appeared(index: told.index, count: told.count, owner: owner)
                     last = told
                 },
                 disappear: {
-                    if let last { endReached.disappeared(index: last.index, count: last.count) }
+                    if let last { endReached.disappeared(index: last.index, count: last.count, owner: owner) }
                     last = nil
                 }
             ))
             .onChange(of: told) { new in
                 guard let previous = last else { return }  // 描かれていない間は伝えない（出たときに伝える）。
-                latest.value?.disappeared(index: previous.index, count: previous.count)
-                latest.value?.appeared(index: new.index, count: new.count)
+                latest.value?.disappeared(index: previous.index, count: previous.count, owner: owner)
+                latest.value?.appeared(index: new.index, count: new.count, owner: owner)
                 last = new
             }
+            .background { if measures { SduiRowPlaceProbe { inPlace = $0 } } }
+    }
+}
+
+/// 項目が、スクロールの見せている範囲（バーの裏を除く）に入っているかを測る。
+///
+/// SwiftUI の `LazyVGrid` は、幅が変わる（端末の回転）と遠い項目まで描き、しばらく消さない。描かれたことだけを見ると、末尾から遠いのに
+/// `onEndReached` が走る。測るのは `grid` の端の範囲の数個だけ。
+private struct SduiRowPlaceProbe: View {
+    let tell: (Bool) -> Void
+    @Environment(\.sduiAppearViewport) private var viewport
+    @State private var last = SduiLastMeasured<CGRect>()
+
+    var body: some View {
+        Color.clear
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                last.value = frame
+                check(frame, in: viewport)
+            }
+            // 新しい範囲は引数から取る（`onChange` の閉包は前の描画の `self` を持つ）。
+            .onChange(of: viewport) { viewport in
+                if let frame = last.value { check(frame, in: viewport) }
+            }
+    }
+
+    private func check(_ frame: CGRect, in viewport: SduiAppearViewport) {
+        switch viewport {
+        case .none: tell(true)
+        // 測ったら onChange(of: viewport) でもう一度見る。
+        case .pending: break
+        // 大きさ 0 の項目も、範囲の中（端を含む）にあれば入っているとみなす（`intersects` は空の枠を偽にする）。
+        case let .rect(shown):
+            tell(frame.maxY >= shown.minY && frame.minY <= shown.maxY && frame.maxX >= shown.minX && frame.minX <= shown.maxX)
+        }
     }
 }
 #endif

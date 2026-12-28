@@ -25,10 +25,14 @@ inductive Kind
   | pager (nonEmpty : Bool)
   | swipeCards (nonEmpty : Bool)
   | marquee
-  /-- 横に広がるもの（divider・markdown・textField・toggle・picker・datePicker・calendar・slider）。 -/
+  /-- 横に広がるもの（divider・markdown・textField・calendar・slider）。 -/
   | wide
+  /-- 横に広がるが、`width: hug` なら文字と印の幅になるもの（toggle・picker・datePicker）。 -/
+  | huggable
   | progress (bar : Bool)
   | skeleton (circle : Bool)
+  /-- 折り返す row（`wrap`）。幅は、ほかの子に合わせずに親が使わせてよい幅を取る。 -/
+  | wrapRow
   /-- それ以外（text・image・column・row など）。 -/
   | other
   deriving DecidableEq, Repr
@@ -40,6 +44,8 @@ structure Style where
   /-- 上限（`maxWidth`・`maxHeight`）を書いたか。下限は判定に効かないので持たない。 -/
   maxWidth : Bool := false
   maxHeight : Bool := false
+  /-- `width` に `hug` を書いたか（そのとき `width` は `none`）。 -/
+  hugsWidth : Bool := false
   deriving DecidableEq, Repr
 
 def Style.main (s : Style) : Axis → Size
@@ -77,9 +83,10 @@ def stretches (k : Kind) (s : Style) (axis : Axis) (unbounded emptyFills : Bool)
   | .swipeCards ne => ne
   | .marquee => !unbounded && (horizontal || fill)
   | .wide => horizontal || fill
+  | .huggable => (horizontal && !(s.hugsWidth && !s.aspectRatio)) || fill
   | .progress bar => if bar then horizontal || fill else fill
   | .skeleton circle => if circle then fill else horizontal || fill
-  | .other => fill
+  | .wrapRow | .other => fill
 
 def hugsCrossAxis (k : Kind) (s : Style) (axis : Axis) : Bool :=
   match k with
@@ -87,7 +94,7 @@ def hugsCrossAxis (k : Kind) (s : Style) (axis : Axis) : Bool :=
   | _ => false
 
 def followsCrossAxis (k : Kind) (s : Style) (axis : Axis) : Bool :=
-  if s.aspectRatio || s.crossMax axis then false else
+  if s.aspectRatio || s.crossMax axis || (k == .wrapRow && axis == .vertical) then false else
   match s.cross axis with
   | .fill => true
   | .fixed => false
@@ -127,6 +134,15 @@ theorem cross_max_never_follows (k : Kind) (s : Style) (axis : Axis) (h : s.cros
     followsCrossAxis k s axis = false := by
   simp [followsCrossAxis, h]
 
+/-- 折り返す row は、`column` の中で幅をほかの子に合わせない（合わせると、短い文字の下のタグがその幅で折り返す）。 -/
+theorem wrap_row_never_follows_width (s : Style) : followsCrossAxis .wrapRow s .vertical = false := by
+  simp [followsCrossAxis]
+
+/-- `row` の中では、折り返す row もほかの部品と同じに高さを合わせる。 -/
+theorem wrap_row_follows_height (s : Style) :
+    followsCrossAxis .wrapRow s .horizontal = followsCrossAxis .other s .horizontal := by
+  simp [followsCrossAxis]
+
 /-- 上限は、残りを分け合うかの判定を変えない（分けた長さと上限の小さい方にするだけ）。 -/
 theorem max_keeps_stretches (k : Kind) (s : Style) (axis : Axis) (u e w h : Bool) :
     stretches k { s with maxWidth := w, maxHeight := h } axis u e = stretches k s axis u e := by
@@ -136,6 +152,18 @@ theorem max_keeps_stretches (k : Kind) (s : Style) (axis : Axis) (u e w h : Bool
 theorem ratio_pager_not_stretches (n : Bool) (s : Style) (u e : Bool) (hh : s.height = .none) (ha : s.aspectRatio = true) :
     stretches (.pager n) s .vertical u e = false := by
   simp [stretches, ratioSizesPager, Style.main, hh, ha]
+
+/-- `width: hug` の toggle・picker・datePicker は、`row` の中で残りを分け合わない（幅を決める `aspectRatio` が無ければ）。 -/
+theorem hug_not_stretches (s : Style) (u e : Bool) (hw : s.width = .none) (hh : s.hugsWidth = true) (ha : s.aspectRatio = false) :
+    stretches .huggable s .horizontal u e = false := by
+  simp [stretches, ratioSizesPager, Style.main, hw, hh, ha]
+
+/-- `width: hug` は、横に広がらない部品・縦の並びの判定を変えない（`width` を書かないのと同じ）。 -/
+theorem hug_only_huggable (k : Kind) (s : Style) (axis : Axis) (u e h : Bool) (hk : k ≠ .huggable ∨ axis = .vertical) :
+    stretches k { s with hugsWidth := h } axis u e = stretches k s axis u e := by
+  rcases hk with hk | rfl
+  · cases k <;> first | rfl | exact absurd rfl hk
+  · cases k <;> rfl
 
 /-- `spacer` は、主軸に固定の長さが無ければいつも分け合う。 -/
 theorem spacer_stretches (s : Style) (axis : Axis) (u e : Bool) (h : s.main axis ≠ .fixed) :

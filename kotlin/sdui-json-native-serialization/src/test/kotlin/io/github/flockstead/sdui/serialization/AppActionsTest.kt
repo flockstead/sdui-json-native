@@ -13,7 +13,6 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.serializer
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -153,15 +152,9 @@ private data class ShopOpen(val id: String) : ScreenModel.Action
 @Serializable
 private data class Address(val label: String, val zip: String?, val parts: List<String> = listOf("が", "❤️"))
 
-private fun obj(vararg pairs: Pair<String, JsonValue>): JsonValue = JsonValue.Object(pairs.toMap())
-
 /** `schema/samples/app-types/actions.json`。Swift 側（`AppActionsTests`）と同じ表・同じ判定。 */
 class AppActionsTest {
-    private fun cases(): List<JsonValue> {
-        val root = File(System.getProperty("sdui.samplesDir") ?: fail("sdui.samplesDir is not set"))
-        val table = JsonValue.parse(File(root, "app-types/actions.json").readBytes())
-        return table["cases"]?.arrayValue ?: fail("cases are missing")
-    }
+    private fun cases() = sampleCases("app-types/actions.json")
 
     @Test
     fun decodesTheTable() {

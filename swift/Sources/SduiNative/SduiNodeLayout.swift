@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import Foundation
 import SwiftUI
 
@@ -98,13 +99,15 @@ extension SduiNodeView {
 ///
 /// 大きさが 0 の提案（縮められる下限を測るもの）と、無限・未指定の提案（`scroll` の中など）では収めない。
 /// 0 に収めると、親が「いくらでも縮められる」と見て、中身の大きさを割り当てなくなる。
+///
+/// 中身が 2 つ以上なら重ねる（`stack` の子。大きさは向きごとにいちばん長い子で、`ZStack` と同じ）。`ZStack` で包まないのは、置くときに
+/// 測った後の大きさを子へ提案し直すため。1 段で済ませるのは、スクロール中の並べ直しを軽くするため。
 struct SduiContainerFrame: Layout {
     let alignment: Alignment
     let parentAxis: SduiAxis?
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let child = subviews.first else { return .zero }
-        let size = child.sizeThatFits(proposal)
+        let size = subviews.stackedSize(proposal)
         return CGSize(
             width: parentAxis == .horizontal ? size.width : Self.fit(size.width, in: proposal.width),
             height: parentAxis == .vertical ? size.height : Self.fit(size.height, in: proposal.height)
@@ -112,26 +115,82 @@ struct SduiContainerFrame: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let child = subviews.first else { return }
-        // 測ったときと同じ提案で並べる（中身の大きさを提案し直すと、fill の子が広がり、文字の折り返しも変わる）。
-        let size = child.sizeThatFits(proposal)
-        let x: CGFloat = switch alignment.horizontal {
-        case .center: bounds.midX - size.width / 2
-        case .trailing: bounds.maxX - size.width
-        default: bounds.minX
-        }
-        let y: CGFloat = switch alignment.vertical {
-        case .center: bounds.midY - size.height / 2
-        case .bottom: bounds.maxY - size.height
-        default: bounds.minY
-        }
-        child.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: proposal)
+        subviews.stack(in: bounds, alignment: alignment, proposal: proposal)
     }
 
     /// 提案 [limit] が正の有限の値なら、[value] をそれ以下にする。
     static func fit(_ value: CGFloat, in limit: CGFloat?) -> CGFloat {
         guard let limit, limit.isFinite, limit > 0 else { return value }
         return min(value, limit)
+    }
+}
+
+/// 子を並べるもの（`column`・`row`・`stack`・`firstFit`）と比の枠の中身を、`fill` の向きに広げる枠（`fill` の無い向きは中身の長さ）。子が 2 つ以上
+/// （アプリが渡すビューがいくつかの部品を返すとき）なら重ねる。大きさは `frame(maxWidth: .infinity)` と同じ（親が渡す長さまで広げ、大きい中身は縮めない）で、中身は
+/// 測ったときと同じ提案で置く。SwiftUI の `frame(maxWidth:maxHeight:)` は、上限の無い向きでも、測った後の長さを中身に提案し直す。残りを
+/// 分け合う子に上限（`maxWidth`）があって余りの出た `row` では、縮んだ長さをもう一度分け合い、ほかの子が狭くなっていた。
+struct SduiFillFrame: Layout {
+    let fillsWidth: Bool
+    let fillsHeight: Bool
+    let alignment: Alignment
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews.stackedSize(proposal)
+        return CGSize(
+            width: fillsWidth ? max(size.width, proposal.width ?? 0) : size.width,
+            height: fillsHeight ? max(size.height, proposal.height ?? 0) : size.height
+        )
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.stack(in: bounds, alignment: alignment, proposal: proposal)
+    }
+}
+
+private extension LayoutSubviews {
+    /// 重ねたときの大きさ（向きごとにいちばん長い子）。
+    func stackedSize(_ proposal: ProposedViewSize) -> CGSize {
+        reduce(into: .zero) { size, child in
+            let own = child.sizeThatFits(proposal)
+            size.width = Swift.max(size.width, own.width)
+            size.height = Swift.max(size.height, own.height)
+        }
+    }
+
+    /// 1 つずつ [alignment] で重ねて置く。測ったときと同じ提案で置く（中身の大きさを提案し直すと、fill の子が広がり、文字の折り返しも変わる）。
+    func stack(in bounds: CGRect, alignment: Alignment, proposal: ProposedViewSize) {
+        for child in self {
+            // 左上に置くなら大きさは要らない（測り直さない）。
+            let size = alignment == .topLeading ? .zero : child.sizeThatFits(proposal)
+            child.place(at: alignment.origin(of: size, in: bounds), anchor: .topLeading, proposal: proposal)
+        }
+    }
+}
+
+extension Alignment {
+    /// 大きさ [size] の子を [bounds] の中でこの揃えに置くときの、子の左上。
+    func origin(of size: CGSize, in bounds: CGRect) -> CGPoint {
+        let x: CGFloat = switch horizontal {
+        case .center: bounds.midX - size.width / 2
+        case .trailing: bounds.maxX - size.width
+        default: bounds.minX
+        }
+        let y: CGFloat = switch vertical {
+        case .center: bounds.midY - size.height / 2
+        case .bottom: bounds.maxY - size.height
+        default: bounds.minY
+        }
+        return CGPoint(x: x, y: y)
+    }
+}
+
+extension SduiComponent {
+    /// 子を並べるもの（`column`・`row`・`stack`・`firstFit`）か。中身はいつも自前の並べ方で包むので、枠を自前の並べ方にしてよい。
+    var wrapsChildren: Bool {
+        switch self {
+        case .column, .row, .stack, .firstFit: return true
+        default: return false
+        }
     }
 }
 
@@ -231,6 +290,10 @@ private struct ScrollingAxesKey: EnvironmentKey {
     static let defaultValue: Set<SduiAxis> = []
 }
 
+private struct FollowedAxesKey: EnvironmentKey {
+    static let defaultValue: Set<SduiAxis> = []
+}
+
 private struct UnboundedAxesKey: EnvironmentKey {
     static let defaultValue: Set<SduiAxis> = []
 }
@@ -248,6 +311,14 @@ extension EnvironmentValues {
     var sduiUnboundedAxes: Set<SduiAxis> {
         get { self[UnboundedAxesKey.self] }
         set { self[UnboundedAxesKey.self] = newValue }
+    }
+
+    /// ``sduiUnboundedAxes`` の向きのうち、ほかの子に合わせて長さの決まった枠（``SduiCrossFollowKey``）の中の向き。高さの無い `row` の
+    /// 中の `height: fill` の `column` は、外側が縦の `scroll` でも隣の子の高さに決まるので、中の `fill` の子は残りを取る（Compose は
+    /// 測る制約の上限で決まる）。並べ方だけが読む（`scroll`・`list`・`grid` が自分でスクロールするかは変えない）。
+    var sduiFollowedAxes: Set<SduiAxis> {
+        get { self[FollowedAxesKey.self] }
+        set { self[FollowedAxesKey.self] = newValue }
     }
 }
 
@@ -270,11 +341,11 @@ extension SduiComponent {
 extension SduiComponent {
     var dimsWhenDisabled: Bool {
         switch self {
-        case let .picker(picker): return picker.disabled || picker.bind == nil
-        case let .datePicker(picker): return picker.disabled || picker.bind == nil
+        case let .picker(picker): return picker.disabled || (picker.bind == nil && !picker.showsValue)
+        case let .datePicker(picker): return picker.disabled || (picker.bind == nil && !picker.showsValue)
         case let .calendar(calendar): return calendar.disabled || calendar.bind == nil
-        case let .toggle(toggle): return toggle.variant == .checkbox && (toggle.disabled || toggle.bind == nil)
-        case let .slider(slider): return slider.isRange && (slider.disabled || slider.bind == nil || !(slider.max > slider.min))
+        case let .toggle(toggle): return toggle.variant == .checkbox && (toggle.disabled || (toggle.bind == nil && !toggle.showsValue))
+        case let .slider(slider): return slider.isRange && (slider.disabled || (slider.bind == nil && !slider.showsValue) || !(slider.max > slider.min))
         default: return false
         }
     }

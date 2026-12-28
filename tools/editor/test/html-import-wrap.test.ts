@@ -1,27 +1,14 @@
 // 折り返す横並び（flex-wrap: wrap）を、折り返す row（wrap）に写すテスト。
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { phoneMinimum } from "../src/html-columns.ts";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import type { JsonObject } from "../src/json.ts";
 import { toWrapRow } from "../src/html-wrap.ts";
 import type { FigmaNode } from "../src/layout-tree.ts";
+import { plainBody as body, plainBox as box } from "./html-page.ts";
+import { nodes } from "./node-paths.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
-
-function nodes(value: unknown): JsonObject[] {
-  const out: JsonObject[] = [];
-  const walk = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v !== null && typeof v === "object") {
-      const o = v as JsonObject;
-      if (typeof o.type === "string") out.push(o);
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk(value);
-  return out;
-}
 const propsOf = (n: JsonObject): JsonObject => (n.props ?? {}) as JsonObject;
 const wrapRows = (doc: unknown): JsonObject[] => nodes(doc).filter((n) => n.type === "row" && propsOf(n).wrap === true);
 
@@ -77,13 +64,13 @@ test("折り返す横並びは 1 つの折り返す row にし、子を描いた
   assert.ok(rowsDrawn.length >= 2);
 });
 
-test("幅のそろった子の並び（2 列のカード）は、行ごとに等分に伸ばす今までの形のまま（狭い端末でも 2 列を保つ）", () => {
+test("幅のそろった子の並び（2 列のカード）は、同じ幅の列の 1 つの並びにする（狭い端末でも 2 列を保つ。1 枚足すと次の行へ送られる）", () => {
   const cells = [0, 1, 2, 3].map((i) => chip(16 + (i % 2) * 183, Math.floor(i / 2) * 40, 175));
   const { document } = htmlToDocument(body([tags({}, cells)]));
-  assert.equal(wrapRows(document).length, 0);
-  const rows = nodes(document).filter((n) => n.type === "row");
-  assert.ok(rows.length >= 2);
-  assert.ok(rows.every((r) => ((r.children ?? []) as JsonObject[]).every((k) => propsOf(k).width === "fill")));
+  const [row, ...rest] = wrapRows(document);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([propsOf(row!).minColumnWidth, propsOf(row!).spacing], [phoneMinimum(358, 8, 2), 8]);
+  assert.deepEqual((row!.children as JsonObject[]).map((k) => propsOf(k).width), ["fill", "fill", "fill", "fill"]);
 });
 
 test("幅いっぱい（FILL）の子は、行の幅より狭ければ描いた幅に決め、行の幅いっぱいなら fill のまま 1 行を占める", () => {

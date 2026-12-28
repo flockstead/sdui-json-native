@@ -3,7 +3,9 @@
 // （端末は座標が枠の外のピンを描かないので、枠の縁のピンの見え方だけが違う）。動かせない。
 import type { CSSProperties, ReactElement } from "react";
 import { isObject, type Json } from "./json.ts";
-import { color, type PartAttributes } from "./preview-style.ts";
+import { color } from "./preview-paint.ts";
+import type { PartAttributes } from "./preview-style.ts";
+import { FilledBox } from "./VideoPreview.tsx";
 
 const MAX_LATITUDE = 85.05112878;
 const PIN = 28;
@@ -27,7 +29,7 @@ export function MapPreview({ latitude, longitude, zoom, pins, style, ...rest }: 
   const list = Array.isArray(pins) ? pins.slice(0, 500) : [];
   return (
     // 下地は端末と同じ #E8EAED（明るい表示）/ #3C4043（暗い表示）。画面の枠の color-scheme に従う。
-    <div {...rest} style={{ position: "relative", overflow: "hidden", background: "light-dark(#E8EAED, #3C4043)", ...style }}>
+    <FilledBox {...rest} background="light-dark(#E8EAED, #3C4043)" style={style}>
       {list.map((pin, i) => {
         if (!isObject(pin)) return null;
         const lat = numberIn(pin.latitude, -90, 90);
@@ -58,6 +60,6 @@ export function MapPreview({ latitude, longitude, zoom, pins, style, ...rest }: 
           />
         );
       })}
-    </div>
+    </FilledBox>
   );
 }

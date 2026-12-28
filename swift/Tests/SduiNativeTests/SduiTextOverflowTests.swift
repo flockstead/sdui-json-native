@@ -1,8 +1,8 @@
 #if canImport(SwiftUI)
 import SwiftUI
 import XCTest
-@testable import SduiNative
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `textOverflow: "clip"` と `textScaling`（仕様 12 節）。Compose の `SduiTextOverflowTest`・`SduiTextScalingTest` と同じ項目。
 /// macOS は文字の大きさの設定で拡大しないので、`textScaling` は環境に渡した値を見る（拡大した絵は iOS の見本の画面で確かめる）。

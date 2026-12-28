@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 続きのページの応答を決める Fetcher。受け取ったリクエストを順に覚える。
 final class PagingFetcher: SduiDataFetcher, @unchecked Sendable {
@@ -37,19 +37,6 @@ final class DataSourcePagingTests: XCTestCase {
         let table = SduiDataSource.parseTable(Self.source, location: "data", issues: &issues)
         XCTAssertEqual(issues, [])
         return SduiDataSources(store: store, sources: table, fetcher: fetcher, report: report)
-    }
-
-    /// 条件が成り立つまで待つ（時間切れなら失敗）。
-    @MainActor
-    private func waitUntil(_ label: String, _ condition: @MainActor () -> Bool) async {
-        let deadline = Date().addingTimeInterval(5)
-        while !condition() {
-            if Date() > deadline {
-                XCTFail("timed out waiting for \(label)")
-                return
-            }
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
     }
 
     @MainActor
@@ -129,35 +116,97 @@ final class DataSourcePagingTests: XCTestCase {
         }
     }
 
-    /// 続きを待っている間に読み直す・画面が消えると、待ちは失敗で返り、待ちは残らない。
+    /// 続きを待っている間に読み直すと、読み直した後の続きを読んで返る（末尾が見えたままの一覧が、最初のページで止まらない）。画面が消えても取得を続け、届いた結果で返る（待つ列が途中で切れない）。
+    /// もう使わない（`close`）なら失敗で返る。どれも待ちは残らない。
     @MainActor
-    func testReloadAndStopReleaseAWaitingLoadMore() async {
-        for stops in [false, true] {
+    func testReloadStopAndCloseSettleAWaitingLoadMore() async {
+        for event in ["reload", "stop", "close"] {
             let store = SduiStore()
+            let (replies, reply) = AsyncStream.makeStream(of: JsonValue.self)
+            let second: JsonValue = ["items": ["が"], "next": nil, "more": false]
+            let mores = PagingFetcher { _ in .null }
             let fetcher = PagingFetcher { request in
                 guard request["after"] != .null else { return Self.first }
-                try await Task.sleep(nanoseconds: 5_000_000_000)
-                return .null
+                _ = try await mores.fetch(request)
+                // 読み直した後の、2 回目の続き。
+                if mores.requests.count > 1 { return second }
+                for await value in replies { return value }
+                throw SduiError("cancelled")
             }
             let data = sources(fetcher, store: store)
             data.start()
             await waitUntil("the first page") { self.status(store) == "success" }
             let pending = Task { await data.loadMore("s") }
             await waitUntil("a waiting loadMore") { data.waitingCount == 1 }
-            if stops {
-                data.stop()
-            } else {
+            await waitUntil("the next page request") { mores.requests.count == 1 }
+            let expected: SduiActionResult
+            switch event {
+            case "reload":
                 _ = await withTimeout { await data.reload("s") }
+                expected = .handled(["items": ["りんご🍎", "が"], "next": nil, "more": false])
+            case "stop":
+                data.stop()
+                reply.yield(second)
+                expected = .handled(["items": ["りんご🍎", "が"], "next": nil, "more": false])
+            default:
+                data.close()
+                expected = .failed(SduiError("stopped"))
             }
             let result = await withTimeout { await pending.value }
-            guard case .failed? = result else {
-                XCTFail("expected a failure, got \(String(describing: result)) (stops: \(stops))")
-                return
-            }
-            XCTAssertEqual(data.waitingCount, 0)
-            XCTAssertEqual(store.value(at: JsonPath(["data", "s", "loadingMore"])), false)
-            data.stop()
+            XCTAssertEqual(result, expected, event)
+            XCTAssertEqual(data.waitingCount, 0, event)
+            data.close()
+            // 閉じた後は、待たずに失敗で返る。
+            let more = await withTimeout { await data.loadMore("s") }
+            let reload = await withTimeout { await data.reload("s") }
+            XCTAssertEqual([more, reload], [.failed(SduiError("stopped")), .failed(SduiError("stopped"))], event)
         }
+    }
+
+    /// 続きを待っている間の読み直しが失敗したら、続きを読まずに失敗で返る。
+    @MainActor
+    func testLoadMoreFailsWhenTheReloadFails() async {
+        let store = SduiStore()
+        let firsts = PagingFetcher { _ in .null }
+        let fetcher = PagingFetcher { request in
+            guard request["after"] == .null else {
+                try await Task.sleep(nanoseconds: 60_000_000_000)
+                return .null
+            }
+            _ = try await firsts.fetch(request)
+            if firsts.requests.count > 1 { throw SduiError("圏外です📡") }
+            return Self.first
+        }
+        let data = sources(fetcher, store: store)
+        data.start()
+        await waitUntil("the first page") { self.status(store) == "success" }
+        let pending = Task { await data.loadMore("s") }
+        await waitUntil("the next page request") { fetcher.requests.count == 2 }
+        _ = await withTimeout { await data.reload("s") }
+        let result = await withTimeout { await pending.value }
+        XCTAssertEqual(result, .failed(SduiError("圏外です📡")))
+        XCTAssertEqual(fetcher.requests.count, 3)
+        data.close()
+    }
+
+    /// 1 ページ目からの読み直しに移った待ちも、待つ側の取り消しで外れる。
+    @MainActor
+    func testCancellingALoadMoreThatMovedToTheReload() async {
+        let store = SduiStore()
+        let data = sources(BlockingAfterFirstFetcher(first: Self.first), store: store)
+        data.start()
+        await waitUntil("the first page") { self.status(store) == "success" }
+        let pending = Task { await data.loadMore("s") }
+        await waitUntil("a waiting loadMore") { data.waitingCount == 1 }
+        let reload = Task { await data.reload("s") }
+        await waitUntil("a waiting reload") { data.waitingCount == 2 }
+        pending.cancel()
+        let result = await withTimeout { await pending.value }
+        XCTAssertEqual(result, .failed(SduiError("cancelled")))
+        XCTAssertEqual(data.waitingCount, 1)
+        data.close()
+        let reloaded = await withTimeout { await reload.value }
+        XCTAssertEqual(reloaded, .failed(SduiError("stopped")))
     }
 
     /// 待つ側を取り消すと、待ちだけを外し、続きの取得は続ける。
@@ -178,6 +227,23 @@ final class DataSourcePagingTests: XCTestCase {
         _ = await withTimeout { await pending.value }
         await waitUntil("the waiter to be removed") { data.waitingCount == 0 }
         XCTAssertEqual(store.value(at: JsonPath(["data", "s", "loadingMore"])), true)
-        data.stop()
+        data.close()
+    }
+}
+
+/// 最初の 1 回だけ返し、後は取り消されるまで待つ Fetcher。
+private actor BlockingAfterFirstFetcher: SduiDataFetcher {
+    private let first: JsonValue
+    private var calls = 0
+
+    init(first: JsonValue) {
+        self.first = first
+    }
+
+    func fetch(_: JsonValue) async throws -> JsonValue {
+        calls += 1
+        if calls == 1 { return first }
+        try await Task.sleep(nanoseconds: 30_000_000_000)
+        return .null
     }
 }

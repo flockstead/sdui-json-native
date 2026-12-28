@@ -34,14 +34,10 @@ internal class ExploreNode(
     val inSectionHeader: Boolean get() = location.split('.').any { it == "sectionHeader" }
 
     /** 囲む部品の使う側の `id`（`id` の無い使う側は飛ばす）と自分の `id` を `/` でつないだ名前。部品の中でなければ `null`。 */
-    val scopedId: String? get() {
-        val id = node.id ?: return null
-        val uses = path.dropLast(1).filter { it.componentArgs != null }.mapNotNull { it.id }
-        return if (uses.isEmpty()) null else (uses + id).joinToString("/")
-    }
+    val scopedId: String? get() = node.scopedId
 
     /**
-     * 出ていれば一時スコープ（部品の `args`・項目の `item`・`index`）を、どこかの visible が偽・項目が 0 件なら `null`。
+     * 出ていれば一時スコープ（部品の `args`・`let`・項目の `item`・`index`）を、どこかの visible が偽・項目が 0 件なら `null`。
      * [upTo] は道の先頭から何個のノードまで見るか（行の持ち主の `list` のスコープを取るときは行の手前まで）、[ownArgs] が偽なら
      * 自分（部品を使うノード）の `args` は入れない（使う側に書いた `swipeActions` は使う側のスコープで実行する）。
      */
@@ -50,6 +46,7 @@ internal class ExploreNode(
         report: ((SduiIssue) -> Unit)? = null,
         ownArgs: Boolean = true,
         upTo: Int = path.size,
+        lets: ScreenTestLet? = null,
     ): Map<String, JsonValue>? {
         var locals = emptyMap<String, JsonValue>()
         for ((i, n) in path.take(upTo).withIndex()) {
@@ -75,11 +72,12 @@ internal class ExploreNode(
             if (data != null) locals = locals + (SduiStore.DATA_SCOPE to data)
             val here = if (locals.isEmpty()) scope else scope.adding(locals)
             if (n.visible?.evaluate(here, report)?.isTruthy == false) return null
-            if (ownArgs || i < path.size - 1) {
-                n.componentArgs?.let {
-                    locals = it.locals(here, report)
-                    if (data != null) locals = locals + (SduiStore.DATA_SCOPE to data)
-                }
+            if (n.changesLocals && (ownArgs || i < path.size - 1)) {
+                // 部品の中でも、先祖のノードの data は見える。
+                val base = if (data != null) scope.adding(mapOf(SduiStore.DATA_SCOPE to data)) else scope
+                lets?.enter(n, locals)
+                locals = n.innerLocals(base, locals, report)
+                if (data != null) locals = locals + (SduiStore.DATA_SCOPE to data)
             }
         }
         return locals

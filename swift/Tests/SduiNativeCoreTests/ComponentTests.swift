@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/components/` の表。Kotlin 側（`ComponentTest`）と同じ表・同じ判定。
 final class ComponentTests: XCTestCase {
@@ -8,8 +8,7 @@ final class ComponentTests: XCTestCase {
         XCTAssertFalse(files.isEmpty, "component tables are missing")
         var total = 0
         for file in files {
-            let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue, file.lastPathComponent)
-            XCTAssertFalse(cases.isEmpty, file.lastPathComponent)
+            let cases = try Samples.rows(file)
             for c in cases {
                 total += 1
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "?")"
@@ -304,7 +303,10 @@ final class ComponentTests: XCTestCase {
             if r.lineAlignment != .start { fields["lineAlignment"] = .string(r.lineAlignment.rawValue) }
             if !r.entries.isEmpty { fields["entries"] = entries(r.entries) }
             return .object(fields)
-        case let .stack(s): return ["component": "stack", "alignment": .string(s.alignment.rawValue)]
+        case let .stack(s):
+            var fields: [String: JsonValue] = ["component": "stack", "alignment": .string(s.alignment.rawValue)]
+            if !s.entries.isEmpty { fields["entries"] = entries(s.entries) }
+            return .object(fields)
         case let .firstFit(f): return ["component": "firstFit", "axis": .string(f.axis.rawValue)]
         case let .spacer(s): return ["component": "spacer", "minLength": .number(s.minLength)]
         case let .scroll(s): return ["component": "scroll", "axis": .string(s.axis.rawValue), "showsIndicators": .bool(s.showsIndicators), "alignment": .string(s.alignment.rawValue), "stickyInset": .number(s.stickyInset)]
@@ -365,7 +367,7 @@ final class ComponentTests: XCTestCase {
             return [
                 "component": "chart", "variant": .string(c.variant.rawValue), "labels": .array(c.labels.map(JsonValue.string)),
                 "series": .array(series), "stacked": .bool(c.stacked), "min": c.min.map { .number($0) } ?? .null,
-                "max": c.max.map { .number($0) } ?? .null, "showLegend": .bool(c.showLegend), "showGrid": .bool(c.showGrid),
+                "max": c.max.map { .number($0) } ?? .null, "showsLegend": .bool(c.showsLegend), "showsGrid": .bool(c.showsGrid),
                 "valuePrefix": .string(c.valuePrefix), "valueSuffix": .string(c.valueSuffix), "alt": opt(c.alt),
                 "gradient": .bool(c.gradient), "curve": .string(c.curve.rawValue), "tooltip": .bool(c.tooltip), "animate": .bool(c.animate),
             ]
@@ -385,7 +387,7 @@ final class ComponentTests: XCTestCase {
             return .object(fields)
         case let .pager(p):
             return [
-                "component": "pager", "entries": entries(p.entries), "bind": path(p.bind), "showsIndicator": .bool(p.showsIndicator),
+                "component": "pager", "entries": entries(p.entries), "bind": path(p.bind), "showsIndicators": .bool(p.showsIndicators),
                 "indicatorColor": .string(p.indicatorColor.description), "indicatorActiveColor": .string(p.indicatorActiveColor.description),
             ]
         case let .swipeCards(c):
@@ -407,22 +409,22 @@ final class ComponentTests: XCTestCase {
         case let .panel(p):
             return ["component": "panel", "bind": path(p.bind), "edge": .string(p.edge.rawValue)]
         case let .toggle(t):
-            return [
+            return showing([
                 "component": "toggle", "bind": path(t.bind), "label": .string(t.label), "disabled": .bool(t.disabled),
                 "tint": opt(t.tint?.description), "variant": .string(t.variant.rawValue),
-            ]
+            ], t.showsValue)
         case let .slider(sl):
-            return [
+            return showing([
                 "component": "slider", "bind": path(sl.bind), "min": .number(sl.min), "max": .number(sl.max),
                 "step": sl.step.map { .number($0) } ?? .null, "range": .bool(sl.isRange), "disabled": .bool(sl.disabled),
                 "tint": opt(sl.tint?.description),
-            ]
+            ], sl.showsValue)
         case let .datePicker(d):
-            return [
+            return showing([
                 "component": "datePicker", "bind": path(d.bind), "placeholder": .string(d.placeholder),
                 "min": opt(d.min?.description), "max": opt(d.max?.description), "disabled": .bool(d.disabled),
                 "format": opt(d.format?.pattern), "locale": opt(d.format?.language.rawValue),
-            ]
+            ], d.showsValue)
         case let .calendar(c):
             return [
                 "component": "calendar", "bind": path(c.bind), "range": .bool(c.isRange), "min": opt(c.min?.description),
@@ -432,13 +434,18 @@ final class ComponentTests: XCTestCase {
                 "disabled": .bool(c.disabled), "tint": opt(c.tint?.description),
             ]
         case let .picker(p):
-            return [
+            return showing([
                 "component": "picker", "bind": path(p.bind),
                 "options": .array(p.options.map { ["value": $0.value, "label": .string($0.label)] }),
                 "placeholder": .string(p.placeholder), "disabled": .bool(p.disabled),
-            ]
+            ], p.showsValue)
         case let .unknown(type): return ["component": "unknown", "type": .string(type)]
         }
+    }
+
+    /// `value` で値を映す入力だけ、`showsValue` を足す。
+    private static func showing(_ fields: [String: JsonValue], _ showsValue: Bool) -> JsonValue {
+        .object(showsValue ? fields.merging(["showsValue": .bool(true)]) { $1 } : fields)
     }
 
     /// 描画の ID は正規化しない（NFC と NFD の `が` は別の ID）。`String` の `==` では同じになる。
@@ -460,8 +467,7 @@ final class ComponentTests: XCTestCase {
         let files = try Samples.files("async")
         XCTAssertFalse(files.isEmpty, "async tables are missing")
         for file in files {
-            let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue, file.lastPathComponent)
-            XCTAssertFalse(cases.isEmpty, file.lastPathComponent)
+            let cases = try Samples.rows(file)
             for c in cases {
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "?")"
                 let published = c["published"].flatMap { $0.isNull ? nil : $0 }
@@ -474,8 +480,7 @@ final class ComponentTests: XCTestCase {
 /// `schema/samples/icons/lookup.json`。Kotlin 側（`IconLookupTest`）と同じ表・同じ判定。
 final class IconLookupTests: XCTestCase {
     func testLookupTable() throws {
-        let file = try XCTUnwrap(try Samples.files("icons").first { $0.lastPathComponent == "lookup.json" })
-        let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue)
+        let cases = try Samples.rows("icons/lookup.json")
         XCTAssertGreaterThan(cases.count, 5)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"
@@ -492,19 +497,7 @@ final class IconLookupTests: XCTestCase {
 /// 共有の表 `schema/samples/marquee/offset.json`（流れる中身の位置）。Kotlin の `marqueeOffsetTable` と同じ。
 final class MarqueeTableTests: XCTestCase {
     func testOffsetTable() throws {
-        let file = try XCTUnwrap(Samples.files("marquee").first { $0.lastPathComponent == "offset.json" })
-        let rows = try XCTUnwrap(try Samples.load(file)["rows"]?.arrayValue)
-        XCTAssertFalse(rows.isEmpty)
-        /// 数か、"Infinity" / "-Infinity" / "NaN" と書いた数。
-        func number(_ value: JsonValue?) throws -> Double {
-            switch value {
-            case let .number(n): return n
-            case .string("Infinity"): return .infinity
-            case .string("-Infinity"): return -.infinity
-            case .string("NaN"): return .nan
-            default: throw NSError(domain: "MarqueeTableTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "not a number: \(String(describing: value))"])
-            }
-        }
+        let rows = try Samples.rows("marquee/offset.json", "rows")
         for row in rows {
             let direction = try XCTUnwrap(row["direction"]?.stringValue.flatMap(SduiMarqueeDirection.init(rawValue:)))
             let marquee = SduiComponent.Marquee(speed: try number(row["speed"]), direction: direction)
@@ -520,18 +513,7 @@ final class MarqueeTableTests: XCTestCase {
 /// 共有の表 `schema/samples/confetti/frames.json`（紙吹雪の片の位置・向き・色）。Kotlin の `confettiFramesTable` と同じ。
 final class ConfettiTableTests: XCTestCase {
     func testFramesTable() throws {
-        let file = try XCTUnwrap(Samples.files("confetti").first { $0.lastPathComponent == "frames.json" })
-        let rows = try XCTUnwrap(try Samples.load(file)["rows"]?.arrayValue)
-        XCTAssertFalse(rows.isEmpty)
-        func number(_ value: JsonValue?) throws -> Double {
-            switch value {
-            case let .number(n): return n
-            case .string("Infinity"): return .infinity
-            case .string("-Infinity"): return -.infinity
-            case .string("NaN"): return .nan
-            default: throw NSError(domain: "ConfettiTableTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "not a number: \(String(describing: value))"])
-            }
-        }
+        let rows = try Samples.rows("confetti/frames.json", "rows")
         var compared = 0
         for row in rows {
             let colors = try XCTUnwrap(row["colors"]?.arrayValue).compactMap { $0.stringValue.flatMap(SduiColor.parse) }
@@ -563,8 +545,7 @@ final class ConfettiTableTests: XCTestCase {
 /// 共有の表 `schema/samples/skeleton/pulse.json`（明滅の不透明度と、文字の行の高さ・幅）。Kotlin の `skeletonPulseTable` と同じ。
 final class SkeletonTableTests: XCTestCase {
     func testPulseTable() throws {
-        let file = try XCTUnwrap(Samples.files("skeleton").first { $0.lastPathComponent == "pulse.json" })
-        let table = try Samples.load(file)
+        let table = try Samples.table("skeleton/pulse.json")
         let pulse = try XCTUnwrap(table["pulse"]?.arrayValue)
         XCTAssertFalse(pulse.isEmpty)
         for row in pulse {
@@ -607,9 +588,7 @@ final class SkeletonTableTests: XCTestCase {
 /// 共有の表 `schema/samples/image/zoom.json`（`zoomable` の `image` の拡大）。Kotlin の `imageZoomTable` と同じ。
 final class ImageZoomTableTests: XCTestCase {
     func testImageZoomTable() throws {
-        let file = try XCTUnwrap(Samples.files("image").first { $0.lastPathComponent == "zoom.json" })
-        let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue)
-        XCTAssertFalse(cases.isEmpty)
+        let cases = try Samples.rows("image/zoom.json")
         for row in cases {
             let name = try XCTUnwrap(row["name"]?.stringValue)
             let size = try XCTUnwrap(row["size"]?.arrayValue).map { try XCTUnwrap($0.numberValue) }

@@ -19,7 +19,8 @@ struct SampleImage: View {
             // 枠の大きさは JSON が決める。画像は枠に重ねて描き、fill ではみ出した分を枠で切る
             // （画像そのものを枠に置くと、fill の画像の大きさで枠が広がり、下の部品に被る）。
             Color.clear
-                .overlay { SampleImageContent(url: url, fill: image.contentMode == .fill) }
+                // URL が替わったら作り直す（一覧で枠を使い回しても、前の画像も、遅れて届いた前の画像も出さない）。
+                .overlay { SampleImageContent(url: url, fill: image.contentMode == .fill).id(url) }
                 .clipped()
                 .accessibilityElement()
                 .accessibilityLabel(image.alt ?? "")
@@ -42,10 +43,10 @@ private struct SampleImageContent: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        content
-            .task(id: url) { await load() }
-            // 画像が替わったときにも始め直すよう、URL も鍵に入れる（`playing` が true のまま画像だけ替わることがある）
-            .task(id: SamplePlayKey(url: url, playing: playing)) { await play() }
+        // まだ何も描かない間も `task` が走るよう、空にならない入れ物に付ける。
+        ZStack { content }
+            .task { await load() }
+            .task(id: playing) { await play() }
             .onAppear { visible = true }
             .onDisappear { visible = false }
     }
@@ -70,20 +71,24 @@ private struct SampleImageContent: View {
     }
 
     private func load() async {
-        loaded = nil
-        frame = nil
+        guard loaded == nil else { return }
         do {
             // 取得の覚え（URLCache）は URLSession の既定に任せる。
-            let (data, _) = try await URLSession.shared.data(from: url)
-            guard let decoded = SampleLoadedImage(data: data, scale: displayScale) else {
+            let (data, response) = try await URLSession.shared.data(from: url)
+            // 404 などの本文が画像でも（「画像がありません」の絵など）、その商品の画像として描かない。
+            if let status = (response as? HTTPURLResponse)?.statusCode, !(200 ..< 300).contains(status) {
+                print("SduiNative: cannot load image: \(url) (HTTP \(status))")
+                return
+            }
+            guard let decoded = await SampleLoadedImage.decode(data, scale: displayScale) else {
                 print("SduiNative: cannot decode image: \(url)")
                 return
             }
             if case .animated(let animated) = decoded { frame = animated.first }
             loaded = decoded
-        } catch is CancellationError {
-            return
         } catch {
+            // 画面の外へ流れて取り消されただけなら、失敗ではない（URLSession は CancellationError でなく URLError を投げる）。
+            guard !Task.isCancelled else { return }
             print("SduiNative: cannot load image: \(url) \(error)")
         }
     }
@@ -114,35 +119,52 @@ private struct SampleImageContent: View {
 }
 
 /// 読み込んだ画像。動く画像は、再生のために元のバイト列と 1 コマ目を持つ。
-private enum SampleLoadedImage {
+private enum SampleLoadedImage: Sendable {
     case still(UIImage)
     case animated(SampleAnimatedImage)
 
+    /// 読み込む画像の長辺の上限（大きい写真で端末のメモリを使い切らないよう、読み込むときに縮める）。
+    private static let maxSide = 2048
+
+    /// 大きい画像の読み込みで画面を止めないよう、メインの外で読む。
+    static func decode(_ data: Data, scale: CGFloat) async -> SampleLoadedImage? {
+        await Task.detached(priority: .userInitiated) { SampleLoadedImage(data: data, scale: scale) }.value
+    }
+
     /// SVG は `scale` に合わせて描いた静止画、2 コマ以上ある画像を動く画像、ほかを静止画として読む。読めなければ `nil`。
-    init?(data: Data, scale: CGFloat) {
+    private init?(data: Data, scale: CGFloat) {
         if SduiNativeSVG.isSVG(data) {
             guard let image = SduiNativeSVG.decode(data, scale: scale) else { return nil }
             self = .still(UIImage(cgImage: image, scale: scale, orientation: .up))
         } else if let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 1,
            let first = CGImageSourceCreateImageAtIndex(source, 0, nil) {
             self = .animated(SampleAnimatedImage(data: data, first: first))
+        } else if let small = Self.shrunk(data) {
+            self = .still(UIImage(cgImage: small))
         } else if let image = UIImage(data: data) {
             self = .still(image)
         } else {
             return nil
         }
     }
+
+    /// 長辺が ``maxSide`` を超える画像を、向きを直して縮めたもの。超えない・読めないなら `nil`。
+    private static func shrunk(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = info[kCGImagePropertyPixelWidth] as? Int, let height = info[kCGImagePropertyPixelHeight] as? Int,
+              max(width, height) > maxSide else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxSide,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
 }
 
-private struct SampleAnimatedImage {
+private struct SampleAnimatedImage: Sendable {
     let data: Data
     let first: CGImage
-}
-
-/// 再生のタスクの鍵。
-private struct SamplePlayKey: Hashable {
-    let url: URL
-    let playing: Bool
 }
 
 /// 再生を止める合図と、コマを書き戻す先。読み書きはメインのキューだけ（ImageIO の呼び出しと、SwiftUI のタスク）。

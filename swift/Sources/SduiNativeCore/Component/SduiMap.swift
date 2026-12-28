@@ -159,7 +159,7 @@ extension PropReader {
                 longitude: number("longitude", "a longitude from -180 to 180") { (-180...180).contains($0) } ?? 0
             ),
             zoom: zoom(), pins: pins(), interactive: bool("interactive") ?? true,
-            alt: read("alt", "a string") { $0.stringValue }.flatMap { $0.isEmpty ? nil : $0 } ?? SduiComponent.Map.defaultAlt
+            alt: alt() ?? SduiComponent.Map.defaultAlt
         )
     }
 

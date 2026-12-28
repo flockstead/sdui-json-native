@@ -8,6 +8,8 @@
 import json
 import sys
 
+from table_rows import write_table
+
 from gen_actions_more import c, ss
 from gen_actions_more import cases as more_cases
 
@@ -324,6 +326,47 @@ cases.append({'name': 'loadMore without the hook reports and continues',
  'run': [{'type': 'loadMore', 'source': 'results'}, {'type': 'setState', 'path': 'after', 'value': True}],
  'expect': {'outcome': 'completed', 'state': {'after': True}, 'calls': [], 'issues': ['actionNotHandled@run.0']}})
 cases.append({
+    "name": "setData evaluates the value and goes to the data source hook",
+    "state": {"n": 2},
+    "run": [{"type": "setData", "source": "cart", "value": {"count": "${state.n + 1}", "items": ["りんご🍎"]}}, ss("after", True)],
+    "setData": {"handled": None},
+    "expect": {"outcome": "completed", "state": {"n": 2, "after": True},
+               "calls": ["setData " + c({"source": "cart", "value": {"count": 3, "items": ["りんご🍎"]}})]},
+})
+cases.append({
+    "name": "setData writes null",
+    "run": [{"type": "setData", "source": "cart", "value": None}],
+    "setData": {"handled": None},
+    "expect": {"outcome": "completed", "state": {}, "calls": ["setData " + c({"source": "cart", "value": None})]},
+})
+cases.append({
+    "name": "setData in onSuccess writes the response",
+    "run": [{"type": "request", "request": {"path": "/cart"}, "onSuccess": [{"type": "setData", "source": "cart", "value": "${result.cart}"}]}],
+    "fetch": [{"ok": {"cart": {"count": 4}}}],
+    "setData": {"handled": None},
+    "expect": {"outcome": "completed", "state": {},
+               "calls": ["fetch " + c({"path": "/cart"}), "setData " + c({"source": "cart", "value": {"count": 4}})]},
+})
+cases.append({
+    "name": "setData to an unknown source is reported and skipped",
+    "run": [{"type": "setData", "source": "nope", "value": 1}, ss("after", True)],
+    "setData": {},
+    "expect": {"outcome": "completed", "state": {"after": True}, "calls": ["setData " + c({"source": "nope", "value": 1})],
+               "issues": ["actionNotHandled@run.0"]},
+})
+cases.append({
+    "name": "setData without the hook reports and continues",
+    "run": [{"type": "setData", "source": "cart", "value": 1}, ss("after", True)],
+    "expect": {"outcome": "completed", "state": {"after": True}, "calls": [], "issues": ["actionNotHandled@run.0"]},
+})
+cases.append({
+    "name": "setData without a source or a value is invalid and skipped",
+    "run": [{"type": "setData", "value": 1}, {"type": "setData", "source": "", "value": 1}, {"type": "setData", "source": "cart"}, ss("after", True)],
+    "setData": {"handled": None},
+    "expect": {"outcome": "completed", "state": {"after": True}, "calls": []},
+    "parseIssues": ["invalidAction@run.0", "invalidAction@run.1", "invalidAction@run.2"],
+})
+cases.append({
     "name": "reload failure stops the list",
     "run": [{"type": "reload", "source": "reviews"}, ss("after", True)],
     "reload": {"failed": "offline"},
@@ -550,7 +593,4 @@ doc = {
     ),
     "cases": cases,
 }
-with open(sys.argv[1], "w", encoding="utf-8") as f:
-    json.dump(doc, f, ensure_ascii=False, indent=2)
-    f.write("\n")
-print(len(cases), "cases written")
+write_table(sys.argv[1], doc)

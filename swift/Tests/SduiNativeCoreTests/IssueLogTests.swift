@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 報告を手元に溜めるログ。Kotlin の `IssueLogTest` と同じ。
 final class IssueLogTests: XCTestCase {

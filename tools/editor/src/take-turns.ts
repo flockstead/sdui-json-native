@@ -5,7 +5,9 @@
 import { isHidden } from "./hidden-visible.ts";
 import { isObject, type Json } from "./json.ts";
 import { dependsOnPendingData } from "./pending-visible.ts";
-import { MAX_DEPTH, parseExpression, segments, type ExpressionAst, type Scope } from "./sample.ts";
+import { segments } from "./embedded-text.ts";
+import { type Scope } from "./evaluate.ts";
+import { MAX_DEPTH, parseExpression, type ExpressionAst } from "./expression.ts";
 
 type Ast = ExpressionAst;
 

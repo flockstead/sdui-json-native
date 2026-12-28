@@ -1,6 +1,6 @@
 /// 利用者の文字の大きさの設定に、どこまで従うか（仕様 12 節の `textScaling`）。書いたノードと子孫の文字に効く。Kotlin の
 /// `SduiTextScaling` と同じ。
-public enum SduiTextScaling: Sendable, Hashable {
+@_spi(Renderer) public enum SduiTextScaling: Sendable, Hashable {
     /// 設定のとおりに拡大する（`"system"`。既定）。外側のノードの指定を打ち消すのにも使う。
     case system
     /// 拡大・縮小しない（`"fixed"`）。
@@ -17,8 +17,8 @@ public enum SduiTextScaling: Sendable, Hashable {
     public static func parse(_ value: JsonValue?) -> SduiTextScaling? {
         switch value {
         case let .string(name)?:
-            if name.unicodeScalars.elementsEqual("system".unicodeScalars) { return .system }
-            if name.unicodeScalars.elementsEqual("fixed".unicodeScalars) { return .fixed }
+            if sameText(name, "system") { return .system }
+            if sameText(name, "fixed") { return .fixed }
             return nil
         case let .number(scale)?: return scale >= 1 && scale <= maxScale ? .upTo(scale) : nil
         default: return nil
@@ -37,9 +37,17 @@ public enum SduiTextScaling: Sendable, Hashable {
 }
 
 /// 枠・`maxLines` に入りきらない文字の切り方（仕様 12 節の `textOverflow`）。Kotlin の `SduiTextOverflow` と同じ。
-public enum SduiTextOverflow: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiTextOverflow: String, Sendable, Hashable, CaseIterable {
     /// 最後に見える行の末尾を `…` にする（既定）。
     case ellipsis
     /// `…` を付けず、入る行だけを描く。
     case clip
+}
+
+/// `lineHeight` の足し方（仕様 12 節の `lineHeightMode`）。Kotlin の `SduiLineHeightMode` と同じ。
+@_spi(Renderer) public enum SduiLineHeightMode: String, Sendable, Hashable, CaseIterable {
+    /// 行と行の間だけを広げる（既定）。
+    case between
+    /// 1 行だけの文字も含めて、どの行も `lineHeight` の高さにする（文字は行の中央）。
+    case box
 }

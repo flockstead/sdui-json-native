@@ -1,5 +1,5 @@
 {
-  "description": "表（table）の列の幅（仕様 13 節の「表の列の幅」、SduiTableLayout.columnWidths）。natural は列ごとの中身の幅（セルの余白を含む）、fixed は固定の幅（null は中身から決める）、available は使える幅（null は上限なし）。expect は列ごとの幅で、0.001 の差まで同じとみなす",
+  "description": "表（table）の列の幅（仕様 13 節の「表の列の幅」、SduiTableLayout.columnWidths）。natural は列ごとの中身の幅（セルの余白を含む）、fixed は固定の幅（null は中身から決める）、available は使える幅（null は上限なし）。words は途中で折り返せない語の幅（無ければ 0）。expect は列ごとの幅（どの列も読める幅を取れなければ、和が available を超える幅で、表を横にスクロールさせる）で、0.001 の差まで同じとみなす",
   "cases": [
     {
       "name": "fits: extra is shared in proportion to the natural widths",
@@ -203,7 +203,7 @@
       ]
     },
     {
-      "name": "too wide: the cap goes under 48, so columns stop at min(natural, 48)",
+      "name": "too wide: 48 for the widest does not fit, so the table scrolls with the widest capped at 240",
       "natural": [
         400,
         60,
@@ -218,14 +218,14 @@
       ],
       "available": 120,
       "expect": [
-        48,
-        48,
+        240,
+        60,
         30,
         20
       ]
     },
     {
-      "name": "too wide: the floors do not fit, so every column is at its floor",
+      "name": "too wide: far too narrow, the same widths as any table that scrolls",
       "natural": [
         400,
         60,
@@ -238,13 +238,13 @@
       ],
       "available": 50,
       "expect": [
-        48,
-        48,
+        240,
+        60,
         30
       ]
     },
     {
-      "name": "fixed columns eat all the room: autos go to their floors",
+      "name": "fixed columns eat all the room: autos keep their natural widths and the table scrolls",
       "natural": [
         999,
         100,
@@ -258,7 +258,7 @@
       "available": 200,
       "expect": [
         300,
-        48,
+        100,
         20
       ]
     },
@@ -279,7 +279,7 @@
       ]
     },
     {
-      "name": "negative available is 0",
+      "name": "negative available: the table scrolls",
       "natural": [
         60,
         40
@@ -290,7 +290,7 @@
       ],
       "available": -10,
       "expect": [
-        48,
+        60,
         40
       ]
     },
@@ -378,7 +378,7 @@
       ]
     },
     {
-      "name": "words: the floors do not fit by a hair, so the word gives way",
+      "name": "words: the floors do not fit by a hair, so the table scrolls",
       "natural": [
         400,
         109
@@ -393,8 +393,8 @@
       ],
       "available": 156.5,
       "expect": [
-        78.25,
-        78.25
+        240,
+        109
       ]
     },
     {
@@ -501,7 +501,7 @@
       ]
     },
     {
-      "name": "words: only the widest word gives way, the narrower one is still kept",
+      "name": "words: a word wider than 240 keeps its width in a table that scrolls",
       "natural": [
         600,
         400,
@@ -519,13 +519,13 @@
       ],
       "available": 306,
       "expect": [
-        98.5,
-        98.5,
+        600,
+        240,
         109
       ]
     },
     {
-      "name": "words: two equal words that do not both fit, the first gives way",
+      "name": "words: two equal words that do not both fit, both keep their widths",
       "natural": [
         109,
         109
@@ -540,12 +540,12 @@
       ],
       "available": 200,
       "expect": [
-        91,
+        109,
         109
       ]
     },
     {
-      "name": "words: the fixed columns take everything, so all fall back to the minimum",
+      "name": "words: no room at all",
       "natural": [
         300,
         109
@@ -560,12 +560,12 @@
       ],
       "available": 0,
       "expect": [
-        48,
-        48
+        240,
+        109
       ]
     },
     {
-      "name": "words: fixed columns wider than the available width",
+      "name": "words: fixed columns wider than the available width, the text column is capped at 240",
       "natural": [
         0,
         300,
@@ -584,8 +584,8 @@
       "available": 306,
       "expect": [
         400,
-        48,
-        48
+        240,
+        109
       ]
     },
     {
@@ -610,6 +610,59 @@
         130,
         40,
         130
+      ]
+    },
+    {
+      "name": "words: seven short columns that do not fit in a phone",
+      "natural": [
+        70,
+        85,
+        85,
+        85,
+        85,
+        85,
+        85
+      ],
+      "words": [
+        70,
+        85,
+        85,
+        85,
+        85,
+        85,
+        85
+      ],
+      "fixed": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "available": 300,
+      "expect": [
+        70,
+        85,
+        85,
+        85,
+        85,
+        85,
+        85
+      ]
+    },
+    {
+      "name": "too wide: only fixed columns, wider than available",
+      "natural": [
+        10
+      ],
+      "fixed": [
+        150
+      ],
+      "available": 100,
+      "expect": [
+        150
       ]
     }
   ]

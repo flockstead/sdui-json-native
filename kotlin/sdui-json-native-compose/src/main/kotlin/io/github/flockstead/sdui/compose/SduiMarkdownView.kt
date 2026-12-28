@@ -45,7 +45,7 @@ internal fun SduiMarkdownView(
     onLink: ((JsonValue) -> Unit)?,
     imageProvider: SduiImageProvider?,
 ) {
-    val base = style.copy(maxLines = null, textOverflow = null)
+    val base = style.copy(maxLines = null, textOverflow = null, lineHeightMode = null)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(markdown.spacing.dp)) {
         for (outer in markdown.blocks) {
             val block = (outer as? SduiMarkdownBlock.Indented)?.block ?: outer

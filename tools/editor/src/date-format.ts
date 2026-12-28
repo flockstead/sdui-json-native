@@ -7,42 +7,56 @@ import type { Json } from "./json.ts";
 const LIMITS: Readonly<Record<string, number>> = { y: 4, M: 4, d: 2, E: 4, H: 2, h: 2, m: 2, s: 2, a: 1 };
 const MOMENT = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 
-type Token = { kind: "lit"; text: string } | { kind: string; count: number };
+/** 書式の 1 つ分。そのまま出す文字か、続けて書いた字。 */
+export type PatternToken = string | { letter: string; count: number };
 export interface Civil {
   year: number;
   month: number;
   day: number;
 }
 
-/** `formatDate(値, 書式)`・`formatDate(値, 書式, 言語)`・`formatDate(値, 書式, 言語, 時差)`。読めなければ null。 */
+/** 数の値（エポックからのミリ秒）の絶対値の上限（`timestamp` と同じ）。 */
+const MAX_MILLIS = 1e15;
+
+/** `formatDate(値, 書式)`・`formatDate(値, 書式, 言語)`・`formatDate(値, 書式, 言語, 時差)`。値が数なら時差が要る。読めなければ null。 */
 export function formatDate(args: readonly Json[]): Json {
   const [value, pattern, tag, zone] = args;
-  if (args.length < 2 || args.length > 4 || typeof value !== "string" || typeof pattern !== "string") return null;
-  const moment = parseMoment(value);
-  if (moment === null) return null;
-  let date: Civil | null = moment.date;
-  let minutes = moment.minutes;
-  const { second, offset: own } = moment;
+  if (args.length < 2 || args.length > 4 || typeof pattern !== "string") return null;
   let lang: DateLanguage = "en";
   if (args.length >= 3 && tag !== null) {
     if (typeof tag !== "string") return null;
     lang = dateLanguage(tag);
   }
+  let target: number | undefined;
   if (args.length === 4 && zone !== null) {
-    if (typeof zone !== "string") return null;
-    const target = offset(zone);
-    if (target === null) return null;
-    if (own !== undefined) {
-      const total = daysFrom(date) * 1440 + minutes - own + target;
-      const day = Math.floor(total / 1440);
-      date = fromDays(day);
-      if (date === null) return null;
-      minutes = total - day * 1440;
-    }
+    const read = typeof zone === "string" ? offset(zone) : null;
+    if (read === null) return null;
+    target = read;
   }
-  const tokens = parse(pattern);
-  if (tokens === null) return null;
-  return render(tokens, date, Math.floor(minutes / 60), minutes % 60, second, lang);
+  const moment = momentOf(value ?? null, target);
+  const tokens = patternTokens(pattern);
+  if (moment === null || tokens === null || !tokens.every((t) => typeof t === "string" || t.count <= (LIMITS[t.letter] ?? 0))) return null;
+  return render(tokens, moment.date, Math.floor(moment.minutes / 60), moment.minutes % 60, moment.second, lang);
+}
+
+/** 整形する値の日時を、時差 target（分。書いていなければ undefined）の時刻で。読めない・暦の外なら null。 */
+function momentOf(value: Json, target: number | undefined): Pick<Moment, "date" | "minutes" | "second"> | null {
+  if (typeof value === "string") {
+    const moment = parseMoment(value);
+    if (moment === null || target === undefined || moment.offset === undefined) return moment;
+    return at((daysFrom(moment.date) * 1440 + moment.minutes - moment.offset + target) * 60 + moment.second);
+  }
+  // 数は時差を持たない。時差が無いと、どの日か決まらない。
+  if (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > MAX_MILLIS || target === undefined) return null;
+  return at(Math.floor(value / 1000) + target * 60);
+}
+
+/** 1970-01-01 の 0 時からの秒（その時差の時計）の日時。暦の外なら null。 */
+function at(total: number): Pick<Moment, "date" | "minutes" | "second"> | null {
+  const day = Math.floor(total / 86400);
+  const date = fromDays(day);
+  const rest = total - day * 86400;
+  return date === null ? null : { date, minutes: Math.floor(rest / 60), second: rest % 60 };
 }
 
 /** 読んだ日時。offset は値に書いてあった時差（分。無ければ undefined）。millisecond は小数の秒の上 3 桁。 */
@@ -105,67 +119,28 @@ function fromDays(days: number): Civil | null {
   return civil(yoe + era * 400 + (month <= 2 ? 1 : 0), month, day);
 }
 
-/** 書式の文字列を字と文字の並びにする。使えない字・数・閉じていない `'`・空は null。 */
-function parse(pattern: string): Token[] | null {
-  if (pattern === "") return null;
-  const cps = [...pattern];
-  const out: Token[] = [];
-  let i = 0;
-  while (i < cps.length) {
-    const c = cps[i] ?? "";
-    if (c === "'") {
-      if (cps[i + 1] === "'") {
-        out.push({ kind: "lit", text: "'" });
-        i += 2;
-        continue;
-      }
-      i++;
-      let text = "";
-      let closed = false;
-      while (i < cps.length) {
-        if (cps[i] === "'") {
-          if (cps[i + 1] === "'") {
-            text += "'";
-            i += 2;
-            continue;
-          }
-          closed = true;
-          i++;
-          break;
-        }
-        text += cps[i];
-        i++;
-      }
-      if (!closed) return null;
-      out.push({ kind: "lit", text });
-      continue;
-    }
-    if (!/^[A-Za-z]$/.test(c)) {
-      out.push({ kind: "lit", text: c });
-      i++;
-      continue;
-    }
-    let count = 1;
-    while (cps[i + count] === c) count++;
-    const limit = LIMITS[c];
-    if (limit === undefined || count > limit) return null;
-    out.push({ kind: c, count });
-    i += count;
-  }
-  return out;
+/** 書式を、そのまま出す文字と、続けて書いた字の並びにする。空・閉じていない `'` は null（使える字と数は呼ぶ側が見る）。 */
+export function patternTokens(pattern: string): PatternToken[] | null {
+  const parts = pattern.match(/''|'(?:[^']|'')+'|([A-Za-z])\1*|[^]/gu);
+  if (parts === null || parts.includes("'")) return null;
+  return parts.map((part) => {
+    if (part === "''") return "'";
+    if (part.startsWith("'")) return part.slice(1, -1).replaceAll("''", "'");
+    return /^[A-Za-z]/.test(part) ? { letter: part.charAt(0), count: part.length } : part;
+  });
 }
 
 const pad = (n: number, width: number) => String(n).padStart(width, "0");
 
-function render(tokens: readonly Token[], date: Civil, hour: number, minute: number, second: number, lang: DateLanguage): string {
+function render(tokens: readonly PatternToken[], date: Civil, hour: number, minute: number, second: number, lang: DateLanguage): string {
   // 曜日（0 が日曜）。1970-01-01 は木曜。
   const weekday = (((daysFrom(date) + 4) % 7) + 7) % 7;
   const words = DATE_WORDS[lang];
   return tokens
     .map((t) => {
-      if ("text" in t) return t.text;
+      if (typeof t === "string") return t;
       const n = t.count;
-      switch (t.kind) {
+      switch (t.letter) {
         case "y":
           return n === 2 ? pad(date.year % 100, 2) : pad(date.year, n);
         case "M":

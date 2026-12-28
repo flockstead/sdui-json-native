@@ -4,7 +4,7 @@ import Foundation
 /// Kotlin の `SduiScrollSpy` と同じ。
 ///
 /// 長い画面を節に分け、貼り付けたタブで節へ飛ぶ画面で、今見ている節のタブを選んだ見た目にするのに使う。
-public enum SduiScrollSpy {
+@_spi(Renderer) public enum SduiScrollSpy {
     /// 子の枠（スクロールの枠の上端から測った上端・下端。pt / dp）。
     public struct Frame: Sendable, Hashable {
         public var top: Double
@@ -75,7 +75,7 @@ public enum SduiScrollSpy {
     /// `id` は Unicode のスカラー値の並びで比べる（`scrollTo` の `key` と同じ）。`now` は秒（単調に増える時計）。
     public static func hold(_ key: String, ids: [String?], sticky: Set<Int>, offset: Double?, now: Double) -> Hold? {
         let isSection = ids.enumerated().contains { item in
-            item.element.map { same($0, key) } == true && !sticky.contains(item.offset)
+            sameText(item.element, key) && !sticky.contains(item.offset)
         }
         return isSection ? Hold(key: key, from: offset, until: now + holdLimit) : nil
     }
@@ -84,11 +84,7 @@ public enum SduiScrollSpy {
     /// 下へ動いて末尾に着いた・`until` を過ぎた）なら `nil`（`found` を書く）。着いていなければ `held`（行き先を書く）。
     public static func resolve(_ held: Hold, found: String?, offset: Double, atEnd: Bool, now: Double) -> Hold? {
         let movedDown = held.from.map { offset > $0 + tolerance } ?? true
-        let arrived = found.map { same($0, held.key) } == true || (atEnd && movedDown) || now >= held.until
+        let arrived = sameText(found, held.key) || (atEnd && movedDown) || now >= held.until
         return arrived ? nil : held
-    }
-
-    private static func same(_ a: String, _ b: String) -> Bool {
-        a.unicodeScalars.elementsEqual(b.unicodeScalars)
     }
 }

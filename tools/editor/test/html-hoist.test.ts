@@ -1,13 +1,12 @@
 // absolute の要素を包含ブロックへ移す前処理（html-hoist.ts）のテスト。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { hoistAbsolutes } from "../src/html-hoist.ts";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import type { JsonObject } from "../src/json.ts";
+import { plainBox as box, readSnapshot } from "./html-page.ts";
+import { nodes } from "./node-paths.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
 const names = (b: SnapshotBox): string[] => b.children.map((c) => c.name);
 
 // ヒーロー：position: relative の枠の中に、0×0 の包み（static）に入れた absolute の動画と、文字の枠。
@@ -46,16 +45,7 @@ test("包含ブロックが無ければ、いちばん外（body）まで移す"
 
 test("取り込み：ヒーローの動画が文字と同じ重ねる枠に入り、文字の後ろに重なる", () => {
   const { document } = htmlToDocument(body);
-  const stacks: JsonObject[] = [];
-  const walk = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v !== null && typeof v === "object") {
-      const o = v as JsonObject;
-      if (o.type === "stack") stacks.push(o);
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk(document.body);
+  const stacks = nodes(document.body).filter((o) => o.type === "stack");
   const holder = stacks.find((s) => JSON.stringify(s).includes("hero.mp4") && JSON.stringify(s).includes("見出し"));
   assert.ok(holder !== undefined, JSON.stringify(document.body));
   // 動画は 0×0 の枠の中に残らない。
@@ -104,7 +94,7 @@ test("大きさのある absolute の子（バッジ）が先にあれば数え�
 
 // 流れの中の幅 0 の relative の枠（入力欄の横）から、left を負にして出した送信のボタン。CSS では枠が包含ブロックだが、取り込みは
 // 幅 0 の層に重ね、ボタンの文字が 1 字ずつ縦に折れていた。test/html/signup-form.html を Chromium で描いた結果で確かめる。
-const signup = JSON.parse(readFileSync(join(import.meta.dirname, "html", "signup-form.snapshot.json"), "utf8")) as SnapshotBox;
+const signup = readSnapshot("signup-form");
 
 test("流れの中の幅か高さが 0 の position 付きの枠からはみ出す absolute は、外の包含ブロックへ移す", () => {
   const slot = box({ name: "div.slot", x: 374, y: 0, width: 0, height: 36, style: { position: "relative", display: "flex" }, children: [box({ tag: "button", name: "button", x: 298, y: 4, width: 72, height: 28, style: { position: "absolute" } })] });
@@ -140,5 +130,5 @@ test("取り込み：幅 0 の枠から出した送信のボタンは、描い�
   const button = nodes.find((n) => n.type === "column" && (n.props as JsonObject).background === "#2D4A3E");
   assert.equal((button?.props as JsonObject).width, 72);
   const layer = nodes[nodes.indexOf(button!) - 1]!;
-  assert.deepEqual(layer.props, { width: "fill", height: 36, alignment: "end", padding: { end: 4 } });
+  assert.deepEqual(layer.props, { width: "fill", alignment: "end", padding: { end: 4 } });
 });

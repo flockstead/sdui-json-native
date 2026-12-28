@@ -1,6 +1,5 @@
 package io.github.flockstead.sdui.compose
 
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import io.github.flockstead.sdui.core.JsonPath
@@ -84,35 +83,23 @@ class SduiStateRedrawTest {
             ]}}
             """.trimIndent(),
         )
-        val seen = mutableListOf<String>()
-        var draws = 0
-        var trigger: SduiCustomNode? = null
-        val probe: SduiComponentBuilder = { node -> node.props.string("label")?.let { seen += it } }
-        val counter: SduiComponentBuilder = {
-            draws += 1
-            BasicText("数える")
-        }
-        val capture: SduiComponentBuilder = { node -> trigger = node }
-        rule.setContent {
-            SduiConfiguration(
-                components = SduiComponents(mapOf("probe" to probe, "counter" to counter, "trigger" to capture)),
-            ) { SduiView(document) }
-        }
+        val log = DrawLog()
+        rule.setContent { SduiConfiguration(components = log.components) { SduiView(document) } }
         rule.waitForIdle()
-        val before = draws
-        assertEquals("all", seen.last())
+        val before = log.draws
+        assertEquals("all", log.seen.last())
         rule.onNodeWithText("すべて表示中").assertExists()
 
-        rule.runOnIdle { trigger?.fire("onTap") ?: throw AssertionError("trigger was not drawn") }
+        rule.runOnIdle { log.trigger?.fire("onTap") ?: throw AssertionError("trigger was not drawn") }
         rule.waitForIdle()
-        assertEquals("が❤️", seen.last())
+        assertEquals("が❤️", log.seen.last())
         rule.onNodeWithText("すべて表示中").assertDoesNotExist()
         rule.onNodeWithText("名前: そら").assertExists()
 
-        rule.runOnIdle { trigger?.fire("onLongPress") }
+        rule.runOnIdle { log.trigger?.fire("onLongPress") }
         rule.waitForIdle()
         rule.onNodeWithText("名前: ほし🌟").assertExists()
-        assertEquals(before, draws)
+        assertEquals(before, log.draws)
     }
 
     /**
@@ -137,40 +124,23 @@ class SduiStateRedrawTest {
             ]}}
             """.trimIndent(),
         )
-        var draws = 0
-        var trigger: SduiCustomNode? = null
-        val counter: SduiComponentBuilder = {
-            draws += 1
-            BasicText("数える")
-        }
-        val capture: SduiComponentBuilder = { node -> trigger = node }
-        rule.setContent {
-            SduiConfiguration(
-                components = SduiComponents(mapOf("counter" to counter, "trigger" to capture)),
-            ) { SduiView(document) }
-        }
+        val log = DrawLog()
+        rule.setContent { SduiConfiguration(components = log.components) { SduiView(document) } }
         rule.waitForIdle()
-        val before = draws
+        val before = log.draws
         rule.onNodeWithText("出入り").assertExists()
         rule.onNodeWithText("部品: all").assertExists()
 
-        rule.runOnIdle { trigger?.fire("onTap") ?: throw AssertionError("trigger was not drawn") }
+        rule.runOnIdle { log.trigger?.fire("onTap") ?: throw AssertionError("trigger was not drawn") }
         rule.waitForIdle()
         rule.onNodeWithText("見出し").assertExists()
         rule.onNodeWithText("出入り").assertDoesNotExist()
         rule.onNodeWithText("部品: が❤️").assertExists()
         rule.onNodeWithText("項目1・が❤️").assertExists()
 
-        rule.runOnIdle { trigger?.fire("onLongPress") }
+        rule.runOnIdle { log.trigger?.fire("onLongPress") }
         rule.waitForIdle()
         rule.onNodeWithText("ほし🌟").assertExists()
-        assertEquals(before, draws)
-    }
-
-    /** 条件が満たされるまで待つ。2 秒で時間切れにする（待ち続けるテストは壊れた実装で止まるだけになる）。 */
-    private suspend fun waitUntil(condition: () -> Boolean) {
-        withTimeout(2_000) {
-            while (!condition()) delay(10)
-        }
+        assertEquals(before, log.draws)
     }
 }

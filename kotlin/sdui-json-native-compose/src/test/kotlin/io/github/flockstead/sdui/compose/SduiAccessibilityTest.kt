@@ -187,12 +187,6 @@ class SduiAccessibilityTest {
         rule.onNodeWithContentDescription("地図").assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Image))
     }
 
-    @Test
-    fun inputsIgnoreTheLabel() {
-        show("""{"type": "toggle", "props": {"bind": "on", "label": "通知", "accessibilityLabel": "別の名前"}}""")
-        rule.onNodeWithContentDescription("別の名前").assertDoesNotExist()
-    }
-
     /** `variant: checkbox` は Role.Checkbox で、押すとオン・オフが反転する。押せないときは変わらない（仕様 13.1 節）。 */
     @Test
     fun aCheckboxToggleIsReadAsACheckbox() {

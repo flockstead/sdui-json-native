@@ -9,15 +9,16 @@ import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
@@ -59,28 +60,35 @@ import kotlin.math.roundToInt
  * 刻みの点を出し、刻まないなら残りの端に印の点を出す。色は Material 3 の既定の配色（baseline）を写し、端末のダークモードに合わせる。
  *
  * 書く値・`onChange` を実行するかはコアの `Slider` が決める。指で動かしている間は [write] で `bind` に書き続け、指を離したときに、
- * 動かし始めたときの値から変わっていれば [finish]（`onChange`）を呼ぶ。読み上げ（`setProgress`）とキーボードの矢印（1 つの値のとき）では、
+ * 初めて書く直前の値から変わっていれば [finish]（`onChange`）を呼ぶ。読み上げ（`setProgress`）とキーボードの矢印（1 つの値のとき）では、
  * 1 段動かしてすぐ [finish] を呼ぶ。iOS の標準と同じく、押して離しただけでは動かさない。
  *
  * @param shown 出す位置。1 つの値なら `min..値`、範囲なら `下限..上限`（`Slider.value`・`Slider.bounds` で決めたもの）。
+ * @param enabled 動かせるか（`value` を映すだけのときは偽）。
+ * @param release 元の値に戻して離した（[finish] を呼ばない）とき。
  * @param latest 今の `bind` の値。描き直しを待たずに Store から読み直す（速く動かしたときに古い値で比べない）。
  */
 @Composable
 internal fun SduiSliderView(
+    name: String?,
     slider: SduiComponent.Slider,
     shown: ClosedFloatingPointRange<Double>,
+    enabled: Boolean,
     latest: () -> JsonValue,
     modifier: Modifier,
     write: (JsonValue) -> Unit,
     finish: () -> Unit,
+    release: () -> Unit,
 ) {
-    val enabled = !slider.disabled && slider.bind != null && slider.max > slider.min
+    val movable = enabled && !slider.disabled && (slider.bind != null || slider.showsValue) && slider.max > slider.min
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val colors = sliderColors(slider)
     val currentLatest by rememberUpdatedState(latest)
     val currentWrite by rememberUpdatedState(write)
     val currentFinish by rememberUpdatedState(finish)
+    val currentRelease by rememberUpdatedState(release)
     val geometry = SliderGeometry(slider, rtl, with(LocalDensity.current) { THUMB_WIDTH.dp.toPx() / 2 })
+    val currentGeometry by rememberUpdatedState(geometry)
 
     /** 1 段動かしてすぐ `onChange`（読み上げ・キーボード）。 */
     fun nudge(thumb: SduiSliderThumb?, up: Boolean): Boolean {
@@ -93,17 +101,18 @@ internal fun SduiSliderView(
     // 押せないときは背景・枠線を含めて全体を薄くする（button・ほかの入力と同じ。仕様 13.1 節）。
     BoxWithConstraints(
         Modifier
-            .alpha(if (enabled) 1f else DISABLED_ALPHA)
+            .alpha(if (movable) 1f else DISABLED_ALPHA)
             .then(modifier)
             .fillMaxWidth()
             .height(THUMB_HEIGHT.dp)
-            .pointerInput(slider, rtl, enabled, geometry.inset) {
-                if (enabled) drags(slider, geometry, { currentLatest() }, { currentWrite(it) }, { currentFinish() })
+            // slider をキーにしない（値で色や上限を替える props だと、動かしている途中でやり直しになり、つまみが指から離れる）。
+            .pointerInput(rtl, movable) {
+                if (movable) drags({ currentGeometry }, { currentLatest() }, { currentWrite(it) }, { currentFinish() }, { currentRelease() })
             }
-            .then(if (slider.isRange) Modifier else Modifier.thumbSemantics(slider, shown.endInclusive, enabled, null, ::nudge))
-            .focusable(enabled && !slider.isRange)
+            .then(if (slider.isRange) Modifier else Modifier.sduiInputName(name).thumbSemantics(slider, shown.endInclusive, movable, null, ::nudge))
+            .focusable(movable && !slider.isRange)
             .onKeyEvent { event ->
-                if (!enabled || slider.isRange || event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                if (!movable || slider.isRange || event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (event.key) {
                     Key.DirectionRight -> nudge(null, !rtl)
                     Key.DirectionLeft -> nudge(null, rtl)
@@ -121,10 +130,13 @@ internal fun SduiSliderView(
             for ((thumb, value) in listOf(SduiSliderThumb.LOWER to shown.start, SduiSliderThumb.UPPER to shown.endInclusive)) {
                 val center = geometry.x(value, width)
                 Box(
+                    // 位置は左からの座標（描く所と同じ）。右から左の画面でも、左の端から置く。
                     Modifier
-                        .offset { IntOffset((center - THUMB_HEIGHT.dp.toPx() / 2).roundToInt(), 0) }
-                        .size(THUMB_HEIGHT.dp)
-                        .thumbSemantics(slider, value, enabled, thumb, ::nudge),
+                        .align(AbsoluteAlignment.TopLeft)
+                        .absoluteOffset { IntOffset((center - THUMB_HEIGHT.dp.toPx() / 2).roundToInt(), 0) }
+                        // 2 つがちょうど重なると、TalkBack は隠れた下のつまみを選べない（どちらも max のとき、もう動かせなくなる）ので、上限の枠だけ低くする。
+                        .size(THUMB_HEIGHT.dp, if (thumb == SduiSliderThumb.UPPER) (THUMB_HEIGHT - 1).dp else THUMB_HEIGHT.dp)
+                        .sduiInputName(name).thumbSemantics(slider, value, movable, thumb, ::nudge),
                 )
             }
         }
@@ -152,7 +164,7 @@ private fun Modifier.thumbSemantics(
 }
 
 /** 位置と横の座標の行き来。つまみの中心は、両端からつまみの幅の半分だけ内側を動く。 */
-private class SliderGeometry(slider: SduiComponent.Slider, val rtl: Boolean, val inset: Float) {
+private class SliderGeometry(val slider: SduiComponent.Slider, val rtl: Boolean, val inset: Float) {
     private val min = slider.min
     private val span = slider.max - slider.min
 
@@ -176,22 +188,25 @@ private class SliderGeometry(slider: SduiComponent.Slider, val rtl: Boolean, val
 
 /**
  * 指の動き。押した所に近いつまみ（範囲で 2 つが重なっていれば、最初に動かした向き）を動かす。縦に動かしたときは親のスクロールに譲り、
- * 押して離しただけでは動かさない（iOS の標準と同じ）。動かしている間に取り消されても（props が変わった・画面から外れた）、書いた分の
+ * 押して離しただけでは動かさない（iOS の標準と同じ）。[current] は今の props での座標（動かしている間に変わりうる）。動かしている間に
+ * 取り消されても（使えなくなった・画面から外れた）、書いた分の
  * `onChange` は実行する。
  */
 private suspend fun PointerInputScope.drags(
-    slider: SduiComponent.Slider,
-    geometry: SliderGeometry,
+    current: () -> SliderGeometry,
     latest: () -> JsonValue,
     write: (JsonValue) -> Unit,
     finish: () -> Unit,
+    release: () -> Unit,
 ) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false)
     val width = size.width.toFloat()
-    val start = latest()
+    // 初めて書く直前の値。書いていなければ null（触っている間にほかが値を変えただけでは、onChange を実行しない）。
+    var start: JsonValue? = null
     var thumb: SduiSliderThumb? = null
-    if (slider.isRange) {
-        val now = slider.bounds(start, "", null)
+    val geometry = current()
+    if (geometry.slider.isRange) {
+        val now = geometry.slider.bounds(latest(), "", null)
         thumb = SduiComponent.Slider.nearestThumb(
             down.position.x.toDouble(),
             geometry.x(now.start, width).toDouble(),
@@ -200,13 +215,17 @@ private suspend fun PointerInputScope.drags(
     }
 
     fun moveTo(x: Float) {
+        val geometry = current()
+        val slider = geometry.slider
         val raw = geometry.value(x, width)
         val next = if (slider.isRange) {
             thumb?.let { slider.slide(it, raw, latest()) }
         } else {
             slider.slide(raw, latest())
         }
-        next?.let(write)
+        if (next == null) return
+        if (start == null) start = latest()
+        write(next)
     }
     try {
         val dragging = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
@@ -219,7 +238,7 @@ private suspend fun PointerInputScope.drags(
             moveTo(change.position.x)
         }
     } finally {
-        if (SduiComponent.Slider.shouldRunOnChange(start, latest())) finish()
+        start?.let { if (SduiComponent.Slider.shouldRunOnChange(it, latest())) finish() else release() }
     }
 }
 

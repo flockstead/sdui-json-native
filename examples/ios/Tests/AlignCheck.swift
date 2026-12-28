@@ -1,7 +1,7 @@
 import Foundation
 import CoreGraphics
-import SduiNative
-import SduiNativeCore
+@_spi(Renderer) import SduiNative
+@_spi(Renderer) import SduiNativeCore
 
 /// 揃いと高さの不揃いの検査（#1075 の続き。Android の `AlignCheck` と同じ規則）。期待画像と比べずに、JSON に書いた揃え・大きさ
 /// （``SduiLayoutRecorder/Frame/props``）と、描いた枠を比べる。

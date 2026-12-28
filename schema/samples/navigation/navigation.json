@@ -1,5 +1,5 @@
 {
-  "description": "画面ドキュメントの navigation（仕様 1.4 節）。document をパースし、document.state を state にしたスコープで resolve した結果。expect は null（navigation 無し）か {title, bar, back, items:[{id, label, icon, onTap, onTapLocation}]}（バッジが出るボタンは badge を足す。空文字は印だけ）。左のボタンがあれば leadingItems（items と同じ形）、題の画像があれば titleImage:{url, aspectRatio} を足し、titleImage が読めた画面（題を真ん中に置く）は centersTitle: true を足す。検索欄があれば search:{bind, text, placeholder, onChange, onSubmit, onCancel}（bind は state. から始まるパス、アクション列は onTap と同じ書き方）を足す。onTap はアクション列の type をカンマでつないだもの（parse/documents.json の outline と同じ）。issues はパースと resolve の報告の集合（順序は問わない）",
+  "description": "画面ドキュメントの navigation（仕様 1.4 節）。document をパースし、document.state を state にしたスコープで resolve した結果。expect は null（navigation 無し）か {title, bar, back, items:[{id, label, icon, onTap, onTapLocation}]}（バッジが出るボタンは badge を足す。空文字は印だけ）。左のボタンがあれば leadingItems（items と同じ形）、題の画像があれば titleImage:{url, aspectRatio} を足し、titleImage が読めた画面（題を真ん中に置く）は centersTitle: true を足す。検索欄があれば search:{bind, text, placeholder, onChange, onSubmit, onCancel}（bind は state. から始まるパス、アクション列は onTap と同じ書き方）を足す。onTap はアクション列の type をカンマでつないだもの（parse/documents.json の outline と同じ）。離れる前の確認が出る画面は confirmLeave:{title, message, leave, stay}（message は無ければ null）を足す。issues はパースと resolve の報告の集合（順序は問わない）",
   "cases": [
     {
       "name": "navigation が無ければ null",
@@ -4914,6 +4914,639 @@
       },
       "issues": [
         "invalidNavigation@navigation.titleImage.aspectRatio"
+      ]
+    },
+    {
+      "name": "離れる前の確認: when が真の間だけ出す",
+      "document": {
+        "state": {
+          "draft": "よかった❤️"
+        },
+        "navigation": {
+          "confirmLeave": {
+            "when": "${state.draft != ''}",
+            "title": "書いた内容を破棄しますか？",
+            "leave": "破棄する",
+            "stay": "編集に戻る"
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": [],
+        "confirmLeave": {
+          "title": "書いた内容を破棄しますか？",
+          "message": null,
+          "leave": "破棄する",
+          "stay": "編集に戻る"
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "離れる前の確認: when が偽なら出さない",
+      "document": {
+        "state": {
+          "draft": ""
+        },
+        "navigation": {
+          "confirmLeave": {
+            "when": "${state.draft != ''}",
+            "title": "書いた内容を破棄しますか？",
+            "leave": "破棄する",
+            "stay": "編集に戻る"
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": []
+      },
+      "issues": []
+    },
+    {
+      "name": "離れる前の確認: when が読む値が無ければ（null）出さない",
+      "document": {
+        "state": {},
+        "navigation": {
+          "confirmLeave": {
+            "when": "${state.changed}",
+            "title": "書いた内容を破棄しますか？",
+            "leave": "破棄する",
+            "stay": "編集に戻る"
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": []
+      },
+      "issues": []
+    },
+    {
+      "name": "離れる前の確認: when は式でない値でもよい（いつも出す）",
+      "document": {
+        "state": {},
+        "navigation": {
+          "confirmLeave": {
+            "when": true,
+            "title": "書いた内容を破棄しますか？",
+            "leave": "破棄する",
+            "stay": "編集に戻る"
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": [],
+        "confirmLeave": {
+          "title": "書いた内容を破棄しますか？",
+          "message": null,
+          "leave": "破棄する",
+          "stay": "編集に戻る"
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "離れる前の確認: when が 0 でも出す（出さないのは null と false だけ。visible と同じ）",
+      "document": {
+        "state": {
+          "n": 0
+        },
+        "navigation": {
+          "confirmLeave": {
+            "when": "${state.n}",
+            "title": "書いた内容を破棄しますか？",
+            "leave": "破棄する",
+            "stay": "編集に戻る"
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": [],
+        "confirmLeave": {
+          "title": "書いた内容を破棄しますか？",
+          "message": null,
+          "leave": "破棄する",
+          "stay": "編集に戻る"
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "離れる前の確認: 説明と、式の埋め込み",
+      "document": {
+        "state": {
+          "draft": "a",
+          "n": 2,
+          "name": "がき",
+          "go": "破棄"
+        },
+        "navigation": {
+          "confirmLeave": {
+            "when": "${state.draft != ''}",
+            "title": "${state.n} 件を破棄しますか？",
+            "leave": "${state.go}",
+            "stay": "編集に戻る",
+            "message": "「${state.name}」は戻せません"
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": [],
+        "confirmLeave": {
+          "title": "2 件を破棄しますか？",
+          "message": "「がき」は戻せません",
+          "leave": "破棄",
+          "stay": "編集に戻る"
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "離れる前の確認: 説明が空・null なら説明無し",
+      "document": {
+        "state": {
+          "draft": "a",
+          "note": null
+        },
+        "navigation": {
+          "confirmLeave": {
+            "when": "${state.draft != ''}",
+            "title": "書いた内容を破棄しますか？",
+            "leave": "破棄する",
+            "stay": "編集に戻る",
+            "message": "${state.note}"
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": [],
+        "confirmLeave": {
+          "title": "書いた内容を破棄しますか？",
+          "message": null,
+          "leave": "破棄する",
+          "stay": "編集に戻る"
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "離れる前の確認: 数値・bool の文字",
+      "document": {
+        "state": {
+          "draft": "a"
+        },
+        "navigation": {
+          "confirmLeave": {
+            "when": "${state.draft != ''}",
+            "title": 1,
+            "leave": true,
+            "stay": 1.5
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": [],
+        "confirmLeave": {
+          "title": "1",
+          "message": null,
+          "leave": "true",
+          "stay": "1.5"
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "離れる前の確認: null は書いていないのと同じ",
+      "document": {
+        "navigation": {
+          "confirmLeave": null
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": []
+      },
+      "issues": []
+    },
+    {
+      "name": "離れる前の確認: オブジェクトでなければ報告して確認無し",
+      "document": {
+        "navigation": {
+          "confirmLeave": "破棄しますか？"
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": []
+      },
+      "issues": [
+        "invalidNavigation@navigation.confirmLeave"
+      ]
+    },
+    {
+      "name": "離れる前の確認: when が無ければ報告して確認無し",
+      "document": {
+        "navigation": {
+          "confirmLeave": {
+            "title": "書いた内容を破棄しますか？",
+            "leave": "破棄する",
+            "stay": "編集に戻る"
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": []
+      },
+      "issues": [
+        "invalidNavigation@navigation.confirmLeave.when"
+      ]
+    },
+    {
+      "name": "離れる前の確認: 題が無ければ報告して確認無し",
+      "document": {
+        "state": {
+          "draft": "a"
+        },
+        "navigation": {
+          "confirmLeave": {
+            "when": "${state.draft != ''}",
+            "leave": "破棄する",
+            "stay": "編集に戻る"
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": []
+      },
+      "issues": [
+        "invalidNavigation@navigation.confirmLeave.title"
+      ]
+    },
+    {
+      "name": "離れる前の確認: 離れるボタンの文字が配列なら報告して確認無し",
+      "document": {
+        "state": {
+          "draft": "a"
+        },
+        "navigation": {
+          "confirmLeave": {
+            "when": "${state.draft != ''}",
+            "title": "書いた内容を破棄しますか？",
+            "leave": [
+              "破棄"
+            ],
+            "stay": "編集に戻る"
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": []
+      },
+      "issues": [
+        "invalidNavigation@navigation.confirmLeave.leave"
+      ]
+    },
+    {
+      "name": "離れる前の確認: とどまるボタンの文字が null なら報告して確認無し",
+      "document": {
+        "state": {
+          "draft": "a"
+        },
+        "navigation": {
+          "confirmLeave": {
+            "when": "${state.draft != ''}",
+            "title": "書いた内容を破棄しますか？",
+            "leave": "破棄する",
+            "stay": null
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": []
+      },
+      "issues": [
+        "invalidNavigation@navigation.confirmLeave.stay"
+      ]
+    },
+    {
+      "name": "離れる前の確認: 説明がオブジェクトなら報告して説明無し",
+      "document": {
+        "state": {
+          "draft": "a"
+        },
+        "navigation": {
+          "confirmLeave": {
+            "when": "${state.draft != ''}",
+            "title": "書いた内容を破棄しますか？",
+            "leave": "破棄する",
+            "stay": "編集に戻る",
+            "message": {
+              "a": 1
+            }
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": [],
+        "confirmLeave": {
+          "title": "書いた内容を破棄しますか？",
+          "message": null,
+          "leave": "破棄する",
+          "stay": "編集に戻る"
+        }
+      },
+      "issues": [
+        "invalidNavigation@navigation.confirmLeave.message"
+      ]
+    },
+    {
+      "name": "離れる前の確認: 離れるボタンの文字の式が空文字なら報告して確認無し（出られなくしない）",
+      "document": {
+        "state": {
+          "draft": "a",
+          "go": ""
+        },
+        "navigation": {
+          "confirmLeave": {
+            "when": "${state.draft != ''}",
+            "title": "書いた内容を破棄しますか？",
+            "leave": "${state.go}",
+            "stay": "編集に戻る"
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": []
+      },
+      "issues": [
+        "invalidNavigation@navigation.confirmLeave.leave"
+      ]
+    },
+    {
+      "name": "離れる前の確認: 題の式の値が配列なら報告して確認無し",
+      "document": {
+        "state": {
+          "draft": "a",
+          "list": [
+            1
+          ]
+        },
+        "navigation": {
+          "confirmLeave": {
+            "when": "${state.draft != ''}",
+            "title": "${state.list}",
+            "leave": "破棄する",
+            "stay": "編集に戻る"
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": []
+      },
+      "issues": [
+        "invalidNavigation@navigation.confirmLeave.title"
+      ]
+    },
+    {
+      "name": "離れる前の確認: when が偽の間は、文字の式の誤りを報告しない",
+      "document": {
+        "state": {
+          "draft": "",
+          "list": [
+            1
+          ]
+        },
+        "navigation": {
+          "confirmLeave": {
+            "when": "${state.draft != ''}",
+            "title": "${state.list}",
+            "leave": "破棄する",
+            "stay": "編集に戻る"
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": []
+      },
+      "issues": []
+    },
+    {
+      "name": "離れる前の確認: 説明の式の値が配列なら報告して説明無し",
+      "document": {
+        "state": {
+          "draft": "a",
+          "list": [
+            1
+          ]
+        },
+        "navigation": {
+          "confirmLeave": {
+            "when": "${state.draft != ''}",
+            "title": "書いた内容を破棄しますか？",
+            "leave": "破棄する",
+            "stay": "編集に戻る",
+            "message": "${state.list}"
+          }
+        },
+        "body": {
+          "type": "column"
+        }
+      },
+      "expect": {
+        "title": null,
+        "bar": "visible",
+        "back": "auto",
+        "barStyle": "automatic",
+        "titleDisplay": "inline",
+        "appearance": "system",
+        "paintsStatusBarBand": false,
+        "items": [],
+        "confirmLeave": {
+          "title": "書いた内容を破棄しますか？",
+          "message": null,
+          "leave": "破棄する",
+          "stay": "編集に戻る"
+        }
+      },
+      "issues": [
+        "invalidNavigation@navigation.confirmLeave.message"
       ]
     }
   ]

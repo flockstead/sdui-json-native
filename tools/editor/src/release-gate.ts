@@ -9,15 +9,17 @@
 //   時間でも止めたい呼ぶ側は signal を渡す。
 // - 見つけたもののどれで公開を止めるかは、ここでは決めない（stage と kind で呼ぶ側が選ぶ）。
 
+import { themeInUse } from "./appearance.ts";
 import { exploreScreens, matches } from "./explore-screens.ts";
 import type { ExploreLimits } from "./explore.ts";
 import { mergeLibraries } from "./component-library.ts";
 import { isObject, type Json } from "./json.ts";
 import { parseAppCapabilities } from "./release-app.ts";
 import { checkRelease, type CheckIssue, type CheckScreen } from "./release-check.ts";
-import { parseDataContract } from "./release-data.ts";
+import { parseDataContract } from "./data-contract.ts";
 import { isUncertainFinding } from "./release-explore.ts";
 import { checkBranchValues } from "./release-branch-values.ts";
+import { newerNeeds, requiredThemeLibrary } from "./release-library.ts";
 import { checkSchema, documentLabel, type NamedDocument } from "./release-schema.ts";
 import { checkThemeDefaults, mergeThemes } from "./release-theme.ts";
 import { parseScreenDocument } from "./screen-doc.ts";
@@ -243,7 +245,7 @@ function checkTogether(input: GateInput, componentLibrary: Json | null, options:
   const { screens, apps = [], themes = [] } = input;
   // どの画面がどのテーマで描かれるかは決まらないので、どのテーマにも無い名前だけを知らせ、地に溶けた色はテーマが 1 つのときだけ比べる。
   const theme = themes.length === 0 ? null : themes.length === 1 ? (themes[0]?.document ?? null) : mergeThemes(themes.map((t) => t.document));
-  const all = { ...options, theme, componentLibrary, contrast: themes.length === 1 ? theme : null };
+  const all = { ...options, theme, componentLibrary, contrast: themes.length === 1 ? themeInUse(theme, apps.map((app) => app.document)) : null };
   // 骨格が 1 つなら、画面がその骨格で開かれると決まるので、画面に渡す値の渡し忘れも見る。
   const only = apps.length === 1 ? apps[0] : undefined;
   const issues: Array<CheckIssue & { app?: string }> = checkRelease(screens, only?.document ?? null, all).map((issue) =>
@@ -258,8 +260,11 @@ function checkTogether(input: GateInput, componentLibrary: Json | null, options:
       }
     }
   }
+  const library = options.library ?? options.app?.library ?? null;
   for (const entry of themes) {
-    for (const found of checkThemeDefaults(entry.document)) issues.push({ screen: null, kind: "theme", ...found, path: `${documentLabel("テーマ", entry.name)}${found.path}` });
+    const label = documentLabel("テーマ", entry.name);
+    for (const found of checkThemeDefaults(entry.document)) issues.push({ screen: null, kind: "theme", ...found, path: `${label}${found.path}` });
+    if (library !== null) for (const { path, message } of newerNeeds(requiredThemeLibrary(entry.document), library)) issues.push({ screen: null, path: `${label}${path}`, kind: "library", message });
   }
   return issues;
 }

@@ -33,8 +33,7 @@ class ComponentTest {
         assertTrue(files.isNotEmpty(), "component tables are missing")
         var total = 0
         for (file in files) {
-            val cases = Samples.load(file)["cases"]?.arrayValue ?: fail("${file.name}: cases are missing")
-            assertTrue(cases.isNotEmpty(), "${file.name}: no cases")
+            val cases = Samples.rows(file)
             for (c in cases) {
                 total += 1
                 val name = "${file.name}: ${c["name"]?.stringValue}"
@@ -223,7 +222,7 @@ class ComponentTest {
                 *(if (component.lineAlignment == SduiAlignment.START) emptyArray() else arrayOf("lineAlignment" to str(component.lineAlignment.rawValue))),
                 *repeated(component.entries),
             )
-            is SduiComponent.Stack -> obj("stack", "alignment" to str(component.alignment.rawValue))
+            is SduiComponent.Stack -> obj("stack", "alignment" to str(component.alignment.rawValue), *repeated(component.entries))
             is SduiComponent.FirstFit -> obj("firstFit", "axis" to str(component.axis.rawValue))
             is SduiComponent.Spacer -> obj("spacer", "minLength" to JsonValue.Number(component.minLength))
             is SduiComponent.Scroll -> obj("scroll", "axis" to str(component.axis.rawValue), "showsIndicators" to JsonValue.Bool(component.showsIndicators), "alignment" to str(component.alignment.rawValue), "stickyInset" to JsonValue.Number(component.stickyInset))
@@ -268,8 +267,8 @@ class ComponentTest {
                 "stacked" to JsonValue.Bool(component.stacked),
                 "min" to num(component.min),
                 "max" to num(component.max),
-                "showLegend" to JsonValue.Bool(component.showLegend),
-                "showGrid" to JsonValue.Bool(component.showGrid),
+                "showsLegend" to JsonValue.Bool(component.showsLegend),
+                "showsGrid" to JsonValue.Bool(component.showsGrid),
                 "valuePrefix" to str(component.valuePrefix),
                 "valueSuffix" to str(component.valueSuffix),
                 "alt" to str(component.alt),
@@ -345,7 +344,7 @@ class ComponentTest {
                 "pager",
                 "entries" to entries(component.entries),
                 "bind" to path(component.bind),
-                "showsIndicator" to JsonValue.Bool(component.showsIndicator),
+                "showsIndicators" to JsonValue.Bool(component.showsIndicators),
                 "indicatorColor" to str(component.indicatorColor.toString()),
                 "indicatorActiveColor" to str(component.indicatorActiveColor.toString()),
             )
@@ -386,7 +385,7 @@ class ComponentTest {
                 "disabled" to JsonValue.Bool(component.disabled),
                 "tint" to str(component.tint?.toString()),
                 "variant" to str(component.variant.rawValue),
-            )
+            ).showing(component.showsValue)
             is SduiComponent.Slider -> obj(
                 "slider",
                 "bind" to path(component.bind),
@@ -396,7 +395,7 @@ class ComponentTest {
                 "range" to JsonValue.Bool(component.isRange),
                 "disabled" to JsonValue.Bool(component.disabled),
                 "tint" to str(component.tint?.toString()),
-            )
+            ).showing(component.showsValue)
             is SduiComponent.Calendar -> obj(
                 "calendar",
                 "bind" to path(component.bind),
@@ -420,17 +419,21 @@ class ComponentTest {
                 "disabled" to JsonValue.Bool(component.disabled),
                 "format" to str(component.format?.pattern),
                 "locale" to str(component.format?.language?.rawValue),
-            )
+            ).showing(component.showsValue)
             is SduiComponent.Picker -> obj(
                 "picker",
                 "bind" to path(component.bind),
                 "options" to JsonValue.Array(component.options.map { JsonValue.Object(mapOf("value" to it.value, "label" to str(it.label))) }),
                 "placeholder" to str(component.placeholder),
                 "disabled" to JsonValue.Bool(component.disabled),
-            )
+            ).showing(component.showsValue)
             is SduiComponent.Unknown -> obj("unknown", "type" to str(component.type))
         }
     }
+
+    /** `value` で値を映す入力だけ、`showsValue` を足す。 */
+    private fun JsonValue.showing(showsValue: Boolean): JsonValue =
+        if (showsValue) JsonValue.Object(objectValue.orEmpty() + ("showsValue" to JsonValue.Bool(true))) else this
 
     /** markdown のかたまりを、表の短い形にする。 */
 
@@ -589,8 +592,7 @@ class ComponentTest {
         val files = Samples.files("async")
         assertTrue(files.isNotEmpty(), "async tables are missing")
         for (file in files) {
-            val cases = Samples.load(file)["cases"]?.arrayValue ?: fail("${file.name}: cases are missing")
-            assertTrue(cases.isNotEmpty(), "${file.name}: no cases")
+            val cases = Samples.rows(file)
             for (c in cases) {
                 val name = "${file.name}: ${c["name"]?.stringValue}"
                 val published = c["published"]?.takeIf { !it.isNull }
@@ -602,18 +604,8 @@ class ComponentTest {
     /** 共有の表 `schema/samples/marquee/offset.json`（流れる中身の位置）。Swift の `MarqueeTableTests` と同じ。 */
     @Test
     fun marqueeOffsetTable() {
-        val file = Samples.files("marquee").first { it.name == "offset.json" }
-        val rows = Samples.load(file)["rows"]?.arrayValue ?: fail("rows")
-        assertTrue(rows.isNotEmpty(), "rows")
+        val rows = Samples.rows("marquee/offset.json", "rows")
 
-        // 数か、"Infinity" / "-Infinity" / "NaN" と書いた数。
-        fun number(value: JsonValue?): Double = when (value) {
-            is JsonValue.Number -> value.value
-            JsonValue.Str("Infinity") -> Double.POSITIVE_INFINITY
-            JsonValue.Str("-Infinity") -> Double.NEGATIVE_INFINITY
-            JsonValue.Str("NaN") -> Double.NaN
-            else -> fail("not a number: $value")
-        }
         for (row in rows) {
             val direction = SduiMarqueeDirection.entries.firstOrNull { it.rawValue == row["direction"]?.stringValue } ?: fail("direction")
             val marquee = SduiComponent.Marquee(speed = number(row["speed"]), direction = direction)
@@ -630,17 +622,8 @@ class ComponentTest {
     /** 共有の表 `schema/samples/confetti/frames.json`（紙吹雪の片の位置・向き・色）。Swift の `ConfettiTableTests` と同じ。 */
     @Test
     fun confettiFramesTable() {
-        val file = Samples.files("confetti").first { it.name == "frames.json" }
-        val rows = Samples.load(file)["rows"]?.arrayValue ?: fail("rows")
-        assertTrue(rows.isNotEmpty(), "rows")
+        val rows = Samples.rows("confetti/frames.json", "rows")
 
-        fun number(value: JsonValue?): Double = when (value) {
-            is JsonValue.Number -> value.value
-            JsonValue.Str("Infinity") -> Double.POSITIVE_INFINITY
-            JsonValue.Str("-Infinity") -> Double.NEGATIVE_INFINITY
-            JsonValue.Str("NaN") -> Double.NaN
-            else -> fail("not a number: $value")
-        }
         var compared = 0
         for (row in rows) {
             val colors = (row["colors"]?.arrayValue ?: fail("colors")).mapNotNull { it.stringValue?.let(SduiColor::parse) }
@@ -674,8 +657,7 @@ class ComponentTest {
     /** 共有の表 `schema/samples/skeleton/pulse.json`（明滅の不透明度と、文字の行の高さ・幅）。 */
     @Test
     fun skeletonPulseTable() {
-        val file = Samples.files("skeleton").first { it.name == "pulse.json" }
-        val table = Samples.load(file)
+        val table = Samples.table("skeleton/pulse.json")
         val pulse = table["pulse"]?.arrayValue ?: fail("pulse")
         assertTrue(pulse.isNotEmpty(), "pulse")
         for (row in pulse) {
@@ -698,9 +680,7 @@ class ComponentTest {
     /** 共有の表 `schema/samples/image/zoom.json`（`zoomable` の `image` の拡大）。Swift の `testImageZoomTable` と同じ。 */
     @Test
     fun imageZoomTable() {
-        val file = Samples.files("image").first { it.name == "zoom.json" }
-        val cases = Samples.load(file)["cases"]?.arrayValue ?: fail("cases")
-        assertTrue(cases.isNotEmpty(), "cases")
+        val cases = Samples.rows("image/zoom.json")
         for (row in cases) {
             val name = row["name"]?.stringValue ?: fail("name")
             fun number(value: JsonValue?, key: String): Double = value?.get(key)?.numberValue ?: fail("$name: $key")

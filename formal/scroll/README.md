@@ -22,8 +22,9 @@ Lean の標準ライブラリだけで動く（版は `lean-toolchain`）。
 | `hold_only_sections` | 行き先を持つのは、節へ動かすときだけ |
 | `clampThreshold_range` | 端の範囲（`threshold`）は 1〜上限に収める |
 | `appeared_fires_in_zone` | 呼ぶのは、描かれた項目が端の範囲にあるときだけ |
-| `appeared_fired`・`appeared_visible`・`appeared_keeps` | 呼んだら項目の数を覚え、描かれた項目を数える |
+| `appeared_fired`・`appeared_visible`・`appeared_keeps` | 呼んだことと項目の数を覚え、描かれた項目を数える |
 | `appeared_quiet`・`appeared_no_repeat` | 同じ項目の数のまま範囲の中をスクロールしても、繰り返し呼ばない |
+| `appeared_after_change` | 項目の数が変わった後に端の範囲の項目が描かれたら、必ず呼ぶ（読み直して前と同じ数に戻っても） |
 | `idle_without_pending` | 捨てた呼び出しが無ければ、止まっても呼ばない |
 
 ## 突き合わせ

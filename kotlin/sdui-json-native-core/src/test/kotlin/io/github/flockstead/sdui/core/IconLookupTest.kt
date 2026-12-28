@@ -5,14 +5,12 @@ import io.github.flockstead.sdui.core.component.source
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.test.fail
 
 /** `schema/samples/icons/lookup.json`。Swift 側（`IconLookupTests`）と同じ表・同じ判定。 */
 class IconLookupTest {
     @Test
     fun lookupTable() {
-        val file = Samples.files("icons").firstOrNull { it.name == "lookup.json" } ?: fail("lookup.json is missing")
-        val cases = Samples.load(file)["cases"]?.arrayValue ?: fail("cases are missing")
+        val cases = Samples.rows("icons/lookup.json")
         assertTrue(cases.size > 5)
         for (c in cases) {
             val name = c["name"]?.stringValue

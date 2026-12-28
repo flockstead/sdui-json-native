@@ -112,6 +112,17 @@ def unmarked (lo to : Nat) : List Nat := Id.run do
     k := k + 1
   return out.toList
 
+/-- リンクの URL：値の印と、エスケープの `\` を外す。 -/
+def linkUrl (lo to : Nat) : List Nat := Id.run do
+  let mut out := #[]
+  let mut k := lo
+  for _ in [0:to - lo + 1] do
+    if k ≥ to then break
+    if isMark cps k to || (at? cps k == backslash && k + 1 < to && isPunct (at? cps (k + 1))) then k := k + 1
+    out := out.push (at? cps k)
+    k := k + 1
+  return out.toList
+
 /-- コードの中身：改行は空白に、両端が空白で空白だけでなければ 1 つずつ外す。 -/
 def codeBody (body : List Nat) : List Nat :=
   let b := body.map (fun c => if c == 0x0A then 0x20 else c)
@@ -159,11 +170,17 @@ def linkAt (op to : Nat) : Option (Nat × Nat × Nat) := Id.run do
   if !closed || k + 1 ≥ to || at? cps (k + 1) != 0x28 then return none
   let urlFrom := k + 2
   let mut r := urlFrom
+  let mut depth := 0
   for _ in [0:to - urlFrom + 1] do
-    if r ≥ to || at? cps r == 0x29 then break
-    if isMark cps r to then r := r + 2
-    else if isSpace (at? cps r) || at? cps r == 0x3C || at? cps r == 0x28 then return none
-    else r := r + 1
+    let c := at? cps r
+    if r ≥ to || (depth == 0 && c == 0x29) then break
+    if isMark cps r to || (c == backslash && r + 1 < to && isPunct (at? cps (r + 1))) then r := r + 2
+    else if isSpace c || c == 0x3C then return none
+    else
+      if c == 0x28 then depth := depth + 1
+      if c == 0x29 then depth := depth - 1
+      if depth > 32 then return none
+      r := r + 1
   if r ≥ to then return none
   return some (k, urlFrom, r)
 
@@ -246,7 +263,7 @@ partial def tokenize (cps : Array Nat) (lo to : Nat) (inLink : Bool) : List Tok 
         else if c == 0x5B && !inLink && (linkAt cps p to).isSome then
           let (textEnd, urlFrom, urlTo) := (linkAt cps p to).getD (0, 0, 0)
           let kids := (pair (tokenize cps (p + 1) textEnd true).toArray).toList
-          .inl (some (.link (unmarked cps urlFrom urlTo) kids, urlTo + 1))
+          .inl (some (.link (linkUrl cps urlFrom urlTo) kids, urlTo + 1))
         else if c == star || c == underscore || (c == tilde && 2 ≤ run cps p to) then
           let n := run cps p to
           let before := if p > lo then some (at? cps (p - 1)) else none

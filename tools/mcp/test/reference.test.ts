@@ -5,14 +5,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { BUILTIN_TYPES } from "../../editor/src/catalog.ts";
 import { NODE_EVENTS } from "../../editor/src/release-keys.ts";
-import { COMMON_EVENTS, COMPONENT_EVENTS, contractSummary, describeAction, describeComponent, describeFormat, describeFunction, examplePaths, exampleSets, MAX_EXAMPLE_CHARS, MAX_SECTION_CHARS, overview, readExample, readSpec, repoSources, specRows, specSections } from "../src/reference.ts";
-import { createServer } from "../src/tools.ts";
+import { contractSummary, examplePaths, exampleSets, MAX_EXAMPLE_CHARS, readExample } from "../src/reference-examples.ts";
+import { repoSources } from "../src/reference-sources.ts";
+import { MAX_SECTION_CHARS, readSpec, specRows, specSections } from "../src/reference-spec.ts";
+import { COMMON_EVENTS, COMPONENT_EVENTS, describeAction, describeComponent, describeFormat, describeFunction, overview } from "../src/reference.ts";
 import { checkScreens } from "../src/convert.ts";
 import type { Result } from "../../editor/src/result.ts";
+import { connect } from "./connect.ts";
 
 /** 読めた中身（読めなければ落とす）。 */
 function valueOf<T>(result: Result<T>, message?: string): T {
@@ -22,14 +24,6 @@ function valueOf<T>(result: Result<T>, message?: string): T {
 
 const sources = repoSources();
 
-async function connect(): Promise<Client> {
-  const server = createServer({ render: async () => ({ json: "{}", notes: [] }), allowPrivate: false }, "0.0.0-test");
-  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverSide);
-  const client = new Client({ name: "test", version: "0" });
-  await client.connect(clientSide);
-  return client;
-}
 const call = async (client: Client, name: string, args: Record<string, unknown>): Promise<CallToolResult> => (await client.callTool({ name, arguments: args })) as CallToolResult;
 
 test("一覧は能力表の部品・アクション・関数を全部出し、組み込みの部品にはどれも名前と説明がある", () => {
@@ -70,7 +64,7 @@ test("部品の説明：toggle は部品の行だけ（関数の toggle の行�
 
 test("どのアクション・関数も説明が返り、アクションは仕様の 1.3 節の行を持つ", () => {
   for (const { type } of sources.capabilities.actions) {
-    const d = valueOf(describeAction(sources, type));
+    valueOf(describeAction(sources, type));
   }
   const navigate = valueOf(describeAction(sources, "navigate"));
   assert.ok((navigate.spec as Array<{ section: string }>).some((r) => r.section === "1.3"));
@@ -218,11 +212,7 @@ test("データの契約の見本は、当てる request と説明を一覧に�
   const contract = contractSummary(sources);
   assert.equal(contract.name, "contract");
   assert.ok(contract.responses.some((r) => JSON.stringify(r.match) === JSON.stringify({ endpoint: "product" })), JSON.stringify(contract.responses));
-  const server = createServer({ render: async () => ({ json: "{}", notes: [] }), allowPrivate: false }, "0");
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await server.connect(b);
-  const client = new Client({ name: "t", version: "0" });
-  await client.connect(a);
+  const client = await connect();
   const listed = (await client.callTool({ name: "list_sdui_examples", arguments: {} })) as CallToolResult;
   assert.deepEqual((listed.structuredContent as { contract: unknown }).contract, contract);
   await client.close();

@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 呼ばれるたびに待ち、テストが `resume` で結果を渡すまで返さない Fetcher。取り消されたら数える。
 final class ControlledFetcher: SduiDataFetcher, @unchecked Sendable {
@@ -577,19 +577,6 @@ final class ScreenLoaderTests: XCTestCase {
     }
 
     // MARK: - 待ち
-
-    /// 条件が成り立つまで待つ（時間切れなら失敗）。
-    @MainActor
-    private func waitUntil(_ label: String, _ condition: @MainActor () -> Bool) async {
-        let deadline = Date().addingTimeInterval(5)
-        while !condition() {
-            if Date() > deadline {
-                XCTFail("timed out waiting for \(label)")
-                return
-            }
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
-    }
 
     @MainActor
     private func waitUntilAsync(_ label: String, _ condition: @MainActor () async -> Bool) async {

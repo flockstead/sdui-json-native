@@ -1,6 +1,6 @@
 /// `html` の表の列の幅と行の高さ（仕様 13.7.1 節）。各 OS は、マス（余白を含む）を測って渡し、返った幅・高さで置くだけにする
 /// （共有の表 `schema/samples/table/html-layout.json`。Kotlin の `SduiHtmlTableLayout` と同じ）。長さは pt / dp。
-public enum SduiHtmlTableLayout {
+@_spi(Renderer) public enum SduiHtmlTableLayout {
     /// マスの内側の余白。
     public static let horizontalPadding: Double = 12
     public static let verticalPadding: Double = 8

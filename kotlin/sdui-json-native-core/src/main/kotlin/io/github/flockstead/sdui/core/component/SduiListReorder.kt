@@ -2,6 +2,7 @@ package io.github.flockstead.sdui.core.component
 
 import io.github.flockstead.sdui.core.JsonPath
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.PropReader
 import kotlin.math.min
 
@@ -9,6 +10,7 @@ import kotlin.math.min
  * 縦の `list` の行を、長押しして指で動かして並べ替える（`reorder`。仕様 14.1 節）。どこに置くか・端での流れる速さ・何を書くかは
  * ここで決め、レンダラは指の動きと行の枠だけを渡す。Swift の `SduiListReorder` と同じ。表は `schema/samples/lists/reorder.json`。
  */
+@SduiRendererApi
 public data class SduiListReorder(
     /** 並べ替えた後の配列を書く Store のパス（`state.` から始まる）。 */
     val bind: JsonPath,
@@ -83,7 +85,7 @@ public data class SduiListReorder(
 internal fun PropReader.reorder(): SduiListReorder? {
     val fields = read("reorder", "{bind, locale}") { it.objectValue } ?: return null
     val at = "$propsLocation.reorder"
-    reportUnknownKeysAt(fields, at, setOf("bind", "locale"), "unknown reorder key")
+    reportUnknownKeys(fields, at, setOf("bind", "locale"), "unknown reorder key")
     val reader = nested(fields, at)
     val language = reader.read("locale", "a language tag such as \"ja\" or \"en\"") { v -> v.stringValue?.let(SduiDateFormat.Language::of) }
     val bind = reader.optionalBind()

@@ -3,6 +3,7 @@ package io.github.flockstead.sdui.core.document
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.action.SduiDataFetcher
 import io.github.flockstead.sdui.core.action.SduiError
 import io.github.flockstead.sdui.core.component.SduiAsyncPhase
@@ -41,6 +42,7 @@ import kotlinx.coroutines.withContext
  *   どの画面にも使う。パースした後の画面は束を差し替えても変わらないので、画面を読む前に束を用意する。
  * @param now キャッシュの経過を測る時計（エポックからのミリ秒。テストで差し替える）。
  */
+@SduiRendererApi
 public class SduiScreenLoader(
     private val request: JsonValue,
     private val currentFetcher: () -> SduiDataFetcher?,
@@ -124,6 +126,23 @@ public class SduiScreenLoader(
     /** 取得し直す。 */
     public fun refresh() {
         advance { it.refresh() }
+    }
+
+    /**
+     * 出している画面を、利用者が触った（[SduiScreenLoadState.isUserEvent] のイベント・入力）。この後にキャッシュの取得し直しで届いた
+     * 違う画面は、出しているものと替えず、キャッシュにだけ書く。[SduiScreenLoader] を自分で使うアプリが呼ぶ（`SduiScreenView` は呼んでいる）。
+     */
+    public fun touched() {
+        // 出すものは変わらないので、描き直しの合図を出さない（スライダーを動かす間など、続けて呼ばれる）。
+        state.touched()
+    }
+
+    /**
+     * 出している画面に、利用者の指が触れた。見ている間は、キャッシュの取得し直しで届いた違う画面に替えず、次の [start] で取得し直す。
+     * [SduiScreenLoader] を自分で使うアプリが呼ぶ（`SduiScreenView` は呼んでいる）。
+     */
+    public fun fingerDown() {
+        state.fingerDown()
     }
 
     /** 状態を進め、指示を実行し、出すものを更新する。[parsed] は、この出来事で渡したドキュメントをパースしたもの。 */

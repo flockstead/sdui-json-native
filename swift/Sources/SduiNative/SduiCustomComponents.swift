@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// アプリが登録したコンポーネント（仕様 13.3 節）を描くビューを作る関数。共通のスタイル（`padding`・`background`・
@@ -102,18 +103,22 @@ public struct SduiCustomNode {
 
     /// `event`（`onTap` など）のアクション列があるか。
     public func hasEvent(_ event: String) -> Bool {
-        !(node.events.first { $0.key.unicodeScalars.elementsEqual(event.unicodeScalars) }?.value.isEmpty ?? true)
+        !(node.events.first { sameText($0.key, event) }?.value.isEmpty ?? true)
     }
 
-    /// `event` のアクション列を実行する（連打の扱いは組み込みのイベントと同じ。仕様 10 節）。無ければ何もしない。
+    /// `event` のアクション列を実行する（連打の扱いは組み込みのイベントと同じ。仕様 10 節）。列が無ければ何も実行しない。
+    ///
+    /// 列が無くても、利用者が画面を触ったことにはなる（``SduiScreenView`` は、触った画面を後から届いた版で作り直さない）。
+    /// 値を部品の中だけで持つ入力も、変わったら `fire("onChange")` を呼ぶ。
     public func fire(_ event: String) {
+        if SduiScreenLoadState.isUserEvent(event) { context.model.screenTouch?.touched() }
         // 名前はコードポイントの並びで引き、JSON に書いた綴りで実行する（Dictionary の [] は正規等価で引くため）。
-        guard let key = node.events.keys.first(where: { $0.unicodeScalars.elementsEqual(event.unicodeScalars) }) else { return }
+        guard let key = node.events.keys.first(where: { sameText($0, event) }) else { return }
         fireEvent(key)
     }
 
     private func slotNode(_ name: String) -> (key: String, node: SduiNode)? {
-        node.slots.first { $0.key.unicodeScalars.elementsEqual(name.unicodeScalars) }.map { (key: $0.key, node: $0.value) }
+        node.slots.first { sameText($0.key, name) }.map { (key: $0.key, node: $0.value) }
     }
 }
 

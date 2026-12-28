@@ -2,13 +2,15 @@ import { useTextScale } from "./preview-context.ts";
 import type { CSSProperties } from "react";
 import { DATE_WORDS, dateLanguage } from "./date-words.ts";
 import { isObject, type Json, type JsonObject } from "./json.ts";
+import { M3_SWITCH, STANDARD_TINT, type Platform } from "./preview-look.ts";
 import type { PartAttributes } from "./preview-style.ts";
 
 /** `calendar` の見た目の下書き（仕様 13.1 節）。月の見出し・曜日・日の升目を、両 OS のレンダラと同じ並びで描く（押しても動かない）。 */
-export function CalendarPreview({ props, bound, style, text, ...rest }: { props: JsonObject; bound: Json | null; style: CSSProperties; text: CSSProperties } & PartAttributes) {
+export function CalendarPreview({ props, platform, bound, style, text, ...rest }: { props: JsonObject; platform: Platform; bound: Json | null; style: CSSProperties; text: CSSProperties } & PartAttributes) {
   const words = DATE_WORDS[typeof props.locale === "string" ? dateLanguage(props.locale) : "en"];
   const mondayFirst = props.weekStart === "monday";
-  const tint = typeof props.tint === "string" && props.tint.startsWith("#") ? props.tint : "#6750A4";
+  const written = typeof props.tint === "string" && props.tint.startsWith("#") ? props.tint : null;
+  const tint = written ?? STANDARD_TINT[platform];
   const labels = isObject(props.labels ?? null) ? (props.labels as JsonObject) : {};
   const disabled = new Set(Array.isArray(props.disabledDates) ? props.disabledDates.filter((d): d is string => typeof d === "string") : []);
   const [start, end] = selection(bound);
@@ -56,12 +58,12 @@ export function CalendarPreview({ props, bound, style, text, ...rest }: { props:
           const label = labels[day];
           return (
             <span key={i} style={{ height: hasLabels ? 52 : 44, display: "flex", flexDirection: "column", alignItems: "center", opacity: selectable(day) ? 1 : 0.3 }}>
-              <span style={{ width: "100%", height: 40, display: "flex", alignItems: "center", justifyContent: "center", background: middle ? `${tint}2E` : undefined }}>
-                <span style={{ width: 40, height: 40, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: filled ? tint : undefined, color: filled ? onTint(tint) : day === today ? tint : undefined, fontWeight: filled || day === today ? 600 : undefined }}>
+              <span style={{ width: "100%", height: 40, display: "flex", alignItems: "center", justifyContent: "center", background: middle ? `color-mix(in srgb, ${tint} 18%, transparent)` : undefined }}>
+                <span style={{ width: 40, height: 40, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: filled ? tint : undefined, color: filled ? (written === null ? (platform === "ios" ? "#fff" : M3_SWITCH.onKnob) : onTint(written)) : day === today ? tint : undefined, fontWeight: filled || day === today ? 600 : undefined }}>
                   {Number(day.slice(8))}
                 </span>
               </span>
-              {typeof label === "string" || typeof label === "number" || typeof label === "boolean" ? <span style={{ fontSize: 10 * scale, opacity: 0.6, whiteSpace: "nowrap", overflow: "hidden", maxWidth: "100%" }}>{String(label)}</span> : null}
+              {typeof label === "string" || typeof label === "number" || typeof label === "boolean" ? <span style={{ fontSize: 10 * scale, lineHeight: 1.2, flexShrink: 0, opacity: 0.6, whiteSpace: "nowrap", overflow: "hidden", maxWidth: "100%" }}>{String(label)}</span> : null}
             </span>
           );
         })}

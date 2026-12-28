@@ -1,7 +1,7 @@
 /-
-  データソース 1 つの読み込みの状態と、その移り変わり（仕様 11 節・11.2〜11.4 節）の模型。
+  データソース 1 つの読み込みの状態と、その移り変わり（仕様 11 節・11.2〜11.5 節）の模型。
 
-  出来事（表示された・消えた・reload・loadMore・refresh・reloadOn の変化・取得の結果）を受け取って、
+  出来事（表示された・消えた・reload・loadMore・setData・refresh・reloadOn の変化・取得の結果）を受け取って、
   次の状態と、取得の開始・取り消しの指示を返す 1 つの関数 `step` として書く。
   値は Lean の JSON（`Lean.Json`）のまま持つ。証明（Proofs.lean）は取得の番号の決まりだけを見るので、
   値の中身には立ち入らない。
@@ -63,6 +63,8 @@ inductive Event
   | reload
   | refresh
   | changed
+  /-- `setData` アクション（11.5 節）。 -/
+  | write (value : Json)
   | succeeded (id : Nat) (value : Json)
   | received (id : Nat) (value : Json)
   | finished (id : Nat)
@@ -76,8 +78,10 @@ structure St where
   active : Bool := false
   /-- 今の 1 ページ目の取得（購読なら値を流している間も持つ）。 -/
   inFlight : Option Nat := none
-  /-- 値を流している途中の購読を止めた。 -/
+  /-- 取得を途中で止めた（値を流している途中の購読か、値を受け取る前の取得）。 -/
   interrupted : Bool := false
+  /-- 今の取得の結果を `reload` アクションが待っている（消えても止めない）。 -/
+  awaited : Bool := false
   lastID : Nat := 0
   /-- 続きのページの取得。 -/
   moreInFlight : Option Nat := none
@@ -202,7 +206,8 @@ def fetch (s : St) : St × List Effect :=
     | some old => [Effect.cancel old]
     | none => []
   let id := s.lastID + 1
-  let s' := { s with moreInFlight := none, moreError := none, lastID := id, inFlight := some id }
+  let aw := if s.inFlight.isNone then s.moreInFlight.isSome else s.awaited
+  let s' := { s with moreInFlight := none, moreError := none, lastID := id, inFlight := some id, awaited := aw }
   ({ s' with interrupted := false, status := .loading }, e1 ++ e2 ++ [.fetch id])
 
 /-- 1 ページ目（ページ送りでなければただの値）を受け取った。 -/
@@ -213,6 +218,14 @@ def firstPage (src : Source) (s : St) (v : Json) : St :=
   | some p => { s with pages := 1, lastPageEmpty := match get? v p.items with
       | some (.arr items) => items.isEmpty
       | _ => true }
+
+/-- `setData` が値を書いた。読んだページの数と、最後のページが空だったかは変えない（1 ページ目を読む前なら、書いた値を
+  1 ページ目とみなす）。 -/
+def written (src : Source) (s : St) (v : Json) : St :=
+  let w := firstPage src s v
+  { w with
+    pages := if s.pages == 0 then w.pages else s.pages
+    lastPageEmpty := if s.pages == 0 then w.lastPageEmpty else s.lastPageEmpty }
 
 /-- 続きのページを今の値につないだ値と、新しいページの項目が空だったか。どちらかの項目が配列でなければ `none`。 -/
 def mergePage (p : Paging) (current page : Json) : Option (Json × Bool) :=
@@ -230,27 +243,31 @@ def appendPage (src : Source) (s : St) (page : Json) : St :=
 def step (src : Source) (s : St) : Event → St × List Effect
   | .start changed =>
     let s := { s with active := true }
-    if src.load == .onAppear && (s.status == .idle || s.interrupted) then fetch s
+    if s.status == .idle && s.interrupted then fetch s
+    else if src.load == .onAppear && (s.status == .idle || s.interrupted) then fetch s
     else if changed && s.status != .idle then fetch s
     else (s, [])
   | .stop =>
-    let e := (cancelMore s).2
-    let s := { s with active := false, moreInFlight := none }
+    let s := { s with active := false }
     match s.inFlight with
-    | none => (s, e)
+    | none => (s, [])
     | some id =>
-      let s := { s with inFlight := none }
-      let s := if s.status == .loading then { s with status := .idle } else { s with interrupted := true }
-      (s, e ++ [.cancel id])
+      if s.status == .loading && s.awaited then (s, [])
+      else
+        let s := { s with inFlight := none, interrupted := true }
+        let s := if s.status == .loading then { s with status := .idle } else s
+        (s, [.cancel id])
   | .loadMore =>
     if src.paging.isSome && s.active && s.status == .success && s.inFlight.isNone && s.moreInFlight.isNone
         && s.hasMore src then
       let id := s.lastID + 1
       ({ s with lastID := id, moreInFlight := some id, moreError := none }, [.fetch id])
     else (s, [])
-  | .reload => fetch s
+  | .reload => ({ (fetch s).1 with awaited := true }, (fetch s).2)
   | .refresh => if (s.refreshDelay src).isSome then fetch s else (s, [])
   | .changed => if s.active && s.status != .idle then fetch s else (s, [])
+  | .write v =>
+    if s.status == .loading then fetch (written src s v) else ({ written src s v with status := .success }, [])
   | .succeeded id v =>
     if s.moreInFlight == some id then (appendPage src s v, [])
     else if s.inFlight == some id then
@@ -258,7 +275,7 @@ def step (src : Source) (s : St) : Event → St × List Effect
     else (s, [])
   | .received id v =>
     if s.inFlight == some id then
-      let s := { s with status := .success }
+      let s := { s with status := .success, awaited := false }
       let s := if src.mode == .append then
           let base := if s.appendingID == some id then s.value else src.initial
           firstPage src { s with appendingID := some id } (streamAppend src.limit base v)

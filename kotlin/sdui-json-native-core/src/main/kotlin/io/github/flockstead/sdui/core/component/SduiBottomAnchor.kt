@@ -1,5 +1,7 @@
 package io.github.flockstead.sdui.core.component
 
+import io.github.flockstead.sdui.core.SduiRendererApi
+
 /**
  * 下から並べる縦の `list`（チャット・コメント欄）が、下端に付いたままにするかを決める型（仕様 14.1 節）。
  *
@@ -16,6 +18,7 @@ package io.github.flockstead.sdui.core.component
  *
  * 表は `schema/samples/lists/bottom-anchor.json`。メインスレッドから呼んでください。
  */
+@SduiRendererApi
 public class SduiBottomAnchor {
     /** 下端に付いたままにする動き。 */
     public enum class Action(public val rawValue: String) {

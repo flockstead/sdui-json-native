@@ -4,9 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import { isLoopClone, withoutLoopClones } from "../src/html-carousel.ts";
+import { body, box } from "./html-page.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
 const card = (name: string, t: string, x: number): SnapshotBox =>
   box({ tag: "li", name, x, y: 0, width: 312, height: 200, style: { display: "list-item" }, children: [box({ kind: "text", tag: "h3", name: "h3", text: t, x: x + 16, y: 16, width: 280, height: 26, style: { display: "block", "font-size": "18px" } })] });
 

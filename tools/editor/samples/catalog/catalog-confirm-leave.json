@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "state": {
+    "draft": ""
+  },
+  "navigation": {
+    "title": "閉じる前の確認",
+    "confirmLeave": {
+      "when": "${state.draft != ''}",
+      "title": "書いた内容を破棄しますか？",
+      "message": "保存していない内容は消えます。",
+      "leave": "破棄する",
+      "stay": "編集に戻る"
+    }
+  },
+  "body": {
+    "type": "scroll",
+    "props": {
+      "width": "fill",
+      "height": "fill",
+      "background": "@color/background"
+    },
+    "children": [
+      {
+        "type": "column",
+        "props": {
+          "spacing": 24,
+          "padding": {
+            "horizontal": 16,
+            "top": 12,
+            "bottom": 32
+          },
+          "width": "fill"
+        },
+        "children": [
+          {
+            "type": "column",
+            "props": {
+              "spacing": 8,
+              "width": "fill"
+            },
+            "children": [
+              {
+                "type": "text",
+                "props": {
+                  "text": "書きかけなら確かめる（confirmLeave）",
+                  "fontSize": 13,
+                  "fontWeight": "semibold",
+                  "color": "@color/textSecondary",
+                  "accessibilityHeading": true
+                }
+              },
+              {
+                "type": "column",
+                "props": {
+                  "spacing": 12,
+                  "padding": 16,
+                  "background": "@color/surface",
+                  "cornerRadius": 12,
+                  "width": "fill"
+                },
+                "children": [
+                  {
+                    "type": "textField",
+                    "id": "draft",
+                    "props": {
+                      "bind": "draft",
+                      "placeholder": "感想を書く",
+                      "width": "fill"
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "id": "status",
+                    "props": {
+                      "text": "${state.draft == '' ? '戻るボタンで、そのまま閉じます。' : '戻るボタンで、確認が出ます。'}",
+                      "fontSize": 14,
+                      "color": "@color/text"
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "id": "save",
+                    "props": {
+                      "title": "保存して閉じる",
+                      "width": "fill"
+                    },
+                    "onTap": {
+                      "type": "back"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "\"confirmLeave\": { \"when\": \"$${state.draft != ''}\", \"title\": \"書いた内容を破棄しますか？\", \"leave\": \"破棄する\", \"stay\": \"編集に戻る\" }",
+                  "fontFamily": "monospace",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary",
+                  "padding": {
+                    "horizontal": 10,
+                    "vertical": 8
+                  },
+                  "background": "@color/surfaceVariant",
+                  "cornerRadius": 8,
+                  "width": "fill"
+                }
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "when が真の間だけ、戻る・× のボタン、シートを払う操作、Android の戻る操作で確認が出ます。back アクションでは出ないので、保存した後はそのまま閉じられます。",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

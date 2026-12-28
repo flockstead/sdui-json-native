@@ -2,7 +2,6 @@ package io.github.flockstead.sdui.core
 
 import io.github.flockstead.sdui.core.document.SduiAppDocument
 import io.github.flockstead.sdui.core.document.SduiDeepLinks
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -17,7 +16,7 @@ class DeepLinksTest {
         // links-model-random.json は Lean の模型（formal/links）が決めた表。
         val cases =
             listOf("app/links.json", "app/links-model-random.json").flatMap {
-                Samples.load(File(Samples.root, it))["cases"]?.arrayValue ?: fail("$it: cases")
+                Samples.rows(it)
             }
         assertTrue(cases.size > 8)
         var rows = 0

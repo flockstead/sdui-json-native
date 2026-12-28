@@ -4,9 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import { flowLayerZ, insertByZ } from "../src/html-z-order.ts";
-
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
+import { plainBody as body, plainBox as box } from "./html-page.ts";
 
 function card(contentStyle: Record<string, string>): SnapshotBox {
   const shade = box({ name: "div.shade", y: 0, height: 400, style: { position: "absolute", "z-index": "2", opacity: "0.3", "background-color": "rgb(0, 0, 0)" } });
@@ -55,8 +53,8 @@ test("手前に重ねる層も z-index の小さい順（同じなら書いた�
   const photo = box({ tag: "img", name: "img", src: "https://example.com/a.jpg", y: 0, height: 700, style: { position: "absolute", "z-index": "1" } });
   const hero = box({ name: "div.hero", y: 0, height: 700, style: { position: "relative" }, children: [content, shade, photo] });
   const doc = htmlToDocument(body([hero])).document as any;
-  const find = (n: any): any => (n?.type === "stack" && Array.isArray(n.children) && n.children.length === 4 ? n : (n?.children ?? []).map(find).find(Boolean));
-  const labels = find(doc.body).children.slice(1).map((c: any) => {
+  const find = (n: any): any => (n?.type === "stack" && Array.isArray(n.children) && n.children.length === 3 ? n : (n?.children ?? []).map(find).find(Boolean));
+  const labels = find(doc.body).children.map((c: any) => {
     const j = JSON.stringify(c);
     return j.includes('"text":"新作"') ? "文字" : j.includes('"image"') ? "写真" : "黒";
   });

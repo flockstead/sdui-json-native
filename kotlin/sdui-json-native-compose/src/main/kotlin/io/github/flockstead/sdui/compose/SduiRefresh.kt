@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
@@ -44,12 +47,19 @@ import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.action.SduiRefreshRule
 import io.github.flockstead.sdui.core.component.SduiAxis
 import io.github.flockstead.sdui.core.document.SduiNode
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** 引っ張って更新（`onRefresh`。仕様 14.1 節）の処理。終わるまでインジケータを出す。 */
-internal fun interface SduiRefresh {
-    suspend fun run()
+internal class SduiRefresh(private val model: SduiScreenModel, private val gateKey: String, private val start: suspend () -> Unit) {
+    /** 前に引いた列がまだ走っているか。 */
+    val isRunning: Boolean get() = model.events.isRefreshing(gateKey)
+
+    suspend fun run() = start()
+
+    /** 走っている列が終わるまで待つ（新しくは始めない）。 */
+    suspend fun await() = model.events.awaitRefresh(gateKey)
 }
 
 /**
@@ -76,7 +86,7 @@ internal fun refreshAction(
     }
     val list = node.events["onRefresh"] ?: return null
     val key = gateKey(location, itemKeys, "onRefresh")
-    return SduiRefresh { context.model.refresh(list, "$location.onRefresh", key, locals, context.runner) }
+    return SduiRefresh(context.model, key) { context.model.events.refresh(list, "$location.onRefresh", key, context.starting(locals), context.runner) }
 }
 
 /**
@@ -95,17 +105,34 @@ internal fun SduiRefreshBox(refresh: SduiRefresh?, modifier: Modifier = Modifier
     }
     val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(refresh)
-    var refreshing by remember { mutableStateOf(false) }
-    // インジケータが下りてきた量（px）。
-    var pull by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     val trigger = with(density) { REFRESH_TRIGGER.toPx() }
     val resting = with(density) { REFRESH_RESTING.toPx() }
+    // 列は画面のモデルが持つので、端末の回転などで作り直しても走り続ける。まだ終わっていなければ、出したまま始める（iOS は作り直さない）。
+    var refreshing by remember { mutableStateOf(refresh.isRunning) }
+    // インジケータが下りてきた量（px）。
+    var pull by remember { mutableFloatStateOf(if (refreshing) resting else 0f) }
+    // インジケータを動かしている最中の動き。1 つだけにし、指で引いたら止める（前の動きが、引いた量を書き戻さないように）。
+    var moving by remember { mutableStateOf<Job?>(null) }
+    val moveTo: (Float) -> Unit = { target ->
+        moving?.cancel()
+        moving = scope.launch { animate(pull, target) { value, _ -> pull = value } }
+    }
+    // 指が触れているか。マウスのホイール・読み上げのスクロールは離したことが届かないので、引いたことにしない（印が途中に残る）。
+    var touched by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (refreshing) {
+            current.await()
+            refreshing = false
+            moveTo(0f)
+        }
+    }
     val connection = remember(trigger, resting) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 // 下ろしかけたインジケータを上へ戻す動きは、中身より先に受ける。
-                if (source != NestedScrollSource.UserInput || refreshing || available.y >= 0f || pull <= 0f) return Offset.Zero
+                if (source != NestedScrollSource.UserInput || !touched || refreshing || available.y >= 0f || pull <= 0f) return Offset.Zero
+                moving?.cancel()
                 val next = (pull + available.y).coerceAtLeast(0f)
                 val used = next - pull
                 pull = next
@@ -114,7 +141,8 @@ internal fun SduiRefreshBox(refresh: SduiRefresh?, modifier: Modifier = Modifier
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 // 中身が先頭で使い切れなかった下向きの動きだけを受ける。
-                if (source != NestedScrollSource.UserInput || refreshing || available.y <= 0f) return Offset.Zero
+                if (source != NestedScrollSource.UserInput || !touched || refreshing || available.y <= 0f) return Offset.Zero
+                moving?.cancel()
                 pull = (pull + available.y * PULL_RESISTANCE).coerceAtMost(trigger * MAX_PULL_RATIO)
                 return Offset(0f, available.y)
             }
@@ -123,25 +151,32 @@ internal fun SduiRefreshBox(refresh: SduiRefresh?, modifier: Modifier = Modifier
                 if (refreshing || pull <= 0f) return Velocity.Zero
                 if (pull >= trigger) {
                     refreshing = true
+                    moveTo(resting)
                     scope.launch {
                         try {
                             current.run()
                         } finally {
                             refreshing = false
-                            animate(pull, 0f) { value, _ -> pull = value }
+                            moveTo(0f)
                         }
                     }
-                    animate(pull, resting) { value, _ -> pull = value }
                 } else {
-                    animate(pull, 0f) { value, _ -> pull = value }
+                    moveTo(0f)
                 }
                 return available
             }
         }
     }
-    Box(modifier.nestedScroll(connection).clipToBounds()) {
+    Box(modifier.sduiTouched { touched = it }.nestedScroll(connection).clipToBounds()) {
         content()
         if (pull > 0f || refreshing) RefreshIndicator(pull, trigger, refreshing, Modifier.align(Alignment.TopCenter))
+    }
+}
+
+/** 指が触れているかを、指のイベントのたびに [changed] に渡す（動きは受け取らない）。 */
+internal fun Modifier.sduiTouched(changed: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) changed(awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed })
     }
 }
 

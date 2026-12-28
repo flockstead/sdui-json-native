@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 #if canImport(UIKit)
 import UIKit

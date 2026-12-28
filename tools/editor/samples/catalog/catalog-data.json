@@ -36,6 +36,11 @@
         "items": "items",
         "hasMore": "hasMore"
       }
+    },
+    "stamps": {
+      "request": {
+        "endpoint": "catalog.stamps"
+      }
     }
   },
   "actions": {
@@ -686,6 +691,116 @@
                 "type": "text",
                 "props": {
                   "text": "よく使う手順は actions に名前を付けて置き、call で呼びます。成功は onSuccess、失敗は onFailure に書きます。",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary"
+                }
+              }
+            ]
+          },
+          {
+            "type": "column",
+            "props": {
+              "spacing": 8,
+              "width": "fill"
+            },
+            "children": [
+              {
+                "type": "text",
+                "props": {
+                  "text": "応答で値を差し替える（setData）",
+                  "fontSize": 13,
+                  "fontWeight": "semibold",
+                  "color": "@color/textSecondary",
+                  "accessibilityHeading": true
+                }
+              },
+              {
+                "type": "column",
+                "props": {
+                  "spacing": 12,
+                  "padding": 16,
+                  "background": "@color/surface",
+                  "cornerRadius": 12,
+                  "width": "fill"
+                },
+                "children": [
+                  {
+                    "type": "async",
+                    "source": "stamps",
+                    "loading": {
+                      "type": "text",
+                      "props": {
+                        "text": "読み込んでいます…",
+                        "fontSize": 14,
+                        "color": "@color/textSecondary"
+                      }
+                    },
+                    "error": {
+                      "type": "text",
+                      "props": {
+                        "text": "読み込めませんでした",
+                        "fontSize": 14,
+                        "color": "@color/danger"
+                      }
+                    },
+                    "content": {
+                      "type": "text",
+                      "id": "stamps",
+                      "props": {
+                        "text": "スタンプ ${data.stamps.value.count} / 10 個",
+                        "fontSize": 17,
+                        "fontWeight": "semibold",
+                        "color": "@color/text"
+                      }
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "id": "stamp-add",
+                    "props": {
+                      "title": "スタンプを押す",
+                      "background": "@color/surfaceVariant",
+                      "color": "@color/brand"
+                    },
+                    "onTap": {
+                      "type": "request",
+                      "request": {
+                        "endpoint": "catalog.stamps.add"
+                      },
+                      "onSuccess": {
+                        "type": "setData",
+                        "source": "stamps",
+                        "value": "${result.stamps}"
+                      },
+                      "onFailure": {
+                        "type": "alert",
+                        "title": "送れませんでした",
+                        "message": "${result.error.message}"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "\"onSuccess\": { \"type\": \"setData\", \"source\": \"stamps\", \"value\": \"$${result.stamps}\" }",
+                  "fontFamily": "monospace",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary",
+                  "padding": {
+                    "horizontal": 10,
+                    "vertical": 8
+                  },
+                  "background": "@color/surfaceVariant",
+                  "cornerRadius": 8,
+                  "width": "fill"
+                }
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "書き込みの応答に新しい値が入っているときは、取り直さずにデータの値を差し替えられます。読み直しの往復が無いので、すぐ画面に出ます。",
                   "fontSize": 12,
                   "color": "@color/textSecondary"
                 }

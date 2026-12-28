@@ -96,6 +96,11 @@ internal object PublishedCache {
         return read(file) ?: download(url).also { write(file, it) }
     }
 
+    /** 保存した画像を消す（中身が画像でなかったとき。次は取り直す）。 */
+    fun forgetImage(context: Context, url: String) {
+        imageFile(context, url).delete()
+    }
+
     /** 全画面と、その中の `image` の画像を裏で取っておく。失敗はログに残して、ほかは続ける。 */
     fun prefetch(context: Context, names: List<String>) {
         val app = context.applicationContext

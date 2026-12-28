@@ -11,15 +11,16 @@
 
 import capabilities from "../../../schema/capabilities.json" with { type: "json" };
 import schema from "../../../schema/sdui.schema.json" with { type: "json" };
-import { isObject, type Json } from "./json.ts";
-import { suggestion, walkDocument } from "./release-types.ts";
+import { escapeToken, isObject, type Json } from "./json.ts";
+import { isOldProp } from "./old-names.ts";
+import { hasOldFocusName } from "./release-library.ts";
+import { actionKeyHint, type KeyPlace, keyHint, suggestion } from "./release-names.ts";
+import { walkDocument } from "./release-types.ts";
 
 export interface KeyIssue {
   path: string;
   message: string;
 }
-
-const pointerKey = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");
 
 /** どの部品にも書ける props のキー。 */
 const COMMON_PROPS = new Set(Object.keys((schema as { $defs: { props: { properties: Record<string, unknown> } } }).$defs.props.properties));
@@ -73,24 +74,26 @@ export function checkKeys(document: Json): KeyIssue[] {
       if (own === undefined) return;
       // ノード直下のキー（children を chidren と書くなど）。部品ごとの差し込み口はスキーマの nodeRules から引く。
       const nodeKeys = new Set([...COMMON_NODE_KEYS, ...(NODE_KEYS.get(node.type as string) ?? [])]);
+      const known = new Set([...own, ...COMMON_PROPS]);
+      const inNode: KeyPlace = { here: new Set([...nodeKeys, ...NODE_EVENTS]), there: known, thereName: "props の中" };
+      const inProps: KeyPlace = { here: known, there: inNode.here, thereName: "props の外、type と同じ段" };
       for (const key of Object.keys(node)) {
         if (nodeKeys.has(key) || NODE_EVENTS.has(key)) continue;
         if (EVENT_KEY.test(key)) {
-          issues.push({ path: `${path}/${pointerKey(key)}`, message: `${node.type as string} のノードに知らないイベント ${key} がある（両 OS で走らない）${suggestion(key, NODE_EVENTS)}` });
+          issues.push({ path: `${path}/${escapeToken(key)}`, message: `${node.type as string} のノードに知らないイベント ${key} がある（両 OS で走らない）${keyHint(key, { ...inNode, here: NODE_EVENTS })}` });
           continue;
         }
-        issues.push({ path: `${path}/${pointerKey(key)}`, message: `${node.type as string} のノードに知らないキー ${key} がある（両 OS で読み飛ばす）${suggestion(key, nodeKeys)}` });
+        issues.push({ path: `${path}/${escapeToken(key)}`, message: `${node.type as string} のノードに知らないキー ${key} がある（両 OS で読み飛ばす）${keyHint(key, inNode)}` });
       }
       if (!isObject(node.props)) return;
-      const known = new Set([...own, ...COMMON_PROPS]);
       for (const key of Object.keys(node.props)) {
-        if (known.has(key)) continue;
-        issues.push({ path: `${path}/props/${pointerKey(key)}`, message: `${node.type as string} の props に知らないキー ${key} がある（両 OS で読み飛ばす）${suggestion(key, known)}` });
+        if (known.has(key) || isOldProp(node.type as string, key)) continue;
+        issues.push({ path: `${path}/props/${escapeToken(key)}`, message: `${node.type as string} の props に知らないキー ${key} がある（両 OS で読み飛ばす）${keyHint(key, inProps)}` });
       }
       if (node.type === "list" && isObject(node.props.reorder)) {
         for (const key of Object.keys(node.props.reorder)) {
           if (REORDER_KEYS.has(key)) continue;
-          issues.push({ path: `${path}/props/reorder/${pointerKey(key)}`, message: `list の reorder に知らないキー ${key} がある（両 OS で報告して読み飛ばす）${suggestion(key, REORDER_KEYS)}` });
+          issues.push({ path: `${path}/props/reorder/${escapeToken(key)}`, message: `list の reorder に知らないキー ${key} がある（両 OS で報告して読み飛ばす）${suggestion(key, REORDER_KEYS)}` });
         }
       }
     },
@@ -98,8 +101,8 @@ export function checkKeys(document: Json): KeyIssue[] {
       const known = typeof action.type === "string" ? ACTION_KEYS.get(action.type) : undefined;
       if (known === undefined) return;
       for (const key of Object.keys(action)) {
-        if (known.has(key)) continue;
-        issues.push({ path: `${path}/${pointerKey(key)}`, message: `${action.type as string} に知らないキー ${key} がある（両 OS で読み飛ばす）${suggestion(key, known)}` });
+        if (known.has(key) || (key === "id" && hasOldFocusName(action))) continue;
+        issues.push({ path: `${path}/${escapeToken(key)}`, message: `${action.type as string} に知らないキー ${key} がある（両 OS で読み飛ばす）${actionKeyHint(key, known)}` });
       }
     },
   });

@@ -25,6 +25,10 @@ test("データソースを読むのに async も status・error を読む表示
       [],
     );
   }
+  // 出し分けだけで読むもの（店の設定で出すバナーを、ほかの画面から貼ったとき）は言わない。
+  const banner = { type: "text", visible: "${data.items.value.sale == true}", props: { text: "セール中 🎁" } };
+  assert.deepEqual(found({ data: { items: source }, body: { type: "column", children: [banner] } }), []);
+  assert.deepEqual(found({ data: { items: source }, body: { type: "column", children: [banner, { type: "text", props: { text: "${data.items.value.title}" } }] } }), ["loading /data/items"]);
   // 読まないデータソース（先に取るだけ）は見ない。ノードに書いたデータソースはその場所で知らせる。
   assert.deepEqual(found({ data: { items: source }, body: { type: "column" } }), []);
   assert.deepEqual(
@@ -52,4 +56,33 @@ test("checkRelease も同じ報告を画面の名前付きで出す", () => {
     issues.map((i) => `${i.kind} ${i.screen} ${i.path}`),
     ["loading home /data/items"],
   );
+});
+
+test("式に付けた名前（let）を通して読むデータソースも、empty と status の書き忘れを見る", () => {
+  const list = (items: string, extra: object = {}) => ({ type: "list", props: { items }, template: { type: "text" }, ...extra });
+  const page = (names: object, ...children: unknown[]) => ({ data: { items: source }, body: { type: "column", let: names, children } });
+  const shown = { type: "async", source: "items", content: { type: "text" } };
+  assert.deepEqual(found(page({ rows: "${data.items.value}" }, shown, list("${let.rows.items}"))), ["empty /body/children/1"]);
+  assert.deepEqual(found(page({ v: "${data.items.value}" }, shown, list("${let.v}", { empty: { type: "text" } }))), []);
+  // 外側の名前を読む名前・自分に付けた名前も開く。データソースを読まない名前は見ない。
+  assert.deepEqual(found(page({ v: "${data.items.value}" }, shown, { ...list("${let.w}"), let: { w: "${let.v.rows}" } })), ["empty /body/children/1"]);
+  assert.deepEqual(found(page({ v: "${state.rows}" }, shown, list("${let.v}"))), []);
+  // データソースそのものに付けた名前の status・error を読む表示は、出し分けとみなす。値に付けた名前の status は別の物。
+  const text = (value: string) => ({ type: "text", props: { text: value } });
+  assert.deepEqual(found(page({ feed: "${data.items}" }, text("${let.feed.status}"))), []);
+  assert.deepEqual(found(page({ v: "${data.items.value}" }, text("${let.v.status}"))), ["loading /data/items"]);
+});
+
+test("コンポーネントの中の一覧は、使う所がどれもスクロールの中なら empty を求めない", () => {
+  const list = { type: "grid", props: { items: "${data.items.value}" }, template: { type: "text" } };
+  const page = (body: unknown, more = {}) => ({ data: { items: source }, components: { rank: { body: { type: "async", source: "items", content: list } }, ...more }, body });
+  const use = { type: "@component/rank" };
+  assert.deepEqual(found(page({ type: "scroll", children: [use] })), []);
+  assert.deepEqual(found(page({ type: "column", children: [use] })), ["empty /components/rank/body/content"]);
+  assert.deepEqual(found(page({ type: "column", children: [use, { type: "scroll", children: [use] }] })), ["empty /components/rank/body/content"]);
+  assert.deepEqual(found(page({ type: "scroll", props: { axis: "horizontal" }, children: [use] })), ["empty /components/rank/body/content"]);
+  // コンポーネントの中のコンポーネントと、自分を呼ぶ壊れた定義。
+  const outer = { outer: { body: { type: "scroll", children: [use] } } };
+  assert.deepEqual(found(page({ type: "@component/outer" }, outer)), []);
+  assert.deepEqual(found(page({ type: "@component/loop" }, { loop: { body: { type: "scroll", children: [{ type: "@component/loop" }, use] } } })), []);
 });

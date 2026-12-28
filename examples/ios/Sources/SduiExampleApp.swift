@@ -58,6 +58,13 @@ let exampleLinks: SduiDeepLinks = {
     }
 }()
 
+/// URL が一覧の対応（`links.json`）で公開したアプリ（`app:<アプリ名>`）を指すとき、そのアプリ名。画面を指す・当たらないなら `nil`。
+func publishedAppName(for url: String, links: SduiDeepLinks = exampleLinks) -> String? {
+    guard let route = links.match(url)?.route, route.hasPrefix(appRoutePrefix) else { return nil }
+    let name = String(route.dropFirst(appRoutePrefix.count))
+    return isPublishedScreenName(name) ? name : nil
+}
+
 /// 一覧の画面の名前（履歴のいちばん下）。値の無い case なので作れないことは無いが、作れなければログに出して `home` にする。
 let homeRoute: String = {
     do {
@@ -114,7 +121,7 @@ struct SampleList: View {
         .sduiMapProvider { state in AnyView(SduiMapKitMap(state: state)) }
         .overlay(alignment: .top) { MessageView(messages: model.messages) }
         // 冷えた起動（URL で起動した）ときも、温かいとき（動いているところに URL が来た）も、ここに届く。
-        .onOpenURL { url in link = url.absoluteString }
+        .onOpenURL { url in openLink(url.absoluteString) }
         // 測るモード（scripts/measure-ios.sh）。起動したら決めた画面を開く。
         .onAppear {
             guard MeasureMode.start() else { return }
@@ -130,6 +137,15 @@ struct SampleList: View {
                 .sduiVideoProvider { state in AnyView(SduiAVPlayerVideo(state: state)) }
                 .sduiMapProvider { state in AnyView(SduiMapKitMap(state: state)) }
                 .overlay(alignment: .top) { MessageView(messages: model.messages) }
+        }
+    }
+
+    /// OS から届いた URL を開く。公開したアプリを指す URL は、履歴に積まず一覧のタップと同じく全画面で出す。ほかは標準のホストに渡す。
+    private func openLink(_ url: String) {
+        if openedApp == nil, let name = publishedAppName(for: url) {
+            openedApp = OpenedApp(name: name)
+        } else {
+            link = url
         }
     }
 

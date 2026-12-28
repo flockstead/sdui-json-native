@@ -18,8 +18,9 @@ structure Gate where
   edge : Edge
   /-- 描かれている項目（見る端ほど大きくなる添字）。 -/
   visible : List Int := []
-  firedCount : Option Int := none
-  previousFiredCount : Option Int := none
+  /-- 今の項目の数になってから実行したか。 -/
+  fired : Bool := false
+  previousFired : Bool := false
   lastCount : Int := 0
   pending : Bool := false
   deriving Repr
@@ -41,12 +42,14 @@ def Gate.appeared (g : Gate) (index count : Int) : Gate × Bool :=
   let slot := g.key index count
   let zv := g.zoneVisible count
   let g1 := { g with visible := if g.visible.contains slot then g.visible else slot :: g.visible, lastCount := count }
-  if count ≤ 0 || slot < g.zoneStart count || slot ≥ count then (g1, false)
-  else if g.firedCount == some count && zv then (g1, false)
-  else ({ g1 with previousFiredCount := g.firedCount, firedCount := some count }, true)
+  let same := count == g.lastCount
+  let g2 := { g1 with fired := same && g.fired, previousFired := same && g.previousFired }
+  if count ≤ 0 || slot < g.zoneStart count || slot ≥ count then (g2, false)
+  else if same && g.fired && zv then (g2, false)
+  else ({ g2 with previousFired := same && g.fired, fired := true }, true)
 
 /-- 最後に `true` を返した実行を、イベントのゲートが捨てた。 -/
-def Gate.dropped (g : Gate) : Gate := { g with firedCount := g.previousFiredCount, pending := true }
+def Gate.dropped (g : Gate) : Gate := { g with fired := g.previousFired, pending := true }
 
 /-- 列が終わった。捨てた実行があり、端の範囲がまだ描かれていれば実行する。 -/
 def Gate.idle (g : Gate) : Gate × Bool :=
@@ -54,7 +57,7 @@ def Gate.idle (g : Gate) : Gate × Bool :=
   else
     let g1 := { g with pending := false }
     if g.lastCount ≤ 0 || !g.zoneVisible g.lastCount then (g1, false)
-    else ({ g1 with previousFiredCount := g.firedCount, firedCount := some g.lastCount }, true)
+    else ({ g1 with previousFired := g.fired, fired := true }, true)
 
 /-- 添字 `index` の項目が消えた（`count` は省けば最後に伝えられた数）。 -/
 def Gate.disappeared (g : Gate) (index : Int) (count : Option Int) : Gate :=

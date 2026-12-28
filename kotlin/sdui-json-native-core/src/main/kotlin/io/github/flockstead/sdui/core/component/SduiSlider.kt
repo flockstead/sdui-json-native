@@ -3,11 +3,13 @@ package io.github.flockstead.sdui.core.component
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.PropReader
 import kotlin.math.abs
 import kotlin.math.floor
 
 /** 範囲の `slider` のつまみ（13.1 節）。 */
+@SduiRendererApi
 public enum class SduiSliderThumb(
     /** 表での書き方。 */
     public val rawValue: String,
@@ -38,13 +40,14 @@ internal fun PropReader.slider(): SduiComponent.Slider {
         upper = lower
     }
     return SduiComponent.Slider(
-        bind = bind(),
+        bind = bindOrValue(),
         min = lower,
         max = upper,
         step = number("step", "a positive number") { it.isFinite() && it > 0 },
         isRange = bool("range") ?: false,
         disabled = bool("disabled") ?: false,
         tint = color("tint"),
+        showsValue = shownInputValue("slider", props) != null,
     )
 }
 

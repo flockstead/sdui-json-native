@@ -1,6 +1,7 @@
 package io.github.flockstead.sdui.core.component
 
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.PropReader
 import io.github.flockstead.sdui.core.style.SduiColor
 import io.github.flockstead.sdui.core.style.SduiFontFamily
@@ -15,6 +16,7 @@ import io.github.flockstead.sdui.core.style.textDecoration
  *
  * どの見た目も `null` は「指定なし」で、ノードの `props` の文字の見た目（[SduiTextStyle]）をそのまま使う。
  */
+@SduiRendererApi
 public data class SduiTextSpan(
     /** この部分の文字。数値・bool は `${}` の埋め込みと同じ形で文字にする。 */
     val text: String,

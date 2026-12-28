@@ -5,10 +5,12 @@
 import { dataLabel, envLabel } from "./arg-labels.ts";
 import { isObject, type Json, type JsonObject } from "./json.ts";
 import { markValue } from "./inline-markdown.ts";
-import { embedText, evaluate, MAX_DEPTH, parseExpression, segments, type ExpressionAst, type Scope } from "./sample.ts";
+import { embedText, expressionsIn, segments } from "./embedded-text.ts";
+import { evaluate, type Scope } from "./evaluate.ts";
+import { type ExpressionAst, MAX_DEPTH, parseExpression } from "./expression.ts";
 
-/** 文字の中の 1 片。text はそのまま、data は取得したデータ（item を含む）の目印、missing は値の無い式（‹名前›）。 */
-export type SamplePart = { kind: "text"; text: string } | { kind: "data"; label: string } | { kind: "missing"; name: string };
+/** 文字の中の 1 片。text はそのまま、data は取得したデータ（item を含む）の目印（word は、名前の代わりに見せる決まった文字）、missing は値の無い式（‹名前›）。 */
+export type SamplePart = { kind: "text"; text: string } | { kind: "data"; label: string; word?: string } | { kind: "missing"; name: string };
 
 /**
  * 絵の道具（MCP の render_sdui_screen）が、データソースの宣言に書き足す「取得の様子」のキー。
@@ -88,8 +90,69 @@ export function dataReference(source: string): { expression: string; label: stri
  */
 export const SAMPLE_ITEM = "$sampleItem";
 
+/**
+ * まだ無い取得したデータで決まる `let` の名前（仕様 1.1 節）の表を、範囲に付ける印。名前 → 目印の名前（値の出し分けが分からないだけで、
+ * 目印にする所が無ければ空）。付けるのは withLetNames（components.ts）。式からは引けない。
+ */
+export const PENDING_LET = "$pendingLet";
+
+const LET_REFERENCE = /(?<![.\w$])let\.([A-Za-z_]\w*)((?:\.(?:[A-Za-z_]\w*|\d+))*)/g;
+
+/**
+ * まだ無い取得したデータを受け取ったコンポーネントの引数の表を、中の範囲に付ける印。引数の名前 → 目印の名前（1 件ごとの値を丸ごと
+ * 受け取ったものは空）。付けるのは expandForPreview（components.ts）。式からは引けない。
+ */
+export const PENDING_ARGS = "$pendingArgs";
+
+/** 1 件ごとの値を丸ごと受け取る引数（一覧の 1 件をコンポーネントにすると付く名前）。中の出し分けも、一覧に直に書いたときと同じに見せる。 */
+const WHOLE_ITEM = "item";
+
+const ARG_REFERENCE = /(?<![.\w$])args\.([A-Za-z_]\w*)((?:\.(?:[A-Za-z_]\w*|\d+))*)/g;
+
+/** 式が、まだ無いデータを受け取った引数を読むなら、その目印の名前（1 件ごとの値の丸ごとなら空）。値があれば null。 */
+function pendingArg(source: string, scope: Scope): { name: string; label: string } | null {
+  const pending = scope[PENDING_ARGS];
+  if (!isObject(pending)) return null;
+  const code = source.replace(/'(?:\\.|[^'\\])*'/g, (literal) => " ".repeat(literal.length));
+  for (const [expression, name = "", rest = ""] of code.matchAll(ARG_REFERENCE)) {
+    const given = Object.hasOwn(pending, name) ? pending[name] : undefined;
+    // 1 つの値を受け取った引数（値段など）は、既定の文字などで埋まっていても目印にする。
+    if (typeof given !== "string" || (given === "" || rest !== "" ? evaluate(expression, scope) !== null : false)) continue;
+    return { name, label: [given, ...rest.split(".")].filter((part) => part !== "" && !/^\d+$/.test(part)).join(".") };
+  }
+  return null;
+}
+
+/** コンポーネントの引数に渡した値 [value] が、まだ無い取得したデータで決まるなら、その目印の名前（1 件ごとの値の丸ごとなら空）。 */
+export function pendingGiven(value: Json | undefined, scope: Scope): string | null {
+  if (typeof value !== "string" || !value.includes("${")) return null;
+  const whole = /^\$\{\s*(item|args\.\w+)\s*\}$/.exec(value)?.[1];
+  if (whole === "item") return scope[SAMPLE_ITEM] === true && evaluate(whole, scope) === null ? "" : null;
+  for (const source of expressionsIn(value)) {
+    const label = pendingArg(source, scope)?.label ?? pendingSource(source, scope);
+    if (label !== null) return label;
+  }
+  return null;
+}
+
+/** 式が、まだ無い取得したデータに付けた名前（`let.<名前>`）を読むなら、その目印の名前（`name` の先の所も足す）。 */
+function pendingLetLabel(source: string, scope: Scope): string | null {
+  const pending = scope[PENDING_LET];
+  if (!isObject(pending)) return null;
+  const code = source.replace(/'(?:\\.|[^'\\])*'/g, (literal) => " ".repeat(literal.length));
+  for (const [, name = "", rest = ""] of code.matchAll(LET_REFERENCE)) {
+    const label = Object.hasOwn(pending, name) ? pending[name] : undefined;
+    if (typeof label === "string" && label !== "") return `${label}${rest.replace(/\.\d+(?=\.|$)/g, "")}`;
+  }
+  return null;
+}
+
 /** 式が読む取得したデータ（見本の項目の中なら item も）がまだ無ければ、その目印の名前。値がある・データを読まないなら null。 */
 export function pendingSource(source: string, scope: Scope): string | null {
+  const named = pendingLetLabel(source, scope);
+  if (named !== null) return named;
+  const arg = pendingArg(source, scope);
+  if (arg?.name === WHOLE_ITEM && arg.label !== "") return arg.label;
   const reference = dataReference(source);
   if (reference === null || (reference.fromItem && scope[SAMPLE_ITEM] !== true) || givenState(reference.source, scope) || hasValue(reference.source, scope)) return null;
   return evaluate(reference.expression, scope) === null ? reference.label : null;
@@ -123,16 +186,15 @@ export function awaitsValue(name: string, scope: Scope): boolean {
 /** 値の中に、まだ無い取得したデータを読む `${式}` があれば、その目印の名前（visible・画像の url・list の items に使う）。 */
 export function pendingValue(value: Json | undefined, scope: Scope): string | null {
   if (typeof value !== "string" || !value.includes("${")) return null;
-  for (const part of segments(value)) {
-    if (part.kind !== "expression") continue;
-    const label = pendingSource(part.source, scope);
+  for (const source of expressionsIn(value)) {
+    const label = pendingSource(source, scope);
     if (label !== null) return label;
   }
   return null;
 }
 
 /**
- * キャンバスに出す文字を、片に分けて見本の値で埋める（sample.ts で式を評価する。見た目の目安だけ）。
+ * キャンバスに出す文字を、片に分けて見本の値で埋める（evaluate.ts で式を評価する。見た目の目安だけ）。
  * - 取得したデータ（`data.*`・`item.*`）を読む式で、その値がまだ無ければ目印（`?? '既定'` があっても、取得した値の所として出す）
  * - 値が文字・数・真偽なら、その値（3 節の埋め込みと同じ形）
  * - それ以外は ‹名前›（式の最後の名前。無ければ ‹…›）
@@ -160,6 +222,8 @@ function dataLabelOf(node: ExpressionAst): string | null {
   // アプリが渡す値は、左の一覧と同じ呼び名にできるように `env.` を付けて返す。
   if (at.name === "env") return `env.${names.join(".")}`;
   if (at.name === "item") return names.join(".");
+  // 引数の中の所（`args.product.price`）。引数そのものは、渡した側の名前で呼ぶ。
+  if (at.name === "args") return names.length > 1 ? names.slice(1).join(".") : null;
   if (at.name !== "data") return null;
   return (names[1] === "value" ? [names[0], ...names.slice(2)] : names).join(".");
 }
@@ -201,6 +265,18 @@ function addsWords(source: string): boolean {
   return ast.then.value === "" || ast.else.value === "";
 }
 
+/** 出し分けが、どちらへ進んでも決まった文字（`使った ? '使用済み' : '使う'`）なら、最後（どの条件にも当たらないとき）の文字。ほかは null。 */
+function lastWord(node: ExpressionAst | null): string | null {
+  if (node?.kind === "lit") return typeof node.value === "string" && node.value !== "" ? node.value : null;
+  return node?.kind === "cond" && lastWord(node.then) !== null ? lastWord(node.else) : null;
+}
+
+/** データで決まる式の目印。出るのが決まった文字だけなら、その 1 つも添える。 */
+function dataPart(source: string, label: string): SamplePart {
+  const word = lastWord(parseExpression(source));
+  return { kind: "data", label: shownOf(source) ?? label, ...(word === null ? {} : { word }) };
+}
+
 function shownOf(source: string): string | null {
   const ast = parseExpression(source);
   return ast === null ? null : shownLabel(ast);
@@ -208,8 +284,12 @@ function shownOf(source: string): string | null {
 
 /** `${}` の中身 1 つの見本の片。 */
 function expressionPart(source: string, scope: Scope): SamplePart {
+  const named = pendingLetLabel(source, scope);
+  if (named !== null) return { kind: "data", label: named };
+  const arg = pendingArg(source, scope);
+  if (arg !== null && arg.label !== "") return dataPart(source, arg.label);
   const reference = dataReference(source);
-  if (reference !== null && !givenState(reference.source, scope) && evaluate(reference.expression, scope) === null) return { kind: "data", label: shownOf(source) ?? reference.label };
+  if (reference !== null && !givenState(reference.source, scope) && evaluate(reference.expression, scope) === null) return dataPart(source, reference.label);
   const result = evaluate(source, scope);
   if (typeof result === "string" || typeof result === "number" || typeof result === "boolean") return { kind: "text", text: embedText(result) };
   const shown = shownOf(source);

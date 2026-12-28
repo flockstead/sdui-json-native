@@ -153,3 +153,15 @@ test("reorder は見出しで区切らない縦の list だけ。items と bind 
     "0/props/reorder", "1/props/reorder", "2/props/reorder/bind", "3/props/reorder/bind", "4/props/reorder/bind", "5/props/reorder", "6/template/onLongPress",
   ]);
 });
+
+test("items の無い template は描かれない。items があれば（空・式も）通す", () => {
+  const types = ["list", "grid", "pager", "swipeCards", "stack", "column", "row"];
+  const paths = (node: object) => checkPlacement({ body: { type: "column", children: types.map((type) => ({ type, ...node })) } } as Json).map((i) => i.path);
+  const template = { type: "text", props: { text: "a" } };
+  const all = types.map((_, i) => `/body/children/${i}/template`);
+  assert.deepEqual(paths({ template }), all);
+  assert.deepEqual(paths({ template, props: { items: null } }), all);
+  assert.deepEqual(paths({ template, props: { items: "${state.rows}" } }), []);
+  assert.deepEqual(paths({ template, props: { items: [] } }), []);
+  assert.deepEqual(paths({ template: null }), []);
+});

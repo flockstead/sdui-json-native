@@ -134,7 +134,8 @@
                   "vertical": 6
                 },
                 "background": "${state.columns == 2 ? '@color/brand' : '@color/surfaceVariant'}",
-                "color": "${state.columns == 2 ? '@color/onBrand' : '@color/text'}"
+                "color": "${state.columns == 2 ? '@color/onBrand' : '@color/text'}",
+                "accessibilitySelected": "${state.columns == 2}"
               },
               "onTap": {
                 "type": "setState",
@@ -152,7 +153,8 @@
                   "vertical": 6
                 },
                 "background": "${state.columns == 3 ? '@color/brand' : '@color/surfaceVariant'}",
-                "color": "${state.columns == 3 ? '@color/onBrand' : '@color/text'}"
+                "color": "${state.columns == 3 ? '@color/onBrand' : '@color/text'}",
+                "accessibilitySelected": "${state.columns == 3}"
               },
               "onTap": {
                 "type": "setState",
@@ -170,7 +172,8 @@
                   "vertical": 6
                 },
                 "background": "${state.columns == 4 ? '@color/brand' : '@color/surfaceVariant'}",
-                "color": "${state.columns == 4 ? '@color/onBrand' : '@color/text'}"
+                "color": "${state.columns == 4 ? '@color/onBrand' : '@color/text'}",
+                "accessibilitySelected": "${state.columns == 4}"
               },
               "onTap": {
                 "type": "setState",

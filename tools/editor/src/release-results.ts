@@ -7,8 +7,8 @@
 // - 部品の束の部品が result 付きの back を持つときは、どの画面の部品か決めきれないので全部見ない。
 // - result 付きの back が無い画面は、別の検査（捨てられる結果・走らない onResult）が知らせる。
 
-import { isObject, type Json } from "./json.ts";
-import { segments } from "./sample.ts";
+import { isObject, type Json, visitObjects, visitValues } from "./json.ts";
+import { expressionsIn } from "./embedded-text.ts";
 import { memberChains } from "./expression-reads.ts";
 
 export interface ResultIssue {
@@ -18,8 +18,6 @@ export interface ResultIssue {
   message: string;
 }
 
-const MAX_DEPTH = 256;
-const pointerKey = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");
 /** 別の `result` を一時スコープに置くキー。 */
 const OTHER_RESULT = new Set(["onSuccess", "onFailure", "onResult"]);
 
@@ -27,47 +25,28 @@ const OTHER_RESULT = new Set(["onSuccess", "onFailure", "onResult"]);
 function resultKeys(document: Json): Set<string> | null {
   const keys = new Set<string>();
   let unknown = false;
-  const visit = (value: Json, depth: number): void => {
-    if (depth > MAX_DEPTH || unknown) return;
-    if (Array.isArray(value)) {
-      for (const item of value) visit(item, depth + 1);
-      return;
-    }
-    if (!isObject(value)) return;
-    if (value.type === "back" && value.result !== undefined && value.result !== null) {
-      if (isObject(value.result)) for (const key of Object.keys(value.result)) keys.add(key);
-      else unknown = true;
-    }
-    for (const child of Object.values(value)) visit(child as Json, depth + 1);
-  };
-  visit(document, 0);
+  visitObjects(document, (value) => {
+    if (value.type !== "back" || value.result === undefined || value.result === null) return;
+    if (isObject(value.result)) for (const key of Object.keys(value.result)) keys.add(key);
+    else unknown = true;
+  });
   return unknown ? null : keys;
 }
 
 /** onResult の中で result.<キー> を読む所（キー → 最初の場所）。丸ごと・式の添字で読むなら whole。 */
-function resultReads(value: Json, path: string, out: { keys: Map<string, string>; whole: boolean }, depth: number): void {
-  if (depth > MAX_DEPTH) return;
-  if (typeof value === "string") {
-    if (!value.includes("${")) return;
-    for (const part of segments(value)) {
-      if (part.kind !== "expression") continue;
-      for (const chain of memberChains(part.source, ["result"])) {
+function resultReads(within: Json, at: string): { keys: Map<string, string>; whole: boolean } {
+  const out = { keys: new Map<string, string>(), whole: false };
+  visitValues(within, (value, path) => {
+    if (typeof value !== "string") return;
+    for (const source of expressionsIn(value)) {
+      for (const chain of memberChains(source, ["result"])) {
         const [first] = chain.steps;
         if (first === undefined || first === null || !("key" in first)) out.whole = true;
         else if (!out.keys.has(first.key)) out.keys.set(first.key, path);
       }
     }
-    return;
-  }
-  if (Array.isArray(value)) {
-    value.forEach((item, i) => resultReads(item, `${path}/${i}`, out, depth + 1));
-    return;
-  }
-  if (!isObject(value)) return;
-  for (const [key, child] of Object.entries(value)) {
-    if (OTHER_RESULT.has(key)) continue;
-    resultReads(child as Json, `${path}/${pointerKey(key)}`, out, depth + 1);
-  }
+  }, (key) => !OTHER_RESULT.has(key), at);
+  return out;
 }
 
 /** 組の画面の navigate の onResult が、開いた画面の返さない result のキーを読む所。 */
@@ -76,18 +55,11 @@ export function checkResultKeys(screens: ReadonlyArray<{ name: string; document:
   const returns = new Map(screens.map((s) => [s.name, resultKeys(s.document)]));
   const issues: ResultIssue[] = [];
   for (const screen of screens) {
-    const visit = (value: Json, path: string, depth: number): void => {
-      if (depth > MAX_DEPTH) return;
-      if (Array.isArray(value)) {
-        value.forEach((item, i) => visit(item, `${path}/${i}`, depth + 1));
-        return;
-      }
-      if (!isObject(value)) return;
+    visitObjects(screen.document, (value, path) => {
       if (value.type === "navigate" && typeof value.route === "string" && value.onResult !== undefined && value.onResult !== null) {
         const keys = returns.get(value.route);
         if (keys !== undefined && keys !== null && keys.size > 0) {
-          const reads = { keys: new Map<string, string>(), whole: false };
-          resultReads(value.onResult as Json, `${path}/onResult`, reads, depth + 1);
+          const reads = resultReads(value.onResult as Json, `${path}/onResult`);
           if (!reads.whole) {
             for (const [key, at] of reads.keys) {
               if (keys.has(key)) continue;
@@ -96,9 +68,7 @@ export function checkResultKeys(screens: ReadonlyArray<{ name: string; document:
           }
         }
       }
-      for (const [key, child] of Object.entries(value)) visit(child as Json, `${path}/${pointerKey(key)}`, depth + 1);
-    };
-    visit(screen.document, "", 0);
+    });
   }
   return issues;
 }

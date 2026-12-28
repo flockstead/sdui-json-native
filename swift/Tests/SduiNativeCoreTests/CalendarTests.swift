@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 共有の表 `schema/samples/calendar/behavior.json`（月のカレンダーの振る舞い）と、模型が決めた `model-random.json`。Kotlin の `CalendarTest` と同じ。
 final class CalendarTests: XCTestCase {
@@ -9,7 +9,7 @@ final class CalendarTests: XCTestCase {
         XCTAssertEqual(files.count, 2, "calendar tables")
         var cases: [JsonValue] = []
         for file in files {
-            let more = try XCTUnwrap(try Samples.load(file)["cases"]?.arrayValue, file.lastPathComponent)
+            let more = try Samples.rows(file)
             cases += more
         }
         XCTAssertGreaterThan(cases.count, 50)

@@ -1,5 +1,6 @@
 package io.github.flockstead.sdui.core
 
+import io.github.flockstead.sdui.core.action.SduiActionResult
 import io.github.flockstead.sdui.core.action.SduiActionRunner
 import io.github.flockstead.sdui.core.action.SduiRunOutcome
 import io.github.flockstead.sdui.core.action.SduiStateLimits
@@ -79,5 +80,30 @@ class StateLimitsTest {
         assertEquals(SduiRunOutcome.COMPLETED to emptyList(), run("""[{"type": "setState", "path": "s", "value": [1, 2, 3]}]""", store))
         assertEquals(JsonValue.parse("[1, 2, 3]"), state(store, "s"))
         assertTrue(SduiStateLimits.allowsShrinking(JsonValue.parse("[1, 2, 3]"), JsonValue.Str("a".repeat(1_000_001))))
+    }
+
+    /** `setData` の値にも同じ上限を付ける（深さ 512 は書き、513 は書かずに列を止める）。 */
+    @Test
+    fun setDataHasTheSameLimit() {
+        for ((depth, over) in listOf(511 to false, 512 to false, 513 to true)) {
+            val deep = (0 until depth).fold(JsonValue.Number(1.0) as JsonValue) { value, _ -> JsonValue.Array(listOf(value)) }
+            val store = SduiStore(JsonValue.Object(mapOf("v" to deep, "after" to JsonValue.Bool(false))))
+            val written = mutableListOf<JsonValue>()
+            val issues = mutableListOf<String>()
+            val steps = """[{"type": "setData", "source": "s", "value": "${'$'}{state.v}"}, {"type": "haptic", "style": "light"}]"""
+            val list = SduiActionList.parse(JsonValue.parse(steps), "run", mutableListOf())
+            val runner = SduiActionRunner(
+                store,
+                report = { issues += it.key },
+                setData = { _, value ->
+                    written += value
+                    SduiActionResult.Handled(value)
+                },
+            )
+            val outcome = runBlocking { withTimeout(5_000) { runner.run(list, "run") } }
+            assertEquals(if (over) SduiRunOutcome.FAILED else SduiRunOutcome.COMPLETED, outcome, "$depth")
+            assertEquals(if (over) listOf("actionFailed@run.0") else listOf("actionNotHandled@run.1"), issues, "$depth")
+            assertEquals(if (over) emptyList() else listOf(deep), written, "$depth")
+        }
     }
 }

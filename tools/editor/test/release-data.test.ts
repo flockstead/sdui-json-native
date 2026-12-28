@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Json } from "../src/json.ts";
-import { checkDataContract, checkDataFields, type DataContract, parseDataContract } from "../src/release-data.ts";
+import { type DataContract, parseDataContract } from "../src/data-contract.ts";
+import { checkDataFields } from "../src/data-fields.ts";
+import { checkDataContract } from "../src/release-data.ts";
 import { checkRelease } from "../src/release-check.ts";
 import { screensIn } from "../src/release-check-files.ts";
-import { arrayChain, memberChains } from "../src/expression-reads.ts";
+import { arrayChains, memberChains } from "../src/expression-reads.ts";
 
 const doc = (value: unknown): Json => value as Json;
 
@@ -41,8 +43,12 @@ test("memberChains は並びをいちばん長い所で返し、[式] の中も�
     { root: "item", steps: [{ key: "k", dotted: true }] },
   ]);
   assert.deepEqual(memberChains("state.x + (", ["data"]), []);
-  assert.deepEqual(arrayChain("slice(filter(data.a.value.items, 'x'), 0, 3)", ["data"])?.steps.length, 3);
-  assert.equal(arrayChain("concat(data.a.value.items, [])", ["data"]), null);
+  assert.deepEqual(arrayChains("slice(filter(data.a.value.items, 'x'), 0, 3)", ["data"])?.map((c) => c.steps.length), [3]);
+  assert.deepEqual(arrayChains("state.k ? sortBy(data.a.value.x, 'n') : (data.b.value ?? null)", ["data"])?.map((c) => c.steps.length), [3, 2]);
+  assert.deepEqual(arrayChains("concat(data.a.value.x, data.b.value)", ["data"])?.map((c) => c.steps.length), [3, 2]);
+  assert.equal(arrayChains("concat(data.a.value.items, append(null, 1))", ["data"]), null);
+  assert.equal(arrayChains("state.k ? data.a.value.x : state.y", ["data"]), null);
+  assert.equal(arrayChains("null", ["data"]), null);
 });
 
 test("見本にあるパスは何も言わない（配列は項目のどれかにあればよい・null と空の配列の先は見ない）", () => {
@@ -91,6 +97,19 @@ test("式のキーで引いた所は、見本のそのオブジェクトの全�
       "/body/children/1/props/text data.r.value.days[…][0].nope が見本の応答に無い（null になる）",
     ],
   );
+});
+
+test("items を出し分けても、項目の形を引き継ぐ（どちらかの形が分からなければ見ない）", () => {
+  const list = (items: string) => ({ type: "list", props: { items, section: "month" }, template: text("${item.名前} ${item.color}") });
+  const both = "${state.tab == 'all' ? data.cart.value.lines : filter(data.cart.value.lines, 'n', '>', 0)}";
+  assert.deepEqual(messages(screen(list(both))), [
+    "/body/props/section section の month を項目から引けない：item.month が見本の応答に無い（見出しで区切られない）",
+    "/body/template/props/text item.color が見本の応答に無い（null になる）",
+  ]);
+  assert.deepEqual(messages(screen(list("${state.tab == 'all' ? data.cart.value.lines : state.mine}"))), []);
+  // 片方の見本が空の配列なら、その項目の形は分からない。
+  assert.deepEqual(messages(screen(list("${concat(data.cart.value.empty, data.cart.value.lines)}"))), []);
+  assert.deepEqual(messages(screen(list("${state.k ? data.cart.value.lines : data.cart.value.empty}"))), []);
 });
 
 test("list の項目（item）は items の配列の項目の形を引き継ぎ、入れ子の list も追う", () => {
@@ -345,8 +364,36 @@ test("契約の errors（失敗の見本）で、data.<名前>.error.data と re
   const found = checkDataContract(screen(body, { addr: { request: { endpoint: "addr" } } }), withErrors).map((i) => `${i.path} ${i.message}`);
   assert.deepEqual(found, [
     "/body/children/0/props/text data.addr.error.data.code が見本の応答に無い（null になる）",
+    // onSuccess の result は応答そのもので、error は無い。
+    "/body/children/1/onTap/onSuccess/value result.error が見本の応答に無い（null になる）",
     "/body/children/1/onTap/onFailure/0/value result.error.data.fields.zip が見本の応答に無い（null になる）",
+    "/body/children/2/onTap/onSuccess/value result.error が見本の応答に無い（null になる）",
   ]);
+});
+
+test("request の onSuccess の result のパスを、当たる行の見本の応答で見る（#2100）", () => {
+  const { contract: rows } = parseDataContract(doc({ responses: [{ match: { endpoint: "zip" }, sample: { pref: "東京都", towns: [{ name: "渋谷" }], note: null } }] }));
+  const send = (endpoint: string, value: string, extra: object = {}) => ({
+    type: "button",
+    props: { title: "引く" },
+    onTap: { type: "request", request: { endpoint, zip: "${state.zip}" }, onSuccess: [{ type: "setState", path: "got", value, ...extra }] },
+  });
+  const paths = (...children: object[]) => checkDataContract(screen({ type: "column", children }, {}), rows).map((i) => `${i.path} ${i.message.split(" ")[0]}`);
+  assert.deepEqual(paths(send("zip", "${result.pref}${result.towns[0].name}${result.note.x}")), []);
+  assert.deepEqual(paths(send("zip", "${result.value.pref}"), send("zip", "${result.towns[0].nmae}")), [
+    "/body/children/0/onTap/onSuccess/0/value result.value",
+    "/body/children/1/onTap/onSuccess/0/value result.towns[0].nmae",
+  ]);
+  assert.deepEqual(paths(send("other", "${result.value}")), [], "当たる行が無ければ見ない");
+  const inner = { type: "custom", name: "x", onSuccess: { type: "setState", path: "b", value: "${result.any}" } };
+  assert.deepEqual(paths({ type: "button", onTap: { type: "request", request: { endpoint: "zip" }, onSuccess: [inner] } }), [], "中の custom の結果は見ない");
+  // 同じ行き先の見本が何通りかあれば、どれかにあればよい（送る方だけの行が後ろにあっても当てる）。
+  const both = parseDataContract(doc({ responses: [{ match: { endpoint: "cart" }, sample: { items: [] } }, { match: { endpoint: "cart", method: "POST" }, sample: { orderId: "が1" } }] })).contract;
+  const order = (read: string): object => ({ type: "button", onTap: { type: "request", request: { endpoint: "cart", method: "POST" }, onSuccess: { type: "setState", path: "a", value: read } } });
+  assert.deepEqual(checkDataContract(screen(order("${result.orderId}"), {}), both), []);
+  assert.equal(checkDataContract(screen(order("${result.orderID}"), {}), both).length, 1);
+  // 入れた state の先も見る。
+  assert.deepEqual(paths(send("zip", "${result}"), text("${state.got.pref}${state.got.prf}")), ["/body/children/1/props/text state.got.prf"]);
 });
 
 test("list の key・section と paging の items・cursor・hasMore のパスも見本の応答で確かめる（#1504）", () => {
@@ -363,9 +410,33 @@ test("list の key・section と paging の items・cursor・hasMore のパス�
   assert.deepEqual(wrong.map((i) => i.path), ["/data/h/paging/items", "/data/h/paging/cursor", "/data/h/paging/hasMore", "/body/props/key", "/body/props/section"]);
   assert.match(wrong[1]?.message ?? "", /cursor の nextCursr.*1 ページ目と同じ cursor/);
   assert.match(wrong[4]?.message ?? "", /section の monht.*見出しで区切られない/);
+  // 候補のパスの配列は、どれか 1 つが見本の応答で引ければよい。どれも引けなければ候補を並べて知らせる。
+  assert.deepEqual(paths(screen({ items: ["byId.nodes", "items"], cursor: ["byId.next", "next.cursor"], hasMore: ["hasMore"] }, {})), []);
+  // items の候補の "" は応答そのもの（いつでも引ける）。
+  assert.deepEqual(paths(screen({ items: ["", "itemz"] }, {})), []);
+  const none = checkDataContract(screen({ items: ["byId.nodes", "itemz"] }, {}), c);
+  assert.deepEqual(none.map((i) => i.path), ["/data/h/paging/items"]);
+  assert.match(none[0]?.message ?? "", /候補（byId\.nodes・itemz）のどれも見本の応答から引けない/);
   // 式の key・契約に当たらないデータソースは見ない。
   assert.deepEqual(paths(screen({ items: "items" }, { key: "${item.id}" })), []);
   assert.deepEqual(checkDataContract(screen({ items: "itemz" }, {}), { responses: [{ match: { endpoint: "x" }, sample: {} }] }), []);
+});
+
+test("picker の選択肢に値のキーが無いことを、見本の応答で知らせる（#2079）", () => {
+  const c: DataContract = { responses: [{ match: { endpoint: "s" }, sample: { stores: [{ id: 1, name: "駅前店" }], sizes: [{ value: "m" }], mixed: [{ value: "a" }, { id: 1 }], empty: [{ value: null }], none: [] } }] };
+  const found = (props: object) =>
+    checkDataContract({ version: 1, data: { s: { request: { endpoint: "s" } } }, body: { type: "picker", props: { bind: "x", ...props } } }, c).map((i) => `${i.path} ${i.message}`);
+  assert.deepEqual(found({ options: "${data.s.value.stores}", valueKey: "id", labelKey: "name" }), []);
+  assert.deepEqual(found({ options: "${data.s.value.sizes}" }), [], "label は無くてよい");
+  assert.deepEqual(found({ options: "${data.s.value.none}" }), []);
+  assert.deepEqual(found({ options: [{ value: "a" }], valueKey: "id" }), [], "直に書いた選択肢はスキーマが見る");
+  assert.match(found({ options: "${data.s.value.mixed}" })[0] ?? "", /選択肢が出ない/, "一部だけ無くても知らせる");
+  assert.equal(found({ options: "${data.s.value.empty}" }).length, 1);
+  const plain = found({ options: "${data.s.value.stores}" });
+  assert.equal(plain.length, 1);
+  assert.match(plain[0] ?? "", /^\/body\/props\/options .*選択肢が出ない.*valueKey/);
+  assert.match(found({ options: "${data.s.value.stores}", valueKey: "id", labelKey: "title" })[0] ?? "", /^\/body\/props\/labelKey .*title.*値をそのまま文字/);
+  assert.match(found({ options: "${data.s.value.stores}", valueKey: "idd" })[0] ?? "", /^\/body\/props\/valueKey /);
 });
 
 test("data.<名前> の下の知らないキーと、paging の無いデータソースのページ送りのキーを知らせる（#1504）", () => {

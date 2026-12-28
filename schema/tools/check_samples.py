@@ -142,6 +142,8 @@ RUNTIME_ONLY = {
     "inputs.json: textField: maxRows less than minRows uses minRows": ("maxRows と minRows の大小は、スキーマでは比べられない", ["invalidProp@props.maxRows"]),
     "inputs.json: textField: a secure field has one line": ("secure と行数の組み合わせは、スキーマでは書かない（どちらかを書き忘れた形と見分けられない）", ["invalidProp@props.maxRows", "invalidProp@props.minRows"]),
     "inputs.json: picker: a value equal to an earlier one is reported and skipped (the first wins)": (OPTION_REASON, ["invalidProp@props.options.1.value", "invalidProp@props.options.3.value"]),
+    "inputs.json: picker: option keys are dot separated paths": ("valueKey・labelKey のパスで引いた値はスキーマで見ない", ["invalidProp@props.options.2.shop.id"]),
+    "inputs.json: picker: the reported place is the written path": ("valueKey・labelKey のパスで引いた値はスキーマで見ない", ["invalidProp@props.options.0.id", "invalidProp@props.options.1.name", "invalidProp@props.options.2.id"]),
     "inputs.json: picker: -0 and 0 are the same value": (OPTION_REASON, ["invalidProp@props.options.1.value"]),
     "inputs.json: picker: the label of a skipped element is not checked": (OPTION_REASON, ["invalidProp@props.options.1.value"]),
     "basic.json: theme: an unknown token falls back to the default": (THEME_REASON, ["invalidProp@props.minLength"]),
@@ -173,6 +175,10 @@ RUNTIME_ONLY = {
 
 # スキーマにかけない表と、その理由。
 SKIPPED = {
+    "entered-value/basic.json": "value で値を映す入力が見せる値の、操作ごとの表（値だけで、画面ドキュメントを持たない）",
+    "screen-life/walks.json": "画面・タブ・回転・裏に回す操作の道順と、画面の出入り・定期の取得し直しの表（操作の名前だけで、画面ドキュメントを持たない。両 OS のレンダラのテストが読む）",
+    "panel-stack/walks.json": "パネル・画面・タブの操作の道順と、手前に出るものの表（操作の名前だけで、画面ドキュメントを持たない。両 OS のレンダラのテストが読む）",
+    "screen-tests/composed-random.json": "乱数で重ねた画面と操作の列（型の合わない値をわざと入れるので、スキーマに合わない所がある。読んだ結果は 3 つの実装が比べる）",
     "locale/tags.json": "言語タグの読み方と URL に ?locale= を付ける規則の表（文字列だけで、画面ドキュメントを持たない）",
     "locale/match.json": "配信が画面の言語の版を選ぶ規則の表（見出しとクエリの文字列だけで、画面ドキュメントを持たない）",
     "refresh/interval.json": "式で書いた refreshInterval を評価した値（実行時の値）から間隔を決める表（宣言の形は parse/documents.json）",
@@ -185,6 +191,8 @@ SKIPPED = {
     "theme/styles-model-random.json": "名前付きのスタイルを重ねる規則の、Lean の模型（formal/styles）が決めた表（props の値はでたらめで、スキーマに合わない値もわざと入れる）",
     "layout/flow.json": "row の wrap の置き方の表（子の大きさからの計算。props の読み方は components/basic.json）",
     "layout/sizing.json": "column / row の中の大きさの判定の表（部品の種類と width・height の組み合わせ。Lean の模型 formal/layout が決めた）",
+    "layout/unbounded-inputs.json": "幅の上限が無い所の入力の大きさ（1 つの文書と、比べる id の組）",
+    "layout/hug-inputs.json": "width: hug の入力の大きさ（1 つの文書と、比べる id の組）",
     "layout/keep-position.json": "前に項目が入っても見ている項目の位置を保つ判定の場面の表（出来事の列。Lean の模型 formal/layout が決めた）",
     "layout/flow-model-random.json": "Lean の模型（formal/layout）が決めた row の wrap の置き方の表（flow.json と同じ形）",
     "map/camera.json": "地図の縮尺とピンの置き方の表（実行時の計算。props の読み方は components/map.json）",
@@ -193,6 +201,7 @@ SKIPPED = {
     "focus/registry.json": "focus が引く入力欄の表の操作の表（出来事の列。JSON の画面の外）",
     "app-types/actions.json": "custom の name と params をアプリのアクションの型に読む表（アプリの型の外の入力。画面ドキュメントの外）",
     "app-types/requests.json": "data・request の request をアプリのリクエストの型で取得する表（アプリの型の外の入力。画面ドキュメントの外）",
+    "renderer-api/marked.json": "レンダラのための API の印を付けた型の名前（画面ドキュメントの外）",
     "app-types/routes.json": "navigate の route と params をアプリの画面の型に当てる表（アプリの型の外の入力。画面ドキュメントの外）",
     "parse/components-model-random.json": "Lean の模型（formal/components）が決めた部品の展開の表（報告はどれも部品の名前と展開の上限で決まり、スキーマでは決まらない。入れ子が数百段ある）",
     "version/model-random.json": "Lean の模型（formal/version）が決めた version の読み方の表（JSON の書き方のまま文書に埋め込む値）",
@@ -233,6 +242,8 @@ SKIPPED = {
     "navigation-stack/stack.json": "画面の履歴の操作の表（出来事の列。画面ドキュメントの外）",
     "navigation-stack/results.json": "開いた画面から結果を返す操作の表（出来事の列。画面ドキュメントの外）",
     "navigation-stack/transitions.json": "画面の移り方（transition）を決める表（履歴の変化と開いたときの移り方。画面ドキュメントの外）",
+    "leave/walks.json": "離れる前の確認がどの操作で出るかの表（操作の列。画面ドキュメントの外）",
+    "navigation-bursts/bursts.json": "続けてかけた画面の操作の表（操作の列。画面ドキュメントの外）",
     "navigation-stack/model-random.json": "Lean の模型（formal/navigation）が決めた画面の履歴の操作の表（出来事の列。画面ドキュメントの外）",
     "app/tabs.json": "タブごとの履歴の操作の表（出来事の列。アプリの骨格の外）",
     "app/tabs-model-random.json": "Lean の模型（formal/navigation）が決めたタブごとの履歴の操作の表（出来事の列。アプリの骨格の外）",
@@ -244,6 +255,8 @@ SKIPPED = {
     "icons/lookup.json": "アイコンの名前の引き方の表（名前の集合の入力。JSON の画面の外）",
     "props/custom.json": "カスタムコンポーネントの props の読み方の表（props はアプリが決めるので、スキーマの外）",
     "state/snapshot.json": "state の保存と復元の表（保存した文字列と実行時の state）",
+    "events/unfinished.json": "保存する state から実行中の列の途中の値を外す表（出来事の列で、JSON の入力が無い）",
+    "events/unfinished-walks.json": "でたらめな操作の列で途中の値を外す表（unfinished.json と同じ形）",
     "state/snapshot-model-random.json": "Lean の模型（formal/snapshot）が決めた state の保存と復元の表（snapshot.json と同じ形）",
     "expressions/*.json": "式の評価の表（式の文字列と評価のスコープ）",
     "layout/aspect-fit.json": "aspectRatio の枠の大きさの表（比と親の長さの入力。JSON の画面の外）",
@@ -254,6 +267,7 @@ SKIPPED = {
     "lists/reorder.json": "一覧の行を指で並べ替える判定の表（指と行の枠の入力。JSON の画面の外。props は ListReorderTest が読む）",
     "lists/end-reached-model-random.json": "Lean の模型（formal/scroll）が決めた一覧の末尾の判定の表（end-reached.json の cases と同じ形）",
     "lists/end-reached.json": "一覧の末尾の判定の表（描かれた・消えた項目の添字の列。props.endThreshold の行は下でかける）",
+    "lists/shown.json": "隠した項目を外した並びの番号の表（項目の数と隠した番号の入力。JSON の画面の外）",
     "lists/bottom-anchor.json": "下から並べる一覧の判定の表（スクロールの位置と大きさの入力。JSON の画面の外）",
 }
 
@@ -278,6 +292,9 @@ def rejected_locations(v, value, prefix):
         if e.validator == "additionalProperties" and isinstance(e.instance, dict):
             allowed = set((e.schema.get("properties") or {}).keys())
             out.update(f"{path}.{k}" if path else k for k in e.instance if k not in allowed)
+        # 名前の決まり（propertyNames）に合わないキーは、キーの場所（instance はキーの名前）。
+        if "propertyNames" in e.absolute_schema_path and isinstance(e.instance, str):
+            out.add(f"{path}.{e.instance}" if path else e.instance)
     return out
 
 
@@ -330,6 +347,63 @@ for path in sorted(glob.glob(os.path.join(ROOT, "samples", "documents", "*.json"
 # 式を評価する場所ごとに読める値の表の画面: 報告なしで読める。
 check("scopes/render.json", ROOT_VALIDATOR, checked_file("scopes/render.json")["document"], [])
 
+# let に並べた名前どうしの読み方の表: 書いた let を body に置いて、報告なしで読める（輪などの報告は評価のとき）。
+for c in checked_file("scopes/let.json")["cases"]:
+    check("let: " + c["name"], ROOT_VALIDATOR, {"body": {"type": "text", "let": c["let"]}}, [])
+
+# 操作の前と後で様子が変わらないことの表の画面: 報告なしで読める。行が指す操作・変わってよい理由が表にある。
+STATE_KEPT = checked_file("state-kept/table.json")
+STATE_KEPT_OPS = {op["op"] for op in STATE_KEPT["ops"]}
+for op in STATE_KEPT["ops"]:
+    if op["kind"] not in ("stays", "reshapes", "covers", "leaves", "restarts"):
+        failures.append(f"state-kept/table.json {op['op']}: 知らない kind {op['kind']}")
+for name, ops in STATE_KEPT["differs"].items():
+    if set(ops) - STATE_KEPT_OPS:
+        failures.append(f"state-kept/table.json differs.{name}: ops に無い操作 {sorted(set(ops) - STATE_KEPT_OPS)}")
+for row in STATE_KEPT["rows"]:
+    check("state-kept/table.json " + row["name"], ROOT_VALIDATOR, row["screen"], [])
+    if row.get("differs") is not None and row["differs"] not in STATE_KEPT["differs"]:
+        failures.append(f"state-kept/table.json {row['name']}: differs に無い {row['differs']}")
+
+# 並べ方を決める指定を式で替える表: 部品の書き方がスキーマどおり。
+for row in checked_file("state-kept/rearranges.json")["cases"]:
+    check("state-kept/rearranges.json " + row["name"], ROOT_VALIDATOR, {"version": 1, "state": row["state"], "body": row["node"]}, [])
+
+# 値が付いたり消えたりするスタイル（両 OS の描画のテストが読む）。値を直に書いた画面で、キーの名前と値が正しいかを見る。
+SWITCHES = checked_file("state-kept/style-switches.json")
+for case in SWITCHES["cases"]:
+    for screen in SWITCHES["screens"]:
+        if case["key"] in screen.get("skip", []):
+            continue
+        screen = {name: value for name, value in screen.items() if name != "skip"}
+        switched = json.dumps({"version": 1, **screen}).replace("KEY", case["key"])
+        switched = switched.replace('"${state.on ? state.to : state.from}"', json.dumps(case["value"]))
+        check(f"state-kept/style-switches.json {case['key']}", ROOT_VALIDATOR, json.loads(switched), [])
+
+# 読み上げと使えないときの表の画面: 報告なしで読める。使えなくするやり方は、テストが知っているものだけ。
+for row in checked_file("render/screens.json")["screens"]:
+    check("render/screens.json " + row["name"], ROOT_VALIDATOR, row["screen"], [])
+for row in checked_file("spoken/table.json")["rows"]:
+    check("spoken/table.json " + row["name"], ROOT_VALIDATOR, row["screen"], [])
+    unknown = set(row.get("unusable", [])) - {"disabled", "bind", "range", "held"}
+    if unknown:
+        failures.append(f"spoken/table.json {row['name']}: 知らない unusable {sorted(unknown)}")
+    if row.get("unusable") and not row.get("use"):
+        failures.append(f"spoken/table.json {row['name']}: use が無いと、使えないことを確かめられない")
+# いちばん外のノードの背景の色の表の画面とテーマ: スキーマどおりに書けている（無いトークンだけは、引けないときの行でわざと使う）。
+for row in checked_file("root-background/cases.json")["cases"]:
+    check("root-background/cases.json " + row["name"], ROOT_VALIDATOR, row["document"], [])
+    if "theme" in row:
+        check("root-background/cases.json " + row["name"] + " theme", V["theme"], row["theme"], [])
+
+# 見えない画面が何をしてよいかの表の画面: 報告なしで読める。隠し方の名前が ops にあり、during・open が重ならない。
+HIDDEN = checked_file("hidden/table.json")
+for row in HIDDEN["rows"]:
+    check("hidden/table.json " + row["name"], ROOT_VALIDATOR, row["screen"], [])
+    named = row["during"] + row.get("open", [])
+    if set(named + row["after"]) - set(HIDDEN["ops"]) or len(set(named)) != len(named):
+        failures.append(f"hidden/table.json {row['name']}: during・after・open の隠し方がおかしい")
+
 # レイアウトの表の画面: 報告なしで読める。
 def node_ids(node):
     if not isinstance(node, dict):
@@ -343,6 +417,9 @@ def node_ids(node):
     found += node_ids(node.get("empty"))
     # async の状態のスロットも測れる。描くのは今の状態の 1 つだけだが、id は状態をまたいでも一意にする。
     for slot in ("loading", "error", "content"):
+        found += node_ids(node.get(slot))
+    # 頭・末尾・かたまりの見出し（list・grid）も測れる。
+    for slot in ("header", "footer", "sectionHeader"):
         found += node_ids(node.get(slot))
     return found
 
@@ -361,8 +438,9 @@ for key in ("nodes", "dataNodes"):
         check(f"reads-model-random ({key}): " + c["name"], ROOT_VALIDATOR, c["document"], c.get("issues", []))
 
 # 画面のユニットテストの表（docs/spec/screen-tests.md）の画面: スキーマに通る（issues の行はその場所を断る。テストの手順は実行時の値なのでかけない）。
-for c in checked_file("screen-tests/basic.json")["cases"]:
-    check("screen-tests: " + c["name"], ROOT_VALIDATOR, c["screen"], c.get("issues", []))
+for rel in ("screen-tests/basic.json", "screen-tests/unusable.json"):
+    for c in checked_file(rel)["cases"]:
+        check("screen-tests: " + c["name"], ROOT_VALIDATOR, c["screen"], c.get("issues", []))
 
 # 画面の状態をたどる検査の表（docs/spec/screen-explore.md）の画面: スキーマに通る。
 for c in checked_file("screen-explore/basic.json")["cases"]:
@@ -388,7 +466,7 @@ for c in checked_file("layout/scroll-state.json")["parse"]:
     document = {"version": 1, "body": {"type": "scroll", "props": c["props"]}}
     check("scroll-state: " + c["name"], ROOT_VALIDATOR, document, c["issues"])
 
-for c in checked_file("layout/frames.json")["cases"] + checked_file("layout/linear-model-random.json")["cases"]:
+for c in checked_file("layout/frames.json")["cases"] + checked_file("layout/linear-model-random.json")["cases"] + checked_file("layout/pairs.json")["cases"]:
     label = "layout: " + c["name"]
     check(label, ROOT_VALIDATOR, c["document"], [])
     # 同じ id が 2 つあると、測った枠がどちらのものか分からない。比べる id は画面にあること。
@@ -506,6 +584,9 @@ NAVIGATION_RUNTIME = {
         "invalidNavigation@navigation.leadingActions.0.id", "invalidNavigation@navigation.leadingActions.3.id",
     ],
     "左のボタン: 文字の式がオブジェクトなら報告して空文字": ["invalidNavigation@navigation.leadingActions.0.label"],
+    "離れる前の確認: 離れるボタンの文字の式が空文字なら報告して確認無し（出られなくしない）": ["invalidNavigation@navigation.confirmLeave.leave"],
+    "離れる前の確認: 題の式の値が配列なら報告して確認無し": ["invalidNavigation@navigation.confirmLeave.title"],
+    "離れる前の確認: 説明の式の値が配列なら報告して説明無し": ["invalidNavigation@navigation.confirmLeave.message"],
     "題の画像: url の式の値が文字列でなければ報告して画像無し": ["invalidNavigation@navigation.titleImage.url"],
     "検索欄: bind の値がオブジェクトなら報告して空": ["invalidNavigation@navigation.search.bind"],
     "検索欄: placeholder の式の値が配列なら報告して空": ["invalidNavigation@navigation.search.placeholder"],
@@ -527,8 +608,9 @@ failures += [f"NAVIGATION_RUNTIME: no row named '{n}'" for n in NAVIGATION_RUNTI
 SCHEMA_STRICTER = {
     "navigate: detents are ignored, without reports, unless presentation is sheet (spec 1.3)":
         "sheet でない navigate の detents はライブラリが読まないが、書くのは書き間違いなので、サーバの検査では断る",
-    "focus: an empty id fails without asking the renderer": "focus の id は実行のときに確かめる（式で作れるため）が、空の文字列を書くのは書き間違いなので断る",
-    "focus: a number id fails": "focus の id は実行のときに確かめる（式で作れるため）が、数を書くのは書き間違いなので断る",
+    "focus: the old name id is still read": "0.3 までの名前。ライブラリは読むが、新しく書くときは target（仕様 17 節）",
+    "focus: an empty id fails without asking the renderer": "focus の target は実行のときに確かめる（式で作れるため）が、空の文字列を書くのは書き間違いなので断る",
+    "focus: a number id fails": "focus の target は実行のときに確かめる（式で作れるため）が、数を書くのは書き間違いなので断る",
 }
 
 for c in checked_file("actions/run.json")["cases"] + checked_file("actions/run-model-random.json")["cases"]:
@@ -544,7 +626,9 @@ for c in checked_file("actions/run.json")["cases"] + checked_file("actions/run-m
 for c in checked_file("actions/setstate-model-random.json")["cases"]:
     check("actions: setstate " + c["name"], V["actionList"], c["run"], [], prefix="run")
 
-for rel in ("data/state.json", "data/paging.json", "data/refresh.json", "data/stream.json", "data/model-random.json"):
+check("network-walks", V["document"], checked_file("network-walks/walks.json")["document"], [])
+
+for rel in ("data/state.json", "data/paging.json", "data/refresh.json", "reload-on/table.json", "data/stream.json", "data/model-random.json"):
     for c in checked_file(rel)["cases"]:
         # 表は request を省いている（使わないので）。宣言の形として確かめるために足す。
         check("data: " + c["name"], V["dataSource"], {"request": "r", **c["source"]}, [])
@@ -711,12 +795,26 @@ failures += [f"capabilities.json: {w}" for w in gen_capabilities.check_additions
 _SHAPES = {"object": dict, "array": list, "string": str, "number": (int, float)}
 for _i, _item in enumerate(_capabilities.get("additions", [])):
     _example = _item.get("example")
-    _key = _item.get("navigation") or (_item.get("param") if "action" in _item else _item.get("prop"))
-    if not isinstance(_example, dict) or _key is None:
-        failures.append(f"capabilities.json: additions[{_i}] に example（オブジェクト）と prop か param か navigation が要る")
+    # 関数の引数の見本（引数の式の並び）は、両 OS のコアのテスト（CapabilitiesTest）が評価して確かめる。
+    if "function" in _item:
+        if not isinstance(_example, list) or not all(isinstance(x, str) for x in _example):
+            failures.append(f"capabilities.json: additions[{_i}] に example（引数の式の並び）が要る")
+        counts["accepted"] += 1
         continue
-    if "navigation" in _item:
+    _key = _item.get("navigation") or _item.get("node") or _item.get("paging") or (_item.get("param") if "action" in _item else _item.get("prop"))
+    if not isinstance(_example, dict) or _key is None:
+        failures.append(f"capabilities.json: additions[{_i}] に example（オブジェクト）と prop か param か navigation か node か paging が要る")
+        continue
+    if "paging" in _item:
+        _doc = {"data": {"s": {"request": {}, "paging": _example}}, "body": {"type": "column"}}
+        _owner_ok = True
+        _holder = _example
+    elif "navigation" in _item:
         _doc = {"navigation": _example, "body": {"type": "column"}}
+        _owner_ok = True
+        _holder = _example
+    elif "node" in _item:
+        _doc = {"body": _example}
         _owner_ok = True
         _holder = _example
     elif "action" in _item:

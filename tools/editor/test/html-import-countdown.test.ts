@@ -1,16 +1,14 @@
 // カウントダウンを env.now からの残りを出す式に写す。test/html/countdown.html を Chromium で描いた結果を取り込み、
 // 式をエディタのプレビューの評価器で、いくつかの今の時刻について評価して確かめる。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { countdown } from "../src/html-countdown.ts";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import type { Json, JsonObject } from "../src/json.ts";
 import { resolve } from "../src/sample.ts";
-import { createValidator } from "../src/validate.ts";
+import { readSnapshot } from "./html-page.ts";
+import { validate } from "./schema.ts";
 
-const validate = createValidator(JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", "schema", "sdui.schema.json"), "utf8")) as Json);
 const DEADLINE = 1798729200000;
 const S = 1000;
 const M = 60 * S;
@@ -19,7 +17,7 @@ const D = 24 * H;
 
 /** 描いた結果を、締め切りの `left` ミリ秒前に読んだことにして取り込む。 */
 function imported(left: number) {
-  const box = JSON.parse(readFileSync(join(import.meta.dirname, "html", "countdown.snapshot.json"), "utf8")) as SnapshotBox;
+  const box = readSnapshot("countdown");
   box.capturedAt = DEADLINE - left;
   return htmlToDocument(box);
 }

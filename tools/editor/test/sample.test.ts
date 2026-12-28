@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readdirSync, readFileSync } from "node:fs";
 import type { Json } from "../src/json.ts";
-import { embedText, evaluate, readStatePath, resolve, resolveReporting, segments, type Scope } from "../src/sample.ts";
+import { embedText, segments } from "../src/embedded-text.ts";
+import { evaluate, type Scope } from "../src/evaluate.ts";
+import { readStatePath, resolve, resolveReporting } from "../src/sample.ts";
 
 const scope = {
   state: { quantity: 2, adding: false, name: "さくら", items: [{ name: "ラテ", price: 520 }, { name: "スコーン", price: 360 }], 名前: "が", nothing: null },

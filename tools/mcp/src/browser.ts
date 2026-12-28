@@ -4,7 +4,8 @@
 import { chromium, type Browser, type BrowserContext, type Page, type Route } from "playwright-core";
 import { SNAPSHOT_STYLES } from "../../editor/src/html-import.ts";
 import { SNAPSHOT_WIDTH, snapshotBody } from "../../editor/src/html-snapshot.ts";
-import { readWiderColumns } from "../../editor/src/html-snapshot-columns.ts";
+import { straightenTilts } from "../../editor/src/html-snapshot-tilt.ts";
+import { readWritten } from "../../editor/src/html-snapshot-written.ts";
 import { checkUrl, proxyFromEnv, requestPolicy } from "./guard.ts";
 import { clickDismissButtons, decodeImages, freezeMotion, hideCoveringLayers, hideOffscreenLayers, scrollStops } from "./prepare.ts";
 
@@ -154,7 +155,7 @@ async function read(context: BrowserContext, request: RenderRequest, target: URL
     await prepare(page, request, notes);
     const decoded = page.evaluate(decodeImages).then(() => true, () => true);
     if (!(await Promise.race([decoded, sleep(IMAGE_TIMEOUT).then(() => false)]))) notes.push(`画像の読み込みを ${IMAGE_TIMEOUT / 1000} 秒で打ち切った`);
-    const json = await page.evaluate(`JSON.stringify((${snapshotBody.toString()})(document, ${JSON.stringify(SNAPSHOT_STYLES)}, ${readWiderColumns.toString()}))`);
+    const json = await page.evaluate(`JSON.stringify((${snapshotBody.toString()})(document, ${JSON.stringify(SNAPSHOT_STYLES)}, ${readWritten.toString()}, ${straightenTilts.toString()}))`);
     if (typeof json !== "string") throw new Error("ページから箱の木が返らなかった");
     // 相対の URL を解く元。リダイレクトをこちらでたどったときは <base> がたどった先を指す。
     const url = await page.evaluate(() => document.baseURI).catch(() => page.url());

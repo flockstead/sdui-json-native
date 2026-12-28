@@ -76,6 +76,35 @@
                     ]
                   },
                   {
+                    "type": "row",
+                    "props": {
+                      "spacing": 8,
+                      "alignment": "center"
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "text": "開くと矢印が回る",
+                          "fontSize": 13,
+                          "color": "@color/text"
+                        }
+                      },
+                      {
+                        "type": "icon",
+                        "props": {
+                          "name": "chevronDown",
+                          "size": 16,
+                          "color": "@color/textSecondary",
+                          "rotation": "${state.wide ? 180 : 0}",
+                          "animation": {
+                            "duration": 400
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
                     "type": "button",
                     "props": {
                       "title": "切り替える"

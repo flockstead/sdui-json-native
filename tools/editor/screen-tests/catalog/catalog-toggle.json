@@ -1,0 +1,46 @@
+{
+  "screen": "catalog-toggle",
+  "tests": [
+    {
+      "name": "value で映すスイッチは、選んだ値を送り、外で変わった値も出す",
+      "steps": [
+        {
+          "input": {
+            "id": "saved-toggle",
+            "value": false
+          }
+        },
+        {
+          "expect": {
+            "text": {
+              "saved-text": "サーバにある値: オフ"
+            }
+          }
+        },
+        {
+          "tap": "saved-flip"
+        },
+        {
+          "expect": {
+            "text": {
+              "saved-text": "サーバにある値: オン"
+            }
+          }
+        },
+        {
+          "input": {
+            "id": "saved-toggle",
+            "value": false
+          }
+        },
+        {
+          "expect": {
+            "state": {
+              "saved": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

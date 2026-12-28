@@ -1,5 +1,5 @@
 {
-  "description": "入力系コンポーネントが Store の値をどう読むか（text: textField が表示する文字列、isOn: toggle の状態、selected: picker の選んでいる選択肢の添字で options は選択肢の value の並び、select: picker で index を選んだときに書く値（書かないなら expected の代わりに written: false。null を書くのと区別する）、date: datePicker が選んでいる日付（YYYY-MM-DD。無ければ null）、pickDate: datePicker で picked が選ばれたときに書く文字列（min・max に収める。今の値と同じなら null）、display: datePicker が value の日を出す文字列（format・locale は props と同じ。読めない format は報告して YYYY-MM-DD）、opening: datePicker を開くときの日と選べる範囲、page: pager の今のページで count は項目の数、panelOpen: panel が開いているか、panelDismiss: 利用者が閉じたときに false を書いて onDismiss を実行するか（bound は bind があるか）、drawerWidth: 窓の幅 windowWidth のときの引き出しの幅）と、めくって止まったページを書くか（settle: settled が止まったページ、bound は bind があるか。書く番号か、書かないなら null で、null なら Store も onChange も動かない）と、入力を受け付けるか（edit: current が今の表示、input が入力。書き込む文字列か、書かないなら null。null なら Store も onChange も動かない）、打たれた入力の扱い（accept: composing は変換中か。write は書く文字列、revert は表示を戻す先で、どちらも null なら何もしない）、bind の値が変わったときに表示を合わせるか（syncsDisplay: shown は今の表示、value は新しい値、composing は変換中か、outside はその欄の入力・onChange 以外のアクションが書いたか）。issues は報告（bind の場所を props.bind として渡す）",
+  "description": "入力系コンポーネントが Store の値をどう読むか（text: textField が表示する文字列、isOn: toggle の状態、selected: picker の選んでいる選択肢の添字で options は選択肢の value の並び、select: picker で index を選んだときに書く値（書かないなら expected の代わりに written: false。null を書くのと区別する）、date: datePicker が選んでいる日付（YYYY-MM-DD。無ければ null）、pickDate: datePicker で picked が選ばれたときに書く文字列（min・max に収める。今の値と同じなら null）、display: datePicker が value の日を出す文字列（format・locale は props と同じ。読めない format は報告して YYYY-MM-DD）、opening: datePicker を開くときの日と選べる範囲、page: pager の今のページで count は項目の数、panelOpen: panel が開いているか、panelDismiss: 利用者が閉じたときに false を書いて onDismiss を実行するか（bound は bind があるか）、drawerWidth: 窓の幅 windowWidth のときの引き出しの幅）と、めくって止まったページを書くか（settle: settled が止まったページ、bound は bind があるか。書く番号か、書かないなら null で、null なら Store も onChange も動かない）と、入力を受け付けるか（edit: current が今の表示、input が入力。書き込む文字列か、書かないなら null。null なら Store も onChange も動かない）、打たれた入力の扱い（accept: composing は変換中か。write は書く文字列、revert は表示を戻す先で、どちらも null なら何もしない）、bind の値が変わったときに表示を合わせるか（syncsDisplay: shown は今の表示、value は新しい値、composing は変換中か、outside はその欄の入力・onChange 以外のアクションが書いたか）、表示を置き換えるときのカーソル（caret: caret は shown の中の位置、value は新しい表示。位置は UTF-16 で数える）。issues は報告（bind の場所を props.bind として渡す）",
   "cases": [
     {
       "name": "text: a string as it is",
@@ -1815,6 +1815,198 @@
       "composing": true,
       "outside": false,
       "expected": false
+    },
+    {
+      "name": "caret: rejected letter in the middle goes back to where it was",
+      "fn": "caret",
+      "caret": 3,
+      "shown": "12x34",
+      "value": "1234",
+      "expected": 2
+    },
+    {
+      "name": "caret: rejected letter at the end stays at the end",
+      "fn": "caret",
+      "caret": 5,
+      "shown": "1234x",
+      "value": "1234",
+      "expected": 4
+    },
+    {
+      "name": "caret: rejected letter at the start stays at the start",
+      "fn": "caret",
+      "caret": 1,
+      "shown": "x1234",
+      "value": "1234",
+      "expected": 0
+    },
+    {
+      "name": "caret: a hyphen added before the caret",
+      "fn": "caret",
+      "caret": 4,
+      "shown": "1234567",
+      "value": "123-4567",
+      "expected": 5
+    },
+    {
+      "name": "caret: a hyphen moved further back",
+      "fn": "caret",
+      "caret": 3,
+      "shown": "129-34567",
+      "value": "1293-4567",
+      "expected": 3
+    },
+    {
+      "name": "caret: regrouped digits keep the letters before the caret",
+      "fn": "caret",
+      "caret": 3,
+      "shown": "12934-5678",
+      "value": "1293-45678",
+      "expected": 3
+    },
+    {
+      "name": "caret: upper case keeps the place",
+      "fn": "caret",
+      "caret": 2,
+      "shown": "abc",
+      "value": "ABC",
+      "expected": 2
+    },
+    {
+      "name": "caret: half width keeps the place",
+      "fn": "caret",
+      "caret": 2,
+      "shown": "０９０",
+      "value": "090",
+      "expected": 2
+    },
+    {
+      "name": "caret: emptied",
+      "fn": "caret",
+      "caret": 2,
+      "shown": "こんにちは",
+      "value": "",
+      "expected": 0
+    },
+    {
+      "name": "caret: another text goes to the end",
+      "fn": "caret",
+      "caret": 2,
+      "shown": "東京都",
+      "value": "大阪府大阪市",
+      "expected": 6
+    },
+    {
+      "name": "caret: another text at the end goes to the end",
+      "fn": "caret",
+      "caret": 3,
+      "shown": "東京都",
+      "value": "大阪府大阪市",
+      "expected": 6
+    },
+    {
+      "name": "caret: emoji before the caret counts as two",
+      "fn": "caret",
+      "caret": 3,
+      "shown": "🙂x🙂",
+      "value": "🙂🙂",
+      "expected": 2
+    },
+    {
+      "name": "caret: NFD letters are not split",
+      "fn": "caret",
+      "caret": 3,
+      "shown": "がx",
+      "value": "が",
+      "expected": 2
+    },
+    {
+      "name": "caret: NFC and NFD are different letters",
+      "fn": "caret",
+      "caret": 1,
+      "shown": "がx",
+      "value": "がx",
+      "expected": 2
+    },
+    {
+      "name": "caret: variation selector",
+      "fn": "caret",
+      "caret": 3,
+      "shown": "❤️x赤",
+      "value": "❤️赤",
+      "expected": 2
+    },
+    {
+      "name": "caret: empty display",
+      "fn": "caret",
+      "caret": 0,
+      "shown": "",
+      "value": "123",
+      "expected": 3
+    },
+    {
+      "name": "caret: caret past the end is the end",
+      "fn": "caret",
+      "caret": 9,
+      "shown": "12",
+      "value": "123",
+      "expected": 3
+    },
+    {
+      "name": "caret: caret before the start is the start",
+      "fn": "caret",
+      "caret": -1,
+      "shown": "12",
+      "value": "12",
+      "expected": 0
+    },
+    {
+      "name": "caret: phone digits typed just before a hyphen",
+      "fn": "caret",
+      "caret": 4,
+      "shown": "0905-1234-567",
+      "value": "090-5123-4567",
+      "expected": 5
+    },
+    {
+      "name": "caret: card digits typed just before a space",
+      "fn": "caret",
+      "caret": 5,
+      "shown": "12349 5678",
+      "value": "1234 9567 8",
+      "expected": 6
+    },
+    {
+      "name": "caret: card digits cut at the end",
+      "fn": "caret",
+      "caret": 5,
+      "shown": "12349 5678 9012",
+      "value": "1234 9567 8901",
+      "expected": 6
+    },
+    {
+      "name": "caret: full-width letters around a moved separator",
+      "fn": "caret",
+      "caret": 3,
+      "shown": "あいう-え",
+      "value": "あい-うえ",
+      "expected": 4
+    },
+    {
+      "name": "caret: erasing just after a separator that comes back",
+      "fn": "caret",
+      "caret": 4,
+      "shown": "12345678",
+      "value": "1234 5678",
+      "expected": 5
+    },
+    {
+      "name": "caret: not between surrogates",
+      "fn": "caret",
+      "caret": 1,
+      "shown": "ab",
+      "value": "🙂",
+      "expected": 2
     },
     {
       "name": "display: no format is YYYY-MM-DD",

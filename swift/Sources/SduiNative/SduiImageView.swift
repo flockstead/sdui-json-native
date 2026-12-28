@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `zoomable` の `image`（仕様 13 節）。その場でピンチ・ダブルタップで拡大し、拡大している間は指でずらせる。

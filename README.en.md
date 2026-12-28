@@ -44,7 +44,7 @@ import SduiNative
 
 SduiView(document: try SduiDocument.parse(json))
     .sduiDataFetcher(APIFetcher(api: api))     // loads "data" and "request" (the library never makes HTTP calls)
-    .sduiActionHandler(Router { route in open(route) }) // navigate, openURL, custom actions, …
+    .sduiActionHandler(Router { route in show(route) }) // navigate, openURL, custom actions, …
 ```
 
 ```kotlin
@@ -73,7 +73,7 @@ In Xcode, choose File > Add Package Dependencies… and enter the URL below, or 
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/flockstead/sdui-json-native.git", from: "0.3.0"),
+    .package(url: "https://github.com/flockstead/sdui-json-native.git", from: "0.4.0"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [.product(name: "SduiNative", package: "sdui-json-native")]),
@@ -86,7 +86,7 @@ Requires iOS 16 or macOS 13 and later. Automated tests run on iOS 27. iOS 16 and
 
 ```kotlin
 dependencies {
-    implementation("io.github.ryusei1026:sdui-json-native-compose:0.3.0")
+    implementation("io.github.ryusei1026:sdui-json-native-compose:0.4.0")
 }
 ```
 
@@ -115,11 +115,12 @@ Only the getting started guide is in English so far.
 | --- | --- |
 | [Getting started](docs/guide/getting-started.en.md) | Add the library and draw the first screen |
 | [One complete screen](docs/guide/complete-example.md) | Copy-paste code with data, actions, images and a theme |
+| [A small app with two screens](docs/guide/small-app.md) (in Japanese) | Copy-paste code with a list, a detail screen, a custom component and a theme |
 | [Writing screens](docs/guide/writing-screens.md) | A tutorial for the JSON format |
 | [What your app provides](docs/guide/app-responsibilities.md) | Caching, authentication, themes, localization, navigation |
 | [Adding to an existing app](docs/guide/coexistence.md) | UIKit, Fragments, one screen at a time |
 | [Custom components](docs/guide/custom-components.md) | Use your native components from JSON |
-| [Checking screens](docs/guide/check-screens.md) | Find mistakes before publishing |
+| [Checking screens](docs/guide/check-screens.md) | Find mistakes before publishing, and write unit tests for screens in JSON |
 | [Composing with AI](docs/guide/ai-compose.md) | Set up the MCP server |
 | [Specification](docs/spec/schema-v1.md) | The full reference. The JSON Schema is [`schema/sdui.schema.json`](schema/sdui.schema.json) |
 | [Changelog](CHANGELOG.md) | Changes in each version |

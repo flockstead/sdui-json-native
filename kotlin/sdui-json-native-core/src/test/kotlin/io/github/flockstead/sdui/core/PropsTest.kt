@@ -1,6 +1,8 @@
 package io.github.flockstead.sdui.core
 
 import io.github.flockstead.sdui.core.component.SduiProps
+import io.github.flockstead.sdui.core.component.choice
+import io.github.flockstead.sdui.core.style.PropReader
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -14,7 +16,7 @@ class PropsTest {
         assertTrue(files.isNotEmpty(), "props tables are missing")
         var total = 0
         for (file in files) {
-            val cases = Samples.load(file)["cases"]?.arrayValue ?: fail("${file.name}: cases are missing")
+            val cases = Samples.rows(file)
             for (c in cases) {
                 total += 1
                 val name = "${file.name}: ${c["name"]?.stringValue}"
@@ -39,6 +41,18 @@ class PropsTest {
         val issues = mutableListOf<SduiIssue>()
         SduiProps(emptyMap(), "body.props", reporter = { issues += it }).report("rating", "expected 1 to 5 stars")
         assertEquals(listOf("invalidProp@body.props.rating"), issues.map { it.key })
+    }
+
+    /** 書かれていないキーのために、報告の文（候補の一覧）を作らない（ノードごと・キーごとに呼ぶので、描き直しが遅くなる）。 */
+    @Test
+    fun choiceDoesNotListNamesForAMissingKey() {
+        var named = 0
+        val reader = PropReader(mapOf("empty" to JsonValue.Null, "fit" to JsonValue.Str("fill")), "body.props", null)
+        fun read(key: String) = reader.choice(key, listOf("fit", "fill")) { named += 1; it }
+        assertEquals(null, read("missing"))
+        assertEquals(null, read("empty"))
+        assertEquals(0, named)
+        assertEquals("fill", read("fit"))
     }
 
     /** 表の read の通りに読み、結果を表の expect と同じ形にする。 */

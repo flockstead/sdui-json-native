@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `list`・`grid`・`pager` の項目を、`items`・`key` の値が変わらない間使い回すこと（仕様 14.1 節）。
 final class ListEntryCacheTests: XCTestCase {

@@ -3,10 +3,8 @@
 // 管理の API・リリース・書き出しが同じ読み方をするように、ここで読む。
 
 import { normalizeLocale } from "./locale.ts";
+import { SCREEN_NAME } from "./names.ts";
 import { APP_ENTRY_PREFIX, COMPONENTS_ENTRY_PREFIX } from "./store.ts";
-
-/** 画面名・アプリ名・束の名前の形（api.ts の SCREEN_NAME と同じ）。 */
-const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 /** 言語の版を持てる元の札の種類。 */
 export type LocaleBaseKind = "screen" | "app" | "components";
@@ -28,7 +26,7 @@ export function parseLocaleBase(base: string): { kind: LocaleBaseKind; target: s
     : base.startsWith(COMPONENTS_ENTRY_PREFIX)
       ? ["components", base.slice(COMPONENTS_ENTRY_PREFIX.length)]
       : ["screen", base];
-  return NAME.test(target) ? { kind, target } : null;
+  return SCREEN_NAME.test(target) ? { kind, target } : null;
 }
 
 /**

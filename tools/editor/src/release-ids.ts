@@ -8,7 +8,7 @@
 // 部品は画面の components と部品の束（library）から展開する（画面のテストの実行器と同じ screen-doc.ts）。部品の中のノードは、
 // 画面の JSON に場所が無いので、いちばん外の部品を使うノードの場所で知らせる。読めない画面は見ない（ほかの検査が知らせる）。
 
-import type { Json } from "./json.ts";
+import { escapeToken, type Json } from "./json.ts";
 import { parseScreenDocument, type ScreenNode } from "./screen-doc.ts";
 
 export interface IdIssue {
@@ -20,8 +20,6 @@ export interface IdIssue {
 
 /** 木をたどる深さの上限（壊れた入力でも止まる。実行器の NodeIndex と同じ桁）。 */
 const MAX_DEPTH = 512;
-
-const pointerKey = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");
 
 interface Named {
   id: string;
@@ -59,7 +57,7 @@ export function checkIds(document: Json, library: Json | null = null): IdIssue[]
     const childRaw = (suffix: string) => (isUse || raw === null ? null : `${raw}${suffix}`);
     const childInComponent = inComponent || isUse;
     node.children.forEach((child, i) => visit(child, childRaw(`/children/${i}`), here, inner, childInComponent, depth + 1));
-    for (const [key, slot] of node.slots) visit(slot, childRaw(`/${pointerKey(key)}`), here, inner, childInComponent, depth + 1);
+    for (const [key, slot] of node.slots) visit(slot, childRaw(`/${escapeToken(key)}`), here, inner, childInComponent, depth + 1);
   };
   visit(parsed.body, bodyPath, bodyPath, [], false, 0);
   for (const action of parsed.navigation?.actions ?? []) add(action.id);

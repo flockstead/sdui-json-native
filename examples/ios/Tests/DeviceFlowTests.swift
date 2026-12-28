@@ -11,24 +11,4 @@ import XCTest
 /// シートは OS のシート（`UISheetPresentationController`）が状態バー・ホームの印との間を決めるので、ここでは見ない
 /// （Android の #767・#771・#778 のような、ライブラリが位置を決める崩れが iOS には無い）。
 @MainActor
-final class DeviceFlowTests: XCTestCase {
-    /// [value] が `nil` でなくなるまで（[seconds] 秒まで）待つ。
-    static func waitFor<T>(seconds: TimeInterval, _ value: () -> T?) -> T? {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline {
-            if let found = value() { return found }
-            wait(seconds: 0.05)
-        }
-        return value()
-    }
-
-    /// [condition] が真になるまで（[seconds] 秒まで）待つ。真になったか。
-    @discardableResult
-    static func waitUntil(seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
-        waitFor(seconds: seconds) { condition() ? true : nil } ?? false
-    }
-
-    static func wait(seconds: TimeInterval) {
-        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
-    }
-}
+final class DeviceFlowTests: XCTestCase {}

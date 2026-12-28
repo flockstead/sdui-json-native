@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { Json } from "../src/json.ts";
 import { createValidator } from "../src/validate.ts";
+import { isUnchosenMedia, sampleMedia } from "../src/sample-media.ts";
 
 const repo = join(import.meta.dirname, "..", "..", "..");
 const schema = JSON.parse(readFileSync(join(repo, "schema", "sdui.schema.json"), "utf8")) as Json;
@@ -63,8 +64,17 @@ test("いくつかの形のどれかの値は、直す所の誤りだけを返�
   assert.match(problems[0]?.message ?? "", /使えるキー: .*start.*end/);
   // 型だけが違う値（どの形にも合わない）は、型の誤りを残す。
   const wrongType = validate({ version: 1, body: { type: "text", props: { text: "x", padding: true } } });
-  assert.ok(wrongType.some((p) => p.path === "/body/props/padding" && /must be number/.test(p.message)), JSON.stringify(wrongType));
+  assert.ok(wrongType.some((p) => p.path === "/body/props/padding" && /true は書けない（書けるのは 数/.test(p.message)), JSON.stringify(wrongType));
   // 同じ場所・同じ文言は 1 つ。
   const keys = wrongType.map((p) => `${p.path} ${p.message}`);
   assert.equal(new Set(keys).size, keys.length);
+});
+
+test("写真・動画の URL を消すと、保存が止まらない見本の URL（まだ選んでいない）に戻る", () => {
+  for (const type of ["image", "video"]) {
+    const url = sampleMedia(type) ?? "";
+    assert.ok(isUnchosenMedia(url), type);
+    assert.deepEqual(validate({ body: { type, props: { url } } }), [], type);
+    assert.notDeepEqual(validate({ body: { type, props: { url: "" } } }), [], type);
+  }
 });

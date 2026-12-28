@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import Foundation
 import SwiftUI
 
@@ -10,7 +11,8 @@ extension SduiNodeView {
         let textStyle = SduiTextStyle.resolve(props, location: propsLocation, theme: context.theme, report: context.report)
         let value = field.bind.map { context.model.store.value(at: $0) } ?? .null
         let store = context.model.store
-        SduiTextFieldView(
+        SduiTextFieldView(input: SduiTextInput(
+            name: inputName(props),
             field: field,
             current: SduiComponent.TextField.text(of: value, location: "\(propsLocation).bind", report: context.report),
             latest: {
@@ -19,44 +21,47 @@ extension SduiNodeView {
             },
             textStyle: textStyle,
             // template の中の欄は、どの項目も同じ id なので id では選ばない（外すときだけ見る。仕様 9 節）。
-            focus: SduiFocusSlot(id: itemKeys.isEmpty ? node.id : nil, targets: context.model.focusTargets),
+            focus: SduiFocusSlot(id: itemKeys.isEmpty ? node.id : nil, scopedId: node.scopedId, targets: context.model.focusTargets),
             commit: { write(.string($0), to: field.bind, propsLocation: propsLocation) },
             submit: { fire("onSubmit") },
+            submits: hasEvent("onSubmit"),
             blur: { fire("onBlur") },
             origin: SduiInputOrigin(model: context.model, key: gateKey("onChange"), bind: field.bind)
-        )
+        ))
     }
 
     /// オン・オフの切り替え。
     @ViewBuilder
-    func toggleContent(_ toggle: SduiComponent.Toggle, props: [String: JsonValue], propsLocation: String) -> some View {
+    func toggleContent(_ toggle: SduiComponent.Toggle, props: [String: JsonValue], propsLocation: String, hugs: SduiHugWidth) -> some View {
         let textStyle = SduiTextStyle.resolve(props, location: propsLocation, theme: context.theme, report: context.report)
-        let value = toggle.bind.map { context.model.store.value(at: $0) } ?? .null
-        let store = context.model.store
-        SduiToggleView(
-            toggle: toggle,
-            isOn: SduiComponent.Toggle.isOn(of: value, location: "\(propsLocation).bind", report: context.report),
-            latest: {
-                SduiComponent.Toggle.isOn(of: toggle.bind.map { store.value(at: $0) } ?? .null, location: "", report: nil)
-            },
-            textStyle: textStyle,
-            commit: { write(.bool($0), to: toggle.bind, propsLocation: propsLocation) }
-        )
+        boundInput(bind: toggle.bind, showsValue: toggle.showsValue, props: props, propsLocation: propsLocation) { input in
+            SduiToggleView(
+                name: inputName(props),
+                toggle: toggle,
+                isOn: SduiComponent.Toggle.isOn(of: input.current, location: input.at, report: context.report),
+                latest: { SduiComponent.Toggle.isOn(of: input.latest(), location: "", report: nil) },
+                textStyle: textStyle,
+                commit: { input.commit(.bool($0)) }
+            )
+        }
+        .modifier(hugs)
     }
 
     /// 日付・時刻を選ぶ欄。
     @ViewBuilder
-    func datePickerContent(_ picker: SduiComponent.DatePicker, props: [String: JsonValue], propsLocation: String) -> some View {
+    func datePickerContent(_ picker: SduiComponent.DatePicker, props: [String: JsonValue], propsLocation: String, hugs: SduiHugWidth) -> some View {
         let textStyle = SduiTextStyle.resolve(props, location: propsLocation, theme: context.theme, report: context.report)
-        let value = picker.bind.map { context.model.store.value(at: $0) } ?? .null
-        let store = context.model.store
-        SduiDatePickerView(
-            picker: picker,
-            date: SduiComponent.DatePicker.date(of: value, location: "\(propsLocation).bind", report: context.report),
-            latest: { picker.bind.map { store.value(at: $0) } ?? .null },
-            textStyle: textStyle,
-            commit: { write(.string($0), to: picker.bind, propsLocation: propsLocation) }
-        )
+        boundInput(bind: picker.bind, showsValue: picker.showsValue, props: props, propsLocation: propsLocation) { input in
+            SduiDatePickerView(
+                name: inputName(props),
+                picker: picker,
+                date: SduiComponent.DatePicker.date(of: input.current, location: input.at, report: context.report),
+                latest: input.latest,
+                textStyle: textStyle,
+                commit: { input.commit(.string($0)) }
+            )
+        }
+        .modifier(hugs)
         // 中の文字の切れを、配置の検査ではこのノードに残す。
         .environment(\.sduiLayoutOwner, SduiLayoutOwner(location: location, itemKeys: itemKeys))
     }
@@ -76,43 +81,39 @@ extension SduiNodeView {
 
     /// スライダー。動かしている間は書くだけで、指を離したときに onChange を実行する。
     @ViewBuilder
-    func sliderContent(_ slider: SduiComponent.Slider, propsLocation: String) -> some View {
-        let value = slider.bind.map { context.model.store.value(at: $0) } ?? .null
-        let store = context.model.store
-        let at = "\(propsLocation).bind"
-        SduiSliderView(
-            slider: slider,
-            shown: slider.isRange
-                ? slider.bounds(of: value, location: at, report: context.report)
-                : slider.min...slider.value(of: value, location: at, report: context.report),
-            latest: { slider.bind.map { store.value(at: $0) } ?? .null },
-            // 動かしている間は書くだけで、onChange は指を離したときに実行する（仕様 13.1 節）。
-            write: { value in
-                guard let path = slider.bind else { return }
-                context.model.commitInput(
-                    value, to: path, onChange: nil, at: location, gateKey: "", propsLocation: propsLocation, locals: locals,
-                    runner: context.runner, report: context.report
-                )
-            },
-            finish: { fire("onChange") }
-        )
+    func sliderContent(_ slider: SduiComponent.Slider, props: [String: JsonValue], propsLocation: String) -> some View {
+        boundInput(bind: slider.bind, showsValue: slider.showsValue, props: props, propsLocation: propsLocation) { input in
+            SduiSliderView(
+                name: inputName(props),
+                slider: slider,
+                shown: slider.isRange
+                    ? slider.bounds(of: input.current, location: input.at, report: context.report)
+                    : slider.min...slider.value(of: input.current, location: input.at, report: context.report),
+                latest: input.latest,
+                write: input.move,
+                finish: input.finish,
+                release: input.release
+            )
+        }
     }
 
     /// 選択肢から 1 つ選ぶ欄。
     @ViewBuilder
-    func pickerContent(_ picker: SduiComponent.Picker, props: [String: JsonValue], propsLocation: String) -> some View {
+    func pickerContent(_ picker: SduiComponent.Picker, props: [String: JsonValue], propsLocation: String, hugs: SduiHugWidth) -> some View {
         let textStyle = SduiTextStyle.resolve(props, location: propsLocation, theme: context.theme, report: context.report)
-        let value = picker.bind.map { context.model.store.value(at: $0) } ?? .null
-        let store = context.model.store
-        SduiPickerView(
-            picker: picker,
-            selected: SduiComponent.Picker.selectedIndex(
-                of: value, options: picker.options, location: "\(propsLocation).bind", report: context.report
-            ),
-            latest: { picker.bind.map { store.value(at: $0) } ?? .null },
-            textStyle: textStyle,
-            commit: { write($0, to: picker.bind, propsLocation: propsLocation) }
-        )
+        boundInput(bind: picker.bind, showsValue: picker.showsValue, props: props, propsLocation: propsLocation) { input in
+            SduiPickerView(
+                name: inputName(props),
+                picker: picker,
+                selected: SduiComponent.Picker.selectedIndex(
+                    of: input.current, options: picker.options, location: input.at, report: context.report
+                ),
+                latest: input.latest,
+                textStyle: textStyle,
+                commit: input.commit
+            )
+        }
+        .modifier(hugs)
         // 中の文字の切れを、配置の検査ではこのノードに残す。
         .environment(\.sduiLayoutOwner, SduiLayoutOwner(location: location, itemKeys: itemKeys))
     }
@@ -142,12 +143,17 @@ extension SduiNodeView {
         )
     }
 
+    /// 入力の読み上げの名前（評価済みの `props` の `accessibilityLabel`）。無ければ `nil`。読めない値の報告は、ノードの側で出す。
+    private func inputName(_ props: [String: JsonValue]) -> String? {
+        SduiAccessibility.resolve(props, location: "", report: nil).applied(toType: node.type).label
+    }
+
     /// 入力を `bind` に書き、その後で `onChange` を実行する（仕様 13.1 節）。
     func write(_ value: JsonValue, to path: JsonPath?, propsLocation: String) {
         guard let path else { return }
         context.model.commitInput(
             value, to: path, onChange: node.events["onChange"], at: location, gateKey: gateKey("onChange"),
-            propsLocation: propsLocation, locals: locals, runner: context.runner, report: context.report
+            propsLocation: propsLocation, locals: context.starting(locals), runner: context.runner, report: context.report
         )
     }
 }

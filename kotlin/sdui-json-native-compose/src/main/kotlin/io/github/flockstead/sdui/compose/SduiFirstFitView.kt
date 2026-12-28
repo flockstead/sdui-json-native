@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import io.github.flockstead.sdui.core.component.SduiAxis
+import kotlin.math.ceil
 
 /**
  * 大きさを測るためだけに組み立てた写しの中か（[SduiFirstFitView]）。写しは置かない（描かない・読み上げない・押せない）うえ、
@@ -55,7 +56,20 @@ internal fun SduiFirstFitView(axis: SduiAxis, candidates: List<Int>, measures: B
                 val measured = subcompose("measure:$index") { MeasureOnly(axis) { content(index) } }.map { it.measure(unlimited) }
                 (measured.maxOfOrNull { if (horizontal) it.width else it.height } ?: 0) <= limit
             } ?: last
-            val placeables = subcompose("draw:$chosen") { key(chosen) { content(chosen) } }.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+            val loose = constraints.copy(minWidth = 0, minHeight = 0)
+            val placeables = subcompose("draw:$chosen") { key(chosen) { content(chosen) } }.map { child ->
+                // 残りを分け合う子（column の中の scroll など）は、1 つだけなので残りを全部取る（上限の無い所では中身の大きさ）。
+                // 上限（maxHeight など）のある子は、上限までの大きさを自分で決める。
+                val shares = (child.parentData as? HuggingChild)?.let { it.weighted && !it.capped } == true
+                child.measure(
+                    when {
+                        !shares -> loose
+                        horizontal && constraints.hasBoundedHeight -> loose.copy(minHeight = constraints.maxHeight)
+                        !horizontal && constraints.hasBoundedWidth -> loose.copy(minWidth = constraints.maxWidth)
+                        else -> loose
+                    },
+                )
+            }
             val width = (placeables.maxOfOrNull { it.width } ?: 0).coerceIn(constraints.minWidth, constraints.maxWidth)
             val height = (placeables.maxOfOrNull { it.height } ?: 0).coerceIn(constraints.minHeight, constraints.maxHeight)
             layout(width, height) { placeables.forEach { it.placeRelative(0, 0) } }
@@ -82,11 +96,11 @@ private fun MeasureOnly(axis: SduiAxis, content: @Composable () -> Unit) {
 
 /** [SduiFitLinear] の子に渡す並べ方。残りを分け合う子に [huggingWeight] の印を付ける（主軸に上限が無くても、分け合う子として扱う）。 */
 internal fun fitLinearSlot(axis: SduiAxis, overflow: Alignment): SduiChildSlot =
-    SduiChildSlot(Modifier.huggingWeight(), axis, overflow, inRow = axis == SduiAxis.HORIZONTAL)
+    SduiChildSlot(SduiMainShare.InHugging, axis, overflow, inRow = axis == SduiAxis.HORIZONTAL)
 
 /**
- * 測るだけの写しの中の、主軸に上限の無い `column` / `row`。残りを分け合う子は、描くときに同じ長さになるので、いちばん長い子の長さを
- * 分け合う子の数だけ取る（どの子も中身が切れずに入る長さ。SwiftUI の `SduiLinearLayout` の `sharesEvenly` と同じ）。
+ * 測るだけの写しの中の、主軸に上限の無い `column` / `row`。残りを分け合う子は、描くときに `weight` の比の長さになるので、
+ * 比 1 つ分がいちばん長い子の 1 つ分 × 比の合計を取る（同じ比なら、いちばん長い子の長さ × 分け合う子の数。どの子も中身が切れずに入る長さ。SwiftUI の `SduiLinearLayout` の `sharesEvenly` と同じ）。
  */
 @Composable
 internal fun SduiFitLinear(modifier: Modifier, axis: SduiAxis, spacing: Dp, content: @Composable () -> Unit) {
@@ -94,17 +108,28 @@ internal fun SduiFitLinear(modifier: Modifier, axis: SduiAxis, spacing: Dp, cont
     Layout(content, modifier) { measurables, constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val placeables = measurables.map { it.measure(loose) }
-        val shares = measurables.map { (it.parentData as? HuggingChild)?.weighted == true }
+        val weights = measurables.map { (it.parentData as? HuggingChild)?.takeIf { mark -> mark.weighted }?.weight }
         val lengths = placeables.map { if (horizontal) it.width else it.height }
-        val longest = lengths.filterIndexed { index, _ -> shares[index] }.maxOrNull() ?: 0
+        val sharing = fitShare(lengths, weights)
         val gaps = spacing.roundToPx() * (placeables.size - 1).coerceAtLeast(0)
         // Compose の大きさの上限を超える長さは、上限に収める（どのみち入らない）。
-        val total = lengths.filterIndexed { index, _ -> !shares[index] }.sumOf { it.toLong() } + longest.toLong() * shares.count { it } + gaps
+        val total = lengths.filterIndexed { index, _ -> weights[index] == null }.sumOf { it.toLong() } + sharing + gaps
         val main = total.coerceAtMost(MAX_LENGTH).toInt()
         val cross = placeables.maxOfOrNull { if (horizontal) it.height else it.width } ?: 0
         layout(constraints.constrainWidth(if (horizontal) main else cross), constraints.constrainHeight(if (horizontal) cross else main)) {}
     }
 }
+
+/** 残りを分け合う子（[weights] が `null` でない）が、どれも中身の長さ（[lengths]）まで取れる長さの合計（px。端数は切り上げ）。 */
+private fun fitShare(lengths: List<Int>, weights: List<Float?>): Long {
+    val total = weights.sumOf { (it ?: 0f).toDouble() }
+    return weights.withIndex().maxOfOrNull { (index, weight) ->
+        if (weight == null) 0L else ceil(lengths[index] * total / weight - ROUNDING_SLACK).toLong()
+    } ?: 0L
+}
+
+/** 割り算の誤差で 1 px 切り上がるのを防ぐ許し（px）。 */
+private const val ROUNDING_SLACK = 0.001
 
 /** 測る長さの上限（px）。Compose の `Constraints` で表せる範囲に収める。 */
 private const val MAX_LENGTH = 1L shl 17

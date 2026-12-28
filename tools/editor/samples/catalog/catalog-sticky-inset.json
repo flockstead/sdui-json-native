@@ -90,7 +90,8 @@
                 "type": "column",
                 "props": {
                   "width": "fill",
-                  "alignment": "center"
+                  "alignment": "center",
+                  "accessibilitySelected": "${state.inset.section == 'coffee' || state.inset.section == null}"
                 },
                 "onTap": {
                   "type": "scrollTo",
@@ -126,7 +127,8 @@
                 "type": "column",
                 "props": {
                   "width": "fill",
-                  "alignment": "center"
+                  "alignment": "center",
+                  "accessibilitySelected": "${state.inset.section == 'tea'}"
                 },
                 "onTap": {
                   "type": "scrollTo",
@@ -162,7 +164,8 @@
                 "type": "column",
                 "props": {
                   "width": "fill",
-                  "alignment": "center"
+                  "alignment": "center",
+                  "accessibilitySelected": "${state.inset.section == 'bake'}"
                 },
                 "onTap": {
                   "type": "scrollTo",

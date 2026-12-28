@@ -27,6 +27,12 @@ export function edgeLinesOf(style: SnapshotStyle): EdgeLines | null {
   return out.top === undefined && out.bottom === undefined ? null : out;
 }
 
+/** 上・下の線を除いた箱。線は枠の外の divider にするので、枠に重ねる層の位置と高さは、線の内側で測る。 */
+export function insideEdges(box: SnapshotBox, edges: EdgeLines): SnapshotBox {
+  const top = edges.top?.width ?? 0;
+  return { ...box, y: box.y + top, height: Math.max(0, box.height - top - (edges.bottom?.width ?? 0)) };
+}
+
 /**
  * `frame` を縦に積む包みに入れ、上・下に divider（横いっぱいの線）を置いた包みを返す。包みは枠の大きさの決め方・置き方を引き継ぎ、
  * 枠は包みの幅いっぱい（高さは中身なり。高さを決めた枠は線の分を引いた高さ）にする。枠の余白には線の太さを含めない（呼ぶ側）。

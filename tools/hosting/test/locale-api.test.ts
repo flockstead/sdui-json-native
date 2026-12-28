@@ -1,37 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EMPTY_TABLE, withTranslation } from "../../editor/src/translate.ts";
-import { createApi } from "../src/api.ts";
 import { exportFiles, exportDump } from "../src/export.ts";
-import { Store } from "../src/store.ts";
-import { createTestDatabase } from "./sqlite-d1.ts";
+import { testApi } from "./test-api.ts";
 
-const ORIGIN = "https://hosting.example";
 const doc = (text: string) => JSON.stringify({ body: { type: "text", props: { text } } });
 const JA = doc("こんにちは");
 const EN = doc("Hello");
 const ZH = doc("你好");
 
 function setup(baseLocale: string | null = null) {
-  const db = createTestDatabase();
-  const store = new Store(db);
-  let seed = 0;
-  const api = createApi({
-    store,
-    authenticate: async (request) => {
-      const user = request.headers.get("X-Test-User");
-      return user ? { ok: true, email: user } : { ok: false, reason: "なし" };
-    },
-    now: () => Date.UTC(2026, 11, 19),
-    randomBytes: (length) => new Uint8Array(length).fill(++seed),
-    baseLocale,
-  });
-  const call = (method: string, path: string, init: { body?: string; headers?: Record<string, string>; admin?: boolean } = {}) => {
-    const headers: Record<string, string> = { ...init.headers };
-    if (init.admin !== false) headers["X-Test-User"] = "me@example.com";
-    if (init.body !== undefined) headers["Content-Type"] = "application/json";
-    return api(new Request(`${ORIGIN}${path}`, { method, headers, body: init.body }));
-  };
+  const { store, call } = testApi({ now: () => Date.UTC(2026, 11, 19), baseLocale });
   const put = async (path: string, text: string): Promise<string> => {
     const draft = await call("PUT", `${path}/draft`, { body: text });
     assert.equal(draft.status, 200, await draft.clone().text());
@@ -41,7 +20,7 @@ function setup(baseLocale: string | null = null) {
     return draftHash;
   };
   const read = async (path: string, headers: Record<string, string> = {}) => {
-    const response = await call("GET", path, { headers, admin: false });
+    const response = await call("GET", path, { headers, user: null });
     return { status: response.status, text: response.status === 200 ? ((await response.json()) as { body: { props: { text: string } } }).body.props.text : null, headers: response.headers };
   };
   return { call, put, read, store };
@@ -105,7 +84,7 @@ test("manifest は公開中の言語の版を locales に出す", async () => {
   await put("/v1/admin/screens/news", JA);
   await put("/v1/admin/locales/home@en", EN);
   await put("/v1/admin/locales/home@zh-Hant", ZH);
-  const manifest = (await (await call("GET", "/v1/manifest", { admin: false })).json()) as { screens: Record<string, { locales?: string[] }> };
+  const manifest = (await (await call("GET", "/v1/manifest", { user: null })).json()) as { screens: Record<string, { locales?: string[] }> };
   assert.deepEqual(manifest.screens.home?.locales, ["en", "zh-Hant"]);
   assert.equal(manifest.screens.news?.locales, undefined);
   assert.equal(Object.keys(manifest.screens).length, 2);
@@ -165,7 +144,7 @@ test("アプリの骨格と部品の束も言語の版を持ち、同じ決め�
   await put("/v1/admin/locales/_components.shop@en", library("Cart"));
 
   const get = async (path: string, language: string) => {
-    const response = await call("GET", path, { headers: { "Accept-Language": language }, admin: false });
+    const response = await call("GET", path, { headers: { "Accept-Language": language }, user: null });
     assert.equal(response.status, 200);
     return { body: (await response.json()) as { tabs?: Array<{ label: string }>; components?: { card: { body: { props: { text: string } } } } }, language: response.headers.get("Content-Language") };
   };
@@ -176,7 +155,7 @@ test("アプリの骨格と部品の束も言語の版を持ち、同じ決め�
   assert.equal((await get("/v1/components/shop", "en")).body.components?.card.body.props.text, "Cart");
   assert.equal((await get("/v1/components/shop", "fr")).body.components?.card.body.props.text, "カート か\u3099");
 
-  const manifest = (await (await call("GET", "/v1/manifest", { admin: false })).json()) as { apps: Record<string, { locales?: string[] }>; components: Record<string, { locales?: string[] }> };
+  const manifest = (await (await call("GET", "/v1/manifest", { user: null })).json()) as { apps: Record<string, { locales?: string[] }>; components: Record<string, { locales?: string[] }> };
   assert.deepEqual(manifest.apps.shop?.locales, ["en"]);
   assert.deepEqual(manifest.components.shop?.locales, ["en"]);
 
@@ -212,8 +191,8 @@ test("訳の表は下書きだけを持ち、配らず、書き出しに入る",
     assert.equal((await call("PUT", "/v1/admin/translations/fr/draft", { body: bad })).status, 422, bad);
   }
   // 配信の API・manifest には出ない。
-  assert.equal((await call("GET", "/v1/screens/_translations.en", { admin: false })).status, 404);
-  const manifest = await (await call("GET", "/v1/manifest", { admin: false })).text();
+  assert.equal((await call("GET", "/v1/screens/_translations.en", { user: null })).status, 404);
+  const manifest = await (await call("GET", "/v1/manifest", { user: null })).text();
   assert.doesNotMatch(manifest, /translations/);
 
   const files = exportFiles(await exportDump(store));
@@ -227,6 +206,8 @@ test("エディタが作る訳の表は、場合によって変わる文の一�
   assert.match(JSON.stringify(table), /"shape":/);
   const saved = await call("PUT", "/v1/admin/translations/en/draft", { body: JSON.stringify(table), headers: { "If-None-Match": "*" } });
   assert.equal(saved.status, 200, await saved.clone().text());
-  const bad = '{"version": 1, "entries": {"home": {"/x#0": {"source": "a", "text": "b", "shape": 1}}}}';
-  assert.equal((await call("PUT", "/v1/admin/translations/fr/draft", { body: bad })).status, 422);
+  for (const [extra, status] of [['"shape": 1', 422], ['"copied": false', 422], ['"copied": true', 200]] as const) {
+    const body = `{"version": 1, "entries": {"home": {"/x#0": {"source": "a", "text": "b", ${extra}}}}}`;
+    assert.equal((await call("PUT", "/v1/admin/translations/fr/draft", { body })).status, status, extra);
+  }
 });

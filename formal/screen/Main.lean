@@ -70,14 +70,14 @@ def effectJson : Effect → Json
   | .writeCache _ => "writeCache"
 
 def eventJson : Event → Json
-  | .start => "start" | .stop => "stop" | .refresh => "refresh"
+  | .start => "start" | .stop => "stop" | .refresh => "refresh" | .touched => "touched" | .fingerDown => "fingerDown"
   | .cacheLoaded none => Json.mkObj [("cacheLoaded", .null)]
   | .cacheLoaded (some c) => Json.mkObj [("cacheLoaded", Json.mkObj [("document", docJson c.doc), ("age", .num (JsonNumber.fromInt c.age))])]
   | .succeeded i d => Json.mkObj [("succeeded", .num i), ("document", docJson d)]
   | .failed i e => Json.mkObj [("failed", .num i), ("message", .str (errMessage e)), ("data", errData e)]
 
 def eventName : Event → String
-  | .start => "start" | .stop => "stop" | .refresh => "refresh"
+  | .start => "start" | .stop => "stop" | .refresh => "refresh" | .touched => "touch" | .fingerDown => "finger"
   | .cacheLoaded none => "miss" | .cacheLoaded (some _) => "cache"
   | .succeeded i _ => s!"ok{i}" | .failed i _ => s!"ng{i}"
 
@@ -94,6 +94,7 @@ def genEvent (s : State) (counter : Nat) (maxAge : Option Int) : Gen Event := do
     let m := maxAge.getD 60
     let age : Int ← pick [-1, 0, 1, m - 1, m, m + 1, 30]
     return .cacheLoaded (some { doc := 100 + counter, age })
+  if s.document.isSome && (← chance 5) then return (if ← chance 2 then .touched else .fingerDown)
   if r < 3 then return .start
   if r < 5 then return .stop
   if r < 8 then return .refresh

@@ -4,8 +4,8 @@
 // ほとんど重なる流れの子のうち、後の方（後がはっきり大きい横に送る列なら先の方）を absolute とみなし、grid の枠に重ねる（位置は描いた位置で決める。html-import.ts の overlay）。
 import type { SnapshotBox } from "./html-snapshot-types.ts";
 import { scrollRow } from "./html-bleed-scroll.ts";
+import { MAX_DEPTH, mapChildren } from "./html-walk.ts";
 
-const MAX_DEPTH = 512;
 /** 重なりとみなす割合（小さい方の箱の面積に対する、重なった面積）。 */
 const OVERLAP = 0.9;
 
@@ -31,12 +31,8 @@ export function overlapRatio(a: SnapshotBox, b: SnapshotBox): number {
 
 function visit(box: SnapshotBox, depth: number): SnapshotBox {
   if (depth > MAX_DEPTH || box.children.length === 0) return box;
-  let changed = false;
-  let children = box.children.map((child) => {
-    const next = visit(child, depth + 1);
-    if (next !== child) changed = true;
-    return next;
-  });
+  const next = mapChildren(box, (child) => visit(child, depth + 1));
+  const children = next.children;
   const display = box.style.display ?? "";
   if (display === "grid" || display === "inline-grid") {
     // 流れに残した子の番号。後の子がはっきり大きい横に送る列なら、それを流れに残し、先の小さい子を重ねる層にする
@@ -60,12 +56,9 @@ function visit(box: SnapshotBox, depth: number): SnapshotBox {
         layered.add(i);
       }
     });
-    if (layered.size > 0) {
-      changed = true;
-      children = children.map((child, i) => (layered.has(i) ? { ...child, style: { ...child.style, position: "absolute" } } : child));
-    }
+    if (layered.size > 0) return { ...box, children: children.map((child, i) => (layered.has(i) ? { ...child, style: { ...child.style, position: "absolute" } } : child)) };
   }
-  return changed ? { ...box, children } : box;
+  return next;
 }
 
 /** grid の中で、ほとんど重なる流れの子の後の方（後がはっきり大きい横に送る列なら先の方）を absolute にした木を返す（変わらなければ同じ箱）。 */

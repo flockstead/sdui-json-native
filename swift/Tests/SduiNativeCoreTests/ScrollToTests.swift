@@ -1,11 +1,10 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/layout/scroll-to.json` の表（`scrollTo` の `key` が指す先）。Kotlin 側（`ScrollToTest`）と同じ表・同じ判定。
 final class ScrollToTests: XCTestCase {
     func testScrollToTable() throws {
-        let file = Samples.root.appendingPathComponent("layout/scroll-to.json")
-        let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue)
+        let cases = try Samples.rows("layout/scroll-to.json")
         XCTAssertGreaterThanOrEqual(cases.count, 10)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"

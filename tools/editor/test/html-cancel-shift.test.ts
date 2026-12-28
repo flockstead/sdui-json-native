@@ -4,9 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import { cancelShifts, translation } from "../src/html-cancel-shift.ts";
+import { plainBody as body, plainBox as box } from "./html-page.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
 const move = (tx: number): string => `matrix(1, 0, 0, 1, ${tx}, 0)`;
 
 function fader(itemShift = -195): SnapshotBox {

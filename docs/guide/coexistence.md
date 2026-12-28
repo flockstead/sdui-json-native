@@ -26,8 +26,11 @@ Column(Modifier.verticalScroll(rememberScrollState())) {
 
 - 大きさは中身で決まります（親いっぱいには広がりません）。横いっぱいにしたいときは、ブロックのルートに `"width": "fill"` を書きます。
 - 外側が縦にスクロールするなら、ブロックの JSON に縦の `scroll`・`list`・`grid` を置かないでください。落ちはしませんが、`scroll` はスクロールせずに並べるだけになり、`list`・`grid` は見えていない項目まで全部作ります（[仕様 13 節](../spec/schema-v1.md)）。
+- Compose の `IntrinsicSize` で並べる `Row`・`Column` に、`list`・`grid`・`scroll`・`pager` のあるブロックを置くときは、大きさをアプリが決めてください（`SduiView(block, Modifier.width(200.dp))` など）。Compose は中身の自然な大きさを答えられないので 0 とみなして報告し、ほかに大きさを決めるものが無ければ見えなくなります。
 - ブロックごとに `state` を持ちます。ブロックどうしで値は共有しません。共有したい値は、アプリが `env` で渡します（読み取り専用）。
 - 画面を JSON ごと取得するなら `SduiScreenView`（[導入ガイド](getting-started.md)）を、同じように埋められます。
+- 見えている分だけ作る並び（`LazyVStack`・`List`・`LazyColumn`、使い回すセル）に何枚も並べるなら、項目ごとに変わらない ID を付けてください（`ForEach(blocks, id: \.id)`・`items(blocks, key = { it.id })`、使い回すセルの中では `.id(block.id)`・`key(block.id) { SduiView(…) }`）。付けないと、並びが動いたときに、iOS では前にそこにあった画面が出続け、Compose では `state`（入力の途中など）が初めからになるか、同じ内容の画面なら別の項目の `state` が出ます。
+- 見えている分だけ作る並びは、画面の外へ流れたブロックの `state`（入力の途中など）を捨てることがあります。OS の並びの決まりで、アプリの部品の状態も同じです。`List`・`LazyVStack` は遠くへ流して戻すと初めからになることがあり、`LazyColumn` は流して戻したときは残しますが、回転・プロセスの作り直しの後には戻しません。どのブロックの入力も必ず残したいなら、`ScrollView` と `VStack`、`Column` と `verticalScroll` に並べます。
 
 ## 画面を 1 つずつ入れる（UIKit・Fragment・Activity のアプリ）
 
@@ -47,8 +50,8 @@ Column(Modifier.verticalScroll(rememberScrollState())) {
 let sdui = SduiConfiguration(
     dataFetcher: AppFetcher(api: apiClient),
     actionHandler: AppSduiRouter(navigationController: navigationController),
-    theme: appTheme,
-    issueReporter: { issue in logger.report(issue) }
+    issueReporter: { issue in logger.report(issue) },
+    theme: appTheme
 )
 
 // 既存の UINavigationController に 1 画面として積む
@@ -78,7 +81,7 @@ class CampaignFragment : Fragment() {
 }
 ```
 
-- `state` は Fragment の ViewModelStore に置かれるので、回転や戻ったときにも残ります。iOS でプロセスの作り直しの後にも戻すには、`restorationID` を渡します（`UIHostingController` で UIKit に載せた画面で、アプリが終わらされた後に戻るかは未確認です）。
+- `state` は Fragment の ViewModelStore に置かれるので、回転や戻ったときにも残ります。iOS でプロセスの作り直しの後にも戻すには、`savedState` を渡し、アプリがシーンの保存に入れます（下の「UIKit の画面の `state` を戻す」）。
 - Android で、1 つの Fragment・Activity に `ComposeView` を 2 つ以上置くときは、それぞれに別の `id` を付けます（XML に置くか `id = R.id.…`）。付けないと、2 つ目の画面の `state` は回転で初めに戻ります（Compose の決まり）。
 - Android で、Fragment を `hide` / `show` で切り替えるアプリ（下のタブなど）では、隠した画面も動き続けます。`onHiddenChanged` で覚えた値を見て、隠れている間は `LocalSduiScreenVisibility` に `SduiScreenVisibility.HIDDEN` を渡すと、`onDisappear` が走り、データの取得・動画・カウントダウンが止まります（`replace` で入れ替えるなら要りません）。
 - 行き先が sdui-json-native の画面でもアプリの画面でも、ハンドラが `navigate` の `route` を見てアプリの画面を開きます（下の「アプリのナビゲーションで移る」）。知らない `route` は `failed` にして落とさないでください。
@@ -112,11 +115,45 @@ final class AppSduiRouter: SduiActionHandler {
 }
 ```
 
+### UIKit の画面の `state` を戻す
+
+アプリが裏で OS に終わらされ、開き直したときに、入力の途中などの `state` を戻すには、`SduiSavedState` を画面に渡します。`text` を読むと今の `state` を保存する文字列になるので、アプリがシーンの保存（`stateRestorationActivity`）に入れます。Android は何もしなくても戻ります。SwiftUI のアプリなら、代わりに `restorationID` を渡すだけで戻ります。
+
+```swift
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    private var campaignState = SduiSavedState()
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let scene = scene as? UIWindowScene else { return }
+        // 前のシーンが保存した文字列（無ければ nil）
+        campaignState = SduiSavedState(session.stateRestorationActivity?.userInfo?["campaign"] as? String)
+        let screen = SduiScreenView(request: ["screen": "campaign"], savedState: campaignState).sduiConfiguration(sdui)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UINavigationController(rootViewController: UIHostingController(rootView: screen))
+        window.makeKeyAndVisible()
+        self.window = window
+    }
+
+    func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? {
+        guard let text = campaignState.text else { return nil }
+        let activity = NSUserActivity(activityType: "com.example.app.restore") // Info.plist の NSUserActivityTypes に書く
+        activity.addUserInfoEntries(from: ["campaign": text])
+        return activity
+    }
+}
+```
+
+- 履歴に積んだ画面ごとに `SduiSavedState` を 1 つ作ります。どの画面を開いていたか（`route`・`params`）はアプリが一緒に保存し、開き直した画面に対応する文字列を渡します。
+- `text` には `state` の値がそのまま入ります。残したくない値（パスワードなど）がある画面では渡しません。
+- サーバが画面を変えて初めの `state` が変わったときは、戻さずに新しい画面の初めの値で始まります。
+- 戻すのは最初に出したドキュメントだけです。取得に失敗して `fallback` が出たときは、後から届いた画面は初めの値で始まります。
+
 ## 画面の移動とバー
 
 画面の移り方は 2 つから選べます。
 
-- **ライブラリ標準の遷移に任せる**（[仕様 1.5 節](../spec/schema-v1.md)）。`SduiNavigationHost` が `navigate`・`back` を受けて、iOS は `NavigationStack` とシート、Android は Navigation 3（`sdui-json-native-compose-navigation`）で移ります。画面のタイトル・ボタン・← と × も標準のバーに出ます。アプリは `route` ごとに画面を返すだけです。アプリのコードから移るときは、画面と一緒に渡る `SduiNavigator` を使います。開かない `route`（`canOpen` が `false`）と、最初の画面での `back`、ほかのアクションは、アプリのハンドラに届きます。
+- **ライブラリ標準の遷移に任せる**（[仕様 1.5 節](../spec/schema-v1.md)）。`SduiNavigationHost` が `navigate`・`back` を受けて、iOS は `NavigationStack` とシート、Android は Navigation 3（`sdui-json-native-compose-navigation`）で移ります。画面のタイトル・ボタン・← と × も標準のバーに出ます。写して動く例は [2 画面の小さなアプリ](small-app.md) です。アプリは `route` ごとに画面を返すだけです。アプリのコードから移るときは、画面と一緒に渡る `SduiNavigator` を使います。開かない `route`（`canOpen` が `false`）と、最初の画面での `back`、ほかのアクションは、アプリのハンドラに届きます。
 
   ```swift
   SduiNavigationHost(root: "home", canOpen: { routes.contains($0) }) { entry, navigator in
@@ -203,7 +240,7 @@ is SduiAction.Navigate -> {
   ```
 
 - ナビゲーションバー・ツールバー・タブバーはアプリのものを使います。画面ドキュメントに `navigation`（[仕様 1.4 節](../spec/schema-v1.md)）があれば、sdui-json-native の画面のタイトルと左右のボタンはそのバーに出ます。
-  - iOS: `SduiView` が自分に `navigationTitle`・`toolbar` を付けるので、`NavigationStack` の中に置くだけで標準のバーに出ます。`navigation` の無い画面には何も付けないので、アプリが外から付けたものがそのまま出ます。`navigation` のある画面はタイトルを持ちます（`title` が無ければ空のタイトル）。macOS では何も付けません。
+  - iOS: `SduiView` が自分に `navigationTitle`・`toolbar` を付けるので、`NavigationStack` の中に置くだけで標準のバーに出ます。`navigation` の無い画面にはタイトルもボタンも付けないので、アプリが外から付けたものがそのまま出ます（標準のホスト `SduiNavigationHost`・`SduiTabHost` の画面では、バーの場所だけをいつも空けます）。`navigation` のある画面はタイトルを持ちます（`title` が無ければ空のタイトル）。macOS では何も付けません。
   - Compose: 画面の中から外のバーを決める仕組みが無いので、`LocalSduiNavigationBarState` を渡さないと `navigation` は使われません（報告もしません）。`SduiNavigationBarState` を画面ごとに作って `LocalSduiNavigationBarState` で渡し、バーを描く側がその `bar` を読みます。Material 3 の TopAppBar で描くなら `sdui-json-native-compose-navigation` の `SduiTopAppBar` が使えます（左端の ← と × はアプリが履歴を見て `navigationIcon` で選びます）。バーを自分で描くなら、右のボタンは `bar.items`、左のボタンは `bar.leadingItems` を並べ、押されたら `tap(item)` を呼びます。題は、`showsTitleImage` が真なら `TitleImage()`、偽なら `bar.title` を描きます。
 
     ```kotlin
@@ -216,7 +253,7 @@ is SduiAction.Navigate -> {
   - バーのボタンを押すと、その画面の `onTap` を画面のモデルで実行します（ハンドラに届くのは中の `navigate` などのアクションです）。戻る・閉じるはアプリの履歴の操作で、アクションは実行しません。
 - `presentation`（型は `SduiPresentation`）は `push`（既定）・`modal`・`sheet`・`root` のどれかです。`sheet` は下から出るシートで、止まれる高さ（`medium`・`large`）を値に持ちます。画面の移り方（`transition`）は `push`・`modal` が持ちます。`root` はログアウトのあとにホームへ戻すときなどに使い、開いているモーダルを閉じて履歴を消します（[仕様 1.3 節](../spec/schema-v1.md)）。ログアウトの処理そのものは、その前に `custom` でアプリに頼みます（`[{ "type": "custom", "name": "logout" }, { "type": "navigate", "route": "home", "presentation": "root" }]`）。
 - 行き先の名前はサーバの JSON が決めるので、知らない名前は `failed`（報告に流れる）にして、落とさないでください。
-- 上に画面を積んで戻ったとき、下の sdui-json-native の画面の `state` はそのまま残ります（iOS はビューの状態、Compose は画面の履歴の項目ごとの ViewModel）。プロセスが作り直された後にも戻すには、iOS は履歴の項目ごとに一意な `restorationID` を渡します（`UIHostingController` で UIKit に載せた画面で戻るかは未確認です）。Compose は保存した状態から自動で戻ります。
+- 上に画面を積んで戻ったとき、下の sdui-json-native の画面の `state` はそのまま残ります（iOS はビューの状態、Compose は画面の履歴の項目ごとの ViewModel）。プロセスが作り直された後にも戻すには、iOS は、SwiftUI のアプリなら履歴の項目ごとに一意な `restorationID` を、`UIHostingController` で UIKit に載せた画面なら履歴の項目ごとの `savedState` を渡します（上の「UIKit の画面の `state` を戻す」）。Compose は保存した状態から自動で戻ります。
 
 ## sdui-json-native の中にアプリの部品を出す
 

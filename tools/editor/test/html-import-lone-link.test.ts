@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import { box } from "./html-page.ts";
 
 type Node = { type?: string; props?: Record<string, unknown>; children?: Node[] };
-const box = (p: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...p });
 
 /** 左に 16px の余白の横並びに、幅 `width` の 1 行のリンクを 1 つ（`sibling` なら右に同じ幅の札を足す）。 */
 function card(width: number, grow = false, sibling = false): SnapshotBox {

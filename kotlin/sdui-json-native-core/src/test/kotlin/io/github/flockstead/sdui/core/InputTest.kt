@@ -19,8 +19,7 @@ class InputTest {
         val files = Samples.files("inputs")
         assertTrue(files.isNotEmpty(), "input tables are missing")
         for (file in files) {
-            val cases = Samples.load(file)["cases"]?.arrayValue ?: fail(file.name)
-            assertTrue(cases.isNotEmpty(), file.name)
+            val cases = Samples.rows(file)
             for (c in cases) {
                 val name = "${file.name}: ${c["name"]?.stringValue}"
                 val issues = mutableListOf<SduiIssue>()
@@ -98,6 +97,13 @@ class InputTest {
                             c["outside"]?.boolValue ?: fail("$name: outside"),
                         ),
                     )
+                    "caret" -> JsonValue.Number(
+                        SduiComponent.TextField.caret(
+                            c["caret"]?.numberValue?.toInt() ?: fail("$name: caret"),
+                            c["shown"]?.stringValue ?: fail(name),
+                            c["value"]?.stringValue ?: fail(name),
+                        ).toDouble(),
+                    )
                     "settle" -> {
                         val count = c["count"]?.numberValue?.toInt() ?: fail("$name: count")
                         val settled = c["settled"]?.numberValue?.toInt() ?: fail("$name: settled")
@@ -166,14 +172,5 @@ class InputTest {
     private fun day(value: JsonValue?, name: String): SduiDate? {
         if (value == null || value.isNull) return null
         return value.stringValue?.let(SduiDate::parse) ?: fail("$name: bad date in the table")
-    }
-
-    // 数か、"Infinity" / "-Infinity" / "NaN" と書いた数。書き忘れは失敗にする。
-    private fun number(value: JsonValue?, label: String): Double = when (value) {
-        is JsonValue.Number -> value.value
-        JsonValue.Str("Infinity") -> Double.POSITIVE_INFINITY
-        JsonValue.Str("-Infinity") -> Double.NEGATIVE_INFINITY
-        JsonValue.Str("NaN") -> Double.NaN
-        else -> fail("$label: not a number")
     }
 }

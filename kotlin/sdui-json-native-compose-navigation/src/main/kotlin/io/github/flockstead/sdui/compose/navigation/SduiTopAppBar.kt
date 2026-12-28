@@ -1,13 +1,13 @@
 package io.github.flockstead.sdui.compose.navigation
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,6 +32,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.flockstead.sdui.compose.SduiNavigationBarState
@@ -112,7 +115,8 @@ public fun SduiTopAppBar(
     val titleSlot: @Composable () -> Unit = {
         when {
             state.showsTitleImage -> state.TitleImage()
-            title != null -> Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // iOS のバーの題と同じく、読み上げで見出しとして移れるようにする（Material 3 のバーは付けない）。
+            title != null -> Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     // 名前は正規化せず、コードポイントの並びで引く（`icon` の部品・タブと同じ。仕様 13.5 節）。
@@ -168,8 +172,12 @@ public fun SduiTopAppBar(
 @Composable
 private fun BarItem(item: SduiNavigationBar.Item, vector: ImageVector?, content: Color, onClick: () -> Unit) {
     if (vector != null) {
-        IconButton(onClick = onClick) {
-            ItemBadge(item.badge) { Icon(vector, contentDescription = item.label, tint = content) }
+        val badge = item.badge
+        // ボタンは中身を丸く切り抜くので、バッジはボタンの外から重ねる（「99+」が切れない）。読み上げは、名前に続けてバッジの文字を読む。
+        val spoken = if (badge.isNullOrEmpty()) item.label else "${item.label}, $badge"
+        Box(contentAlignment = Alignment.Center) {
+            IconButton(onClick = onClick) { Icon(vector, contentDescription = spoken, tint = content) }
+            if (badge != null) OverlaidBadge(badge, room = 26.dp) { Spacer(Modifier.size(24.dp).clearAndSetSemantics {}) }
         }
     } else {
         TextButton(onClick = onClick, colors = ButtonDefaults.textButtonColors(contentColor = content)) {
@@ -177,7 +185,7 @@ private fun BarItem(item: SduiNavigationBar.Item, vector: ImageVector?, content:
             Text(item.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             item.badge?.let { badge ->
                 Spacer(Modifier.width(4.dp))
-                if (badge.isEmpty()) Badge() else Badge { Text(badge, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                BarBadge(badge)
             }
         }
     }
@@ -249,18 +257,3 @@ internal fun topAppBarContainer(containerColor: Color, appBackground: Color, the
         appBackground.isSpecified -> appBackground
         else -> themeBackground
     }
-
-/**
- * バーのボタンのバッジ（仕様 1.4 節。Material 3 の BadgedBox）。`null` は何も重ねない、空文字は印（点）だけ、それ以外はその文字。
- * ボタンが中の意味をまとめるので、読み上げはボタンの名前に続けてバッジの文字を読む。
- */
-@Composable
-private fun ItemBadge(badge: String?, content: @Composable () -> Unit) {
-    if (badge == null) {
-        content()
-        return
-    }
-    BadgedBox(badge = { if (badge.isEmpty()) Badge() else Badge { Text(badge, maxLines = 1, overflow = TextOverflow.Ellipsis) } }) {
-        content()
-    }
-}

@@ -75,7 +75,8 @@ internal object ContrastCheck {
         // パネルの窓があるときは撮らない（[owned] がどの文字も見ない）。
         val pixels = if (roots.size == 1) {
             val map = rule.onRoot().captureToImage().toPixelMap()
-            listOf(Pixels(map.width, map.height, IntArray(map.width * map.height) { map[it % map.width, it / map.width].toArgbInt() }))
+            // 1 画素ずつ Color にして読むと、描くテストの時間の 3 分の 1 をここで使う（2026-12-24 に計測）。中身の ARGB をそのまま使う。
+            listOf(Pixels(map.width, map.height, map.buffer))
         } else {
             emptyList()
         }
@@ -144,14 +145,20 @@ internal object ContrastCheck {
 
     /** 枠の中でいちばん多い色（[mode]。半透明の文字を重ねる地に使う）。 */
     private fun background(image: Pixels, left: Int, top: Int, right: Int, bottom: Int): Int =
-        mode((top until bottom).flatMap { y -> (left until right).map { x -> image[x, y] } })
+        mode(IntArray((right - left) * (bottom - top)) { image[left + it % (right - left), top + it / (right - left)] })
 
     /** [pixels] でいちばん多い色（各色を 16 段に丸めて数え、いちばん多い組の平均。不透明にして返す）。 */
-    fun mode(pixels: List<Int>): Int {
+    fun mode(pixels: IntArray): Int {
         val counts = HashMap<Int, IntArray>()
+        // 隣の画素はほとんど同じ組なので、組が変わったときだけ表を引く
+        var last = -1
+        var acc = IntArray(4)
         for (p in pixels) {
             val bucket = ((p ushr 20) and 0xF00) or ((p ushr 12) and 0xF0) or ((p ushr 4) and 0xF)
-            val acc = counts.getOrPut(bucket) { IntArray(4) }
+            if (bucket != last) {
+                acc = counts.getOrPut(bucket) { IntArray(4) }
+                last = bucket
+            }
             acc[0]++
             acc[1] += (p ushr 16) and 0xFF
             acc[2] += (p ushr 8) and 0xFF
@@ -181,13 +188,14 @@ internal object ContrastCheck {
     /** 本当の地が描かれない枠（[UNPAINTED] の部品）。 */
     fun unpainted(boxes: List<LayoutCheck.Box>): List<Rect> = boxes.filter { it.type in UNPAINTED }.map { it.visible }
 
-    private fun luminance(argb: Int): Double {
-        fun channel(v: Int): Double {
-            val c = v / 255.0
-            return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
-        }
-        return 0.2126 * channel((argb ushr 16) and 0xFF) + 0.7152 * channel((argb ushr 8) and 0xFF) + 0.0722 * channel(argb and 0xFF)
+    /** 0〜255 の色の値ごとの、明るさに直した値（画素ごとに計算し直さない）。 */
+    private val LINEAR = DoubleArray(256) {
+        val c = it / 255.0
+        if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
     }
+
+    private fun luminance(argb: Int): Double =
+        0.2126 * LINEAR[(argb ushr 16) and 0xFF] + 0.7152 * LINEAR[(argb ushr 8) and 0xFF] + 0.0722 * LINEAR[argb and 0xFF]
 
     /** 半透明の文字の色を地に重ねた色。 */
     private fun Color.over(background: Int): Int {
@@ -199,9 +207,6 @@ internal object ContrastCheck {
     }
 
     private fun hex(argb: Int): String = "#%06X".format(argb and 0xFFFFFF)
-
-    private fun Color.toArgbInt(): Int =
-        ((alpha * 255).toInt() shl 24) or ((red * 255).toInt() shl 16) or ((green * 255).toInt() shl 8) or (blue * 255).toInt()
 
     private fun SemanticsNode.top(): SemanticsNode = parent?.top() ?: this
 

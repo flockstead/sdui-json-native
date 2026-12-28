@@ -1,14 +1,21 @@
 // 画面の中の場所（JSON Pointer の `/body/children/3/props/text` など）を、運営の人が分かる部品の呼び名にする。
 // 知らせ・検査の結果に JSON の場所をそのまま出さないために使う。React に触れない。
 
+import { infoOf } from "./box.ts";
 import { partInfo } from "./catalog.ts";
-import { componentLabel, componentWords, writtenWord } from "./component-labels.ts";
-import { isObject, type Json } from "./json.ts";
+import { componentLabel, componentWords, LINK, writtenWord } from "./component-labels.ts";
+import { isObject, type Json, type JsonObject } from "./json.ts";
 import { parsePointer } from "./navigation.ts";
+import { firstWords, loadWords } from "./layer-words.ts";
+import { isMarginBox } from "./margin-box.ts";
 import { rootOf, type Path, type Step } from "./tree.ts";
+import { componentName } from "./component-type.ts";
 
 /** 呼び名に添える部品の文字の長さの上限。 */
 const MAX_TEXT = 16;
+
+/** 呼び名に添える文字を持つ props（グラフの label だけは、項目の名前を引くキーなので使わない）。 */
+const WORD_KEYS = ["text", "title", "label", "placeholder", "alt"];
 
 /**
  * 場所がいちばん深く指す部品の呼び名（「ボタン「カートに入れる」」）。部品に届かない場所（画面のキーなど）は「画面」。
@@ -18,7 +25,7 @@ export function placeLabel(document: Json, pointer: string): string | null {
   const tokens = parsePointer(pointer);
   if (tokens === null) return null;
   let value: Json | undefined = document;
-  let last: Json | null = null;
+  let last: (JsonObject & { type: string }) | null = null;
   for (const token of tokens) {
     if (Array.isArray(value)) value = /^(0|[1-9][0-9]*)$/.test(token) ? value[Number(token)] : undefined;
     else if (isObject(value)) value = Object.hasOwn(value, token) ? value[token] : undefined;
@@ -27,16 +34,27 @@ export function placeLabel(document: Json, pointer: string): string | null {
     // 部品だけを数える（タップしたときの動き navigate なども type を持つが、部品ではない）。
     if (isPart(value)) last = value;
   }
-  if (last === null || !isObject(last) || typeof last.type !== "string") return "画面";
-  const name = last.type.startsWith("@component/") ? `◆ ${componentLabel(last.type.slice("@component/".length))}` : (partInfo(last.type)?.label ?? last.type);
-  const text = last.type.startsWith("@component/") ? componentWords(last) : writtenWord(last.props, ["text", "title", "label", "placeholder"]);
+  return last === null ? "画面" : partLabel(last);
+}
+
+/** 部品 [part] の呼び名（種類と、書いてある文字）。 */
+export function partLabel(part: JsonObject & { type: string }): string {
+  let last = part;
+  // 余白だけの箱は、運営の人には中のボタン・入力欄 1 つに見える。
+  while (isMarginBox(last)) last = ((last as JsonObject).children as Json[])[0] as JsonObject & { type: string };
+  const used = componentName(last.type);
+  const name = used !== null ? `◆ ${componentLabel(used)}` : (infoOf(last, last.type)?.label ?? last.type);
+  const text = used !== null ? componentWords(last) : (writtenWord(last.props, WORD_KEYS.filter((key) => last.type !== "chart" || key !== "label")) ?? innerWords(last))?.replace(LINK, "$1") ?? null;
   if (text === null) return name;
   return `${name}「${[...text].length > MAX_TEXT ? `${[...text].slice(0, MAX_TEXT).join("")}…` : text}」`;
 }
 
+/** 「縦に並べる」などのまとまりは、中のはじめの文字、「読み込み」は読み込む内容で見分ける（同じ知らせがいくつも並ぶと、どれのことか分からない）。 */
+const innerWords = (part: JsonObject): string | null => (Array.isArray(part.children) ? firstWords(part) : loadWords(part));
+
 /** 部品として数える値か（タップしたときの動き navigate なども type を持つが、部品ではない）。 */
-function isPart(value: Json | undefined): value is Json & { type: string } {
-  return isObject(value) && typeof value.type === "string" && (value.type.startsWith("@component/") || partInfo(value.type) !== null);
+function isPart(value: Json | undefined): value is JsonObject & { type: string } {
+  return isObject(value) && typeof value.type === "string" && (componentName(value.type) !== null || partInfo(value.type) !== null);
 }
 
 /**

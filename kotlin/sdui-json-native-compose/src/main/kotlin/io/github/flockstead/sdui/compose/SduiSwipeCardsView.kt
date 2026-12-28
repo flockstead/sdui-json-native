@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -28,8 +29,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.component.SduiComponent
 import io.github.flockstead.sdui.core.component.SduiListEntry
@@ -155,6 +154,21 @@ internal fun SduiSwipeCardsView(
             }
         }
     }
+    // 読み上げの操作はカードの枠に載せて 1 つの要素にまとめる。ルートが押せるカードは、枠と別の要素になって操作を選べないので、
+    // 払える行と同じくルートのノードに載せる。
+    val rootPresses = listOf("onTap", "onLongPress").any { template.events[it]?.isEmpty == false }
+    val latestFly by rememberUpdatedState<(SduiSwipeDirection) -> Unit> { fly(it) }
+    val accessibility = remember(location, cards.leftLabel, cards.rightLabel) {
+        SduiSwipeSemantics(
+            "$location.template",
+            listOf(cards.leftLabel to SduiSwipeDirection.LEFT, cards.rightLabel to SduiSwipeDirection.RIGHT).map { (label, direction) ->
+                CustomAccessibilityAction(label) {
+                    latestFly(direction)
+                    true
+                }
+            },
+        )
+    }
     Box(
         modifier.then(slot.crossFill())
             .onSizeChanged { width = it.width / density }
@@ -186,22 +200,6 @@ internal fun SduiSwipeCardsView(
                 val isTop = depth == 0
                 val scopeLocals = remember(locals, entry.locals) { locals + entry.locals }
                 val keys = remember(itemKeys, entry.key) { itemKeys + entry.key }
-                val semantics = if (isTop) {
-                    Modifier.semantics(mergeDescendants = true) {
-                        customActions = listOf(
-                            CustomAccessibilityAction(cards.leftLabel) {
-                                fly(SduiSwipeDirection.LEFT)
-                                true
-                            },
-                            CustomAccessibilityAction(cards.rightLabel) {
-                                fly(SduiSwipeDirection.RIGHT)
-                                true
-                            },
-                        )
-                    }
-                } else {
-                    Modifier.clearAndSetSemantics {}
-                }
                 Box(
                     Modifier.fillMaxSize()
                         // 動き・傾き・重なりは描くときに指の動きから決める（指の動きごとに組み直さない）。
@@ -219,9 +217,17 @@ internal fun SduiSwipeCardsView(
                                 translationY = stackY * density
                             }
                         }
-                        .then(semantics),
+                        .then(
+                            when {
+                                !isTop -> Modifier.clearAndSetSemantics {}
+                                rootPresses -> Modifier
+                                else -> accessibility.modifier
+                            },
+                        ),
                 ) {
-                    SduiNodeView(template, "$location.template", scopeLocals, keys, context)
+                    CompositionLocalProvider(LocalSduiSwipeSemantics provides accessibility.takeIf { isTop && rootPresses }) {
+                        SduiNodeView(template, "$location.template", scopeLocals, keys, context)
+                    }
                     if (isTop && dragSign != 0f) {
                         val direction = if (dragSign < 0f) SduiSwipeDirection.LEFT else SduiSwipeDirection.RIGHT
                         val slotName = if (direction == SduiSwipeDirection.LEFT) "leftOverlay" else "rightOverlay"

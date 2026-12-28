@@ -1,10 +1,10 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/layout/scroll-state.json` の表（`scroll` の `scrollState` で書くスクロールの様子）。Kotlin 側（`ScrollPositionTest`）と同じ表・同じ判定。
 final class ScrollPositionTests: XCTestCase {
     private func table() throws -> JsonValue {
-        try Samples.load(Samples.root.appendingPathComponent("layout/scroll-state.json"))
+        try Samples.table("layout/scroll-state.json")
     }
 
     func testStepsTable() throws {

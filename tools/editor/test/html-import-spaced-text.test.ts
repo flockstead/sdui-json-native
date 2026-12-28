@@ -2,13 +2,12 @@
 // 描いた幅に決めると端末の字が少し広いだけで「$2 / 8」と折れ、並びを中身なりにすると子の間の空きが消えて値段が題の隣に寄る。
 // test/html/spaced-text.html を Chromium で描いた結果（spaced-text.snapshot.json）で確かめる。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import { readSnapshot } from "./html-page.ts";
 
 type Node = { type: string; props?: Record<string, unknown>; children?: Node[] };
-const snapshot = JSON.parse(readFileSync(join(import.meta.dirname, "html", "spaced-text.snapshot.json"), "utf8")) as SnapshotBox;
+const snapshot = readSnapshot("spaced-text");
 const [spaced, plain] = (htmlToDocument(snapshot).document.body as unknown as Node).children![0]!.children!;
 
 test("両端に配る並びは描いた幅のまま、子の間に spacer を置く", () => {

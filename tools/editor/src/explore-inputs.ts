@@ -2,14 +2,13 @@
 // 値を入れられなかった入力部品の集め方、たどらない値で書く state。両実装の ExploreInputs・ExplorePaging・ExploreSkippedInputs・
 // ExploreResults と同じ決まり（docs/spec/screen-explore.md）。React に触れない。
 
-import { valueAt } from "./array-functions.ts";
-import { canonicalJson } from "./canonical-json.ts";
+import { parsePath, valueAt } from "./array-functions.ts";
+import { canonicalJson, strictlyEqual } from "./canonical-json.ts";
 import { isObject, type Json, type JsonObject } from "./json.ts";
 import type { ActionList } from "./action-parse.ts";
 import { parseStatePath, type PagingSpec } from "./screen-doc.ts";
 import { sliderTrack } from "./slider-stops.ts";
 
-const strictlyEqual = (a: Json, b: Json) => canonicalJson(a) === canonicalJson(b);
 const codePoints = (s: string) => [...s].length;
 
 /** 入力部品の型（onChange を単独の手にしない）。 */
@@ -39,9 +38,21 @@ export function texts(compared: Iterable<string>): string[] {
   return [...new Set([...TEXTS, ...compared])];
 }
 
-/** 入れる値の候補と、書く先（`state` の下のパス）。 */
+/** 値を bind の代わりに value（式）で映せる入力部品（仕様 13.1 節「サーバの値を映す」）。 */
+export const VALUE_INPUTS: ReadonlySet<string> = new Set(["toggle", "picker", "slider", "datePicker"]);
+
+/**
+ * 評価した [props] の [type] の部品が、bind の代わりに映す value の値。value を書いていない・bind も書いてある（bind を使う）なら undefined。
+ * 式の結果が null なら null（まだ選んでいない・取得する前）。両実装の shownInputValue と同じ。
+ */
+export function shownInputValue(type: string, props: JsonObject): Json | undefined {
+  if (!VALUE_INPUTS.has(type) || (props.bind !== undefined && props.bind !== null) || !Object.hasOwn(props, "value")) return undefined;
+  return props.value;
+}
+
+/** 入れる値の候補と、書く先（`state` の下のパス。value を映す入力は書かないので null）。 */
 export interface Input {
-  readonly bind: string[];
+  readonly bind: string[] | null;
   readonly values: Json[];
 }
 
@@ -115,14 +126,21 @@ function calendarDays(props: JsonObject): string[] {
   return [...new Set(days.filter((d) => d !== null).map(dayText))];
 }
 
+/** picker の選択肢の値・文字のパス（`valueKey`・`labelKey`。省く・読めないときは value・label）。 */
+export function pickerOptionPath(props: JsonObject, key: "valueKey" | "labelKey"): string[] {
+  const written = props[key];
+  return (typeof written === "string" ? parsePath(written) : null) ?? [key === "valueKey" ? "value" : "label"];
+}
+
 /** picker の選択肢の value（読めない要素・前と同じ値を除く）。 */
 export function pickerOptionValues(props: JsonObject): Json[] {
   if (!Array.isArray(props.options)) return [];
+  const path = pickerOptionPath(props, "valueKey");
   const seen = new Set<string>();
   const out: Json[] = [];
   for (const item of props.options.slice(0, MAX_PICKER_OPTIONS)) {
     if (!isObject(item)) continue;
-    const value = Object.hasOwn(item, "value") ? (item.value as Json) : null;
+    const value = valueAt(item, path) ?? null;
     if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") continue;
     const key = `${typeof value}:${canonicalJson(value)}`;
     if (seen.has(key)) continue;
@@ -153,7 +171,7 @@ export function inputOf(type: string, props: JsonObject, compared: Iterable<stri
   if (!INPUT_TYPES.has(type)) return null;
   if ((type === "slider" || type === "calendar") && props.range === true) return null;
   const bind = bindOf(props);
-  if (bind === null) return null;
+  if (bind === null && shownInputValue(type, props) === undefined) return null;
   let values: Json[];
   switch (type) {
     case "toggle":
@@ -202,7 +220,7 @@ export class SkippedInputs {
       return;
     }
     if (this.skipped.has(location)) return;
-    const reason = (type === "slider" || type === "calendar") && props.range === true ? "range" : bindOf(props) === null ? "noBind" : "noValues";
+    const reason = (type === "slider" || type === "calendar") && props.range === true ? "range" : bindOf(props) === null && shownInputValue(type, props) === undefined ? "noBind" : "noValues";
     this.skipped.set(location, { node: id, location, reason });
   }
 
@@ -237,8 +255,11 @@ export function requestErrors(requests: readonly Json[], request: Json): Json[] 
 
 // ---- paging のあるデータソース（仕様 11.2 節。両実装の ExplorePaging） ----
 
+/** 項目の配列を指すパス：値が配列の最初の候補、どれも配列でなければ最初の候補（両実装の Paging.itemsPath）。 */
+const itemsPath = (paging: PagingSpec, value: Json): string[] => paging.items.find((path) => Array.isArray(valueAt(value, path))) ?? paging.items[0] ?? [];
+
 const pageItems = (paging: PagingSpec, value: Json): Json[] | null => {
-  const items = valueAt(value, paging.items);
+  const items = valueAt(value, itemsPath(paging, value));
   return Array.isArray(items) ? items : null;
 };
 
@@ -246,7 +267,9 @@ function hasMore(paging: PagingSpec, value: Json, lastPageEmpty: boolean): boole
   const items = pageItems(paging, value);
   if (items === null || items.length >= MAX_PAGED_ITEMS) return false;
   if (paging.hasMore === null) return !lastPageEmpty;
-  return valueAt(value, paging.hasMore) === true;
+  // null でない最初の候補の値（両実装の Paging.hasMore(in:)）。
+  const found = paging.hasMore.map((path) => valueAt(value, path)).find((entry) => entry !== null && entry !== undefined);
+  return found === true;
 }
 
 function page(base: JsonObject, value: Json, more: boolean): Json {
@@ -277,13 +300,15 @@ export function morePages(current: Json, successes: readonly Json[], paging: Pag
     { ...current, loadingMore: false, moreError: failure },
   ];
   if (!successes.some((s) => strictlyEqual(s, value))) return out;
-  const now = pageItems(paging, value);
-  if (now === null) return out;
+  // 足す場所は今の値で決める（ライブラリの appendPage と同じ。届いたページのそこが配列でなければ invalid page で足さない）。
+  const path = itemsPath(paging, value);
+  const now = valueAt(value, path);
+  if (!Array.isArray(now)) return out;
   for (const sample of successes) {
-    const added = pageItems(paging, sample);
-    if (added === null || added.length === 0) continue;
+    const added = valueAt(sample, path);
+    if (!Array.isArray(added) || added.length === 0) continue;
     const joined = paging.direction === "prepend" ? [...added, ...now] : [...now, ...added];
-    const next = replaced(sample, paging.items, joined);
+    const next = replaced(sample, path, joined);
     if (next !== null) out.push(page(current, next, hasMore(paging, next, false)));
   }
   return out;

@@ -2,6 +2,7 @@ package io.github.flockstead.sdui.core.action
 
 import io.github.flockstead.sdui.core.JsonNumberFormat
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.component.SduiListEntry
 import io.github.flockstead.sdui.core.document.SduiNode
 import io.github.flockstead.sdui.core.document.SduiScrollAlign
@@ -13,6 +14,7 @@ import io.github.flockstead.sdui.core.document.SduiScrollAlign
  * @property target 動かす `scroll`・`list`・`grid` の `id`。
  * @property animated 動きを付けるか。
  */
+@SduiRendererApi
 public data class SduiScrollRequest(val target: String, val position: Position, val animated: Boolean) {
     /** 行き先。 */
     public sealed interface Position {

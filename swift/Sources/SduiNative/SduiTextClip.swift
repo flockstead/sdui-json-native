@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// 入りきらない文字を `…` なしで切る（仕様 12 節の `textOverflow: "clip"`）。

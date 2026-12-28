@@ -204,6 +204,11 @@ internal object SvgValues {
                     3 -> translate(args[1], args[2]) * rotate(args[0]) * translate(-args[1], -args[2])
                     else -> null
                 }
+                // 1 方向の書き方は CSS だけのもの。
+                "translateX" -> if (args.size == 1) translate(args[0], 0.0) else null
+                "translateY" -> if (args.size == 1) translate(0.0, args[0]) else null
+                "scaleX" -> if (args.size == 1) Matrix(args[0], 0.0, 0.0, 1.0, 0.0, 0.0) else null
+                "scaleY" -> if (args.size == 1) Matrix(1.0, 0.0, 0.0, args[0], 0.0, 0.0) else null
                 "skewX" -> if (args.size == 1) Matrix(1.0, 0.0, tan(args[0] * PI / 180.0), 1.0, 0.0, 0.0) else null
                 "skewY" -> if (args.size == 1) Matrix(1.0, tan(args[0] * PI / 180.0), 0.0, 1.0, 0.0, 0.0) else null
                 else -> null

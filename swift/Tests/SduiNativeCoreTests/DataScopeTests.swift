@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 文字列をコードポイントの並びで比べるための形（String の == は正規等価で比べるため）。
 private func scalars(_ s: String) -> [UInt32] { s.unicodeScalars.map(\.value) }
@@ -11,8 +11,7 @@ final class DataScopeTests: XCTestCase {
         let files = try Samples.files("datascope")
         XCTAssertFalse(files.isEmpty, "data scope tables are missing")
         for file in files {
-            let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue, file.lastPathComponent)
-            XCTAssertFalse(cases.isEmpty, file.lastPathComponent)
+            let cases = try Samples.rows(file)
             for c in cases {
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "?")"
                 let store = SduiStore()
@@ -54,8 +53,7 @@ final class DataScopeTests: XCTestCase {
             }
             // Lean の模型が決めた scope-model-random.json は owner の表を持たない（owners は scope.json だけ）。
             if file.lastPathComponent == "scope-model-random.json" { continue }
-            let owners = try XCTUnwrap(Samples.load(file)["owners"]?.arrayValue, file.lastPathComponent)
-            XCTAssertFalse(owners.isEmpty, file.lastPathComponent)
+            let owners = try Samples.rows(file, "owners")
             for o in owners {
                 let location = try XCTUnwrap(o["location"]?.stringValue)
                 let keys = try (o["itemKeys"]?.arrayValue ?? []).map { try XCTUnwrap($0.stringValue) }

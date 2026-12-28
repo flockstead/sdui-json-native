@@ -2,8 +2,8 @@
 import Foundation
 import SwiftUI
 import XCTest
-@testable import SduiNative
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `env.now` だけが進んだときは、`env.now` を読むノードだけを描き直す（仕様 5.4 節。Compose の `SduiNowRedrawTest` と同じ項目）。
 /// 画面のモデルの `revision`（画面全体を描き直す合図）は進めず、`nowTicker`（時刻を読むノードだけが購読する）だけを進める。
@@ -66,17 +66,6 @@ final class SduiNowRedrawTests: XCTestCase {
             makeScope: { _ in stale }, makeRunner: { _ in SduiActionRunner(store: model.store) }
         ).refreshing(env: true, state: false)
         XCTAssertTrue((fresh.scope.values["env"] ?? .null).strictlyEquals(nfc))
-    }
-
-    private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(2)
-        while !condition() {
-            if ContinuousClock.now > deadline {
-                XCTFail("timed out")
-                return
-            }
-            try await Task.sleep(for: .milliseconds(10))
-        }
     }
 }
 #endif

@@ -21,178 +21,163 @@ enum SVGPathData {
 
     private static func upper(_ c: UInt8) -> UInt8 { isLower(c) ? c - 0x20 : c }
 
+    /// 命令（大文字）ごとの、続く数の個数。Z は数を取らない。
+    private static func argumentCount(_ name: UInt8) -> Int {
+        switch name {
+        case UInt8(ascii: "H"), UInt8(ascii: "V"): 1
+        case UInt8(ascii: "M"), UInt8(ascii: "L"), UInt8(ascii: "T"): 2
+        case UInt8(ascii: "S"), UInt8(ascii: "Q"): 4
+        case UInt8(ascii: "C"): 6
+        case UInt8(ascii: "A"): 7
+        default: 0
+        }
+    }
+
     static func parse(_ d: String) -> Result {
         var sc = SVGScanner(d)
-        var out: [Segment] = []
-        var cx = 0.0, cy = 0.0
-        var startX = 0.0, startY = 0.0
-        // 直前の 3 次曲線の 2 つ目の制御点と、2 次曲線の制御点（S・T の折り返しに使う）。
-        var lastCubic: (Double, Double)?
-        var lastQuad: (Double, Double)?
+        var pen = Pen()
         var command: UInt8?
-        var closed = false
-
-        func moveIfClosed() {
-            if closed {
-                out.append(.move(x: startX, y: startY))
-                closed = false
-            }
-        }
-
+        func result(ok: Bool) -> Result { Result(segments: pen.out, ok: ok) }
         sc.skipSpace()
         while !sc.atEnd {
             guard let c = sc.peek() else { break }
-            // 数の始まりでない文字はすべて命令として読む（ASCII でない文字は Kotlin の isLetter と違っても、どちらも読めない）。
-            let isNumberStart = SVGScanner.isDigit(c) || c == UInt8(ascii: "+") || c == UInt8(ascii: "-") || c == UInt8(ascii: ".")
-            if isLetter(c) || (!isNumberStart && c >= 0x80) {
-                guard commands.contains(c) else { return Result(segments: out, ok: false) }
+            // ASCII でない文字も命令として読む（Kotlin の isLetter と違っても、どちらも読めない）。
+            if isLetter(c) || c >= 0x80 {
+                guard commands.contains(c) else { return result(ok: false) }
                 command = c
                 sc.i += 1
                 sc.skipSpace()
-                if c == UInt8(ascii: "Z") || c == UInt8(ascii: "z") {
-                    if !out.isEmpty {
-                        out.append(.close)
-                        cx = startX
-                        cy = startY
-                        closed = true
-                    }
-                    lastCubic = nil
-                    lastQuad = nil
-                    sc.skipSpace()
+                if upper(c) == UInt8(ascii: "Z") {
+                    pen.close()
                     continue
                 }
-            } else if command == nil || command == UInt8(ascii: "Z") || command == UInt8(ascii: "z") {
-                return Result(segments: out, ok: false)
             }
-            guard let cmd = command else { return Result(segments: out, ok: false) }
-            if out.isEmpty && cmd != UInt8(ascii: "M") && cmd != UInt8(ascii: "m") { return Result(segments: out, ok: false) }
-            let before = out.count
-            let relative = isLower(cmd)
-            let ox = relative ? cx : 0
-            let oy = relative ? cy : 0
-            switch upper(cmd) {
-            case UInt8(ascii: "M"):
-                guard let x = sc.number() else { return Result(segments: out, ok: false) }
-                sc.skipCommaSpace()
-                guard let y = sc.number() else { return Result(segments: out, ok: false) }
-                cx = ox + x
-                cy = oy + y
-                startX = cx
-                startY = cy
-                out.append(.move(x: cx, y: cy))
-                closed = false
-                lastCubic = nil
-                lastQuad = nil
-                // 続く数の組は直線（m なら相対の直線）。
-                command = relative ? UInt8(ascii: "l") : UInt8(ascii: "L")
-            case UInt8(ascii: "L"), UInt8(ascii: "H"), UInt8(ascii: "V"):
-                moveIfClosed()
-                let up = upper(cmd)
-                if up == UInt8(ascii: "L") {
-                    guard let x = sc.number() else { return Result(segments: out, ok: false) }
-                    sc.skipCommaSpace()
-                    guard let y = sc.number() else { return Result(segments: out, ok: false) }
-                    cx = ox + x
-                    cy = oy + y
-                } else if up == UInt8(ascii: "H") {
-                    guard let x = sc.number() else { return Result(segments: out, ok: false) }
-                    cx = ox + x
-                } else {
-                    guard let y = sc.number() else { return Result(segments: out, ok: false) }
-                    cy = oy + y
-                }
-                out.append(.line(x: cx, y: cy))
-                lastCubic = nil
-                lastQuad = nil
-            case UInt8(ascii: "C"), UInt8(ascii: "S"):
-                moveIfClosed()
-                let x1: Double, y1: Double
-                if upper(cmd) == UInt8(ascii: "C") {
-                    guard let a = sc.number() else { return Result(segments: out, ok: false) }
-                    sc.skipCommaSpace()
-                    guard let b = sc.number() else { return Result(segments: out, ok: false) }
-                    sc.skipCommaSpace()
-                    x1 = ox + a
-                    y1 = oy + b
-                } else if let last = lastCubic {
-                    x1 = 2 * cx - last.0
-                    y1 = 2 * cy - last.1
-                } else {
-                    x1 = cx
-                    y1 = cy
-                }
-                guard let a2 = sc.number() else { return Result(segments: out, ok: false) }
-                sc.skipCommaSpace()
-                guard let b2 = sc.number() else { return Result(segments: out, ok: false) }
-                sc.skipCommaSpace()
-                guard let a3 = sc.number() else { return Result(segments: out, ok: false) }
-                sc.skipCommaSpace()
-                guard let b3 = sc.number() else { return Result(segments: out, ok: false) }
-                let x2 = ox + a2, y2 = oy + b2, x = ox + a3, y = oy + b3
-                out.append(.cubic(x1: x1, y1: y1, x2: x2, y2: y2, x: x, y: y))
-                cx = x
-                cy = y
-                lastCubic = (x2, y2)
-                lastQuad = nil
-            case UInt8(ascii: "Q"), UInt8(ascii: "T"):
-                moveIfClosed()
-                let qx: Double, qy: Double
-                if upper(cmd) == UInt8(ascii: "Q") {
-                    guard let a = sc.number() else { return Result(segments: out, ok: false) }
-                    sc.skipCommaSpace()
-                    guard let b = sc.number() else { return Result(segments: out, ok: false) }
-                    sc.skipCommaSpace()
-                    qx = ox + a
-                    qy = oy + b
-                } else if let last = lastQuad {
-                    qx = 2 * cx - last.0
-                    qy = 2 * cy - last.1
-                } else {
-                    qx = cx
-                    qy = cy
-                }
-                guard let a = sc.number() else { return Result(segments: out, ok: false) }
-                sc.skipCommaSpace()
-                guard let b = sc.number() else { return Result(segments: out, ok: false) }
-                let x = ox + a, y = oy + b
-                out.append(quad(cx, cy, qx, qy, x, y))
-                cx = x
-                cy = y
-                lastQuad = (qx, qy)
-                lastCubic = nil
-            case UInt8(ascii: "A"):
-                moveIfClosed()
-                guard let rx = sc.number() else { return Result(segments: out, ok: false) }
-                sc.skipCommaSpace()
-                guard let ry = sc.number() else { return Result(segments: out, ok: false) }
-                sc.skipCommaSpace()
-                guard let angle = sc.number() else { return Result(segments: out, ok: false) }
-                sc.skipCommaSpace()
-                guard let large = sc.flag() else { return Result(segments: out, ok: false) }
-                sc.skipCommaSpace()
-                guard let sweep = sc.flag() else { return Result(segments: out, ok: false) }
-                sc.skipCommaSpace()
-                guard let a = sc.number() else { return Result(segments: out, ok: false) }
-                sc.skipCommaSpace()
-                guard let b = sc.number() else { return Result(segments: out, ok: false) }
-                let x = ox + a, y = oy + b
-                arc(&out, cx, cy, rx, ry, angle, large, sweep, x, y)
-                cx = x
-                cy = y
-                lastCubic = nil
-                lastQuad = nil
-            default:
-                return Result(segments: out, ok: false)
-            }
+            guard let cmd = command else { return result(ok: false) }
+            let name = upper(cmd)
+            let isMove = name == UInt8(ascii: "M")
+            if name == UInt8(ascii: "Z") || (pen.out.isEmpty && !isMove) { return result(ok: false) }
+            let before = pen.out.count
+            if !isMove { pen.moveIfClosed() }
+            guard let numbers = arguments(&sc, name) else { return result(ok: false) }
+            pen.draw(name, relative: isLower(cmd), numbers)
+            // M に続く数の組は直線（m なら相対の直線）。
+            if isMove { command = isLower(cmd) ? UInt8(ascii: "l") : UInt8(ascii: "L") }
             // 相対の命令の足し算などで無限になったら、その命令は描かずに止める（描き手に数でない座標を渡さない）。
-            if !cx.isFinite || !cy.isFinite || !finite(out, from: before) {
-                out.removeLast(out.count - before)
-                return Result(segments: out, ok: false)
+            if !pen.x.isFinite || !pen.y.isFinite || !finite(pen.out, from: before) {
+                pen.out.removeLast(pen.out.count - before)
+                return result(ok: false)
             }
             sc.skipCommaSpace()
-            if out.count > SVGDocument.maxSegments { return Result(segments: out, ok: false) }
+            if pen.out.count > SVGDocument.maxSegments { return result(ok: false) }
         }
-        return Result(segments: out, ok: true)
+        return result(ok: true)
+    }
+
+    /// 命令 `name` に続く数を、要る個数だけ読む（A の 4・5 番目の旗は 1 か 0）。足りない・読めないなら nil。
+    private static func arguments(_ sc: inout SVGScanner, _ name: UInt8) -> [Double]? {
+        let count = argumentCount(name)
+        var numbers: [Double] = []
+        numbers.reserveCapacity(count)
+        for i in 0..<count {
+            if i > 0 { sc.skipCommaSpace() }
+            let isFlag = name == UInt8(ascii: "A") && (i == 3 || i == 4)
+            guard let number = isFlag ? sc.flag().map({ $0 ? 1 : 0 }) : sc.number() else { return nil }
+            numbers.append(number)
+        }
+        return numbers
+    }
+
+    /// 線を描き進めるペン。今の点・区切りの始まり・直前の曲線の制御点を覚え、描いた区切りを `out` に足す。
+    private struct Pen {
+        typealias Point = (x: Double, y: Double)
+
+        var out: [Segment] = []
+        private(set) var x = 0.0
+        private(set) var y = 0.0
+        private var startX = 0.0
+        private var startY = 0.0
+        private var closed = false
+        // 直前の 3 次曲線の 2 つ目の制御点と、2 次曲線の制御点（S・T の折り返しに使う）。
+        private var lastCubic: Point?
+        private var lastQuad: Point?
+
+        init() {}
+
+        mutating func close() {
+            if !out.isEmpty {
+                out.append(.close)
+                x = startX
+                y = startY
+                closed = true
+            }
+            lastCubic = nil
+            lastQuad = nil
+        }
+
+        /// 閉じた後に M なしで描き始めるなら、始まりの点へ移っておく。
+        mutating func moveIfClosed() {
+            if closed { out.append(.move(x: startX, y: startY)) }
+            closed = false
+        }
+
+        /// 命令 1 つ分を描く。`n` は `argumentCount` の個数の数。
+        mutating func draw(_ name: UInt8, relative: Bool, _ n: [Double]) {
+            let ox = relative ? x : 0
+            let oy = relative ? y : 0
+            let cubic = lastCubic
+            let quad = lastQuad
+            lastCubic = nil
+            lastQuad = nil
+            switch name {
+            case UInt8(ascii: "M"):
+                x = ox + n[0]
+                y = oy + n[1]
+                startX = x
+                startY = y
+                out.append(.move(x: x, y: y))
+                closed = false
+            case UInt8(ascii: "L"): lineTo(ox + n[0], oy + n[1])
+            case UInt8(ascii: "H"): lineTo(ox + n[0], y)
+            case UInt8(ascii: "V"): lineTo(x, oy + n[0])
+            case UInt8(ascii: "C"): cubicTo((ox + n[0], oy + n[1]), (ox + n[2], oy + n[3]), ox + n[4], oy + n[5])
+            case UInt8(ascii: "S"): cubicTo(mirrored(cubic), (ox + n[0], oy + n[1]), ox + n[2], oy + n[3])
+            case UInt8(ascii: "Q"): quadTo((ox + n[0], oy + n[1]), ox + n[2], oy + n[3])
+            case UInt8(ascii: "T"): quadTo(mirrored(quad), ox + n[0], oy + n[1])
+            case UInt8(ascii: "A"):
+                let endX = ox + n[5], endY = oy + n[6]
+                SVGPathData.arc(&out, x, y, n[0], n[1], n[2], n[3] != 0, n[4] != 0, endX, endY)
+                x = endX
+                y = endY
+            default:
+                break
+            }
+        }
+
+        /// 直前の制御点を今の点で折り返した点。無ければ今の点。
+        private func mirrored(_ control: Point?) -> Point {
+            guard let control else { return (x, y) }
+            return (2 * x - control.x, 2 * y - control.y)
+        }
+
+        private mutating func lineTo(_ toX: Double, _ toY: Double) {
+            out.append(.line(x: toX, y: toY))
+            x = toX
+            y = toY
+        }
+
+        private mutating func cubicTo(_ c1: Point, _ c2: Point, _ toX: Double, _ toY: Double) {
+            out.append(.cubic(x1: c1.x, y1: c1.y, x2: c2.x, y2: c2.y, x: toX, y: toY))
+            x = toX
+            y = toY
+            lastCubic = c2
+        }
+
+        private mutating func quadTo(_ control: Point, _ toX: Double, _ toY: Double) {
+            out.append(SVGPathData.quad(x, y, control.x, control.y, toX, toY))
+            x = toX
+            y = toY
+            lastQuad = control
+        }
     }
 
     /// `from` から後の区切りの座標がすべて有限か。

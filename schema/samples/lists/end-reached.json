@@ -1,5 +1,5 @@
 {
-  "description": "list・grid の onEndReached（仕様 14.1 節）を実行するかの判定（SduiEndReachedGate）。steps を順に与え、appeared（添字 i の項目が描かれた。項目の数 count）が fire（実行する）を返すかを比べる。disappeared は項目が消えた。dropped は直前の fire を列のゲートが捨てた（前の列がまだ走っている）。idle は列が終わった（fire は捨てた実行をやり直すか）。edge が start の行は先頭の範囲（onStartReached。添字はそのままの添字で書き、disappeared の count はそのときの項目の数）。thresholds は props.endThreshold（edge が start なら startThreshold）の読み方（場所は props）",
+  "description": "list・grid の onEndReached（仕様 14.1 節）を実行するかの判定（SduiEndReachedGate）。steps を順に与え、appeared（添字 i の項目が描かれた。項目の数 count）が fire（実行する）を返すかを比べる。disappeared は項目が消えた。dropped は直前の fire を列のゲートが捨てた（前の列がまだ走っている）。idle は列が終わった（fire は捨てた実行をやり直すか）。edge が start の行は先頭の範囲（onStartReached。添字はそのままの添字で書き、disappeared の count はそのときの項目の数）。zone があれば、その段の後に、見る端の範囲の項目がまだ描かれているか（SwiftUI の grid が、並べ直しの途中で一瞬だけ描いた項目で実行しないために見る）。thresholds は props.endThreshold（edge が start なら startThreshold）の読み方（場所は props）",
   "cases": [
     {
       "name": "entering the last 5 items fires once; moving inside the zone does not",
@@ -15,6 +15,22 @@
       "name": "leaving the zone and coming back fires again with the same count (after a reload)",
       "threshold": 5,
       "steps": [{"appeared": 15, "count": 20, "fire": true}, {"disappeared": 15}, {"appeared": 0, "count": 20, "fire": false}, {"appeared": 15, "count": 20, "fire": true}]
+    },
+    {
+      "name": "reloading back to the count that fired before fires again when the items were added in between",
+      "threshold": 5,
+      "steps": [{"appeared": 9, "count": 10, "fire": true}, {"appeared": 9, "count": 20, "fire": false}, {"appeared": 9, "count": 10, "fire": true}, {"appeared": 8, "count": 10, "fire": false}]
+    },
+    {
+      "name": "the same at the start edge",
+      "threshold": 5,
+      "edge": "start",
+      "steps": [{"appeared": 0, "count": 10, "fire": true}, {"appeared": 12, "count": 20, "fire": false}, {"appeared": 0, "count": 10, "fire": true}]
+    },
+    {
+      "name": "a run dropped after the count changed is retried when the running sequence ends",
+      "threshold": 5,
+      "steps": [{"appeared": 9, "count": 10, "fire": true}, {"appeared": 9, "count": 12, "fire": true}, {"dropped": true}, {"idle": true, "fire": true}, {"idle": true, "fire": false}]
     },
     {
       "name": "a short list fires on its first item, and again when items are added",
@@ -73,6 +89,29 @@
       "threshold": 5,
       "edge": "start",
       "steps": [{"appeared": 2, "count": 3, "fire": true}, {"appeared": 1, "count": 3, "fire": false}, {"appeared": 0, "count": 3, "fire": false}, {"disappeared": 3, "count": 4}, {"appeared": 3, "count": 4, "fire": true}, {"disappeared": 2}, {"appeared": 2, "count": 4, "fire": false}, {"appeared": 0, "count": 4, "fire": false}]
+    },
+    {
+      "name": "zone: true only while an item near the edge is drawn; a far item drawn for a moment while the grid is laid out again does not stay",
+      "threshold": 5,
+      "steps": [
+        {"appeared": 34, "count": 40, "fire": false, "zone": false},
+        {"appeared": 35, "count": 40, "fire": true, "zone": true},
+        {"disappeared": 35, "count": 40, "zone": false},
+        {"appeared": 39, "count": 40, "fire": true, "zone": true},
+        {"appeared": 36, "count": 40, "fire": false},
+        {"disappeared": 39, "count": 40, "zone": true},
+        {"disappeared": 36, "count": 40, "zone": false}
+      ]
+    },
+    {
+      "name": "start edge, zone: true only while one of the first items is drawn",
+      "threshold": 2,
+      "edge": "start",
+      "steps": [
+        {"appeared": 2, "count": 10, "fire": false, "zone": false},
+        {"appeared": 1, "count": 10, "fire": true, "zone": true},
+        {"disappeared": 1, "count": 10, "zone": false}
+      ]
     }
   ],
   "thresholds": [

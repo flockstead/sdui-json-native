@@ -10,14 +10,14 @@ const found = (document: unknown) => checkKeys(document as Json).map((i) => `${i
 test("組み込みの部品の props の知らないキーを、近い名前の候補と知らせる", () => {
   const doc = { body: { type: "column", children: [{ type: "button", props: { label: "買う", disabled: false } }, { type: "text", props: { txet: "a", padding: 8, offset: { y: 1 } } }] } };
   assert.deepEqual(found(doc), [
-    "/body/children/0/props/label button の props に知らないキー label がある（両 OS で読み飛ばす）",
+    "/body/children/0/props/label button の props に知らないキー label がある（両 OS で読み飛ばす）（title のこと？）",
     "/body/children/1/props/txet text の props に知らないキー txet がある（両 OS で読み飛ばす）（text の書き間違い？）",
   ]);
 });
 
 test("ほかの部品の props・ノードに書くキーを props に書いたものも知らせる", () => {
-  const doc = { body: { type: "stack", props: { width: "fill", transition: "fade", items: "${data.x}" } } };
-  assert.deepEqual(found(doc).map((s) => s.split(" ")[0]), ["/body/props/transition", "/body/props/items"]);
+  const doc = { body: { type: "stack", props: { width: "fill", transition: "fade", spacing: 8 } } };
+  assert.deepEqual(found(doc).map((s) => s.split(" ")[0]), ["/body/props/transition", "/body/props/spacing"]);
 });
 
 test("アプリの部品・@component・props の無いノードは見ない", () => {
@@ -46,6 +46,14 @@ test("組み込みのアクションの知らないキーを知らせ、アプ�
     "/body/onTap/0/vaule setState に知らないキー vaule がある （value の書き間違い？）",
     "/body/onTap/2/then/0/reslt back に知らないキー reslt がある （result の書き間違い？）",
   ]);
+});
+
+test("focus の前の名前 id は、target と同じ値で添えたときだけ通す", () => {
+  const paths = (focus: Json) => found({ body: { type: "button", props: { title: "x" }, onTap: { type: "focus", ...(focus as object) } } }).map((s) => s.split(" ")[0]);
+  assert.deepEqual(paths({ target: "name", id: "name" }), []);
+  assert.deepEqual(paths({ target: null, id: null }), []);
+  const wrongs: Json[] = [{ id: "name" }, { target: "name", id: "other" }];
+  for (const wrong of wrongs) assert.deepEqual(paths(wrong), ["/body/onTap/id"], JSON.stringify(wrong));
 });
 
 test("組み込みの部品のノード直下の知らないキー・イベントを知らせ、差し込み口・部品を使うノードは見ない", () => {

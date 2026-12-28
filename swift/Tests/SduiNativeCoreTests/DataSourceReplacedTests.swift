@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 2 つの値を流して終わる購読型の取得（`request` と、それを配列に入れた値）。
 private struct TwoValuesFetcher: SduiDataFetcher {
@@ -18,16 +18,6 @@ private struct TwoValuesFetcher: SduiDataFetcher {
 /// 1 ページ目の値が別の `request` の結果に替わったとき（`onReplaced`。一覧を先頭に戻す合図。仕様 14.1 節）。
 /// Kotlin の `DataSourceReplacedTest` と同じことを確かめる。
 final class DataSourceReplacedTests: XCTestCase {
-    @MainActor
-    private func waitUntil(_ seconds: Double = 2, _ condition: @MainActor () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(seconds)
-        while !condition() {
-            if Date() > deadline { return false }
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
-        return true
-    }
-
     private func table(_ json: JsonValue) -> [String: SduiDataSource] {
         var issues: [SduiIssue] = []
         let table = SduiDataSource.parseTable(json, location: "data", issues: &issues)

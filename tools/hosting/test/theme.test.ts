@@ -1,34 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createApi } from "../src/api.ts";
 import { checkTheme, MAX_THEME_BYTES } from "../src/document.ts";
-import { Store } from "../src/store.ts";
-import { createTestDatabase } from "./sqlite-d1.ts";
+import { testApi } from "./test-api.ts";
 
 // テーマ（仕様 15 節の JSON）の下書き・公開・配信。画面と同じ仕組みで、札は画面の一覧・manifest の画面には出ない。
 
-const ORIGIN = "https://hosting.example";
 const theme = JSON.stringify({ appearance: "system", colors: { bg: { light: "#FFFFFF", dark: "#1C1B1A" }, brand: "#6B4A2F" } });
 
-function setup() {
-  const db = createTestDatabase();
-  let seed = 0;
-  const api = createApi({
-    store: new Store(db),
-    authenticate: async (request) => {
-      const user = request.headers.get("X-Test-User");
-      return user ? { ok: true, email: user } : { ok: false, reason: "Access の署名が無い" };
-    },
-    now: () => Date.UTC(2026, 10, 23, 0, 0, 0),
-    randomBytes: (length) => new Uint8Array(length).fill(++seed),
-  });
-  return (method: string, path: string, init: { body?: string; headers?: Record<string, string>; user?: string | null } = {}) => {
-    const headers: Record<string, string> = { ...init.headers };
-    if (init.user !== null) headers["X-Test-User"] = init.user ?? "me@example.com";
-    if (init.body !== undefined && headers["Content-Type"] === undefined) headers["Content-Type"] = "application/json";
-    return api(new Request(`${ORIGIN}${path}`, { method, headers, body: init.body }));
-  };
-}
+const setup = () => testApi({ now: () => Date.UTC(2026, 10, 23) }).call;
 
 test("テーマの下書き → 公開 → 配信。manifest に theme が載り、画面の一覧には出ない", async () => {
   const call = setup();

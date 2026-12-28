@@ -18,6 +18,7 @@
 | `succeeded_stale`・`failed_stale` | 遅れて終わった古い取得（今の取得でない番号）の成功・失敗は、状態も指示も変えない |
 | `run_inv` | 出来事をいくつ流しても、進んでいる取得はいつも一番新しく始めた番号 |
 | `succeeded_writes_newest` | キャッシュに書く指示は、一番新しく始めた取得の成功からしか出ない |
+| `touched_is_kept`・`asked_replaces` | 利用者が触った画面は、頼んでいない取得の結果では替わらない／`refresh` で頼んだ取得の結果では替わる |
 | `failed_no_effects` | 失敗はキャッシュに触らない |
 | `fetch_cancels_previous` | 新しい取得を始めるときは、進んでいる取得を先に取り消す（同時に 2 つ進まない） |
 | `step_lastId` | 取得の番号は増えるだけ（使い回さない） |

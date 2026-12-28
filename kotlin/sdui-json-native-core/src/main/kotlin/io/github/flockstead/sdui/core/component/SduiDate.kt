@@ -1,8 +1,10 @@
 package io.github.flockstead.sdui.core.component
 
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.PropReader
 
 /** 時刻とタイムゾーンを持たない日付（先発グレゴリオ暦。年は 1〜9999）。JSON では `"YYYY-MM-DD"`。作るときは [of] か [parse]。 */
+@SduiRendererApi
 public class SduiDate private constructor(
     public val year: Int,
     /** 1〜12。 */

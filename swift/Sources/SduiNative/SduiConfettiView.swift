@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `confetti`（紙吹雪を一度だけ舞わせる。仕様 13 節）。各片の位置・向き・色はコアの `SduiComponent.Confetti.pieces` が決める（Compose と同じ）。
@@ -75,7 +75,7 @@ struct SduiConfettiView: View {
 
     /// `trigger` はコードポイントの並びで比べる（Swift の文字列の `==` は NFC と NFD を同じとみなすので使わない。Compose と同じ）。
     private func playIfNew(_ key: String) {
-        if let playedTrigger, playedTrigger.unicodeScalars.elementsEqual(key.unicodeScalars) { return }
+        if let playedTrigger, sameText(playedTrigger, key) { return }
         playedTrigger = key
         finished = false
         start = Date()

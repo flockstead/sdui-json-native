@@ -12,8 +12,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import io.github.flockstead.sdui.core.document.SduiDocument
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -127,6 +130,29 @@ class SduiTableViewTest {
         val alone = cells[1].getUnclippedBoundsInRoot()
         val inTable = cells[0].getUnclippedBoundsInRoot()
         assertEquals((alone.right - alone.left).value + 8f, (inTable.right - inTable.left).value, 1f)
+    }
+
+    /** 折り返せない語の幅が全部は入らない表は、数を折らずに中身の幅で並べ、表だけを横に送れる。 */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // 文字の幅を本物の書体で測る
+    fun aTableThatCannotFitItsWordsScrollsSideways() {
+        val sizes = SduiDocument.parse(
+            """
+            {"body": {"type": "column", "children": [
+              {"type": "table", "id": "t", "props": {"width": 220, "fontSize": 40, "cellPadding": 4, "header": false,
+                "columns": ["", "", "", ""], "rows": [["1980", "2480", "2980", "3480"]]}},
+              {"type": "text", "props": {"text": "1980", "fontSize": 40}}
+            ]}}
+            """.trimIndent(),
+        )
+        rule.setContent { SduiView(sizes) }
+        val (cell, alone) = listOf(0, 1).map { rule.onAllNodesWithText("1980")[it].getUnclippedBoundsInRoot() }
+        assertEquals((alone.bottom - alone.top).value + 8f, (cell.bottom - cell.top).value, 1f)
+        val last = rule.onNodeWithText("3480")
+        assertTrue(last.getUnclippedBoundsInRoot().left.value > 220f)
+        rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)).performTouchInput { swipeLeft() }
+        rule.waitForIdle()
+        assertEquals(220f, last.getUnclippedBoundsInRoot().right.value, 1f)
     }
 
     /** 並べ替えられる見出しを押すと bind に {column, descending} を書いて onChange。もう一度押すと向きを裏返す。 */

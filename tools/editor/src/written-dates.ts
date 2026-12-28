@@ -24,7 +24,7 @@ function datesInText(text: string, countdown: boolean): string[] {
 }
 
 /** 値の中の文字を順に [change] に通した写し。 */
-function mapTexts(value: Json, change: (text: string) => string): Json {
+export function mapTexts(value: Json, change: (text: string) => string): Json {
   if (typeof value === "string") return change(value);
   if (Array.isArray(value)) return value.map((item) => mapTexts(item, change));
   if (!isObject(value)) return value;
@@ -144,24 +144,25 @@ export function staleDayTexts(document: Json, timeZone: string | undefined): Arr
 
 /**
  * 文字 [at] が、包む部品の期間でいつ消えるか（ミリ秒。入れ子ならいちばん早いもの）。終わりが無い・期間の外だけ出す部品（終了のお知らせ）の
- * 中なら null。
+ * 中なら null。[edge] が start なら、いつ出始めるか（入れ子ならいちばん遅いもの）。
  */
-function periodEndAt(document: Json, at: string): number | null {
+export function periodEndAt(document: Json, at: string, edge: "start" | "end" = "end"): number | null {
   let current: Json | undefined = document;
   let end: number | null = null;
   for (const token of parsePointer(at) ?? []) {
     if (isObject(current) && typeof current.type === "string" && current.visible !== undefined) {
       const period = periodOf(current.visible);
       if (period?.outside === true) return null;
-      const own = period === null || period.end === null ? Number.NaN : Date.parse(period.end);
-      if (Number.isFinite(own)) end = end === null ? own : Math.min(end, own);
+      const own = Date.parse(period?.[edge] ?? "");
+      if (Number.isFinite(own)) end = end === null ? own : edge === "end" ? Math.min(end, own) : Math.max(end, own);
     }
     current = isObject(current) && Object.hasOwn(current, token) ? (current[token] as Json) : Array.isArray(current) ? current[Number(token)] : undefined;
   }
   return end;
 }
 
-const countdownEnds = (document: Json): number[] => writtenDates(document, true).map((stamp) => timestamp([stamp]) as number);
+/** 画面の、残り時間（カウントダウン）の終わり（ミリ秒）。 */
+export const countdownEnds = (document: Json): number[] => writtenDates(document, true).map((stamp) => timestamp([stamp]) as number);
 
 /** 画面の、出す期間の終わりと違う日を書いた文字（期間を延ばして、バナーの「12 月 31 日まで」を直し忘れたとき）。残り時間の終わりと合うものは外す。 */
 export function stalePeriodTexts(document: Json, timeZone: string | undefined): Array<{ text: string; at: string }> {
@@ -169,6 +170,16 @@ export function stalePeriodTexts(document: Json, timeZone: string | undefined): 
   return shownTexts(document).filter(({ text, at }) => {
     const end = periodEndAt(document, at);
     return end !== null && differsFrom(text, [end], timeZone) && (counts.length === 0 || differsFrom(text, counts, timeZone, true));
+  });
+}
+
+/** 出始めるより前に終わる日を書いた文字（前のバナーを写して次のバナーを作り、「12 月 31 日まで」を直し忘れたとき）。 */
+export function earlyEndTexts(document: Json, now: number, timeZone: string | undefined): Array<{ text: string; at: string }> {
+  return shownTexts(document).filter(({ text, at }) => {
+    const start = writtenEnds(text).length === 0 ? null : periodEndAt(document, at, "start");
+    if (start === null) return false;
+    const stamp = stampIn(endFromText(text, now, timeZone) ?? "", timeZone);
+    return typeof stamp === "string" && Date.parse(stamp) <= start;
   });
 }
 
@@ -193,19 +204,21 @@ export function periodOffer(node: JsonObject, period: Period, now: number, timeZ
   return { text: first.text, local: first.local, stamp };
 }
 
-/** 公開する画面の、残り時間・出す期間の終わりと違う日を書いた文字（画面ごとに 1 行ずつ）。 */
-export function staleDays(screens: ReadonlyArray<{ name: string; draft: Json | null }>, timeZone: string | undefined, labelOf: (name: string) => string): Leftover[] {
-  return screens.flatMap(({ name, draft }) => {
-    if (draft === null) return [];
+/** 公開する画面の、残り時間・出す期間の終わりと違う日や、出始めるより前の日を書いた文字（画面ごとに 1 行ずつ）。 */
+export function staleDays(screens: ReadonlyArray<{ name: string; draft: Json | null }>, timeZone: string | undefined, labelOf: (name: string) => string, now: number): Leftover[] {
+  return screens.flatMap(({ name, draft: written }) => {
+    if (written === null) return [];
+    const draft = withoutHidden(written);
     const line = (found: ReadonlyArray<{ text: string; at: string }>, what: string): Leftover[] =>
-      found[0] === undefined ? [] : [{ screen: name, at: found[0].at, text: `画面「${labelOf(name)}」の「${found[0].text}」${found.length > 1 ? `など ${found.length} か所` : ""}の日付が、${what}の終わりと違うようです。直し忘れていないか確かめてください` }];
+      found[0] === undefined ? [] : [{ screen: name, at: found[0].at, text: `画面「${labelOf(name)}」の「${found[0].text}」${found.length > 1 ? `など ${found.length} か所` : ""}の日付が、${what}ようです。直し忘れていないか確かめてください` }];
     const periods = stalePeriodTexts(draft, timeZone);
-    return [...line(periods, "出す期間"), ...line(staleDayTexts(draft, timeZone).filter(({ at }) => !periods.some((other) => other.at === at)), "残り時間（カウントダウン）")];
+    const early = earlyEndTexts(draft, now, timeZone).filter(({ at }) => !periods.some((other) => other.at === at));
+    return [...line(periods, "出す期間の終わりと違う"), ...line(early, "出始めるより前の日の"), ...line(staleDayTexts(draft, timeZone).filter(({ at }) => ![...periods, ...early].some((other) => other.at === at)), "残り時間（カウントダウン）の終わりと違う")];
   });
 }
 
-/** 公開する画面の、もう過ぎた日時までの残り時間を出している部品（前のセールの画面を写して、日時を直し忘れたとき）。画面ごとに初めの 1 つ。 */
-export function pastCountdowns(screens: ReadonlyArray<{ name: string; draft: Json | null }>, now: number, labelOf: (name: string) => string, show: (stamp: string) => string): Leftover[] {
+/** 文書か部品 [root] の中の、もう過ぎた日時までの残り時間を出している部品（初めの 1 つ）。[among] を渡せば、その日時のものだけを探す。 */
+export function pastCountdown(root: Json, now: number, among: readonly string[] | null = null): { at: string; stamp: string } | null {
   const visit = (value: Json, at: string, siblings: Json = null): { at: string; stamp: string } | null => {
     if (Array.isArray(value)) {
       for (const [i, child] of value.entries()) {
@@ -218,11 +231,11 @@ export function pastCountdowns(screens: ReadonlyArray<{ name: string; draft: Jso
     // 期間が終わって出なくなった部品の中は、お客さんに見えない。
     if (hiddenByPeriod(value.visible, now)) {
       // 残り時間が消えて、隣に「終了しました」が出ているもの（カウントダウンのテンプレ）は、お客さんに終わったものとして見える。
-      const own = writtenDates([value.props ?? null, value.args ?? null], true).find((date) => writtenDates(value.visible).includes(date) && hasAfter(siblings, date));
+      const own = writtenDates([value.props ?? null, value.args ?? null], true).find((date) => (among?.includes(date) ?? true) && writtenDates(value.visible).includes(date) && hasAfter(siblings, date));
       return own === undefined ? null : { at, stamp: own };
     }
     for (const key of ["props", "args"]) {
-      const stamp = writtenDates(value[key], true).find((date) => (timestamp([date]) as number) <= now);
+      const stamp = writtenDates(value[key], true).find((date) => (among?.includes(date) ?? true) && (timestamp([date]) as number) <= now);
       if (typeof value.type === "string" && stamp !== undefined) return { at, stamp };
     }
     for (const [key, child] of Object.entries(value)) {
@@ -231,8 +244,13 @@ export function pastCountdowns(screens: ReadonlyArray<{ name: string; draft: Jso
     }
     return null;
   };
+  return visit(withoutHidden(root), "");
+}
+
+/** 公開する画面の、もう過ぎた日時までの残り時間を出している部品（前のセールの画面を写して、日時を直し忘れたとき）。画面ごとに初めの 1 つ。 */
+export function pastCountdowns(screens: ReadonlyArray<{ name: string; draft: Json | null }>, now: number, labelOf: (name: string) => string, show: (stamp: string) => string): Leftover[] {
   return screens.flatMap(({ name, draft }) => {
-    const found = draft === null ? null : visit(withoutHidden(draft), "");
+    const found = draft === null ? null : pastCountdown(draft, now);
     return found === null ? [] : [{ screen: name, at: found.at, text: `画面「${labelOf(name)}」の残り時間（カウントダウン）の終わりが、もう過ぎています（${show(found.stamp)}）。新しいセールなどに使うなら、終わりの日時を選び直してください` }];
   });
 }

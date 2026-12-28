@@ -11,13 +11,14 @@ import {
   type LibraryTable,
   parseLibraryVersion,
   requiredLibrary,
+  requiredThemeLibrary,
   unsupportedFeatures,
 } from "../src/release-library.ts";
 
 const doc = (value: unknown): Json => value as Json;
 const additions = capabilities.additions as unknown as Array<Addition & { example: Json }>;
 const screenOf = (a: Addition & { example: Json }): Json =>
-  doc(a.navigation !== undefined ? { version: 1, navigation: a.example, body: { type: "column" } } : a.action !== undefined ? { version: 1, body: { type: "button", props: { title: "x" }, onTap: [a.example] } } : { version: 1, body: a.example });
+  doc(a.paging !== undefined ? { version: 1, data: { s: { request: {}, paging: a.example } }, body: { type: "column" } } : a.function !== undefined ? { version: 1, body: { type: "text", props: { text: `\${${a.function}(${(a.example as string[]).join(", ")})}` } } } : a.navigation !== undefined ? { version: 1, navigation: a.example, body: { type: "column" } } : a.action !== undefined ? { version: 1, body: { type: "button", props: { title: "x" }, onTap: [a.example] } } : { version: 1, body: a.example });
 
 /** 版を変えた小さな表（本物の表は全部 0.1.0 なので、最大を取る所はこれで確かめる）。 */
 const table: LibraryTable = {
@@ -48,11 +49,21 @@ test("版を数で比べる（文字の順でない）。読めない版は null
   assert.deepEqual(parseLibraryVersion(" 0.1.0 "), [0, 1, 0]);
 });
 
+test("formatDate に数だけが来る引数があれば 0.4.0。文字・決まらない値なら 0.1.0", () => {
+  const version = (text: string, state: Json = {}): string => requiredLibrary(doc({ version: 1, state, body: { type: "text", props: { text } } })).version;
+  for (const number of ["env.now", "env.now + 3 * 86400000", "timestamp(data.sale.value.endsAt)", "0", "state.at", "env['now']", "env.now ?? state.day", "state.at > 1 ? env.now : '2026-01-01'"]) {
+    assert.equal(version(`\${formatDate(${number}, 'M/d', 'ja', '+09:00')}`, { at: 5, day: "2026-01-01" }), "0.4.0", number);
+  }
+  for (const other of ["'2026-01-01'", "data.a.value.at", "env.today", "state.day", "state.missing"]) {
+    assert.equal(version(`\${formatDate(${other}, 'M/d', 'ja', '+09:00')}`, { day: "2026-01-01" }), "0.1.0", other);
+  }
+});
+
 test("能力表の追加の見本は、どれも自分の能力で版を決める", () => {
   assert.ok(additions.length >= 7);
   for (const a of additions) {
     const req = requiredLibrary(screenOf(a));
-    const name = a.navigation !== undefined ? `navigation:${a.navigation}` : `${a.action !== undefined ? `action:${a.action}.${a.param}` : `prop:${a.component}.${a.prop}`}${a.value !== undefined ? `=${a.value}` : ""}${a.shape !== undefined ? `(${a.shape})` : ""}${a.languages !== undefined ? `(${a.languages.join("・")})` : ""}`;
+    const name = a.paging !== undefined ? `paging:${a.paging}${a.shape !== undefined ? `(${a.shape})` : ""}` : a.node !== undefined ? `node:${a.node}` : a.function !== undefined ? `function:${a.function}#${(a.arg ?? 0) + 1}${a.value !== undefined ? `=${a.value}` : ""}${a.shape !== undefined ? `(${a.shape})` : ""}` : a.navigation !== undefined ? `navigation:${a.navigation}` : `${a.action !== undefined ? `action:${a.action}.${a.param}` : `prop:${a.component}.${a.prop}`}${a.value !== undefined ? `=${a.value}` : ""}${a.shape !== undefined ? `(${a.shape})` : ""}${a.languages !== undefined ? `(${a.languages.join("・")})` : ""}`;
     const feature = req.needs.find((n) => n.feature === name);
     assert.ok(feature, JSON.stringify(a));
     assert.equal(feature.since, a.since);
@@ -96,6 +107,25 @@ test("値・形が違えば追加に当たらない（数の cornerRadius・push
   );
   assert.equal(req.version, "0.1.0");
   assert.ok(!req.needs.some((n) => n.feature.startsWith("prop:") || n.feature.includes("=")));
+});
+
+test("値で決まる追加は、式の分かれ道が返す文字も見る。比べる相手の文字・つなぐ式の頭は見ない", () => {
+  const library = (name: string) => requiredLibrary(doc({ version: 1, body: { type: "icon", props: { name } } })).version;
+  assert.equal(library("${item.id == state.pay ? 'radioSelected' : 'circle'}"), "0.4.0");
+  assert.equal(library("${item.icon ?? 'circle'}"), "0.4.0");
+  assert.equal(library("${item.id == 'circle' ? 'check' : 'close'}"), BASE_LIBRARY_VERSION);
+  assert.equal(library("${state.on ? 'circle' + state.tail : 'close'}"), BASE_LIBRARY_VERSION);
+  assert.equal(library("checkCircle"), BASE_LIBRARY_VERSION);
+});
+
+test("新しいアイコンは、icon のノードのほか、メニュー・スワイプ・バー・表のセル・骨格のタブでも版を決める", () => {
+  const at = (value: unknown) => requiredLibrary(doc(value)).needs.filter((n) => n.since === "0.4.0").map((n) => n.path);
+  const item = [{ label: "a", icon: "radioSelected" }];
+  assert.deepEqual(at({ version: 1, body: { type: "button", props: { title: "a" }, menu: item } }), ["/body/menu/0/icon"]);
+  assert.deepEqual(at({ version: 1, body: { type: "row", swipeActions: { trailing: item } } }), ["/body/swipeActions/trailing/0/icon"]);
+  assert.deepEqual(at({ version: 1, navigation: { actions: [{ id: "a", label: "a", icon: "circle" }] }, body: { type: "column" } }), ["/navigation/actions/0/icon"]);
+  assert.deepEqual(at({ version: 1, body: { type: "table", props: { columns: [{ key: "a" }], rows: [[{ text: "a", icon: "circle.fill" }]] } } }), ["/body/props/rows/0/0/icon"]);
+  assert.deepEqual(at({ version: 1, tabs: [{ id: "a", icon: "check", selectedIcon: "radioSelected.fill" }] }), ["/tabs/0/selectedIcon"]);
 });
 
 test("表に無い名前（アプリの部品・関数）・state の初めの値・data の中は版を決めない", () => {
@@ -198,4 +228,33 @@ test("datePicker・calendar の locale は、中国語・韓国語だけ 0.3.0 �
   for (const tag of ["zh-Hant", "zh_TW", "ZH", "ko", "ko-KR"]) assert.equal(version("datePicker", tag), "0.3.0", tag);
   assert.equal(version("calendar", "ko"), "0.3.0");
   for (const tag of ["ja-JP", "en", "kok", "${env.locale}", null]) assert.equal(version("calendar", tag), "0.1.0", String(tag));
+});
+
+test("focus の target は、null（フォーカスを外す）でも 0.4.0 が要る", () => {
+  const version = (focus: Json) => requiredLibrary({ version: 1, body: { type: "column", children: [{ type: "textField", id: "name", props: { bind: "a" } }, { type: "button", props: { title: "x" }, onTap: [{ type: "focus", ...(focus as object) }] }] } }).version;
+  for (const target of ["name", "name/input", "${state.a}", null]) assert.equal(version({ target }), "0.4.0");
+  assert.equal(version({ id: "name" }), BASE_LIBRARY_VERSION);
+  // 前の名前 id を同じ値で添えれば、0.3 までのアプリでも動く。値が違う・部品の中の欄なら動かない。
+  for (const target of ["name", "名前", "${state.a}", null]) assert.equal(version({ target, id: target }), BASE_LIBRARY_VERSION, String(target));
+  for (const both of [{ target: "name", id: "other" }, { target: "name", id: null }, { target: "name/input", id: "name/input" }]) assert.equal(version(both), "0.4.0", JSON.stringify(both));
+});
+
+test("テーマ：名前付きのスタイルに書いた共通の見た目が版を決める。色・余白・null・部品だけの props は決めない", () => {
+  const theme = doc({ colors: { a: "#fff" }, styles: { plain: { padding: 8, minWidth: null }, card: { cornerRadius: { topStart: 8 } }, "a/b": { cornerRadius: { topEnd: 4 } }, none: null } });
+  assert.deepEqual(requiredThemeLibrary(theme, table), { version: "0.10.0", needs: [{ path: "/styles/card/cornerRadius", feature: "prop:*.cornerRadius(object)", since: "0.10.0" }] });
+  assert.equal(requiredThemeLibrary(doc({ styles: { card: { cornerRadius: 8 } } }), table).version, BASE_LIBRARY_VERSION);
+  for (const broken of [null, [], "x", { styles: [] }, { styles: { a: 1 } }]) assert.deepEqual(requiredThemeLibrary(doc(broken), table), { version: BASE_LIBRARY_VERSION, needs: [] });
+  // 能力表の共通の見た目は、画面に書いてもテーマに書いても同じ版になる。
+  for (const a of additions.filter((x) => x.component === "*")) {
+    const { props } = a.example as { props: Record<string, Json> };
+    const inScreen = requiredLibrary(screenOf(a)).needs.filter((n) => n.feature.startsWith("prop:*.")).map((n) => `${n.path.replace("/body/props/", "")} ${n.since}`);
+    assert.deepEqual(requiredThemeLibrary(doc({ styles: { s: props } })).needs.map((n) => `${n.path.replace("/styles/s/", "")} ${n.since}`), [...new Set(inScreen)], String(a.prop));
+  }
+});
+
+test("checkRelease の library: 部品の束の中の新しい能力も知らせる", () => {
+  const componentLibrary = doc({ version: 1, components: { card: { body: { type: "text", props: { text: "a", rotation: 5 } } } } });
+  const found = (library: string) => checkRelease([], null, { library, componentLibrary }).filter((i) => i.kind === "library").map((i) => [i.screen, i.path]);
+  assert.deepEqual(found("0.3.0"), [[null, "(束)/components/card/body/props/rotation"]]);
+  assert.deepEqual(found("0.4.0"), []);
 });

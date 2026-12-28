@@ -1,12 +1,11 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/version/model-random.json`（Lean の模型 formal/version が決めた version の読み方）。
 /// 画面ドキュメント・アプリの骨格・部品の束の version に versionText をそのまま埋め込んで読む。Kotlin の `VersionModelTest` と同じ。
 final class VersionModelTests: XCTestCase {
     func testVersionTable() throws {
-        let table = try Samples.load(Samples.root.appendingPathComponent("version/model-random.json"))
-        let cases = try XCTUnwrap(table["cases"]?.arrayValue)
+        let cases = try Samples.rows("version/model-random.json")
         XCTAssertGreaterThanOrEqual(cases.count, 100)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"

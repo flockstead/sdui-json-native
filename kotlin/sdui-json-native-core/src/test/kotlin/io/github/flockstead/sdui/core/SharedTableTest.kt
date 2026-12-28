@@ -28,6 +28,15 @@ internal object Samples {
         File(root, dir).listFiles { f -> f.extension == "json" }.orEmpty().sortedBy { it.name }
 
     fun load(file: File): JsonValue = JsonValue.parse(file.readBytes())
+
+    /** `schema/samples` の中の表 1 つ。 */
+    fun table(path: String): JsonValue = load(File(root, path))
+
+    /** 表の行。無い・空のときは失敗にする。 */
+    fun rows(file: File, key: String = "cases"): List<JsonValue> =
+        load(file)[key]?.arrayValue?.ifEmpty { null } ?: fail("${file.name}: $key is missing or empty")
+
+    fun rows(path: String, key: String = "cases"): List<JsonValue> = rows(File(root, path), key)
 }
 
 /** テスト表で使う、アプリ登録の関数。 */
@@ -51,7 +60,7 @@ class SharedTableTest {
         assertTrue(files.isNotEmpty(), "path tables are missing")
         var total = 0
         for (file in files) {
-            val cases = Samples.load(file)["cases"]?.arrayValue ?: kotlin.test.fail("${file.name}: cases are missing")
+            val cases = Samples.rows(file)
             for (c in cases) {
                 total++
                 val name = "${file.name}: ${c["name"]?.stringValue}"
@@ -112,8 +121,7 @@ class SharedTableTest {
         val files = Samples.files("parse")
         assertTrue(files.isNotEmpty())
         for (file in files) {
-            val cases = Samples.load(file)["cases"]?.arrayValue ?: fail("no cases")
-            assertTrue(cases.isNotEmpty())
+            val cases = Samples.rows(file)
             for (c in cases) {
                 val name = c["name"]?.stringValue ?: "?"
                 val input = c["input"] ?: JsonValue.Null
@@ -223,7 +231,7 @@ class SharedTableTest {
 
     @Test
     fun jsonTable() {
-        val table = Samples.load(File(Samples.root, "json/cases.json"))
+        val table = Samples.table("json/cases.json")
         val ok = table["ok"]?.arrayValue.orEmpty()
         val bad = table["error"]?.arrayValue.orEmpty()
         assertTrue(ok.isNotEmpty() && bad.isNotEmpty(), "json table is empty")

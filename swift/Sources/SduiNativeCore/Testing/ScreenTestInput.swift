@@ -42,7 +42,7 @@ enum ScreenTestInput {
 
     private static func text(_ field: SduiComponent.TextField, value: JsonValue, shown: String) -> ScreenTestInput {
         guard case let .string(input) = value else { return .refused("\(value.canonicalJSON) は文字列でない") }
-        if input.unicodeScalars.elementsEqual(shown.unicodeScalars) { return .unchanged }
+        if sameText(input, shown) { return .unchanged }
         if field.edit(input, current: shown) == nil { return .refused("maxLength の \(field.maxLength.map(String.init) ?? "") 文字を超える") }
         // 確定キーは改行を入れず onSubmit になる（改行 1 文字だけの貼り付けも見分けられない。仕様 13.1 節）。
         if field.isMultiline, !field.returnInsertsNewline, addsOneNewline(Array(input.unicodeScalars), to: Array(shown.unicodeScalars)) {

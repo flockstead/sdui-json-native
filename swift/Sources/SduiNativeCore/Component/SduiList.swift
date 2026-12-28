@@ -4,7 +4,7 @@ import Foundation
 ///
 /// 描画の ID には `id`（Unicode スカラーの並び）を使う。`key` の `String` の `==` は正規等価で比べるので、
 /// NFC と NFD のキーが同じ ID になってしまう。
-public struct SduiListEntry: Sendable, Hashable, Identifiable {
+@_spi(Renderer) public struct SduiListEntry: Sendable, Hashable, Identifiable {
     /// `items` の中の添字（0 から）。ローカルの `index`。
     public var index: Int
     /// 項目の値。ローカルの `item`。
@@ -37,7 +37,7 @@ public struct SduiListEntry: Sendable, Hashable, Identifiable {
 /// `LazyColumn` の `stickyHeader` と `items` に写す（写し先は縦の `scroll` の `sticky` と同じ）。
 ///
 /// ``SduiScrollSection`` と違い、見出しの項目も ``rows`` に入る（見出しは項目の値で描く別の行で、項目そのものではないため）。
-public struct SduiListSection: Sendable, Hashable {
+@_spi(Renderer) public struct SduiListSection: Sendable, Hashable {
     /// 見出しを描く項目の番号（`entries` の添字。かたまりの先頭の項目）。区切りの値が無い（`nil`）かたまりでは `nil`（見出しを描かない）。
     public internal(set) var header: Int?
     /// かたまりの項目の番号（`entries` の添字。並びどおり。先頭の項目も入る）。空にはならない。
@@ -55,7 +55,7 @@ public struct SduiListSection: Sendable, Hashable {
         var result: [SduiListSection] = []
         var previous: String?
         for (index, entry) in entries.enumerated() {
-            if !result.isEmpty, Self.same(previous, entry.section) {
+            if !result.isEmpty, sameText(previous, entry.section) {
                 result[result.count - 1].rows.append(index)
             } else {
                 result.append(SduiListSection(header: entry.section == nil ? nil : index, rows: [index]))
@@ -64,20 +64,11 @@ public struct SduiListSection: Sendable, Hashable {
         }
         return result
     }
-
-    /// 区切りの値が同じか。コードポイントの並びで比べる（正規等価の `==` は使わない）。配列を作らずに比べる（描き直しのたびに走るため）。
-    private static func same(_ a: String?, _ b: String?) -> Bool {
-        switch (a, b) {
-        case (nil, nil): return true
-        case let (a?, b?): return a.unicodeScalars.elementsEqual(b.unicodeScalars)
-        default: return false
-        }
-    }
 }
 
 extension SduiComponent {
     /// 項目を縦（横）に並べる。見えている項目だけを描く（遅延描画）。項目が無いときはスロット `empty` を描く。
-    public struct List: Sendable, Hashable {
+    @_spi(Renderer) public struct List: Sendable, Hashable {
         /// 描く項目。
         public var entries: [SduiListEntry]
         /// 並べる向き。
@@ -105,7 +96,7 @@ extension SduiComponent {
     }
 
     /// 項目を格子に並べる（縦にスクロール）。見えている項目だけを描く。
-    public struct Grid: Sendable, Hashable {
+    @_spi(Renderer) public struct Grid: Sendable, Hashable {
         /// 描く項目。
         public var entries: [SduiListEntry]
         /// 列の数（1〜12）。`minColumnWidth` があれば、幅が決まらない所だけで使う。
@@ -143,7 +134,7 @@ extension PropReader {
         }
     }
 
-    /// `row`・`column` が繰り返す項目（仕様 13 節「並びの繰り返し」）。`items` を書いていなければ、`key` も見ずに空。
+    /// `row`・`column`・`stack` が繰り返す項目（仕様 13 節「並びの繰り返し」）。`items` を書いていなければ、`key` も見ずに空。
     func repeatedEntries() -> [SduiListEntry] {
         guard props.exactValue(forKey: "items") != nil else { return [] }
         return entries(readsSection: false, limit: SduiComponent.Row.maxItems)
@@ -210,7 +201,7 @@ extension PropReader {
 /// 画面ごとに 1 つ持ち、ノードの場所（と `list` の中なら項目のキー）ごとの `Slot` を `SduiComponent.resolve` に渡す。
 /// 場所ごとに前の 1 つだけを覚え、`items`・`key`・報告の場所が前と同じ（数値はビットの並び、文字列はコードポイントの並びで
 /// 比べる）なら前の項目を返して、前と同じ報告を流し直す。場所が `maxSlots` を超えたら、覚えたものをすべて捨てる。
-public final class SduiListEntryCache: @unchecked Sendable {
+@_spi(Renderer) public final class SduiListEntryCache: @unchecked Sendable {
     /// 使い回す場所。
     public struct Slot: Sendable {
         let cache: SduiListEntryCache
@@ -246,11 +237,11 @@ public final class SduiListEntryCache: @unchecked Sendable {
     /// `type` のノードの場所。項目を持つ `list`・`grid`・`pager`・`swipeCards` だけに作り、ほかは `nil`（名前を組み立てる手間を省く）。
     /// `location` はノードの場所、`itemKeys` は囲む `list` の項目のキー（外側から順）。
     public func slot(type: String, location: String, itemKeys: [String]) -> Slot? {
-        guard Self.listTypes.contains(where: { $0.unicodeScalars.elementsEqual(type.unicodeScalars) }) else { return nil }
+        guard Self.listTypes.contains(where: { sameText($0, type) }) else { return nil }
         return slot(Self.slotName(location: location, itemKeys: itemKeys))
     }
 
-    /// `node` の場所。``slot(type:location:itemKeys:)`` の種類に加えて、`template` を書いた `row`・`column`（項目の数だけ繰り返す並び）にも作る。
+    /// `node` の場所。``slot(type:location:itemKeys:)`` の種類に加えて、`template` を書いた `row`・`column`・`stack`（項目の数だけ繰り返す並び）にも作る。
     public func slot(node: SduiNode, location: String, itemKeys: [String]) -> Slot? {
         guard node.repeatsTemplate else { return slot(type: node.type, location: location, itemKeys: itemKeys) }
         return slot(Self.slotName(location: location, itemKeys: itemKeys))
@@ -275,7 +266,7 @@ public final class SduiListEntryCache: @unchecked Sendable {
         build: (_ recorder: @escaping SduiIssueReporter) -> [SduiListEntry]
     ) -> [SduiListEntry] {
         let hit: Saved? = lock.withLock {
-            guard let old = saved[slot], old.location.unicodeScalars.elementsEqual(location.unicodeScalars),
+            guard let old = saved[slot], sameText(old.location, location),
                   Self.same(old.items, items), Self.same(old.key, key), Self.same(old.section, section) else { return nil }
             return old
         }
@@ -328,7 +319,7 @@ extension JsonValue {
         case (.null, .null): true
         case let (.bool(a), .bool(b)): a == b
         case let (.number(a), .number(b)): a.bitPattern == b.bitPattern
-        case let (.string(a), .string(b)): a.unicodeScalars.elementsEqual(b.unicodeScalars)
+        case let (.string(a), .string(b)): sameText(a, b)
         case let (.array(a), .array(b)):
             a.count == b.count && (Self.sameStorage(a, b) || zip(a, b).allSatisfy { $0.isIdentical(to: $1) })
         case let (.object(a), .object(b)):

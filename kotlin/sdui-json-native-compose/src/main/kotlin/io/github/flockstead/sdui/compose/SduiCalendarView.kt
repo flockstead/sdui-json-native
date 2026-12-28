@@ -115,6 +115,7 @@ internal fun SduiCalendarView(
                 style = textStyle.copy(color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 14.sp),
             )
             Chevron(calendar.previousMonthLabel, forward = false, enabled = enabled && calendar.month(shown, -1) != null, color = subtle) { move(-1) }
             Chevron(calendar.nextMonthLabel, forward = true, enabled = enabled && calendar.month(shown, 1) != null, color = subtle) { move(1) }
@@ -122,7 +123,13 @@ internal fun SduiCalendarView(
         Row(Modifier.fillMaxWidth()) {
             for (name in weekdayNames) {
                 Box(Modifier.weight(1f).height(32.dp), contentAlignment = Alignment.Center) {
-                    BasicText(name, style = textStyle.copy(color = subtle, fontSize = 12.sp, textAlign = TextAlign.Center), maxLines = 1)
+                    // 大きな文字の設定で 7 等分の幅に入りきらない曜日は、半分まで縮める（iOS と同じ）。
+                    BasicText(
+                        name,
+                        style = textStyle.copy(color = subtle, fontSize = 12.sp, textAlign = TextAlign.Center),
+                        maxLines = 1,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = 12.sp),
+                    )
                 }
             }
         }

@@ -15,7 +15,7 @@ internal fun fireEvent(
 ) {
     val list = node.events[event] ?: return
     if (list.isEmpty) return
-    context.model.trigger(list, "$location.$event", gateKey(location, itemKeys, event), locals, context.runner)
+    context.model.events.trigger(list, "$location.$event", gateKey(location, itemKeys, event), context.starting(locals), context.runner)
 }
 
 /** `menu` の [index] 番目の項目が選ばれたら、その `onTap` を実行する（ゲートのキーはイベントと同じ作り。Swift と同じ）。 */
@@ -30,7 +30,7 @@ internal fun fireMenu(
     val list = node.menu.getOrNull(index)?.onTap ?: return
     if (list.isEmpty) return
     val event = "menu.$index.onTap"
-    context.model.trigger(list, "$location.$event", gateKey(location, itemKeys, event), locals, context.runner)
+    context.model.events.trigger(list, "$location.$event", gateKey(location, itemKeys, event), context.starting(locals), context.runner)
 }
 
 /** イベントのゲート（`concurrency`・`debounceMs`）を見分けるキー。テンプレートの中では項目ごとに別にする（仕様 10 節）。 */

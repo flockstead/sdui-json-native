@@ -164,7 +164,7 @@ extension SduiValueDecoder {
               Mirror(reflecting: decoded).displayStyle == .enum,
               // 正準等価だがスカラーが違うときだけ断る。違う値を自分の `init(from:)` で受けた enum（未知の値を `.unknown` にするなど）はそのまま。
               raw == text,
-              !raw.unicodeScalars.elementsEqual(text.unicodeScalars)
+              !sameText(raw, text)
         else { return }
         throw corrupted(path, "Cannot initialize \(T.self) from the given string value.")
     }
@@ -199,7 +199,7 @@ extension SduiValueDecoder {
         /// 作ったキーの綴りと入力の綴りを照らし直す）。
         var allKeys: [Key] {
             fields.keys.compactMap { name in
-                Key(stringValue: name).flatMap { $0.stringValue.unicodeScalars.elementsEqual(name.unicodeScalars) ? $0 : nil }
+                Key(stringValue: name).flatMap { sameText($0.stringValue, name) ? $0 : nil }
             }
         }
 

@@ -2,8 +2,8 @@
 import Foundation
 import SwiftUI
 import XCTest
-@testable import SduiNative
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `scrollTo` の `align: center`（仕様 9 節）。描いた項目の枠の真ん中が、並びの枠の真ん中に来ることを確かめる。Compose の
 /// `SduiScrollToTest` の center… と同じ形。
@@ -71,12 +71,7 @@ final class SduiScrollCenterTests: XCTestCase {
             })
         }
         let view = SduiView(document: document).sduiComponents(components).frame(width: 320, height: 300)
-        let hosting = NSHostingView(rootView: AnyView(view))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
-        // close() で窓を解放させない（ARC が持つ窓を二重に解放して落ちる）。
-        window.isReleasedWhenClosed = false
-        window.contentView = hosting
-        window.orderFront(nil)
+        let window = openWindow(NSHostingView(rootView: AnyView(view)), height: 300, style: .borderless)
         defer { window.close() }
 
         let expected: CGFloat = horizontal ? 160 : 150

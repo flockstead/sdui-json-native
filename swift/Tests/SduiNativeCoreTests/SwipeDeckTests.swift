@@ -1,31 +1,18 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 共有の表 `schema/samples/swipe/deck.json`（`swipeCards` の指の動きから決めること）と、Lean の模型が期待値を決めた
 /// `deck-model-random.json`（`top`・`current`・`decide` だけ）。Kotlin の `SwipeDeckTest` と同じ表・同じ判定。
 final class SwipeDeckTests: XCTestCase {
     private func table() throws -> JsonValue {
-        let file = try XCTUnwrap(Samples.files("swipe").first { $0.lastPathComponent == "deck.json" })
-        return try Samples.load(file)
+        return try Samples.table("swipe/deck.json")
     }
 
     /// `section` の行（手で書いた表と模型の表を合わせたもの）。
     private func rows(_ section: String) throws -> [JsonValue] {
-        let model = try XCTUnwrap(Samples.files("swipe").first { $0.lastPathComponent == "deck-model-random.json" })
         let hand = try XCTUnwrap(try table()[section]?.arrayValue)
-        let generated = try Samples.load(model)[section]?.arrayValue ?? []
+        let generated = try Samples.table("swipe/deck-model-random.json")[section]?.arrayValue ?? []
         return hand + generated
-    }
-
-    /// 表の数。`"Infinity"`・`"NaN"` は文字列で書いてある。
-    private func number(_ value: JsonValue?, _ name: String) throws -> Double {
-        switch value {
-        case let .number(n)?: return n
-        case .string("Infinity")?: return .infinity
-        case .string("-Infinity")?: return -.infinity
-        case .string("NaN")?: return .nan
-        default: return try XCTUnwrap(nil as Double?, "\(name): not a number")
-        }
     }
 
     func testTop() throws {

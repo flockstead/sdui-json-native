@@ -1,5 +1,5 @@
 {
-  "description": "入力系コンポーネント（textField・toggle・picker・datePicker）の props の解釈。basic.json と同じ形。bind は Store の中のパス（state から書く。読めなければ null）。contentType・maxLength は指定なしなら null",
+  "description": "入力系コンポーネント（textField・toggle・picker・datePicker）の props の解釈。basic.json と同じ形。bind は Store の中のパス（state から書く。読めなければ null）。contentType・maxLength は指定なしなら null。value で値を映すもの（bind の代わり）だけ showsValue: true",
   "cases": [
     {
       "name": "textField: all props",
@@ -34017,6 +34017,427 @@
       "issues": [
         "invalidProp@props.bind"
       ]
+    },
+    {
+      "name": "toggle: value shows the given value instead of bind",
+      "type": "toggle",
+      "props": {
+        "value": true
+      },
+      "expect": {
+        "component": "toggle",
+        "bind": null,
+        "label": "",
+        "disabled": false,
+        "tint": null,
+        "variant": "switch",
+        "showsValue": true
+      },
+      "issues": []
+    },
+    {
+      "name": "toggle: a value that turned out null is still written",
+      "type": "toggle",
+      "props": {
+        "value": null
+      },
+      "expect": {
+        "component": "toggle",
+        "bind": null,
+        "label": "",
+        "disabled": false,
+        "tint": null,
+        "variant": "switch",
+        "showsValue": true
+      },
+      "issues": []
+    },
+    {
+      "name": "toggle: null bind is not written, so value is used",
+      "type": "toggle",
+      "props": {
+        "bind": null,
+        "value": false
+      },
+      "expect": {
+        "component": "toggle",
+        "bind": null,
+        "label": "",
+        "disabled": false,
+        "tint": null,
+        "variant": "switch",
+        "showsValue": true
+      },
+      "issues": []
+    },
+    {
+      "name": "toggle: bind wins over value",
+      "type": "toggle",
+      "props": {
+        "bind": "x",
+        "value": true
+      },
+      "expect": {
+        "component": "toggle",
+        "bind": [
+          "state",
+          "x"
+        ],
+        "label": "",
+        "disabled": false,
+        "tint": null,
+        "variant": "switch"
+      },
+      "issues": [
+        "invalidProp@props.value"
+      ]
+    },
+    {
+      "name": "picker: value",
+      "type": "picker",
+      "props": {
+        "value": "m",
+        "options": [
+          {
+            "value": "m"
+          }
+        ]
+      },
+      "expect": {
+        "component": "picker",
+        "bind": null,
+        "options": [
+          {
+            "value": "m",
+            "label": "m"
+          }
+        ],
+        "placeholder": "",
+        "disabled": false,
+        "showsValue": true
+      },
+      "issues": []
+    },
+    {
+      "name": "picker: valueKey and labelKey read a list from the server",
+      "type": "picker",
+      "props": {
+        "bind": "s",
+        "options": [
+          {
+            "id": 1,
+            "name": "駅前店"
+          },
+          {
+            "id": 2,
+            "name": "が👕",
+            "value": "x",
+            "label": "y"
+          },
+          {
+            "id": 3
+          }
+        ],
+        "valueKey": "id",
+        "labelKey": "name"
+      },
+      "expect": {
+        "component": "picker",
+        "bind": [
+          "state",
+          "s"
+        ],
+        "options": [
+          {
+            "value": 1,
+            "label": "駅前店"
+          },
+          {
+            "value": 2,
+            "label": "が👕"
+          },
+          {
+            "value": 3,
+            "label": "3"
+          }
+        ],
+        "placeholder": "",
+        "disabled": false
+      },
+      "issues": []
+    },
+    {
+      "name": "picker: option keys are dot separated paths",
+      "type": "picker",
+      "props": {
+        "bind": "s",
+        "options": [
+          {
+            "shop": {
+              "id": "a",
+              "名前": "本店"
+            }
+          },
+          {
+            "shop": {
+              "id": "b"
+            }
+          },
+          {
+            "shop": "c"
+          }
+        ],
+        "valueKey": "shop.id",
+        "labelKey": "shop.名前"
+      },
+      "expect": {
+        "component": "picker",
+        "bind": [
+          "state",
+          "s"
+        ],
+        "options": [
+          {
+            "value": "a",
+            "label": "本店"
+          },
+          {
+            "value": "b",
+            "label": "b"
+          }
+        ],
+        "placeholder": "",
+        "disabled": false
+      },
+      "issues": [
+        "invalidProp@props.options.2.shop.id"
+      ]
+    },
+    {
+      "name": "picker: null option keys are value and label",
+      "type": "picker",
+      "props": {
+        "bind": "s",
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          }
+        ],
+        "valueKey": null,
+        "labelKey": null
+      },
+      "expect": {
+        "component": "picker",
+        "bind": [
+          "state",
+          "s"
+        ],
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          }
+        ],
+        "placeholder": "",
+        "disabled": false
+      },
+      "issues": []
+    },
+    {
+      "name": "picker: unreadable option keys are value and label",
+      "type": "picker",
+      "props": {
+        "bind": "s",
+        "options": [
+          {
+            "value": "a",
+            "label": "A",
+            "id": 1
+          }
+        ],
+        "valueKey": 1,
+        "labelKey": "a..b"
+      },
+      "expect": {
+        "component": "picker",
+        "bind": [
+          "state",
+          "s"
+        ],
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          }
+        ],
+        "placeholder": "",
+        "disabled": false
+      },
+      "issues": [
+        "invalidProp@props.valueKey",
+        "invalidProp@props.labelKey"
+      ]
+    },
+    {
+      "name": "picker: the reported place is the written path",
+      "type": "picker",
+      "props": {
+        "bind": "s",
+        "options": [
+          {
+            "value": "a"
+          },
+          {
+            "id": "a",
+            "name": [
+              1
+            ]
+          },
+          {
+            "id": "a"
+          }
+        ],
+        "valueKey": "id",
+        "labelKey": "name"
+      },
+      "expect": {
+        "component": "picker",
+        "bind": [
+          "state",
+          "s"
+        ],
+        "options": [
+          {
+            "value": "a",
+            "label": "a"
+          }
+        ],
+        "placeholder": "",
+        "disabled": false
+      },
+      "issues": [
+        "invalidProp@props.options.0.id",
+        "invalidProp@props.options.1.name",
+        "invalidProp@props.options.2.id"
+      ]
+    },
+    {
+      "name": "picker: only labelKey",
+      "type": "picker",
+      "props": {
+        "bind": "s",
+        "options": [
+          {
+            "value": "a",
+            "name": "A"
+          }
+        ],
+        "labelKey": "name"
+      },
+      "expect": {
+        "component": "picker",
+        "bind": [
+          "state",
+          "s"
+        ],
+        "options": [
+          {
+            "value": "a",
+            "label": "A"
+          }
+        ],
+        "placeholder": "",
+        "disabled": false
+      },
+      "issues": []
+    },
+    {
+      "name": "datePicker: value",
+      "type": "datePicker",
+      "props": {
+        "value": "2026-12-24"
+      },
+      "expect": {
+        "component": "datePicker",
+        "bind": null,
+        "placeholder": "",
+        "min": null,
+        "max": null,
+        "disabled": false,
+        "format": null,
+        "locale": null,
+        "showsValue": true
+      },
+      "issues": []
+    },
+    {
+      "name": "slider: value",
+      "type": "slider",
+      "props": {
+        "value": 0.5
+      },
+      "expect": {
+        "component": "slider",
+        "bind": null,
+        "min": 0,
+        "max": 1,
+        "step": null,
+        "range": false,
+        "disabled": false,
+        "tint": null,
+        "showsValue": true
+      },
+      "issues": []
+    },
+    {
+      "name": "textField: value is not read (it needs bind)",
+      "type": "textField",
+      "props": {
+        "value": "が❤️"
+      },
+      "expect": {
+        "component": "textField",
+        "bind": null,
+        "placeholder": "",
+        "keyboard": "text",
+        "contentType": null,
+        "secure": false,
+        "maxLength": null,
+        "disabled": false,
+        "minRows": 1,
+        "maxRows": 1,
+        "submitLabel": null,
+        "isMultiline": false,
+        "returnInsertsNewline": false,
+        "autocorrect": null,
+        "autocapitalize": null,
+        "autocorrects": true,
+        "capitalization": "sentences"
+      },
+      "issues": [
+        "invalidProp@props.bind"
+      ]
+    },
+    {
+      "name": "toggle: null value with bind is the same as no value",
+      "type": "toggle",
+      "props": {
+        "bind": "x",
+        "value": null
+      },
+      "expect": {
+        "component": "toggle",
+        "bind": [
+          "state",
+          "x"
+        ],
+        "label": "",
+        "disabled": false,
+        "tint": null,
+        "variant": "switch"
+      },
+      "issues": []
     }
   ]
 }

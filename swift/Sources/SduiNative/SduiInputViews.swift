@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 #if os(iOS)
 import UIKit
@@ -23,74 +24,66 @@ struct SduiInputOrigin {
     }
 }
 
-/// `textField`（仕様 13.1 節）。受け付けるかはコアの `TextField.accept` が決め、レンダラは Store に書いて `onChange` を実行する。
-///
-/// iOS では `UITextField` を包み、変換中（IME の未確定の文字）は受け付けない入力でも表示を戻さない（`SduiUIKitTextField`）。
-/// それ以外では、欄は自分の表示（`shown`）に結ぶ。SwiftUI の `TextField` は結んだ値が変わったときだけ文字を入れ直すので、
-/// 受け付けない入力を表示から消すには、表示の値を一度変えてから今の値に戻す必要がある。
-struct SduiTextFieldView: View {
+/// `textField` の欄 1 つ（仕様 13.1 節）。何を見せ、打たれたらどうするか。1 行・複数行・iOS 以外の欄が同じものを受ける。
+struct SduiTextInput {
+    /// 読み上げる欄の名前（`accessibilityLabel`。無ければ placeholder を読む）。
+    let name: String?
     let field: SduiComponent.TextField
     /// 今の表示（`bind` の値から `TextField.text(of:)` で作ったもの）。外から変わったら表示を合わせる。
     let current: String
     /// 入力を確かめるときの今の値。描き直しを待たずに Store から読み直す（速く打ったときに古い値で比べない）。
     let latest: () -> String
     let textStyle: SduiTextStyle
-    /// `focus` アクションのために載せる先（iOS だけ使う）。
+    /// `focus` アクションのために載せる先（iOS だけ使う。画面の外で描くときは `nil`）。
     let focus: SduiFocusSlot?
     /// 受け付けた入力を Store に書き、`onChange` を実行する。
     let commit: (String) -> Void
     let submit: () -> Void
+    /// `onSubmit` が書いてあるか（iPhone の数字のキーボードに確定のボタンを足すかを決める）。
+    let submits: Bool
     /// フォーカスが外れたときに `onBlur` を実行する（仕様 13.1 節。確定キーで外れたときは `onSubmit` の後）。
     let blur: () -> Void
     /// 書いたのがこの欄の入力の流れかを見分けるもの（変換中に値が変わったとき、iOS の欄が使う）。
     let origin: SduiInputOrigin
 
+    /// 使えない欄か（`disabled` か、書く先が無い）。
+    var disabled: Bool { field.disabled || field.bind == nil }
+}
+
+/// `textField`（仕様 13.1 節）。受け付けるかはコアの `TextField.accept` が決め、レンダラは Store に書いて `onChange` を実行する。
+///
+/// iOS では `UITextField` を包み、変換中（IME の未確定の文字）は受け付けない入力でも表示を戻さない（`SduiUIKitTextField`）。
+/// それ以外では、欄は自分の表示（`shown`）に結ぶ。SwiftUI の `TextField` は結んだ値が変わったときだけ文字を入れ直すので、
+/// 受け付けない入力を表示から消すには、表示の値を一度変えてから今の値に戻す必要がある。
+struct SduiTextFieldView: View {
+    let input: SduiTextInput
+
     @State private var shown: String
+    /// 入力を書いた回数（iOS 以外）。`onChange` が打つ前と同じ値に書き戻すと `current` は変わらないので、書くたびにも表示を合わせる。
+    @State private var writes = 0
     /// 欄にフォーカスがあるか（iOS 以外。外れたら `blur` を実行する）。
     @FocusState private var focused: Bool
 
-    init(
-        field: SduiComponent.TextField,
-        current: String,
-        latest: @escaping () -> String,
-        textStyle: SduiTextStyle,
-        focus: SduiFocusSlot?,
-        commit: @escaping (String) -> Void,
-        submit: @escaping () -> Void,
-        blur: @escaping () -> Void,
-        origin: SduiInputOrigin
-    ) {
-        self.field = field
-        self.current = current
-        self.latest = latest
-        self.textStyle = textStyle
-        self.focus = focus
-        self.commit = commit
-        self.submit = submit
-        self.blur = blur
-        self.origin = origin
-        _shown = State(initialValue: current)
+    init(input: SduiTextInput) {
+        self.input = input
+        _shown = State(initialValue: input.current)
     }
+
+    private var field: SduiComponent.TextField { input.field }
 
     var body: some View {
         #if os(iOS)
         // iOS は変換中を見るために UITextField（複数行は UITextView）を包む。表示は包んだ欄が持つ。
         Group {
             if field.isMultiline {
-                SduiUIKitTextView(
-                    field: field, current: current, latest: latest, textStyle: textStyle, focus: focus, commit: commit, submit: submit,
-                    blur: blur, origin: origin
-                )
+                SduiUIKitTextView(input: input)
             } else {
-                SduiUIKitTextField(
-                    field: field, current: current, latest: latest, textStyle: textStyle, focus: focus, commit: commit, submit: submit,
-                    blur: blur, origin: origin
-                )
+                SduiUIKitTextField(input: input)
             }
         }
         // SwiftUI は、包んだ UIControl の isEnabled を環境の isEnabled で上書きする。欄の中で決めた「使えない」が消えないよう、
         // 環境のほうも使えなくする。
-        .disabled(field.disabled || field.bind == nil)
+        .disabled(input.disabled)
         #else
         swiftUIField
         #endif
@@ -112,24 +105,38 @@ struct SduiTextFieldView: View {
             }
         }
         .submitLabel(field.submitLabel?.swiftUI ?? .done)
-        .sduiTextStyle(textStyle)
+        .sduiTextStyle(input.textStyle)
         .modifier(KeyboardModifier(field: field))
         .focused($focused)
-        .disabled(field.disabled || field.bind == nil)
+        .accessibilityLabel(SwiftUI.Text(verbatim: input.name ?? field.placeholder))
+        .disabled(input.disabled)
         // submitLabel の無い複数行の欄では、確定キーで onSubmit を実行しない（仕様 13.1 節。macOS の縦に伸びる欄は Return で onSubmit が来る）。
-        .onSubmit { if !field.returnInsertsNewline { submit() } }
+        .onSubmit { if !field.returnInsertsNewline { input.submit() } }
         .onChange(of: focused) { now in
-            if !now { blur() }
+            if !now { input.blur() }
         }
-        .onChange(of: shown) { input in
-            if let revert = Self.accept(input, field: field, current: latest(), commit: commit) {
+        .onChange(of: shown) { typed in
+            let write: (String) -> Void = { text in
+                input.commit(text)
+                // 列が走った後に合わせる（同じ描画の中で書き戻しても TextField は入れ直さない）。
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                    writes += 1
+                }
+            }
+            if let revert = Self.accept(typed, field: field, current: input.latest(), commit: write) {
                 // 同じ描画の中で書き戻しても TextField は入れ直さないので、次の順番で戻す。
                 DispatchQueue.main.async { shown = revert }
             }
         }
-        .onChange(of: current) { value in
-            if !shown.unicodeScalars.elementsEqual(value.unicodeScalars) { shown = value }
-        }
+        .onChange(of: input.current) { _ in syncShown() }
+        .onChange(of: writes) { _ in syncShown() }
+    }
+
+    /// 表示を `bind` の今の値に合わせる（iOS 以外）。
+    private func syncShown() {
+        let value = input.latest()
+        if !sameText(shown, value) { shown = value }
     }
 
     /// 打たれた `input` をコアの `TextField.accept` で確かめ、受け付けたら `commit` する。表示を戻すべきなら、戻す先の文字列を返す。
@@ -145,6 +152,8 @@ struct SduiTextFieldView: View {
 
 /// `toggle`（仕様 13.1 節）。押されたら反転した bool を書いて `onChange` を実行する。
 struct SduiToggleView: View {
+    /// 読み上げる欄の名前（`accessibilityLabel`。無ければ横の文字を読む）。
+    let name: String?
     let toggle: SduiComponent.Toggle
     let isOn: Bool
     /// 押されたときの今の値。描き直しを待たずに Store から読み直す（続けて押されても毎回反転する）。
@@ -161,16 +170,20 @@ struct SduiToggleView: View {
             }
             // `tint` が無ければ OS の既定（緑）のまま。
             .tint(toggle.tint?.swiftUI)
-            .disabled(toggle.disabled || toggle.bind == nil)
+            .accessibilityLabel(spoken)
+            .disabled(toggle.disabled || (toggle.bind == nil && !toggle.showsValue))
             .modifier(SduiKeepMinimumWidth())
         case .checkbox:
             SwiftUI.Toggle(isOn: binding) {
                 SwiftUI.Text(verbatim: toggle.label).sduiTextStyle(textStyle)
             }
             .toggleStyle(SduiCheckboxStyle(tint: toggle.tint?.swiftUI))
-            .disabled(toggle.disabled || toggle.bind == nil)
+            .accessibilityLabel(spoken)
+            .disabled(toggle.disabled || (toggle.bind == nil && !toggle.showsValue))
         }
     }
+
+    private var spoken: SwiftUI.Text { SwiftUI.Text(verbatim: name ?? toggle.label) }
 }
 
 /// `toggle` の `variant: checkbox`（仕様 13.1 節）。iOS に標準のチェックボックスは無いので、角の丸い箱と `checkmark` を描く。
@@ -214,6 +227,57 @@ struct SduiCheckboxStyle: ToggleStyle {
         }
         .frame(width: 22, height: 22)
         .accessibilityHidden(true)
+    }
+}
+
+/// 押すと選ぶ欄（`picker`・`datePicker`）の読み上げ。名前があれば、出ている文字は値として読む。名前の有無で形を変えない（変えると、
+/// 開いている一覧やシートが作り直される）。
+struct SduiInputName: ViewModifier {
+    let name: String?
+    /// 出ている文字（選んだもの。無ければ placeholder）。
+    let text: String
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityLabel(SwiftUI.Text(verbatim: name ?? text))
+            .accessibilityValue(SwiftUI.Text(verbatim: name == nil ? "" : text))
+    }
+}
+
+/// `width: hug` の `toggle`・`picker`・`datePicker` を、横に広げずに文字と印の幅にする（仕様 13.1 節の大きさ。Compose の `hugsContentWidth`
+/// と同じ）。入りきらなければ使ってよい幅で止める（文字は中で切れるか折り返す）。`hug` でなければ何も変えない（`width` を式で切り替えても、
+/// 開いているシートなどの中身を作り直さないよう、いつも同じ形で包む）。
+struct SduiHugWidth: ViewModifier {
+    let enabled: Bool
+    /// 幅の下限（`minWidth`）から余白を引いた長さ。下限まで広げた枠の中で、印を末尾に置く（Compose と同じ）。
+    let minimum: CGFloat
+
+    init(_ component: SduiComponent, style: SduiStyle) {
+        enabled = component.hugsWidth(style: style)
+        minimum = max(0, CGFloat(style.minWidth ?? 0) - CGFloat((style.padding?.start ?? 0) + (style.padding?.end ?? 0)))
+    }
+
+    func body(content: Content) -> some View {
+        SduiHugWidthLayout(enabled: enabled, minimum: minimum) { content }
+    }
+}
+
+private struct SduiHugWidthLayout: Layout {
+    let enabled: Bool
+    let minimum: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        guard enabled else { return child.sizeThatFits(proposal) }
+        let content = child.sizeThatFits(ProposedViewSize(width: nil, height: proposal.height)).width
+        let width = min(max(content, minimum), proposal.width ?? .infinity)
+        return CGSize(width: width, height: child.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(
+            at: bounds.origin, anchor: .topLeading, proposal: enabled ? ProposedViewSize(width: bounds.width, height: proposal.height) : proposal
+        )
     }
 }
 

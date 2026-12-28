@@ -27,6 +27,25 @@ enum SduiStateLimits {
         }
     }
 
+    /// いくつかの値の大きさの合計（値の数と文字列の長さ）。ノードの `let` が、並べた名前を読む値に使う（仕様 1.1 節）。
+    struct Total {
+        private var values = 0
+        private var stringLength = 0
+
+        /// `value` を足す。`value` か合計が上限を超えれば、足さずに、どれを超えたかの説明を返す。
+        mutating func add(_ value: JsonValue) -> String? {
+            switch measure(value) {
+            case let .failure(exceeded): return exceeded.message
+            case let .success(size):
+                if values + size.values > maxValues { return "more than \(maxValues) values in total" }
+                if stringLength + size.stringLength > maxStringLength { return "strings longer than \(maxStringLength) in total" }
+                values += size.values
+                stringLength += size.stringLength
+                return nil
+            }
+        }
+    }
+
     /// 上限を超えていれば、どれを超えたかの説明。収まっていれば `nil`。
     static func violation(of value: JsonValue) -> String? {
         switch measure(value) {

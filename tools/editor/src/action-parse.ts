@@ -20,6 +20,7 @@ export type Action =
   | { type: "setState"; path: StatePath; value: Json }
   | { type: "reload"; source: string }
   | { type: "loadMore"; source: string }
+  | { type: "setData"; source: string; value: Json }
   | { type: "request"; request: Json; onSuccess: ActionList; onFailure: ActionList }
   | { type: "navigate"; route: Json; params: Json; presentation: string; detents: string[] | null; transition: string; onResult: ActionList }
   | { type: "openURL"; url: Json }
@@ -36,7 +37,7 @@ export type Action =
   | { type: "requestReview" }
   | { type: "scrollTo"; target: string; to: "top" | "bottom" | { key: Json; align?: "center" }; animated: boolean }
   | { type: "swipeCard"; target: string; direction: "left" | "right" }
-  | { type: "focus"; id: Json }
+  | { type: "focus"; target: Json }
   | { type: "custom"; name: string; params: Json; onSuccess: ActionList; onFailure: ActionList }
   | { type: "unknown"; name: string; params: JsonObject };
 
@@ -89,6 +90,11 @@ export function parseAction(value: Json, location: string, issues: Issue[]): Act
       const source = str(get(f, "source"));
       return source === null || source === "" ? invalid() : { type, source };
     }
+    case "setData": {
+      const source = str(get(f, "source"));
+      const value = get(f, "value");
+      return source === null || source === "" || value === undefined ? invalid() : { type, source, value };
+    }
     case "request": {
       const request = present(f, "request");
       if (request === undefined) return invalid();
@@ -122,7 +128,8 @@ export function parseAction(value: Json, location: string, issues: Issue[]): Act
     }
     case "focus":
       // null は「フォーカスを外す」なので書ける。キーが無いのは書き忘れ。
-      return has(f, "id") ? { type, id: f.id as Json } : invalid();
+      // 後ろの id は 0.3 までの名前。
+      return has(f, "target") ? { type, target: f.target as Json } : has(f, "id") ? { type, target: f.id as Json } : invalid();
     case "share": {
       const text = get(f, "text") ?? null;
       const url = get(f, "url") ?? null;

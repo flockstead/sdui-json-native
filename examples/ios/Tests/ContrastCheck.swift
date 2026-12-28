@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
-import SduiNative
-import SduiNativeCore
+@_spi(Renderer) import SduiNative
+@_spi(Renderer) import SduiNativeCore
 
 /// 文字が地に溶けていないかの検査（Android の `ContrastCheck` と同じ判定）。期待画像と比べずに、描いた絵の上で規則として見る。
 ///
@@ -84,10 +84,11 @@ enum ContrastCheck {
         return nodes.compactMap { node -> String? in
             guard node.type == "text", let text = node.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   let color = node.color else { return nil }
-            let center = CGPoint(x: node.bounds.midX, y: node.bounds.midY)
-            if covers.contains(where: { $0.contains(center) }) { return nil }
             let visible = visible(node, in: nodes, viewport: viewport)
             guard !visible.isNull else { return nil }
+            // 画像の上かは、見えている所の真ん中で見る（Android の `boundsInRoot` と同じ）。枠の真ん中で見ると、低いカードの上へはみ出して
+            // 切られた文字を、残って見える所が写真の上でも「画像の外」と読む。
+            if covers.contains(where: { $0.contains(CGPoint(x: visible.midX, y: visible.midY)) }) { return nil }
             let rect = CGRect(x: visible.minX * scale, y: visible.minY * scale, width: visible.width * scale, height: visible.height * scale)
             guard let share = visibleShare(pixels, in: rect, color: color), share.visible < minVisibleShare else { return nil }
             let label = text.replacingOccurrences(of: "\n", with: " ").prefix(30)

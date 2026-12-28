@@ -3,8 +3,9 @@
 
 import { accessKeysUrl, createAccessVerifier, type AccessConfig, type AuthResult } from "./access.ts";
 import { createApi } from "./api.ts";
-import { EXPORT_AUDIENCE, EXPORT_WORKFLOW, exportRoute } from "./export-api.ts";
+import { EXPORT_AUDIENCE, EXPORT_WORKFLOW, LEGACY_EXPORT_AUDIENCE, exportRoute } from "./export-api.ts";
 import { createGithubOidcVerifier, GITHUB_OIDC_KEYS_URL, type GithubOidcResult } from "./github-oidc.ts";
+import { error, noRoute } from "./http.ts";
 import { cacheable, limited, unknownQuery, type RateLimiter } from "./public-guard.ts";
 import type { SqlDatabase } from "./sql.ts";
 import { Store } from "./store.ts";
@@ -78,7 +79,7 @@ function exportVerifier(repository: string, repositoryId: string): (token: strin
       const value = (await response.json()) as { keys?: JsonWebKey[] };
       return Array.isArray(value.keys) ? value.keys : [];
     };
-    oidcVerifier = { key, verify: createGithubOidcVerifier({ audience: EXPORT_AUDIENCE, repository, repositoryId, workflow: EXPORT_WORKFLOW }, fetchKeys) };
+    oidcVerifier = { key, verify: createGithubOidcVerifier({ audience: [EXPORT_AUDIENCE, LEGACY_EXPORT_AUDIENCE], repository, repositoryId, workflow: EXPORT_WORKFLOW }, fetchKeys) };
   }
   return oidcVerifier.verify;
 }
@@ -94,12 +95,9 @@ export default {
     if (url.pathname === "/v1/export" && env.EXPORT_REPOSITORY && env.EXPORT_REPOSITORY_ID) {
       return exportRoute(request, new Store(env.DB), exportVerifier(env.EXPORT_REPOSITORY, env.EXPORT_REPOSITORY_ID));
     }
-    // 配信の道（既定のテーマは /v1/theme、名前付きのテーマは /v1/themes/<名前>。?channel=draft はプレビュー用トークンで api.ts が確かめる）。
+    // 配信の道（既定のテーマは /v1/theme、名前付きのテーマは /v1/themes/<名前>。?channel=draft はプレビュー用トークンで public-api.ts が確かめる）。
     if (publicOnly && !/^\/v1\/(manifest|screens|apps|components|themes|blobs|demo)(\/|$)/.test(url.pathname) && url.pathname !== "/v1/theme") {
-      return new Response(JSON.stringify({ error: "notFound", message: "その API は無い" }), {
-        status: 404,
-        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-      });
+      return noRoute();
     }
     if (url.pathname === "/v1" || url.pathname.startsWith("/v1/")) {
       const api = createApi({
@@ -112,12 +110,9 @@ export default {
       try {
         const response = await api(request);
         return publicOnly ? cacheable(response) : response;
-      } catch (error) {
-        console.error("API で想定しない失敗", error);
-        return new Response(JSON.stringify({ error: "internal", message: "サーバの中で失敗した" }), {
-          status: 500,
-          headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-        });
+      } catch (cause) {
+        console.error("API で想定しない失敗", cause);
+        return error(500, "internal", "サーバの中で失敗した");
       }
     }
     if (env.ASSETS) return env.ASSETS.fetch(request);

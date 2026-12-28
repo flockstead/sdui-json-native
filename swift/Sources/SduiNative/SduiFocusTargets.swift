@@ -1,5 +1,6 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
+import SwiftUI
 #if os(iOS)
 import UIKit
 #endif
@@ -13,6 +14,9 @@ import UIKit
 @MainActor
 final class SduiFocusTargets {
     private var registry = SduiFocusRegistry()
+    /// この画面の上に、モーダル・シートが乗っているか。iOS は下の欄にもフォーカスを移せてしまい、見えない欄のキーボードが出るので、
+    /// 乗っている間は移さない。
+    var covered = false
     #if os(iOS)
     private final class Entry {
         weak var view: UIView?
@@ -33,10 +37,11 @@ final class SduiFocusTargets {
     private var byRegistryToken: [Int: Int] = [:]
 
     /// 欄を載せる。返した番号で、消えたときに ``unregister(_:)`` を呼ぶ。`id` が `nil` の欄は、外すときにだけ見る。
-    func register(_ id: String?, view: UIView, enabled: Bool) -> Int {
+    /// `scopedId` は、部品の中の欄を使う側の `id` とつないで指す名前。
+    func register(_ id: String?, scopedId: String?, view: UIView, enabled: Bool) -> Int {
         let token = next
         next += 1
-        let registryToken = id.map { registry.register($0) }
+        let registryToken = id.map { registry.register($0, scopedId: scopedId) }
         entries[token] = Entry(view: view, registryToken: registryToken, enabled: enabled)
         if let registryToken { byRegistryToken[registryToken] = token }
         return token
@@ -83,7 +88,7 @@ final class SduiFocusTargets {
             }
             return true
         }
-        guard case let .field(registryToken) = registry.target(for: id),
+        guard !covered, case let .field(registryToken) = registry.target(for: id),
               let token = byRegistryToken[registryToken], let entry = entries[token],
               entry.enabled, let view = entry.view, view.window != nil
         else { return false }
@@ -94,10 +99,24 @@ final class SduiFocusTargets {
     }
 }
 
+/// 画面の上にモーダル・シートが乗っているかを ``SduiFocusTargets/covered`` に写す（画面を描き直さないように、環境をここだけで読む）。
+struct SduiFocusCover: ViewModifier {
+    let targets: SduiFocusTargets
+    @Environment(\.sduiScreenOverlaid) private var overlaid
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { targets.covered = overlaid }
+            .onChange(of: overlaid) { targets.covered = $0 }
+    }
+}
+
 /// `textField` が、どの画面の ``SduiFocusTargets`` に自分を載せるか。`id` は、`id` で選べる欄のとき（ノードに `id` があり、
 /// `template` の中でない）だけ持つ。
 struct SduiFocusSlot {
     let id: String?
+    /// 部品の中の欄を、使う側の `id` とつないで指す名前（部品の外なら `nil`）。
+    let scopedId: String?
     let targets: SduiFocusTargets
 }
 
@@ -105,30 +124,22 @@ struct SduiFocusSlot {
 /// 包んだ欄 1 つの登録（Coordinator が持つ）。`id` が変わったら載せ直し、欄が消えたら外す。
 @MainActor
 final class SduiFocusRegistration {
-    private var registered: (id: String?, targets: SduiFocusTargets, token: Int)?
+    private var registered: (id: String?, scopedId: String?, targets: SduiFocusTargets, token: Int)?
 
     /// 今の `slot` に合わせる（`nil` なら外す）。`enabled` は欄がフォーカスを受けられるか。
     func update(_ slot: SduiFocusSlot?, view: UIView, enabled: Bool) {
-        if let registered, let slot, Self.same(registered.id, slot.id), registered.targets === slot.targets {
+        if let registered, let slot, sameText(registered.id, slot.id), sameText(registered.scopedId, slot.scopedId),
+           registered.targets === slot.targets {
             registered.targets.setEnabled(registered.token, enabled)
             return
         }
         remove()
-        if let slot { registered = (slot.id, slot.targets, slot.targets.register(slot.id, view: view, enabled: enabled)) }
+        if let slot { registered = (slot.id, slot.scopedId, slot.targets, slot.targets.register(slot.id, scopedId: slot.scopedId, view: view, enabled: enabled)) }
     }
 
     func remove() {
         if let registered { registered.targets.unregister(registered.token) }
         registered = nil
-    }
-
-    /// `id` はコードポイントの並びで比べる（表と同じ。正規化しない）。
-    private static func same(_ a: String?, _ b: String?) -> Bool {
-        switch (a, b) {
-        case (nil, nil): return true
-        case let (a?, b?): return a.unicodeScalars.elementsEqual(b.unicodeScalars)
-        default: return false
-        }
     }
 }
 #endif

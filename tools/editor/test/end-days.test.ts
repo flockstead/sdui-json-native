@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { differsFrom, endFromText } from "../src/end-days.ts";
+import { differsFrom, endFromText, writtenEnds } from "../src/end-days.ts";
 import type { Json, JsonObject } from "../src/json.ts";
 import { periodOf } from "../src/period.ts";
-import { periodOffer, staleDays, staleDayTexts, stalePeriodTexts } from "../src/written-dates.ts";
+import { earlyEndTexts, periodOffer, staleDays, staleDayTexts, stalePeriodTexts } from "../src/written-dates.ts";
 
 const ZONE = "Asia/Tokyo";
 const NOW = Date.parse("2026-12-23T12:00:00+09:00");
@@ -52,7 +52,7 @@ test("期間を付けた部品の、終わりと違う日を書いた文字を�
   assert.deepEqual(run(banner("${!(env.now < timestamp('2027-01-16T00:00:00+09:00'))}")), []);
   // 包む部品に期間があるときも見る。
   assert.deepEqual(run({ type: "column", visible: until("2027-01-16T00:00:00+09:00"), children: [banner(undefined)] }), ["/body/children/0/children/0/args/note"]);
-  const [found] = staleDays([{ name: "home", draft: { body: banner(until("2027-01-16T00:00:00+09:00")) } }], ZONE, () => "ホーム");
+  const [found] = staleDays([{ name: "home", draft: { body: banner(until("2027-01-16T00:00:00+09:00")) } }], ZONE, () => "ホーム", NOW);
   assert.match(found?.text ?? "", /ホーム.*12 月 31 日まで.*出す期間の終わり/);
 });
 
@@ -90,4 +90,31 @@ test("終わりの無い部品に、書いてある日で消えるように勧�
   assert.equal(offer(text("12/31まで", "${env.now >= timestamp('2027-02-01T00:00:00+09:00')}")), null);
   assert.equal(offer(text("12/31まで", until(JAN16))), null);
   assert.equal(offer(text("SALE")), null);
+});
+
+test("出始めるより前に終わる日を書いた文字を知らせる（前のバナーを写して作ったとき）", () => {
+  const from = (stamp: string) => `\${env.now >= timestamp('${stamp}')}`;
+  const run = (value: string, stamp: string) => earlyEndTexts({ body: text(value, from(stamp)) }, NOW, ZONE).length;
+  assert.equal(run("12 月 31 日まで", "2027-01-01T00:00:00+09:00"), 1);
+  assert.equal(run("12 月 31 日まで", "2026-12-31T23:59:00+09:00"), 0);
+  assert.equal(run("1/5（火）まで❄️", "2027-01-01T00:00:00+09:00"), 0);
+  assert.equal(run("新春の初売り", "2027-01-01T00:00:00+09:00"), 0);
+  assert.equal(earlyEndTexts({ body: text("12/31まで") }, NOW, ZONE).length, 0);
+  const [found, ...rest] = staleDays([{ name: "home", draft: { body: text("12/31まで", from("2027-01-01T00:00:00+09:00")) } }], ZONE, () => "ホーム", NOW);
+  assert.match(found?.text ?? "", /12\/31まで.*出始めるより前の日/);
+  assert.equal(rest.length, 0);
+});
+
+test("終わりが文字の日と違うときは、終わりを外して聞くと、文字の日に合わせた終わりを勧める", () => {
+  const period = { start: null, end: "2027-01-01T00:00:00+09:00", rest: null };
+  const banner = (text: string) => ({ type: "text", props: { text } }) as unknown as JsonObject;
+  assert.equal(periodOffer(banner("2 月 14 日まで"), period, NOW, ZONE), null);
+  assert.equal(periodOffer(banner("2 月 14 日まで"), { ...period, end: null }, NOW, ZONE)?.local.slice(5), "02-15T00:00");
+  // 始まりより前になる終わりは勧めない。
+  assert.equal(periodOffer(banner("2 月 14 日まで"), { ...period, start: "2027-03-01T00:00:00+09:00", end: null }, NOW, ZONE), null);
+});
+
+test("注文・入金の締め日を書いたお知らせは、終わりの日とみなさない", () => {
+  for (const text of ["・12/29（火）15 時までのご注文：年内に発送\n・それ以降：1/5（火）から順に発送\n\nご不明な点は窓口まで。", "12 月 29 日までにご注文いただいた分は年内にお届けします", "12/28 までのご入金"]) assert.deepEqual(writtenEnds(text), [], text);
+  assert.deepEqual(writtenEnds("12/31 までの限定"), [{ year: null, month: 12, day: 31 }]);
 });

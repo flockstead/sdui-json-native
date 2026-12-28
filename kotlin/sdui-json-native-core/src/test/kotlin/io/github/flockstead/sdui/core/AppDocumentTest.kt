@@ -16,7 +16,6 @@ import io.github.flockstead.sdui.core.style.SduiColorScheme
 import io.github.flockstead.sdui.core.style.SduiTheme
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -28,7 +27,7 @@ import kotlin.test.fail
 class AppDocumentTest {
     @Test
     fun appTable() {
-        val cases = Samples.load(File(Samples.root, "app/app.json"))["cases"]?.arrayValue ?: fail("cases")
+        val cases = Samples.rows("app/app.json")
         assertTrue(cases.size > 15)
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"
@@ -112,7 +111,7 @@ class AppDocumentTest {
         // tabs-model-random.json は Lean の模型（formal/navigation）が決めた表。
         val cases =
             listOf("app/tabs.json", "app/tabs-model-random.json").flatMap {
-                Samples.load(File(Samples.root, it))["cases"]?.arrayValue ?: fail("$it: cases")
+                Samples.rows(it)
             }
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"

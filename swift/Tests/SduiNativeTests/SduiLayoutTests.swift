@@ -2,25 +2,30 @@
 import Foundation
 import SwiftUI
 import XCTest
-@testable import SduiNative
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) import SduiNativeCore
 
 /// 共有のレイアウトの表（`schema/samples/layout/frames.json`）。Compose 側（`SduiLayoutTest`）と同じ表・同じ判定。
 /// 枠に描き、`id` の付いたノードの外枠を `root` の左上からの座標で比べる。
 @MainActor
 final class SduiLayoutTests: XCTestCase {
     func testFramesMatchTheSharedTable() throws {
-        let layout = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("schema/samples/layout")
-        let table = try JsonValue.parse(Data(contentsOf: layout.appendingPathComponent("frames.json")))
+        let table = try sampleTable("layout/frames.json")
         let width = try XCTUnwrap(table["width"]?.numberValue)
         let height = try XCTUnwrap(table["height"]?.numberValue)
         // Lean の模型（formal/layout の Linear.lean）が期待値を決めた、残りを分け合う並びの表も同じ枠で描く。
-        let model = try JsonValue.parse(Data(contentsOf: layout.appendingPathComponent("linear-model-random.json")))
+        let model = try sampleTable("layout/linear-model-random.json")
         XCTAssertEqual(model["width"]?.numberValue, width)
         XCTAssertEqual(model["height"]?.numberValue, height)
-        let cases = try XCTUnwrap(table["cases"]?.arrayValue) + (model["cases"]?.arrayValue ?? [])
-        XCTAssertFalse(cases.isEmpty)
+        // 0.3.0 で足した書き方と、前からある並べ方を 2 つずつ重ねた表。
+        let pairs = try sampleTable("layout/pairs.json")
+        XCTAssertEqual(pairs["width"]?.numberValue, width)
+        XCTAssertEqual(pairs["height"]?.numberValue, height)
+        let paired = try XCTUnwrap(pairs["cases"]?.arrayValue)
+        let written = try XCTUnwrap(table["cases"]?.arrayValue) + (model["cases"]?.arrayValue ?? []) + paired
+        XCTAssertFalse(written.isEmpty)
+        // 折り返すかを式で書いた row は、替わっても子を作り直さない包み方で描くので、同じ表を式に書き換えてもう一度描く。
+        let cases = written + written.map(Self.withWrapExpressions).filter { !written.contains($0) }
         for row in cases {
             let name = row["name"]?.stringValue ?? "?"
             let document = try SduiDocument.parse(try XCTUnwrap(row["document"], name))
@@ -58,6 +63,27 @@ final class SduiLayoutTests: XCTestCase {
                     XCTAssertNil(recorder.frames[id], "\(name): \(id) should not be drawn")
                 }
             }
+        }
+    }
+
+    /// [value] の中の `row` の `wrap` を、同じ値になる式に書き換える（書いていなければ偽の式を足す）。
+    private static func withWrapExpressions(_ value: JsonValue) -> JsonValue {
+        switch value {
+        case let .array(items):
+            return .array(items.map(withWrapExpressions))
+        case let .object(original):
+            var fields = original.mapValues(withWrapExpressions)
+            var props = fields["props"]?.objectValue ?? [:]
+            let wrap = props["wrap"] ?? .bool(false)
+            if fields["type"]?.stringValue == "row", let wraps = wrap.boolValue {
+                props["wrap"] = .string("${state.wrapsNothing \(wraps ? "==" : "!=") null}")
+                fields["props"] = .object(props)
+            } else if fields["document"] != nil {
+                fields["name"] = .string("\(fields["name"]?.stringValue ?? "?")（wrap を式で）")
+            }
+            return .object(fields)
+        default:
+            return value
         }
     }
 

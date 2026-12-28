@@ -6,7 +6,8 @@
 // 名前付きのアクションの `call` の先も見る）、列に `concurrency` を書いていないものを知らせる。`concurrency: "drop"` と書いてあれば、
 // 捨てるのを選んだものとして見ない。
 
-import { isObject, type Json, type JsonObject } from "./json.ts";
+import { shownInputValue } from "./explore-inputs.ts";
+import { isObject, type Json, type JsonObject, objectOf, propsOf } from "./json.ts";
 import { walkDocument } from "./release-types.ts";
 
 export interface SaveIssue {
@@ -34,16 +35,20 @@ function sendsRequest(list: Json | undefined, actions: JsonObject, seen: Set<str
 /** 画面ドキュメント（か部品の束）の中の、request を送る onChange で concurrency を書いていないものを返す。 */
 export function checkSaves(document: Json): SaveIssue[] {
   const issues: SaveIssue[] = [];
-  const actions = isObject(document) && isObject(document.actions) ? document.actions : {};
+  const actions = objectOf(objectOf(document).actions);
   walkDocument(document, {
     node: (node, path) => {
       const list = node.onChange;
       if (list === undefined || list === null) return;
       if (isObject(list) && list.concurrency !== undefined && list.concurrency !== null) return;
       if (!sendsRequest(list, actions, new Set(), 0)) return;
+      // value で値を映す入力は、捨てられた操作では見た目も変わらない（仕様 13.1 節）。
+      const lost = shownInputValue(String(node.type), propsOf(node)) !== undefined
+        ? "2 回目の操作は捨てられ、元の表示のまま変わらない（仕様 13.1 節）"
+        : "bind は変わるのに 2 回目の onChange が捨てられ、画面とサーバの値が食い違う（仕様 10 節）";
       issues.push({
         path: `${path}/onChange`,
-        message: `${String(node.type)} の onChange で request を送るが、列に concurrency が無い。既定の drop では、送っている途中にもう一度変えると bind は変わるのに 2 回目の onChange が捨てられ、画面とサーバの値が食い違う（仕様 10 節）。{ "do": […], "concurrency": "replace" } で書く（捨てるのを選ぶなら "drop" と書く）`,
+        message: `${String(node.type)} の onChange で request を送るが、列に concurrency が無い。既定の drop では、送っている途中にもう一度変えると ${lost}。{ "do": […], "concurrency": "replace" } で書く（捨てるのを選ぶなら "drop" と書く）`,
       });
     },
   });

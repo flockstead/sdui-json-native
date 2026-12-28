@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/state/` の表（state の保存と復元）。Kotlin 側（`StateSnapshotTest`）と同じ表・同じ判定。
 final class StateSnapshotTests: XCTestCase {
@@ -7,8 +7,7 @@ final class StateSnapshotTests: XCTestCase {
         let files = try Samples.files("state")
         XCTAssertFalse(files.isEmpty, "state tables are missing")
         for file in files {
-            let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue, file.lastPathComponent)
-            XCTAssertFalse(cases.isEmpty, file.lastPathComponent)
+            let cases = try Samples.rows(file)
             for c in cases {
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "?")"
                 let collector = IssueCollector()

@@ -2,7 +2,6 @@ package io.github.flockstead.sdui.core
 
 import io.github.flockstead.sdui.core.document.SduiDocument
 import io.github.flockstead.sdui.core.document.SduiExpiry
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -10,14 +9,14 @@ import kotlin.test.fail
 
 /** `schema/samples/events/expire.json`（と模型の表 `expire-model-random.json`）。Swift 側（`ExpiryTests`）と同じ表・同じ判定。 */
 class ExpiryTest {
-    private fun table(): JsonValue = Samples.load(File(Samples.root, "events/expire.json"))
+    private fun table(): JsonValue = Samples.table("events/expire.json")
 
     @Test
     fun decide() {
         val cases = table()["decide"]?.arrayValue ?: fail("decide is missing")
         assertTrue(cases.size > 20)
         // expire-model-random.json は Lean の模型（formal/events の Expiry.lean）が期待値を決めた表（decide と同じ形）。
-        val model = Samples.load(File(Samples.root, "events/expire-model-random.json"))["decide"]?.arrayValue
+        val model = Samples.table("events/expire-model-random.json")["decide"]?.arrayValue
             ?: fail("the model table is missing")
         assertTrue(model.size > 100)
         for (c in cases + model) {

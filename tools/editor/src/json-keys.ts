@@ -2,7 +2,7 @@
 // キーの読み出しは正規化せずに完全一致で行う。ただし 1 つのオブジェクトに、正規等価なキー（NFC と NFD、KELVIN SIGN と K など）は
 // 2 つ持たない（Swift の Dictionary が同じキーとして扱うので、両実装ともそろえている）。
 
-import { isObject, type Json, type JsonObject } from "./json.ts";
+import { isObject, type Json, type JsonObject, put } from "./json.ts";
 
 /** 正規等価なものが同じになる比較用の形（NFD）。 */
 export const canonicalKey = (key: string): string => key.normalize("NFD");
@@ -32,6 +32,17 @@ export function mergeEquivalentKeys(value: Json): Json {
       spellings.set(c, key);
     }
     Object.defineProperty(out, spelling, { value: mergeEquivalentKeys(child as Json), enumerable: true, writable: true, configurable: true });
+  }
+  return out;
+}
+
+/** 画面の state に given.state を重ねる。オブジェクトどうしは入れ子まで重ね、ほか（null を含む）は置き換える。正規等価なキーはある方の綴りに。 */
+export function mergeState(base: Json | undefined, over: Json): Json {
+  if (!isObject(base) || !isObject(over)) return over;
+  const out: JsonObject = { ...base };
+  for (const [key, value] of Object.entries(over)) {
+    const k = existingKey(out, key) ?? key;
+    put(out, k, mergeState(out[k], value as Json));
   }
   return out;
 }

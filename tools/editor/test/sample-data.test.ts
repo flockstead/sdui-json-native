@@ -134,6 +134,16 @@ test("目印は、条件や添字の中で読むデータでなく、出るデ�
   assert.deepEqual(labels("${data.p.value.more ? '+' : ''}"), ["p.more"]);
 });
 
+test("どちらへ進んでも決まった文字の出し分けは、最後の文字を目印に添える", () => {
+  const words = (source: string) => sampleParts(`\${${source}}`, { state: null, data: null, item: null }).map((part) => (part.kind === "data" ? (part.word ?? null) : part.kind));
+  assert.deepEqual(words("item.used ? 'カートに入っています' : 'カートで使う'"), ["カートで使う"]);
+  assert.deepEqual(words("item.s == 'a' ? '準備中' : (item.s == 'b' ? '発送済み' : 'が❤️')"), ["が❤️"]);
+  assert.deepEqual(words("item.used ? '使用済み' : item.name"), [null]);
+  assert.deepEqual(words("item.used ? item.name : '未定'"), [null]);
+  assert.deepEqual(words("item.more ? '+' : ''"), [null]);
+  assert.deepEqual(words("item.name"), [null]);
+});
+
 test("アプリが渡す値の目印は、左の一覧と同じ呼び名にする", () => {
   const parts = sampleParts("全部で ${env.cartCount} 件", { state: null, data: null });
   assert.deepEqual(parts[1], { kind: "missing", name: "env.cartCount" });

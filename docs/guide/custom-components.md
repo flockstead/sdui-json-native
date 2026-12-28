@@ -17,6 +17,8 @@
 
 ## 登録する
 
+下の `StarRating` はアプリの側の部品です。部品の中身まで入った、写して動く例は [2 画面の小さなアプリ](small-app.md) にあります。
+
 ```swift
 var components = SduiComponents()
 components.register("rating") { node in

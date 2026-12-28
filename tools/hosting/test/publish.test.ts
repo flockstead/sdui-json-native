@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { D1HttpDatabase, type Fetch } from "../src/d1-http.ts";
+import { D1HttpDatabase } from "../src/d1-http.ts";
 import { checkDocument } from "../src/document.ts";
 import { collectSamples, formatReports, isFailure, planEntry, publishSamples, type SampleEntry } from "../src/publish.ts";
 import { Store, type Screen } from "../src/store.ts";

@@ -33,12 +33,37 @@ export function formatCurrency(args: readonly Json[]): Json {
   return (negative ? "-" : "") + (known?.[0] ?? `${code} `) + body;
 }
 
+/**
+ * `round`・`floor`・`ceil`（`x`、小数の桁数）: formatNumber と同じく、最短の 10 進表記の桁で丸めた数（桁数の既定は 0）。
+ * up は、残す桁の末尾を絶対値で 1 つ増やすか（負の数か、捨てる最初の桁、捨てる桁に 0 でないものがあるか）。0 になった値は -0 にしない。
+ */
+function rounded(args: readonly Json[], up: (negative: boolean, first: number, rest: boolean) => boolean): Json {
+  const [x, f] = args;
+  if ((args.length !== 1 && args.length !== 2) || typeof x !== "number" || !Number.isFinite(x)) return null;
+  const fraction = args.length === 2 ? digitsCount(f ?? null) : 0;
+  if (fraction === null) return null;
+  const { negative, digits, point } = decimal(x);
+  // 残す桁の数。負なら、捨てる最初の桁は（書いていない）0。
+  const keep = point + fraction;
+  if (keep >= digits.length) return x === 0 ? 0 : x;
+  const whole = [0, ...digits.slice(0, Math.max(keep, 0))];
+  const first = keep < 0 ? 0 : (digits[keep] ?? 0);
+  if (up(negative, first, digits.slice(Math.max(keep, 0)).some((d) => d !== 0))) increment(whole, []);
+  if (whole.every((d) => d === 0)) return 0;
+  const n = Number(`${negative ? "-" : ""}${whole.join("")}e-${fraction}`);
+  return Number.isFinite(n) ? n : null;
+}
+
+export const round = (args: readonly Json[]): Json => rounded(args, (_, first) => first >= 5);
+export const floor = (args: readonly Json[]): Json => rounded(args, (negative, _, rest) => negative && rest);
+export const ceil = (args: readonly Json[]): Json => rounded(args, (negative, _, rest) => !negative && rest);
+
 function digitsCount(v: Json): number | null {
   return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_FRACTION ? v : null;
 }
 
-/** 符号と、符号を除いた整形した文字。fraction が無ければ、最短の表記の桁をそのまま出す。四捨五入（0 から遠い方へ）。 */
-function format(x: number, fraction: number | undefined): [boolean, string] {
+/** 最短の 10 進表記を、符号・数字の並び・小数点の位置（数字の並びの頭から数えた位置）にする。 */
+function decimal(x: number): { negative: boolean; digits: number[]; point: number } {
   const s = Object.is(x, -0) ? "0" : String(x);
   const negative = s.startsWith("-");
   let rest = negative ? s.slice(1) : s;
@@ -50,7 +75,12 @@ function format(x: number, fraction: number | undefined): [boolean, string] {
   }
   const dot = rest.indexOf(".");
   const digits = [...rest.replace(".", "")].map(Number);
-  const point = (dot >= 0 ? dot : digits.length) + exponent;
+  return { negative, digits, point: (dot >= 0 ? dot : digits.length) + exponent };
+}
+
+/** 符号と、符号を除いた整形した文字。fraction が無ければ、最短の表記の桁をそのまま出す。四捨五入（0 から遠い方へ）。 */
+function format(x: number, fraction: number | undefined): [boolean, string] {
+  const { negative, digits, point } = decimal(x);
   let whole: number[];
   let frac: number[];
   if (point <= 0) {
@@ -96,3 +126,9 @@ function increment(whole: number[], frac: number[]): void {
   }
   whole.unshift(1);
 }
+
+/** `min`・`max`（2 つ以上の数）: いちばん小さい・大きい数。有限の数でないものがあれば null。0 は 0（-0 にしない）。 */
+const extreme = (args: readonly Json[], choose: (...numbers: number[]) => number): Json =>
+  args.length >= 2 && args.every((v) => typeof v === "number" && Number.isFinite(v)) ? choose(...(args as number[])) + 0 : null;
+export const min = (args: readonly Json[]): Json => extreme(args, Math.min);
+export const max = (args: readonly Json[]): Json => extreme(args, Math.max);

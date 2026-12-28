@@ -132,3 +132,13 @@ test("checkScreens: 見本の部品カタログをデータの契約と一緒に
   assert.deepEqual(r.optionErrors, []);
   assert.deepEqual(r.checkIssues, []);
 });
+
+test("テーマのスタイルに書いた、届けるアプリより新しい書き方も知らせる（版は能力宣言からも決まる）", () => {
+  const screens = { home: { version: 1, body: { type: "text", props: { text: "a" } } } as Json };
+  const theme = { styles: { half: { weight: 1 } } } as Json;
+  const found = (options: { library?: string; capabilities?: Json }) => checkScreens(screens, null, { checkRoutes: false, theme, ...options }).checkIssues.map((i) => `${i.kind} ${i.path}`);
+  assert.deepEqual(found({ library: "0.3.0" }), ["library (テーマ)/styles/half/weight"]);
+  assert.deepEqual(found({ capabilities: { library: "0.3.0" } as Json }), ["library (テーマ)/styles/half/weight"]);
+  assert.deepEqual(found({ library: "0.4.0" }), []);
+  assert.deepEqual(found({}), []);
+});

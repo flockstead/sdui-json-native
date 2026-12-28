@@ -1,8 +1,8 @@
 #if canImport(SwiftUI)
 import Foundation
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import XCTest
-@testable import SduiNative
+@_spi(Renderer) @testable import SduiNative
 
 /// `share`・`copy`・`haptic`・`openSettings`・`requestReview`（仕様 1.3 節）: アプリのハンドラが処理しなければ、画面が OS の標準で処理する。
 @MainActor

@@ -108,6 +108,7 @@ internal class ScreenTestStage(private val screen: JsonValue, private val given:
             is SduiComponent.SwipeCards -> c.entries
             is SduiComponent.Row -> c.entries
             is SduiComponent.Column -> c.entries
+            is SduiComponent.Stack -> c.entries
             else -> emptyList()
         }
         entries.indexOfFirst { it.key == frame.itemKeys.getOrNull(depth) }.takeIf { it >= 0 }

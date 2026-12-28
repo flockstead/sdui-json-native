@@ -4,7 +4,7 @@ import type { SnapshotBox } from "./html-snapshot-types.ts";
 import { svgDataUrl } from "./html-tables.ts";
 
 /** data: の SVG を読む（base64・URL エンコードのどちらも）。SVG でなければ無い。 */
-function svgOf(src: string): string | undefined {
+export function svgOf(src: string): string | undefined {
   const m = /^data:image\/svg\+xml(;[^,]*)?,(.*)$/is.exec(src);
   if (m === null) return undefined;
   try {

@@ -80,8 +80,6 @@ private sealed interface NestedAction : SduiAppAction {
     ) : NestedAction
 }
 
-private fun obj(vararg pairs: Pair<String, JsonValue>): JsonValue = JsonValue.Object(pairs.toMap())
-
 /**
  * サーバの JSON（`params`）が何であっても、型で読む部品は例外を外に出さず、形が合わないものとして扱う。
  * 理由の文言は、値（利用者が打った文字など）を写さない（Swift の理由は、キーの場所だけを書く）。

@@ -5,7 +5,7 @@ import Foundation
 ///
 /// 描くときは、枠の真ん中を中心に ``scale`` 倍にし、そのあと ``offsetX``・``offsetY``（pt / dp）だけずらす。
 /// ずらしは、拡大した絵が枠の外に余白を見せない範囲に収める（どちらの向きも 枠の長さ × (倍率 − 1) ÷ 2 まで）。
-public struct SduiImageZoom: Sendable, Hashable {
+@_spi(Renderer) public struct SduiImageZoom: Sendable, Hashable {
     /// 倍率の上限と下限。下限は元の大きさ（縮めない）。
     public static let maxScale: Double = 4
     public static let minScale: Double = 1

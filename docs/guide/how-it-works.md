@@ -17,7 +17,7 @@ sdui-json-native は、サーバから届いた画面の JSON を、iOS では S
 
 ![動的な値の流れ](../images/dynamic-values.svg)
 
-- 値の出どころは 3 つの木と一時スコープです。`state` は画面の中の値で、書き換えられるのはここだけ（`setState`・入力欄）。`data` は API の結果で、アプリの DataFetcher が取り、`status`（`loading`・`success`・`error`）と `value` を持ちます。`env` はアプリが渡す読み取り専用の値（ロケール・ログイン状態・画面の引数など）です。`item`・`index`（list の 1 行）や `result`（`request` の応答・戻った画面が返した値）は、その場だけで読めます。
+- 値の出どころは 3 つの木と一時スコープです。`state` は画面の中の値で、書き換えられるのはここだけ（`setState`・入力欄）。`data` は API の結果で、アプリの DataFetcher が取り、`status`（`loading`・`success`・`error`）と `value` を持ちます。`env` はアプリが渡す読み取り専用の値（ロケール・ログイン状態・画面の引数など）です。`item`・`index`（list の 1 行）や `result`（`request` の応答・戻った画面が返した値）、`let`（ノードで式に付けた名前）は、その場だけで読めます。
 - JSON の props には `"${state.qty * 2}"` のように式を書き、Store の値を読みます。式の書き方は [仕様の 5 節](../spec/schema-v1.md#5-式言語) にあります。
 - パースのときに、各ノードの式が読むキー（`state.keyword`・`data.cart` など）を抜き出しておき、そのキーが変わったノードだけを描き直します。大きな画面でも、入力のたびに全体を評価し直しません。
 - 式のエラーや読めない値でアプリを落とさず、既定値で描いて報告に流します。

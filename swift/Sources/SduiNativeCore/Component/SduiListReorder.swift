@@ -1,6 +1,6 @@
 /// 縦の `list` の行を、長押しして指で動かして並べ替える（`reorder`。仕様 14.1 節）。どこに置くか・端での流れる速さ・何を書くかは
 /// ここで決め、レンダラは指の動きと行の枠だけを渡す。Kotlin の `SduiListReorder` と同じ。表は `schema/samples/lists/reorder.json`。
-public struct SduiListReorder: Sendable, Hashable {
+@_spi(Renderer) public struct SduiListReorder: Sendable, Hashable {
     /// 並べ替えた後の配列を書く Store のパス（`state.` から始まる）。
     public var bind: JsonPath
     /// 読み上げの操作の言葉の言語。

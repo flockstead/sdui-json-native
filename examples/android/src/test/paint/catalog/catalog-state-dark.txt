@@ -1,5 +1,5 @@
 body scroll @0,64 360x656 w=fill h=fill bg=#1C1814 fill=#1C1814 tl=#1C1814
-body.children.0 column @0,64 360x863 pad=12,16,32,16 w=fill
+body.children.0 column @0,64 360x881 pad=12,16,32,16 w=fill
 body.children.0.children.0 column @16,76 328x188 w=fill
 body.children.0.children.0.children.0 text @16,76 135x19 | font=13 weight=600 color=#A89C8F
 body.children.0.children.0.children.1 column @16,103 328x109 pad=16,16,16,16 w=fill bg=#26211C r=12 fill=#26211C tl=#1C1814
@@ -22,7 +22,7 @@ body.children.0.children.2.children.0 text @16,521 125x19 | font=13 weight=600 c
 body.children.0.children.2.children.1 column @16,548 328x64 pad=16,16,16,16 w=fill bg=#26211C r=12 fill=#26211C tl=#1C1814
 body.children.0.children.2.children.1.children.0 toggle #more @32,564 296x32 w=fill
 body.children.0.children.2.children.2 text @16,620 328x30 pad=8,10,8,10 w=fill bg=#332C25 r=8 | font=12 family=monospace color=#A89C8F fill=#332C25 tl=#1C1814
-body.children.0.children.3 column @16,674 328x221 w=fill
+body.children.0.children.3 column @16,674 328x239 w=fill
 body.children.0.children.3.children.0 text @16,674 139x19 | font=13 weight=600 color=#A89C8F
 body.children.0.children.3.children.1 column @16,701 328x109 pad=16,16,16,16 w=fill bg=#26211C r=12
 body.children.0.children.3.children.1.children.0 scroll @32,717 296x44 w=fill h=44
@@ -31,12 +31,12 @@ body.children.0.children.3.children.1.children.0.children.0.children.0 button #t
 body.children.0.children.3.children.1.children.0.children.0.children.1 button #tag-tea @124,717 56x33 pad=6,14,6,14 bg=#D9B08C r=16 | font=14 color=#1C1814 align=center fill=#1C1814 tl=#26211C
 body.children.0.children.3.children.1.children.0.children.0.children.2 button @188,717 84x33 pad=6,14,6,14 bg=#1C1814 r=16 | font=14 color=#EDE6DC align=center fill=#1C1814 tl=#26211C
 body.children.0.children.3.children.1.children.0.children.0.children.3 button @280,717 98x33 pad=6,14,6,14 bg=#1C1814 r=16 | font=14 color=#EDE6DC align=center
-body.children.0.children.3.children.1.children.1 text #tags @32,773 228x21 | font=14 color=#A89C8F
+body.children.0.children.3.children.1.children.1 text #tags @32,773 186x21 | font=14 color=#A89C8F
 body.children.0.children.3.children.2 text @16,817 328x34 pad=8,10,8,10 w=fill bg=#332C25 r=8 | font=12 family=monospace color=#A89C8F
-body.children.0.children.3.children.3 text @16,859 311x36 | font=12 color=#A89C8F
+body.children.0.children.3.children.3 text @16,859 325x54 | font=12 color=#A89C8F
 text "\"value\": \"${toggle(state.tags, '紅茶')}\"" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=1
-text "toggle は含んでいれば抜き、なければ足した配列を返します。append・r…" @0,0 0x0 size=12 color=#A89C8F align=Left lines=2
-text "選んでいるもの: 1 件（紅茶を含む）" @0,0 0x0 size=14 color=#A89C8F align=Left lines=1
+text "toggle は含んでいれば抜き、なければ足した配列を返します。append・r…" @0,0 0x0 size=12 color=#A89C8F align=Left lines=3
+text "選んでいるもの: 1 件（紅茶）" @0,0 0x0 size=14 color=#A89C8F align=Left lines=1
 text "状態と条件" @56,15 110x33 size=22 weight=400 family=FontFamily.SansSerif color=#E6E0E9 lh=28 ls=0 lines=1
 text "数を数える（setState）" @16,76 135x19 size=13 weight=600 color=#A89C8F align=Left lines=1
 text "0 に" @250,119 78x45 size=17 color=#D9B08C align=Center lines=1

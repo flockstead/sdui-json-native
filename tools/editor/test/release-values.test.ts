@@ -6,8 +6,12 @@ import { test } from "node:test";
 import capabilities from "../../../schema/capabilities.json" with { type: "json" };
 import type { Json } from "../src/json.ts";
 import { checkRelease } from "../src/release-check.ts";
-import { checkValues, inferTypes, stateTypes, T_ANY, T_NULL, T_NUMBER, T_STRING, typeOfValue, VALUE_PARAMS, VALUE_RESULTS } from "../src/release-values.ts";
-import { parseExpression, segments } from "../src/sample.ts";
+import { inferTypes } from "../src/infer-types.ts";
+import { checkValues } from "../src/release-values.ts";
+import { inputBind, stateTypes } from "../src/state-types.ts";
+import { T_ANY, T_NULL, T_NUMBER, T_STRING, typeOfValue, VALUE_PARAMS, VALUE_RESULTS } from "../src/value-types.ts";
+import { segments } from "../src/embedded-text.ts";
+import { parseExpression } from "../src/expression.ts";
 
 const text = (value: string): Json => ({ type: "text", props: { text: value } });
 const screen = (state: Json, ...nodes: Json[]): Json => ({ state, body: { type: "column", children: nodes } });
@@ -18,7 +22,7 @@ test("数と文字を + でつなぐ式を知らせる（いつも null）。数
   const state = { price: 1200, name: "シャツ" };
   const issues = found(screen(state, text("${'¥' + state.price}")));
   assert.equal(issues.length, 1);
-  assert.match(issues[0] ?? "", /^\/body\/children\/0\/props\/text '¥'（文字）と state\.price（数）を \+ でつないでいる.*埋め込む/);
+  assert.match(issues[0] ?? "", /^\/body\/children\/0\/props\/text '¥'（文字）と state\.price（数）を \+ でつないでいる.*formatNumber を使うか、式の外の文字に/);
   assert.equal(count(screen(state, text("${state.price + '円'}"))), 1);
   assert.equal(count(screen(state, text("${state.price + 100}"), text("${state.name + 'さん'}"), text("¥${state.price}"), text("${'¥' + formatNumber(state.price)}"))), 0);
 });
@@ -141,6 +145,16 @@ test("isEmpty は真偽、言語・時差の引数は文字か null だけ。引
   assert.equal(count(screen({ s: "2026-01-01" }, text("${formatDate(state.s, 'y', env.locale, null)}"))), 0);
 });
 
+test("formatDate の数（env.now・timestamp）は、時差が無ければ知らせる", () => {
+  for (const ok of ["env.now, 'M/d', 'ja', '+09:00'", "env.now + 86400000, 'M/d', env.locale, env.timeZone", "timestamp(state.s), 'M/d', 'ja', 'Z'", "state.s, 'M/d'", "data.at.value, 'M/d'"]) {
+    assert.equal(count(screen({ s: "2026-01-01T00:00:00Z" }, text(`\${formatDate(${ok})}`))), 0, ok);
+  }
+  for (const bad of ["env.now, 'M/d'", "env.now, 'M/d', 'ja'", "env.now + 86400000, 'M/d', 'ja', null", "timestamp(state.s), 'M/d', 'ja'", "true, 'M/d', 'ja', 'Z'"]) {
+    assert.equal(count(screen({ s: "2026-01-01T00:00:00Z" }, text(`\${formatDate(${bad})}`))), 1, bad);
+  }
+  assert.equal(count(screen({}, text("${env.now + '時'}"))), 1);
+});
+
 test("data・env・項目・部品の args は型を決めない", () => {
   assert.equal(count(screen({}, text("${data.p.value.price + '円'}"), text("${env.locale * 2}"), text("${item.price > '3'}"), text("${args.n + 'x'}"))), 0);
 });
@@ -158,6 +172,10 @@ test("いつも真になる条件を知らせる（0・''・空の配列も真�
   assert.equal(count(screen(state, node("${state.items}"))), 1);
   assert.equal(count(screen(state, { ...(node("${state.count}") as object), sticky: "${state.count}" } as Json)), 2);
   assert.equal(count(screen(state, { type: "button", onTap: [{ type: "if", condition: "${state.count}", then: [] }] })), 1);
+  // 離れる前の確認の when（文字をそのまま書くと、書きかけが無くても確認が出る）。
+  const leaving = (when: string): Json => ({ ...(screen({ draft: "" }, text("x")) as object), navigation: { confirmLeave: { when, title: "a", leave: "b", stay: "c" } } }) as Json;
+  assert.match(found(leaving("${state.draft}"))[0] ?? "", /confirmLeave\/when when の \$\{state\.draft\} は文字で、いつも真/);
+  assert.equal(count(leaving("${state.draft != ''}")), 0);
   // 式の中の ?:・&&・||・!。
   assert.match(found(screen(state, text("${state.count ? 'あり' : 'なし'}")))[0] ?? "", /^\S+ \?: の state\.count は数で、いつも真/);
   assert.equal(count(screen(state, text("${state.name || '名無し'}"))), 1);
@@ -170,6 +188,18 @@ test("いつも真になる条件を知らせる（0・''・空の配列も真�
   );
   // 取れない型を渡した length は null にもなるので、いつも真ではない（引数の誤りとして 1 件だけ）。
   assert.equal(count(screen({ n: 1 }, node("${length(state.n)}"))), 1);
+});
+
+test("ほかの言語の書き方（&& 'あり'・|| 'なし'・.length）には、効く書き方を言う（#2008）", () => {
+  const state = { flag: false, name: null as Json, items: [], word: "が❤️", box: { length: 3 } };
+  const first = (source: string): string => found(screen(state, text(source)))[0] ?? "";
+  assert.match(first("${state.flag && 'あり'}"), /state\.flag \? 'あり' : '' と書く/);
+  assert.match(first("${state.name || 'なし'}"), /state\.name \?\? 'なし' と書く/);
+  // false は ?? で置き換わらない。
+  assert.match(first("${state.flag || 'なし'}"), /state\.flag \? '…' : 'なし' と書く/);
+  assert.match(first("${state.items.length}"), /length\(state\.items\) と書く/);
+  assert.match(first("${state.word.length}"), /length\(state\.word\) と書く/);
+  assert.equal(count(screen(state, text("${state.box.length}"), text("${state.flag && state.box.length > 2}"))), 0);
 });
 
 test("入力の部品の bind の先に、部品が読めない型の初めの値・setState の定数を入れていれば知らせる", () => {
@@ -283,4 +313,11 @@ test("文字・数・真偽にしかならない state のメンバを読む式�
     text("${state.err.text}"),
   );
   assert.equal(count(copied), 0);
+});
+
+test("valueKey のある picker は、そのパスの値の型を書くとみなす（#2079）", () => {
+  const picker = (options: Json, extra: object): Json => ({ type: "picker", props: { bind: "x", options, ...extra } });
+  const options = [{ id: 1, value: "legacy" }];
+  assert.equal(count(screen({ x: null }, picker(options, { valueKey: "id" }), text("${(state.x ?? 0) + 1}"))), 0);
+  assert.equal(inputBind(picker(options, { valueKey: "id" }))?.writes, inputBind(picker([{ value: 1 }], {}))?.writes);
 });

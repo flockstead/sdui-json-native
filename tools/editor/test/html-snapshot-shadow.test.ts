@@ -1,13 +1,12 @@
 // Web Components（open な shadow root）の中身を読む。実在のページを一括で取り込んで、shadow の中に描いた検索のボタンが丸ごと消えていたもの。
 // test/html/shadow.html（宣言的な shadow DOM。JS 無しでも描ける）を Chromium で描いた結果（shadow.snapshot.json。描き直しは scripts/html-snapshots.ts）で確かめる。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import { readSnapshot } from "./html-page.ts";
+import { texts } from "./node-paths.ts";
 
-const snapshot = JSON.parse(readFileSync(join(import.meta.dirname, "html", "shadow.snapshot.json"), "utf8")) as SnapshotBox;
-const texts = (value: unknown): string[] => [...JSON.stringify(value).matchAll(/"text":\s*"([^"]*)"/g)].map((m) => m[1] ?? "");
+const snapshot = readSnapshot("shadow");
 
 test("shadow の中の文字・slot に割り当てた文字・slot の代わりの文字を、描いた順に読む", () => {
   assert.deepEqual(texts(snapshot), ["Web Components の見本", "検索", "記事の見出し", "記事の本文の文字", "注の代わりの文字", "ACCESSORIES", "下の本文"]);

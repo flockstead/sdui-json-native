@@ -1,32 +1,15 @@
 // 画像・動画・リンクの相対 URL を、ページの URL から絶対 URL にする。実在ページの一括変換で、画像の 3 割近くが相対の URL のせいで出ていなかったもの。
 // test/html/base-*.html を Chromium で描いた結果（*.snapshot.json。描き直しは scripts/html-snapshots.ts）で、ページの URL の見つけ方の順を確かめる。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import { absoluteUrl, isRelativeUrl } from "../src/html-geometry.ts";
-import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
-import type { Json, JsonObject } from "../src/json.ts";
+import { absoluteUrl, isRelativeUrl } from "../src/html-url.ts";
+import { htmlToDocument } from "../src/html-import.ts";
+import type { JsonObject } from "../src/json.ts";
 import { parseSnapshotMessage, SNAPSHOT_MESSAGE_TYPE } from "../src/html-snapshot-message.ts";
-import { createValidator } from "../src/validate.ts";
+import { readSnapshot } from "./html-page.ts";
+import { nodes, props } from "./node-paths.ts";
+import { validate } from "./schema.ts";
 
-const repo = join(import.meta.dirname, "..", "..", "..");
-const validate = createValidator(JSON.parse(readFileSync(join(repo, "schema", "sdui.schema.json"), "utf8")) as Json);
-const load = (name: string): SnapshotBox => JSON.parse(readFileSync(join(import.meta.dirname, "html", `${name}.snapshot.json`), "utf8")) as SnapshotBox;
-function nodes(value: unknown): JsonObject[] {
-  const out: JsonObject[] = [];
-  const walk = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v !== null && typeof v === "object") {
-      const o = v as JsonObject;
-      if (typeof o.type === "string") out.push(o);
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk(value);
-  return out;
-}
-const props = (n: JsonObject | undefined): JsonObject => (n?.props ?? {}) as JsonObject;
 /** 取り込んだ画面の、画像の url・動画の url と poster・タップしたときに開く URL・文の中のリンク。 */
 function urls(document: unknown): { images: unknown[]; video: unknown[]; taps: unknown[]; links: unknown[] } {
   const all = nodes(document);
@@ -39,19 +22,19 @@ function urls(document: unknown): { images: unknown[]; video: unknown[]; taps: u
 }
 
 test("ページの URL の見つけ方は base 要素 → 保存したページの印 → canonical → og:url（http・https の絶対 URL だけ）", () => {
-  assert.equal(load("base-tag").baseUrl, "https://base.example.com/assets/");
-  assert.equal(load("base-saved").baseUrl, "https://saved.example.com/lp/spring.html");
-  assert.equal(load("base-canonical").baseUrl, "https://canonical.example.com/lp/spring/");
+  assert.equal(readSnapshot("base-tag").baseUrl, "https://base.example.com/assets/");
+  assert.equal(readSnapshot("base-saved").baseUrl, "https://saved.example.com/lp/spring.html");
+  assert.equal(readSnapshot("base-canonical").baseUrl, "https://canonical.example.com/lp/spring/");
   // canonical が相対なら使わず、og:url に進む。
-  assert.equal(load("base-og").baseUrl, "https://og.example.com/lp/");
+  assert.equal(readSnapshot("base-og").baseUrl, "https://og.example.com/lp/");
   // 何も無ければ（ファイルだけの取り込み。setContent・srcdoc の文書の URL は about:）無い。
-  assert.equal(load("base-none").baseUrl, undefined);
+  assert.equal(readSnapshot("base-none").baseUrl, undefined);
   // 読み取りは相対の URL をそのまま渡す（解くのは取り込み）。
-  assert.equal(load("base-tag").children[0]?.src, "/images/hero.jpg");
+  assert.equal(readSnapshot("base-tag").children[0]?.src, "/images/hero.jpg");
 });
 
 test("画像・動画・ポスター・リンクの相対 URL を、ページの URL から絶対 URL にする（日本語のパスは百分率で符号化）", () => {
-  const { document, warnings } = htmlToDocument(load("base-canonical"));
+  const { document, warnings } = htmlToDocument(readSnapshot("base-canonical"));
   assert.deepEqual(validate(document), []);
   const got = urls(document);
   assert.deepEqual(got.images, ["https://canonical.example.com/images/hero.jpg", "https://canonical.example.com/lp/spring/img/%E3%81%8B%E3%81%8D%E6%B0%B7.png"]);
@@ -66,13 +49,13 @@ test("画像・動画・ポスター・リンクの相対 URL を、ページの
 });
 
 test("ファイル名で終わるページの URL（保存したページの印）は、そのディレクトリから解く", () => {
-  const got = urls(htmlToDocument(load("base-saved")).document);
+  const got = urls(htmlToDocument(readSnapshot("base-saved")).document);
   assert.deepEqual(got.images, ["https://saved.example.com/images/hero.jpg", "https://saved.example.com/lp/img/%E3%81%8B%E3%81%8D%E6%B0%B7.png"]);
   assert.deepEqual(got.links, ["https://saved.example.com/lp/terms.html"]);
 });
 
 test("ページの URL が分からなければ相対の URL は使わず、数と例を 1 つの知らせにまとめる。options.baseUrl を渡せばそこから解く", () => {
-  const snapshot = load("base-none");
+  const snapshot = readSnapshot("base-none");
   const { document, warnings } = htmlToDocument(snapshot);
   const got = urls(document);
   assert.deepEqual(got.images, [null, null]);
@@ -86,7 +69,7 @@ test("ページの URL が分からなければ相対の URL は使わず、数�
   const given = urls(htmlToDocument(snapshot, { baseUrl: "https://given.example.com/a/" }).document);
   assert.deepEqual(given.images[0], "https://given.example.com/images/hero.jpg");
   // 渡した URL は読み取りが見つけた URL より先。
-  assert.deepEqual(urls(htmlToDocument(load("base-tag"), { baseUrl: "https://given.example.com/" }).document).images[0], "https://given.example.com/images/hero.jpg");
+  assert.deepEqual(urls(htmlToDocument(readSnapshot("base-tag"), { baseUrl: "https://given.example.com/" }).document).images[0], "https://given.example.com/images/hero.jpg");
 });
 
 test("absoluteUrl・isRelativeUrl: scheme 付き・//・#・空・読めない基準はそのまま", () => {

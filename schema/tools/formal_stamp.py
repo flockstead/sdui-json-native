@@ -1,6 +1,6 @@
 """Lean の模型（formal/）と、模型が期待値を決めた表（schema/samples）の組を印で結ぶ。
 
-    python3 schema/tools/formal_stamp.py --check   # 模型か表が印と違えば止まる（CI の Schema のジョブ）
+    python3 schema/tools/formal_stamp.py --check   # 模型か表が印と違えば止まる（CI の tools のジョブ）
     python3 schema/tools/formal_stamp.py --write   # 模型を回して表を作り直したあとに、印を書き直す
 
 CI は Lean を回さない（両実装は模型が書き出した表を読む）。そのため模型（仕様の書き直し）を変えて表を作り直し忘れると、

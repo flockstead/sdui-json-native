@@ -75,18 +75,8 @@ public struct SduiComponentLibrary: Sendable, Hashable {
         for key in root.keys.sorted(by: JsonValue.utf16Less) where key != "version" && key != "components" {
             issues.append(SduiIssue(.invalidNode, at: key, "unknown key '\(key)' in a component library"))
         }
-        var version = supportedVersion
         // 画面の version と同じに読む（null も読めない値として報告する）。
-        if let v = root["version"] {
-            if let n = v.numberValue, n == n.rounded(), n >= 1, n <= 1_000_000 {
-                version = Int(n)
-                if version > supportedVersion {
-                    issues.append(SduiIssue(.unsupportedVersion, at: "version", "version \(version) is newer than \(supportedVersion)"))
-                }
-            } else {
-                issues.append(SduiIssue(.invalidVersion, at: "version", "version must be a positive integer"))
-            }
-        }
+        let version = parseVersion(root["version"], supported: supportedVersion, issues: &issues)
         // 画面の `components` と同じに読み、中身を 1 回だけ確かめる（束の中の部品どうしで使える）。
         let table = SduiComponentTable.parse(root["components"], issues: &issues)
         var definitions: [String: Definition] = [:]

@@ -1,5 +1,6 @@
 package io.github.flockstead.sdui.core.component
 
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.PropReader
 import kotlin.math.floor
 
@@ -8,6 +9,7 @@ import kotlin.math.floor
  * 入る最小のもの、マスクは JIS X 0510（ISO/IEC 18004）の失点がいちばん小さいもの（同点なら番号の小さいもの）にする。
  * Swift の `SduiQRCode` と同じ升目になる（共有の表 `schema/samples/qr/codes.json`）。
  */
+@SduiRendererApi
 public class SduiQRCode private constructor(
     /** 型番（1〜40）。 */
     public val version: Int,

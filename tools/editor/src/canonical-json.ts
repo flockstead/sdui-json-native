@@ -37,3 +37,6 @@ export function canonicalJson(value: Json): string {
   }
   return "null";
 }
+
+/** 値が同じか（キーの順だけの違いは同じとみなす）。 */
+export const strictlyEqual = (a: Json, b: Json): boolean => canonicalJson(a) === canonicalJson(b);

@@ -2,6 +2,7 @@ package io.github.flockstead.sdui.core.document
 
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
+import io.github.flockstead.sdui.core.nonEmptyString
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
@@ -139,7 +140,7 @@ public data class SduiDeepLinks internal constructor(
             val pattern = f["pattern"]?.stringValue
             val segments = pattern?.let(::parsePattern)
             if (segments == null) issues += invalidApp("$location.pattern", "pattern must be a path like '/items/{id}'")
-            val route = f["route"]?.stringValue?.takeIf { it.isNotEmpty() }
+            val route = f["route"]?.nonEmptyString
             if (route == null) issues += invalidApp("$location.route", "a link needs a non-empty 'route'")
             var presentation: SduiPresentation = SduiPresentation.Push()
             f["presentation"]?.takeIf { it != JsonValue.Null }?.let { p ->

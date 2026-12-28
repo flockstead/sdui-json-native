@@ -14,7 +14,8 @@
         "name": "レモネード 🍋",
         "price": 480
       }
-    ]
+    ],
+    "count": 3
   },
   "navigation": {
     "title": "部品の使い回し"
@@ -462,6 +463,131 @@
                 "type": "text",
                 "props": {
                   "text": "visible は使う側に書き、使う側の値で決めます（部品の中身のルートには書けません）。",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary"
+                }
+              }
+            ]
+          },
+          {
+            "type": "column",
+            "props": {
+              "spacing": 8,
+              "width": "fill"
+            },
+            "children": [
+              {
+                "type": "text",
+                "props": {
+                  "text": "同じ式に名前を付ける",
+                  "fontSize": 13,
+                  "fontWeight": "semibold",
+                  "color": "@color/textSecondary",
+                  "accessibilityHeading": true
+                }
+              },
+              {
+                "type": "column",
+                "props": {
+                  "spacing": 12,
+                  "padding": 16,
+                  "background": "@color/surface",
+                  "cornerRadius": 12,
+                  "width": "fill"
+                },
+                "let": {
+                  "total": "${state.count * 540}"
+                },
+                "children": [
+                  {
+                    "type": "row",
+                    "props": {
+                      "spacing": 8,
+                      "alignment": "center",
+                      "width": "fill"
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "text": "ほうじ茶ラテ × ${state.count}",
+                          "fontSize": 14,
+                          "color": "@color/text",
+                          "width": "fill"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "id": "let-less",
+                        "props": {
+                          "title": "減らす",
+                          "disabled": "${state.count <= 1}"
+                        },
+                        "onTap": [
+                          {
+                            "type": "setState",
+                            "path": "count",
+                            "value": "${state.count - 1}"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "button",
+                        "id": "let-more",
+                        "props": {
+                          "title": "増やす"
+                        },
+                        "onTap": [
+                          {
+                            "type": "setState",
+                            "path": "count",
+                            "value": "${state.count + 1}"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "props": {
+                      "text": "合計 ${formatNumber(let.total)} 円",
+                      "fontSize": 16,
+                      "color": "@color/text",
+                      "fontWeight": "semibold"
+                    },
+                    "id": "let-total"
+                  },
+                  {
+                    "type": "text",
+                    "props": {
+                      "text": "${let.total >= 2000 ? '送料無料です 🎉' : 'あと少しで送料無料'}",
+                      "fontSize": 14,
+                      "color": "@color/textSecondary"
+                    },
+                    "id": "let-note"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "\"let\": { \"total\": \"$${state.count * 540}\" }  →  \"$${let.total}\"",
+                  "fontFamily": "monospace",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary",
+                  "padding": {
+                    "horizontal": 10,
+                    "vertical": 8
+                  },
+                  "background": "@color/surfaceVariant",
+                  "cornerRadius": 8,
+                  "width": "fill"
+                }
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "let に書いた式を、その部品の中のどこからでも let.<名前> で読めます。値はいつも今の state から計算します。",
                   "fontSize": 12,
                   "color": "@color/textSecondary"
                 }

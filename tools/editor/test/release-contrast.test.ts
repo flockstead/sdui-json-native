@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Json } from "../src/json.ts";
 import { checkDrafts, checkRelease } from "../src/release-check.ts";
-import { checkContrast, contrastRatio, distinguishable } from "../src/release-contrast.ts";
+import { checkComponentColors, checkContrast, contrastRatio, distinguishable } from "../src/release-contrast.ts";
 
 const theme = {
   appearance: "system",
@@ -57,9 +57,9 @@ test("式の色は分かれ道の文字の定数を 1 つずつ比べる。自�
   assert.deepEqual(issues.map((i) => i.path), ["/body/children/0/props/color", "/body/children/2/children/0/props/color"]);
 });
 
-test("地が決まらない所は見ない：地の無い画面・式やグラデーションの地・stack の 2 つ目からの子・知らない色", () => {
+test("地が決まらない所は見ない：後ろの分からない中身・式の地・見分けられる色のあるグラデーション・stack の 2 つ目からの子・知らない色", () => {
   const faint = icon("@color/separator");
-  assert.deepEqual(checkContrast(screen({ type: "column", children: [faint] }), theme), []);
+  assert.deepEqual(checkContrast(screen({ type: "column", children: [faint] }), theme, undefined, false), []);
   assert.deepEqual(checkContrast(screen(column([faint], "${state.bg}")), theme), []);
   const gradient = { type: "column", props: { background: { linear: { colors: ["#FFFFFF", "#000000"] } } }, children: [faint] };
   assert.deepEqual(checkContrast(screen(gradient), theme), []);
@@ -92,6 +92,17 @@ test("公開前の検査に kind theme で出る。公開の窓はテーマが 1
   assert.equal(drafts([{ name: "t", draft: theme }, { name: "u", draft: theme }]), 0);
 });
 
+test("地の無い画面は、端末の画面の地（ライトで白・ダークで黒）で比べる", () => {
+  const found = (node: unknown, look: Json = {}) => checkContrast(screen({ type: "column", children: [node] }), look).map(({ mode }) => mode);
+  assert.deepEqual(found(text("#111111")), ["dark"]);
+  assert.deepEqual(found(text("#FFFFFF")), ["light"]);
+  assert.deepEqual(found(text("#D64545")), []);
+  assert.deepEqual(found({ type: "text", props: { text: "既定" } }), []);
+  assert.deepEqual(found(text("#111111"), { appearance: "light" }), []);
+  // コンポーネントの中は、置く所の地が分からない。
+  assert.deepEqual(checkContrast({ components: { a: { body: text("#FFFFFF") } } }, {}), []);
+});
+
 test("透けた地は後ろの地に重ねてから比べる", () => {
   const paths = (body: unknown) => checkContrast(screen(body), theme).map((i) => i.path);
   // 同じ赤を薄く敷いた札の赤い文字は見える。ほとんど透けない地なら溶ける。
@@ -101,10 +112,39 @@ test("透けた地は後ろの地に重ねてから比べる", () => {
   assert.deepEqual(paths(column([text("#FAF7F2", { background: "#D6454500" })])), ["/body/children/0/props/color"]);
   assert.deepEqual(paths({ type: "column", props: { background: "#D6454526" }, children: [text("#D64545"), text("#D64545", { background: "#D64545" })] }), ["/body/children/1/props/color"]);
   // 後ろの地が分からなければ、後ろが黒でも白でも溶けるときだけ知らせる。
-  const alone = (color: string, background: string) => paths({ type: "column", children: [text(color, { background })] }).length;
+  const alone = (color: string, background: string) => checkContrast(screen({ type: "column", children: [text(color, { background })] }), theme, undefined, false).length;
   assert.equal(alone("#FFFFFF", "#FFFFFFFE"), 1);
   assert.equal(alone("#FFFFFF", "#FFFFFFF0"), 1);
   assert.equal(alone("#FFFFFF", "#FFFFFF80"), 0);
   assert.equal(alone("#FFFFFF", "#FFFFFF00"), 0);
   assert.equal(alone("#D64545", "#D6454526"), 0);
+});
+
+test("濃い紺の上の黒のように、色の差はあっても読めない濃い色どうしは知らせる", () => {
+  const count = (color: string, background: string) => checkContrast(screen(column([text(color)], background)), { appearance: "light" }).length;
+  assert.equal(count("#000000", "#0C1E33"), 1);
+  assert.equal(count("#0C1E33", "#000000"), 1);
+  assert.equal(count("#8E8E93", "#0C1E33"), 0);
+  // 明るい地の上の黄色の星などは、目立たせるための色。
+  assert.equal(count("#FFD23F", "#FFFFFF"), 0);
+});
+
+test("グラデーションの地は、使う色のどの上でも見えない文字だけを知らせる", () => {
+  const count = (color: string, background: Json) => checkContrast(screen(column([text(color)], background as string)), { appearance: "light" }).length;
+  assert.equal(count("#FFFFFF", { linear: { colors: ["#FFE9A8", "#FFD6E0"] } }), 1);
+  assert.equal(count("#FFFFFF", { linear: { colors: ["#FFE9A8", "#0C1E33"] } }), 0);
+  assert.equal(count("#0C1E33", { radial: { colors: ["#0C1E33", "#07121F"] } }), 1);
+  // 決まらない色がある・色が無いなら見ない。
+  assert.equal(count("#FFFFFF", { linear: { colors: ["#FFFFFF", "${state.c}"] } }), 0);
+  assert.equal(count("#FFFFFF", { linear: { colors: [] } }), 0);
+});
+
+test("部品に渡した地の色のせいで中の文字が溶けたら知らせる。色を渡していない所・見分けられる色は知らせない", () => {
+  const library = { components: { banner: { args: { title: "", from: "#0F2A44", to: "#2F6F9F" }, body: { type: "row", props: { background: { linear: { colors: ["${args.from}", "${args.to}"] } } }, children: [{ type: "text", props: { text: "${args.title}", color: "#FFFFFF" } }] } } } } as Json;
+  const found = (args: Json) => checkComponentColors(screen({ type: "column", children: [{ type: "@component/banner", args }] }), theme, library).map((issue) => issue.path);
+  assert.deepEqual(found({ title: "年明けセール😀", from: "#FFE9A8", to: "#FFD6E0" }), ["/body/children/0/args/from"]);
+  // 片方の端では読める。
+  assert.deepEqual(found({ title: "年明けセール", from: "#FFE9A8" }), []);
+  assert.deepEqual(found({ title: "年明けセール", from: "#C0392B", to: "#0C1E33" }), []);
+  assert.deepEqual(found({ title: "#FFFFFF の話" }), []);
 });

@@ -106,7 +106,7 @@
       }
     },
     {
-      "name": "textField ignores label, hint, heading and selected",
+      "name": "textField keeps only the label (its name)",
       "type": "textField",
       "props": {
         "accessibilityLabel": "閉じる",
@@ -114,7 +114,9 @@
         "accessibilityHeading": true,
         "accessibilitySelected": true
       },
-      "expect": {}
+      "expect": {
+        "label": "閉じる"
+      }
     },
     {
       "name": "textField can be hidden",
@@ -127,7 +129,21 @@
       }
     },
     {
-      "name": "toggle ignores label, hint, heading and selected",
+      "name": "textField: hidden wins over the name",
+      "type": "textField",
+      "props": {
+        "accessibilityLabel": "閉じる",
+        "accessibilityHint": "画面を閉じます",
+        "accessibilityHeading": true,
+        "accessibilitySelected": true,
+        "accessibilityHidden": true
+      },
+      "expect": {
+        "hidden": true
+      }
+    },
+    {
+      "name": "toggle keeps only the label (its name)",
       "type": "toggle",
       "props": {
         "accessibilityLabel": "閉じる",
@@ -135,7 +151,9 @@
         "accessibilityHeading": true,
         "accessibilitySelected": true
       },
-      "expect": {}
+      "expect": {
+        "label": "閉じる"
+      }
     },
     {
       "name": "toggle can be hidden",
@@ -148,7 +166,21 @@
       }
     },
     {
-      "name": "picker ignores label, hint, heading and selected",
+      "name": "toggle: hidden wins over the name",
+      "type": "toggle",
+      "props": {
+        "accessibilityLabel": "閉じる",
+        "accessibilityHint": "画面を閉じます",
+        "accessibilityHeading": true,
+        "accessibilitySelected": true,
+        "accessibilityHidden": true
+      },
+      "expect": {
+        "hidden": true
+      }
+    },
+    {
+      "name": "picker keeps only the label (its name)",
       "type": "picker",
       "props": {
         "accessibilityLabel": "閉じる",
@@ -156,7 +188,9 @@
         "accessibilityHeading": true,
         "accessibilitySelected": true
       },
-      "expect": {}
+      "expect": {
+        "label": "閉じる"
+      }
     },
     {
       "name": "picker can be hidden",
@@ -169,7 +203,21 @@
       }
     },
     {
-      "name": "datePicker ignores label, hint, heading and selected",
+      "name": "picker: hidden wins over the name",
+      "type": "picker",
+      "props": {
+        "accessibilityLabel": "閉じる",
+        "accessibilityHint": "画面を閉じます",
+        "accessibilityHeading": true,
+        "accessibilitySelected": true,
+        "accessibilityHidden": true
+      },
+      "expect": {
+        "hidden": true
+      }
+    },
+    {
+      "name": "datePicker keeps only the label (its name)",
       "type": "datePicker",
       "props": {
         "accessibilityLabel": "閉じる",
@@ -177,12 +225,65 @@
         "accessibilityHeading": true,
         "accessibilitySelected": true
       },
-      "expect": {}
+      "expect": {
+        "label": "閉じる"
+      }
     },
     {
       "name": "datePicker can be hidden",
       "type": "datePicker",
       "props": {
+        "accessibilityHidden": true
+      },
+      "expect": {
+        "hidden": true
+      }
+    },
+    {
+      "name": "datePicker: hidden wins over the name",
+      "type": "datePicker",
+      "props": {
+        "accessibilityLabel": "閉じる",
+        "accessibilityHint": "画面を閉じます",
+        "accessibilityHeading": true,
+        "accessibilitySelected": true,
+        "accessibilityHidden": true
+      },
+      "expect": {
+        "hidden": true
+      }
+    },
+    {
+      "name": "slider keeps only the label (its name)",
+      "type": "slider",
+      "props": {
+        "accessibilityLabel": "閉じる",
+        "accessibilityHint": "画面を閉じます",
+        "accessibilityHeading": true,
+        "accessibilitySelected": true
+      },
+      "expect": {
+        "label": "閉じる"
+      }
+    },
+    {
+      "name": "slider can be hidden",
+      "type": "slider",
+      "props": {
+        "accessibilityHidden": true
+      },
+      "expect": {
+        "hidden": true
+      }
+    },
+    {
+      "name": "slider: hidden wins over the name",
+      "type": "slider",
+      "props": {
+        "accessibilityLabel": "閉じる",
+        "accessibilityHint": "画面を閉じます",
+        "accessibilityHeading": true,
+        "accessibilitySelected": true,
         "accessibilityHidden": true
       },
       "expect": {
@@ -203,27 +304,6 @@
     {
       "name": "calendar can be hidden",
       "type": "calendar",
-      "props": {
-        "accessibilityHidden": true
-      },
-      "expect": {
-        "hidden": true
-      }
-    },
-    {
-      "name": "slider ignores label, hint, heading and selected",
-      "type": "slider",
-      "props": {
-        "accessibilityLabel": "閉じる",
-        "accessibilityHint": "画面を閉じます",
-        "accessibilityHeading": true,
-        "accessibilitySelected": true
-      },
-      "expect": {}
-    },
-    {
-      "name": "slider can be hidden",
-      "type": "slider",
       "props": {
         "accessibilityHidden": true
       },

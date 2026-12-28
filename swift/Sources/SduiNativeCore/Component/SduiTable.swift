@@ -1,9 +1,9 @@
 import Foundation
 
 extension SduiComponent {
-    /// 行と列のある表（仕様 13 節の `table`）。セルは文字（とアイコン・セルごとの見た目）。列の幅は ``SduiTableLayout/columnWidths(natural:fixed:available:)`` で決める。
+    /// 行と列のある表（仕様 13 節の `table`）。セルは文字（とアイコン・セルごとの見た目）。列の幅は ``SduiTableLayout/columnWidths(natural:words:fixed:available:)`` で決める。
     /// Kotlin の `SduiComponent.Table` と同じ読み方。
-    public struct Table: Sendable, Hashable {
+    @_spi(Renderer) public struct Table: Sendable, Hashable {
         /// 列の数の上限。
         public static let maxColumns = 12
         /// 行の数の上限（見出しを除く）。表は全部の行を描く（遅延描画しない）ので、長い並びは `list` を使う。
@@ -118,7 +118,7 @@ extension SduiComponent {
 }
 
 /// 表のセル。文字だけのセルは `"S"` のように書ける。
-public struct SduiTableCell: Sendable, Hashable, ExpressibleByStringLiteral {
+@_spi(Renderer) public struct SduiTableCell: Sendable, Hashable, ExpressibleByStringLiteral {
     /// 文字（`text` と同じ読み方で文字にしたもの）。
     public var text: String
     /// 文字の前に置くアイコンの名前（`icon` と同じ名前）。`nil` なら置かない。
@@ -153,7 +153,7 @@ public struct SduiTableCell: Sendable, Hashable, ExpressibleByStringLiteral {
 }
 
 /// 表の 1 つのセルを描くための見た目（``SduiComponent/Table/lines()`` が決める）。
-public struct SduiTableCellAppearance: Sendable, Hashable {
+@_spi(Renderer) public struct SduiTableCellAppearance: Sendable, Hashable {
     /// セルのアイコンの大きさの、セルの文字の大きさに対する比。
     public static let iconScale: Double = 1.2
     /// アイコンと文字の間（pt / dp）。
@@ -211,7 +211,7 @@ public struct SduiTableCellAppearance: Sendable, Hashable {
 }
 
 /// 表の列。
-public struct SduiTableColumn: Sendable, Hashable {
+@_spi(Renderer) public struct SduiTableColumn: Sendable, Hashable {
     /// 見出しの文字。
     public var title: String
     /// セルの文字の横の揃え（`start` は書き始め側）。見出しも同じに揃える。
@@ -242,7 +242,7 @@ public struct SduiTableColumn: Sendable, Hashable {
 }
 
 /// 表の区切りの線（`gridLines`）。
-public enum SduiTableGridLines: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiTableGridLines: String, Sendable, Hashable, CaseIterable {
     /// 行と行の間だけ（既定）。
     case rows
     /// 行と行の間と、列と列の間。
@@ -252,7 +252,7 @@ public enum SduiTableGridLines: String, Sendable, Hashable, CaseIterable {
 }
 
 /// 表のデータの行の出どころ（`onRowTap` の `item`・`index`）。
-public struct SduiTableRowSource: Sendable, Hashable {
+@_spi(Renderer) public struct SduiTableRowSource: Sendable, Hashable {
     /// JSON に書いた行のまま（値の配列かオブジェクト）。
     public var item: JsonValue
     /// `rows` の中の番号（0 から）。
@@ -269,11 +269,11 @@ public struct SduiTableRowSource: Sendable, Hashable {
 
 /// 表の列の幅の決め方（仕様 13 節の「表の列の幅」）。各 OS はセルを測って渡すだけにし、決め方はここに置く
 /// （共有の表 `schema/samples/table/columns.json`。Kotlin の `SduiTableLayout` と同じ）。
-public enum SduiTableLayout {
+@_spi(Renderer) public enum SduiTableLayout {
     /// 中身から決める列を、これより細くはしない（中身がこれより細ければ中身の幅）。
     public static let minColumnWidth: Double = 48
 
-    /// 止めた列の幅の和（``columnWidths(natural:fixed:available:)`` の結果の、書き始め側の `frozen` 列の和）。
+    /// 止めた列の幅の和（``columnWidths(natural:words:fixed:available:)`` の結果の、書き始め側の `frozen` 列の和）。
     /// 止める表（`frozenColumns`）は、中身の幅の和が使える幅に収まらないときだけ横にスクロールし、列は上限なしの幅（中身の幅）で
     /// 並べる。この幅の所までを止め、そこから書き終わり側をスクロールさせる。
     public static func frozenWidth(_ widths: [Double], frozen: Int) -> Double {
@@ -299,70 +299,37 @@ public enum SduiTableLayout {
         return count
     }
 
-    /// 列の幅。
+    /// 列の幅。長さは列ごとで、足りない値・0 以下・有限でない値は 0 とみなす。
     /// - Parameters:
-    ///   - natural: 列ごとの中身の幅（見出しとセルを 1 行で描いた幅のうち最も広いもの。セルの余白を含む）。固定の列の値は使わない。
-    ///   - fixed: 列ごとの固定の幅（`width`）。`nil` の列は中身から決める。
+    ///   - natural: 中身の幅（見出しとセルを 1 行で描いた幅のうち最も広いもの。セルの余白を含む）。固定の列の値は使わない。
+    ///   - words: 途中で折り返せないセル（``SduiTableCellAppearance/keepsOneLine``）を 1 行で描いた幅のうち最も広いもの。無い列は 0。
+    ///   - fixed: 固定の幅（`width`）。`nil` の列は中身から決める。
     ///   - available: 表に使える幅。`nil`・無限大（上限の無い横の中）なら、どの列も中身の幅（固定の列は固定の幅）。
-    /// - Returns: 列ごとの幅（`natural` と同じ数。足りない値は 0 とみなす）。
     ///
-    /// 決め方: 固定の列は固定の幅。残り（使える幅 − 固定の列の和。負なら 0）に中身の幅の和が収まれば、余りを中身の幅に
-    /// 比例して足す（中身の幅が全部 0 なら等分）。収まらなければ広い列から細くする（中身の幅の狭い列から順に、残りを残りの列で
-    /// 等分した幅に収まれば中身の幅のまま、収まらない列はどれもその等分の幅）。どの列も `min(中身の幅, minColumnWidth)` より
-    /// 細くしない（下限でも入らなければはみ出す）。中身から決める列が無ければ固定の幅のまま。
-    public static func columnWidths(natural: [Double], fixed: [Double?], available: Double?) -> [Double] {
-        let count = max(natural.count, fixed.count)
-        func clean(_ v: Double) -> Double { v.isFinite && v > 0 ? v : 0 }
-        let naturals = (0..<count).map { $0 < natural.count ? clean(natural[$0]) : 0 }
-        let fixeds = (0..<count).map { $0 < fixed.count ? fixed[$0].map(clean) : nil }
-        var widths = (0..<count).map { fixeds[$0] ?? naturals[$0] }
-        guard let available, available.isFinite else { return widths }
-        let autos = (0..<count).filter { fixeds[$0] == nil }
-        guard !autos.isEmpty else { return widths }
-        let fixedSum = (0..<count).reduce(0.0) { $0 + (fixeds[$1] ?? 0) }
-        let room = max(clean(available) - fixedSum, 0)
-        let naturalSum = autos.reduce(0.0) { $0 + naturals[$1] }
-        if naturalSum <= room {
-            let extra = room - naturalSum
-            for i in autos {
-                widths[i] = naturalSum > 0 ? naturals[i] + extra * naturals[i] / naturalSum : room / Double(autos.count)
+    /// 決め方: 固定の列は固定の幅。残りに中身の幅の和が収まれば、余りを中身の幅に比例して足す（中身の幅が全部 0 なら等分）。
+    /// 収まらなければ広い列から細くする（中身の幅の狭い列から順に、残りを残りの列で等分した幅に収まれば中身の幅のまま、収まらない列は
+    /// どれもその等分の幅）。どの列も、中身の幅・``minColumnWidth``・折り返せない語のうち必要なだけの幅より細くしない。それが入らなければ
+    /// （``readableWidth(natural:words:fixed:)``）、中身の幅（``SduiHtmlTableLayout/maxContentWidth`` まで。語がそれより広ければ語の幅）で、
+    /// 和が使える幅を超える（表を横にスクロールさせる）。Kotlin の `columnWidths` と同じ（表は `schema/samples/table/columns.json`）。
+    public static func columnWidths(natural: [Double], words: [Double], fixed: [Double?], available: Double?) -> [Double] {
+        let naturals = needed(natural: natural, words: words, fixed: fixed, limit: .infinity)
+        guard let available, available.isFinite else { return naturals }
+        let floors = needed(natural: natural, words: words, fixed: fixed, limit: minColumnWidth)
+        // 許す差は、足す順の誤差だけで「入らない」に落とさないため。
+        guard floors.reduce(0, +) <= available + 1e-6 else {
+            return needed(natural: natural, words: words, fixed: fixed, limit: SduiHtmlTableLayout.maxContentWidth)
+        }
+        var widths = naturals
+        var rest = naturals.indices.filter { $0 >= fixed.count || fixed[$0] == nil }
+        let total = rest.reduce(0) { $0 + naturals[$1] }
+        var budget = available - (naturals.reduce(0, +) - total)
+        if total <= budget {
+            for i in rest {
+                widths[i] = total > 0 ? naturals[i] + (budget - total) * naturals[i] / total : budget / Double(rest.count)
             }
             return widths
         }
-        // 縮める。広い列から細くする: 中身の幅の狭い順に見て、残りを残りの列で等分した幅（上限）に収まる列は中身の幅のまま、
-        // 収まらない列はどれも上限の幅にする（数・サイズなどの短い列は折り返さず、長い文の列だけが折り返す）。
-        // そのうえで、どの列も min(中身の幅, minColumnWidth) より細くしない（下限でも入らなければはみ出す）。
-        for (i, width) in narrowed(autos, naturals: naturals, budget: room) {
-            widths[i] = max(width, min(naturals[i], minColumnWidth))
-        }
-        return widths
-    }
-
-    /// 途中で折り返せない語の幅を守る列の幅。``columnWidths(natural:fixed:available:)`` で決めた幅が、その列の語（`words`）より狭くなる
-    /// ときは、その列を語の幅まで広げ、足した分だけほかの列を細くする（いちばん大きい文字で「180g」が「180 / g」に割れるのを防ぐ）。
-    /// 語の幅が全部は入らなければ、広い語の列から順にあきらめて（下限を 48 に戻して）、入る語だけを守る。
-    /// - Parameter words: 列ごとの、途中で折り返せないセル（``SduiTableCellAppearance/keepsOneLine``）を 1 行で描いた幅のうち最も広いもの
-    ///   （セルの余白を含む）。無い列は 0。中身の幅より広い値は中身の幅とみなす。
-    /// - Returns: 列ごとの幅。Kotlin の `columnWidths(natural, words, fixed, available)` と同じ（表は `schema/samples/table/columns.json`）。
-    public static func columnWidths(natural: [Double], words: [Double], fixed: [Double?], available: Double?) -> [Double] {
-        var widths = columnWidths(natural: natural, fixed: fixed, available: available)
-        guard let available, available.isFinite else { return widths }
-        func clean(_ v: Double) -> Double { v.isFinite && v > 0 ? v : 0 }
-        let naturals = widths.indices.map { $0 < natural.count ? clean(natural[$0]) : 0 }
-        var floors = widths.indices.map { i in min(naturals[i], max(minColumnWidth, i < words.count ? clean(words[i]) : 0)) }
-        var rest = widths.indices.filter { $0 >= fixed.count || fixed[$0] == nil }
-        guard rest.contains(where: { widths[$0] < floors[$0] }) else { return widths }
-        let fixedSum = fixed.reduce(0.0) { $0 + ($1.map(clean) ?? 0) }
-        var budget = max(clean(available) - fixedSum, 0)
-        // 語の幅が入りきらない間、いちばん広い語の列（同じ幅なら前の列）からあきらめる。1 回ごとに 1 列減るので、列の数で止まる。
-        // 許す差は、足す順の誤差だけで「入らない」に落とさないため。
-        var kept = rest.filter { floors[$0] > min(naturals[$0], minColumnWidth) }
-        while rest.reduce(0.0, { $0 + floors[$1] }) > budget + 1e-6 {
-            guard let widest = kept.max(by: { floors[$0] != floors[$1] ? floors[$0] < floors[$1] : $0 > $1 }) else { return widths }
-            floors[widest] = min(naturals[widest], minColumnWidth)
-            kept.removeAll { $0 == widest }
-        }
-        // 語の幅に届かない列を語の幅に決め、残りの列で残りの幅を分け直す。1 回ごとに列が減るので、列の数で止まる。
+        // 広い列から細くする。読める幅に届かない列はその幅に決め、残りの列で残りの幅を分け直す。1 回ごとに列が減るので、列の数で止まる。
         while !rest.isEmpty {
             let shares = narrowed(rest, naturals: naturals, budget: budget)
             let short = rest.filter { (shares[$0] ?? 0) < floors[$0] }
@@ -375,6 +342,21 @@ public enum SduiTableLayout {
             rest.removeAll { short.contains($0) }
         }
         return widths
+    }
+
+    /// どの列も読める幅の和（固定の列は固定の幅、ほかは、中身の幅・``minColumnWidth``・折り返せない語のうち必要なだけの幅）。
+    /// 使える幅がこれより狭ければ、表を横にスクロールさせる。
+    public static func readableWidth(natural: [Double], words: [Double], fixed: [Double?]) -> Double {
+        needed(natural: natural, words: words, fixed: fixed, limit: minColumnWidth).reduce(0, +)
+    }
+
+    /// 中身の幅を `limit`（折り返せない語がそれより広ければ語の幅）までに抑えた幅。固定の列は固定の幅。
+    private static func needed(natural: [Double], words: [Double], fixed: [Double?], limit: Double) -> [Double] {
+        func clean(_ values: [Double], _ i: Int) -> Double { i < values.count && values[i].isFinite ? max(values[i], 0) : 0 }
+        return (0..<max(natural.count, fixed.count)).map { i in
+            if i < fixed.count, let width = fixed[i] { return clean([width], 0) }
+            return min(clean(natural, i), max(limit, clean(words, i)))
+        }
     }
 
     /// 列 `columns` を広い列から細くして `budget` に収めた幅（中身の幅の狭い順に見て、残りを等分した幅に収まる列は中身の幅、
@@ -533,11 +515,10 @@ extension PropReader {
         )
         var reader = PropReader(props: fields, location: at, theme: theme, report: report)
         reader.code = code
-        let nonEmpty: (JsonValue) -> String? = { $0.stringValue.flatMap { $0.isEmpty ? nil : $0 } }
         return SduiTableCell(
-            text: reader.text("text"), icon: reader.read("icon", "a non-empty string", nonEmpty),
+            text: reader.text("text"), icon: reader.nonEmptyText("icon"),
             color: reader.color("color"), background: reader.color("background"), fontWeight: SduiTextStyle.fontWeight(reader),
-            textDecoration: reader.textDecoration(), alt: reader.read("alt", "a string") { $0.stringValue }.flatMap { $0.isEmpty ? nil : $0 }
+            textDecoration: reader.textDecoration(), alt: reader.alt()
         )
     }
 }

@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/layout/scroll-spy.json` の表（`scrollState` の `section`）と、Lean の模型が期待値を決めた
 /// `scroll-spy-model-random.json`。Kotlin 側（`ScrollSpyTest`）と同じ表・同じ判定。
@@ -11,8 +11,7 @@ final class ScrollSpyTests: XCTestCase {
     }
 
     private func table(_ path: String) throws {
-        let file = Samples.root.appendingPathComponent(path)
-        let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue)
+        let cases = try Samples.rows(path)
         XCTAssertGreaterThanOrEqual(cases.count, 25)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"
@@ -50,8 +49,7 @@ final class ScrollSpyTests: XCTestCase {
     }
 
     private func holds(_ path: String) throws {
-        let file = Samples.root.appendingPathComponent(path)
-        let cases = try XCTUnwrap(Samples.load(file)["holds"]?.arrayValue)
+        let cases = try Samples.rows(path, "holds")
         XCTAssertGreaterThanOrEqual(cases.count, 10)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"

@@ -2,6 +2,7 @@ package io.github.flockstead.sdui.core.document
 
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
+import io.github.flockstead.sdui.core.SduiRendererApi
 
 /**
  * 一覧の行を横に払うと出すボタン（ノードの `swipeActions`。仕様 14.1 節）。
@@ -9,6 +10,7 @@ import io.github.flockstead.sdui.core.SduiIssue
  * 効くのは縦の `list` の `template` のルート（行）だけで、ほかの所では書いても何もしない（`sticky` と同じ）。
  * ボタンは [SduiMenuItem] と同じ形（`label`・`icon`・`role`・`onTap`）で、行の端に近い方から JSON の順に並べる。
  */
+@SduiRendererApi
 @ConsistentCopyVisibility
 public data class SduiSwipeActions internal constructor(
     /** 行の始まりの側（左から右の言語では左）から払い出すボタン。端に近い方から JSON の順。 */

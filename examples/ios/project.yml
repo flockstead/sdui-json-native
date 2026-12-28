@@ -37,6 +37,9 @@ targets:
       # 利用ガイドの「1 画面の完成形」（GuideCoffeeScreen）。
       - path: ../shared/guide-coffee.json
         buildPhase: resources
+      # 利用ガイドの「2 画面の小さなアプリ」（GuideBeansApp）。
+      - path: ../shared/guide-beans
+        buildPhase: resources
     dependencies:
       - package: SduiNative
       # SVG の画像（SampleImage）。

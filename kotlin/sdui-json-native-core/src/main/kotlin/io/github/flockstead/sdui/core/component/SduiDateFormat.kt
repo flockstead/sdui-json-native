@@ -1,5 +1,6 @@
 package io.github.flockstead.sdui.core.component
 
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.PropReader
 
 /**
@@ -16,6 +17,7 @@ import io.github.flockstead.sdui.core.style.PropReader
  *
  * 作るときは [parse]。
  */
+@SduiRendererApi
 public class SduiDateFormat private constructor(
     /** 読んだ書式の文字列。 */
     public val pattern: String,
@@ -117,73 +119,32 @@ public class SduiDateFormat private constructor(
 
         /** [allowsTime] なら、時刻の字（`H`・`h`・`m`・`s`・`a`）も読む（`formatDate`）。`datePicker` の書式では使えない。 */
         internal fun parse(pattern: String, language: Language, allowsTime: Boolean): SduiDateFormat? {
-            if (pattern.isEmpty()) return null
-            val tokens = mutableListOf<Token>()
-            val literal = StringBuilder()
-            fun flush() {
-                if (literal.isNotEmpty()) tokens += Token.Literal(literal.toString())
-                literal.clear()
-            }
-            var i = 0
-            while (i < pattern.length) {
-                val c = pattern[i]
-                if (c == '\'') {
-                    // `''` は `'` 1 つ。`'…'` の中はそのまま（中の `''` も `'` 1 つ）。
-                    if (i + 1 < pattern.length && pattern[i + 1] == '\'') {
-                        literal.append('\'')
-                        i += 2
-                        continue
-                    }
-                    i += 1
-                    var closed = false
-                    while (i < pattern.length) {
-                        if (pattern[i] == '\'') {
-                            if (i + 1 < pattern.length && pattern[i + 1] == '\'') {
-                                literal.append('\'')
-                                i += 2
-                                continue
-                            }
-                            closed = true
-                            i += 1
-                            break
-                        }
-                        literal.append(pattern[i])
-                        i += 1
-                    }
-                    if (!closed) return null
-                    continue
+            val tokens = sduiDatePatternPieces(pattern)?.map { piece ->
+                when (piece) {
+                    is SduiDatePatternPiece.Literal -> Token.Literal(piece.text)
+                    is SduiDatePatternPiece.Letters -> token(piece.letter, piece.count, allowsTime) ?: return null
                 }
-                if (c !in 'A'..'Z' && c !in 'a'..'z') {
-                    // サロゲートの組もそのまま 1 文字ずつ写す（並びは変わらない）。
-                    literal.append(c)
-                    i += 1
-                    continue
-                }
-                var count = 1
-                while (i + count < pattern.length && pattern[i + count] == c) count += 1
-                val token = when {
-                    c == 'y' && count in 1..4 -> Token.Year(count)
-                    c == 'M' && count in 1..4 -> Token.Month(count)
-                    c == 'd' && count in 1..2 -> Token.Day(count)
-                    c == 'E' && count in 1..4 -> Token.Weekday(count)
-                    allowsTime && c == 'H' && count in 1..2 -> Token.Hour24(count)
-                    allowsTime && c == 'h' && count in 1..2 -> Token.Hour12(count)
-                    allowsTime && c == 'm' && count in 1..2 -> Token.Minute(count)
-                    allowsTime && c == 's' && count in 1..2 -> Token.Second(count)
-                    allowsTime && c == 'a' && count == 1 -> Token.DayPeriod
-                    else -> return null
-                }
-                flush()
-                tokens += token
-                i += count
-            }
-            flush()
+            } ?: return null
             return SduiDateFormat(pattern, language, tokens)
+        }
+
+        private fun token(c: Char, count: Int, allowsTime: Boolean): Token? = when {
+            c == 'y' && count in 1..4 -> Token.Year(count)
+            c == 'M' && count in 1..4 -> Token.Month(count)
+            c == 'd' && count in 1..2 -> Token.Day(count)
+            c == 'E' && count in 1..4 -> Token.Weekday(count)
+            allowsTime && c == 'H' && count in 1..2 -> Token.Hour24(count)
+            allowsTime && c == 'h' && count in 1..2 -> Token.Hour12(count)
+            allowsTime && c == 'm' && count in 1..2 -> Token.Minute(count)
+            allowsTime && c == 's' && count in 1..2 -> Token.Second(count)
+            allowsTime && c == 'a' && count == 1 -> Token.DayPeriod
+            else -> null
         }
     }
 }
 
 /** 曜日。0 が日曜、6 が土曜（先発グレゴリオ暦で数える）。 */
+@SduiRendererApi
 public val SduiDate.weekday: Int
     get() {
         // Sakamoto の方法。年は 1〜9999 なので、途中の値は負にならない。

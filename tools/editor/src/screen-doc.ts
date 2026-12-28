@@ -3,9 +3,11 @@
 // menu・部品の args、state・data の宣言・名前付きのアクション・バーのボタンと検索欄）だけを同じ決まりで読む。報告は出さない
 // （読み込みの報告は公開の前の検査 check-screens が受け持つ）。React に触れない。
 
-import { isObject, type Json, type JsonObject } from "./json.ts";
+import { isObject, type Json, type JsonObject, objectOf, propsOf, sortedKeys } from "./json.ts";
 import { parseActionList, type ActionList, type Issue } from "./action-parse.ts";
 import { MAX_STATE_PATH_SEGMENTS } from "./action-run.ts";
+import { letBudget, settleLet } from "./let-order.ts";
+import { COMPONENT_PREFIX, componentName } from "./component-type.ts";
 
 /** 部品を使うノードの args（使う側のスコープで評価する given と、書かなかった引数に入れる既定値）。 */
 export interface ComponentArgs {
@@ -30,6 +32,8 @@ export interface ScreenNode {
   /** 行を払うと出すボタンの onTap（読めないボタンを飛ばして詰めた順）。両側とも無ければ null。部品は使う側に書いたもの。 */
   readonly swipeActions: { readonly leading: readonly ActionList[]; readonly trailing: readonly ActionList[] } | null;
   readonly componentArgs: ComponentArgs | null;
+  /** 式に付けた名前（`let`。仕様 1.1 節）。読めない名前は除いたもの。無ければ null。読むのは innerLocals。 */
+  readonly names: JsonObject | null;
   /** `async` の `source`（文字列でなければ null）。ほかの部品は null。 */
   readonly source: string | null;
   /** ノードの `data` で宣言したデータソース（子孫の式から見える。11.1 節）。たどる検査は取得しない。 */
@@ -67,10 +71,13 @@ export interface DataDeclaration {
   readonly pagingSpec: PagingSpec | null;
 }
 
-/** データソースの paging（仕様 11.2 節）。items・hasMore は値の中のパス（items の空の並びは値そのもの）。 */
+/**
+ * データソースの paging（仕様 11.2 節）。items・hasMore は値の中のパスの候補（items の空の並びは値そのもの）。
+ * 候補は前から見て、items は値が配列の最初、hasMore は null でない最初を使う。hasMore を書いていなければ null。
+ */
 export interface PagingSpec {
-  readonly items: string[];
-  readonly hasMore: string[] | null;
+  readonly items: string[][];
+  readonly hasMore: string[][] | null;
   readonly direction: "append" | "prepend";
 }
 
@@ -85,16 +92,13 @@ export interface ScreenDocument {
 
 export class ScreenDocumentError extends Error {}
 
-const byUtf16 = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-const sortedKeys = (o: JsonObject) => Object.keys(o).sort(byUtf16);
 const has = (o: JsonObject, key: string) => Object.hasOwn(o, key);
 const present = (o: JsonObject, key: string): Json | undefined => (has(o, key) && o[key] !== null ? (o[key] as Json) : undefined);
 
-const COMMON_KEYS = new Set(["type", "id", "props", "children", "visible", "transition", "appear", "sticky", "expiresAt", "data", "menu", "swipeActions", "scrollEffect"]);
+const COMMON_KEYS = new Set(["type", "id", "props", "children", "visible", "transition", "appear", "sticky", "expiresAt", "data", "menu", "swipeActions", "scrollEffect", "let"]);
 const isEventKey = (key: string) => key.length > 2 && key.startsWith("on") && key[2] !== undefined && key[2] >= "A" && key[2] <= "Z";
 const looksLikeNode = (v: Json | undefined): v is JsonObject => isObject(v) && typeof v.type === "string";
 
-const PREFIX = "@component/";
 /** 部品の展開の上限（両実装の SduiComponentLimits）。 */
 const MAX_COMPONENT_DEPTH = 8;
 const MAX_EXPANSIONS = 1000;
@@ -130,10 +134,10 @@ function readDefinitions(value: Json | undefined, fromLibrary: boolean, table: C
   for (const name of sortedKeys(value)) {
     const f = value[name];
     if (!isObject(f)) continue;
-    const args = isObject(f.args) ? f.args : {};
+    const args = objectOf(f.args);
     let body = present(f, "body") ?? null;
     const bodyType = isObject(body) ? body.type : undefined;
-    if (typeof bodyType === "string" && bodyType.startsWith(PREFIX)) body = null;
+    if (componentName(bodyType) !== null) body = null;
     out.set(name, { args, body, fromLibrary });
   }
   // 中身が読めない定義は使う所で展開しない（両実装は定義の場所に報告して中身を消す）。
@@ -175,11 +179,57 @@ function parseSwipeActions(value: Json | undefined): ScreenNode["swipeActions"] 
   return leading.length === 0 && trailing.length === 0 ? null : { leading, trailing };
 }
 
+/** 式の名前として書ける let の名前（両実装の SduiLet と同じ）。 */
+export const LET_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+function parseLet(value: Json | undefined): JsonObject | null {
+  if (!isObject(value)) return null;
+  const names = Object.fromEntries(Object.entries(value).filter(([name]) => LET_NAME.test(name))) as JsonObject;
+  return Object.keys(names).length === 0 ? null : names;
+}
+
+/**
+ * このノードの props・イベントと子孫が読む一時スコープ（両実装の SduiNode.innerLocals）。部品を展開したノードは args だけに替え、
+ * 続けて let の名前を足す（読まれる名前から先に評価する。`let` を読む値が大きすぎれば null にして [exceeded] に知らせる）。visible は外側の locals で評価する。`keep` は部品の中でも見えるもの（たどる検査のノードの data）。
+ */
+export function innerLocals(
+  node: ScreenNode,
+  locals: Readonly<Record<string, Json>>,
+  evaluate: (value: JsonObject, locals: Readonly<Record<string, Json>>, key: "args" | "let") => Json,
+  keep: Readonly<Record<string, Json>> = {},
+  exceeded?: (name: string) => void,
+): Record<string, Json> {
+  let inner: Record<string, Json> = { ...locals };
+  if (node.componentArgs !== null) {
+    const given = evaluate(node.componentArgs.given, locals, "args");
+    const args: JsonObject = isObject(given) ? { ...given } : {};
+    for (const [k, v] of Object.entries(node.componentArgs.defaults)) {
+      if (!Object.hasOwn(args, k)) Object.defineProperty(args, k, { value: v, enumerable: true, writable: true, configurable: true });
+    }
+    inner = { args, ...keep };
+  }
+  if (node.names !== null) {
+    const outer = objectOf(inner.let);
+    const fits = letBudget();
+    const names = settleLet<Json>(node.names, null, (name, value, seen, bounded) => {
+      const scope = seen === null ? inner : { ...inner, let: { ...outer, ...Object.fromEntries(seen) } };
+      const given = evaluate(Object.fromEntries([[name, value]]), scope, "let");
+      const settled = isObject(given) && Object.hasOwn(given, name) ? (given[name] ?? null) : null;
+      if (!bounded || fits(settled)) return settled;
+      exceeded?.(name);
+      return null;
+    });
+    inner = { ...inner, let: { ...outer, ...Object.fromEntries(names) } };
+  }
+  return inner;
+}
+
 function parseNode(value: Json | undefined, table: Components): ScreenNode | null {
   if (!isObject(value)) return null;
   const type = value.type;
   if (typeof type !== "string" || type === "") return null;
-  if (type.startsWith(PREFIX)) return parseComponentUse(value, type.slice(PREFIX.length), table);
+  const used = componentName(type);
+  if (used !== null) return parseComponentUse(value, used, table);
   if (table.stack.length > 0 && !table.checkingOnly) {
     if (table.depth + 1 > MAX_TREE_DEPTH) return null;
     table.expandedNodes++;
@@ -211,7 +261,7 @@ function parseNode(value: Json | undefined, table: Components): ScreenNode | nul
     return {
       type,
       id: typeof value.id === "string" ? value.id : null,
-      props: isObject(value.props) ? value.props : {},
+      props: propsOf(value),
       visible: present(value, "visible"),
       events,
       children,
@@ -219,6 +269,7 @@ function parseNode(value: Json | undefined, table: Components): ScreenNode | nul
       ...menuFields(parseMenu(present(value, "menu"), type)),
       swipeActions: parseSwipeActions(present(value, "swipeActions")),
       componentArgs: null,
+      names: parseLet(value.let),
       source: typeof value.source === "string" ? value.source : null,
       nodeData: parseData(value.data),
     };
@@ -235,7 +286,7 @@ function parseComponentUse(f: JsonObject, name: string, table: Components): Scre
   const componentArgs: ComponentArgs = { given, defaults: definition.args };
   const id = typeof f.id === "string" ? f.id : null;
   const visible = present(f, "visible");
-  if (table.checkingOnly) return { type: `${PREFIX}${name}`, id, props: {}, visible, events: {}, children: [], slots: [], hasMenu: false, menu: [], swipeActions: null, componentArgs, source: null, nodeData: [] };
+  if (table.checkingOnly) return { type: `${COMPONENT_PREFIX}${name}`, id, props: {}, visible, events: {}, children: [], slots: [], hasMenu: false, menu: [], swipeActions: null, componentArgs, names: null, source: null, nodeData: [] };
   if (definition.body === null) return null;
   if (table.stack.some((e) => e.name === name && e.fromLibrary === definition.fromLibrary) || table.stack.length >= MAX_COMPONENT_DEPTH || table.expansions >= MAX_EXPANSIONS) return null;
   table.expansions++;
@@ -284,17 +335,33 @@ function parseNavigation(value: Json | undefined): ScreenNavigation | null {
   return { barHidden: value.bar === "hidden", actions, search };
 }
 
-/** paging（items の `""` は値そのもの、ほかはドットのパス）。items が読めなければ null。両実装の Paging.parse と同じ。 */
+/** paging の候補のパスの数の上限（両実装の Paging.maxPathCandidates）。 */
+export const MAX_PAGING_CANDIDATES = 8;
+
+/**
+ * paging（items の `""` は値そのもの、ほかはドットのパス。どれも、パスの代わりに 1〜8 個の候補のパスの配列でもよい）。
+ * items が読めなければ null。読めない hasMore は書いていないのと同じ。両実装の Paging.parse と同じ。
+ */
 function readPaging(value: Json | undefined): PagingSpec | null {
   if (!isObject(value)) return null;
-  const path = (raw: Json | undefined): string[] | null => {
+  const path = (raw: Json | undefined, allowRoot: boolean): string[] | null => {
+    if (allowRoot && raw === "") return [];
     if (typeof raw !== "string" || raw === "") return null;
     const parts = raw.split(".");
     return parts.some((p) => p === "") ? null : parts;
   };
-  const items = value.items === "" ? [] : path(value.items);
+  const paths = (raw: Json | undefined, allowRoot: boolean): string[][] | null => {
+    if (!Array.isArray(raw)) {
+      const one = path(raw, allowRoot);
+      return one === null ? null : [one];
+    }
+    if (raw.length === 0 || raw.length > MAX_PAGING_CANDIDATES) return null;
+    const found = raw.map((entry) => path(entry, allowRoot));
+    return found.every((entry): entry is string[] => entry !== null) ? found : null;
+  };
+  const items = paths(value.items, true);
   if (items === null) return null;
-  return { items, hasMore: path(value.hasMore), direction: value.direction === "prepend" ? "prepend" : "append" };
+  return { items, hasMore: paths(value.hasMore, false), direction: value.direction === "prepend" ? "prepend" : "append" };
 }
 
 function parseData(value: Json | undefined): Array<readonly [string, DataDeclaration]> {
@@ -335,7 +402,7 @@ export function parseScreenDocument(json: Json, library: Json | null = null): Sc
   const body = has(json, "body") ? parseNode(json.body, table) : null;
   if (body === null) throw new ScreenDocumentError("body が読めない");
   return {
-    state: isObject(json.state) ? json.state : {},
+    state: objectOf(json.state),
     data: parseData(json.data),
     actions,
     body,

@@ -1,6 +1,7 @@
 #if canImport(SwiftUI)
 import Combine
-import SduiNativeCore
+import Foundation
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// 画面の遷移のホストの 1 項目の画面が、開いた画面から返った結果を受け取る口（仕様 1.5 節）。
@@ -41,6 +42,28 @@ extension View {
 enum SduiNavigationResultSource {
     case host(SduiHostNavigationResults)
     case app(any SduiNavigationResults, pending: Bool)
+}
+
+/// 履歴の 1 項目の画面が、開いた画面から返った結果を受け取る口（中の `SduiView` が使う）。
+@MainActor
+struct SduiHostNavigationResults: SduiNavigationResults {
+    let model: SduiNavigationModel
+    let id: Int
+
+    var hasPending: Bool { model.stack.pendingResult?.entryID == id }
+
+    /// この画面への受け取っていない結果があるか（購読したときの値も流す）。`@Published` は書き換える前に流すので、
+    /// メインスレッドの次の回に回し、受け取るときに書き終わった履歴を読む。
+    func publisher() -> AnyPublisher<Bool, Never> {
+        let id = id
+        return model.$stack.receive(on: DispatchQueue.main).map { $0.pendingResult?.entryID == id }.removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+
+    /// 受け取っていない結果を受け取る。
+    func take() -> SduiNavigationStack.ResultDelivery? {
+        model.takeResult(for: id)
+    }
 }
 
 /// ホストの画面への結果を受け取り、`receive` に渡す（`results` が `nil` なら何もしない）。

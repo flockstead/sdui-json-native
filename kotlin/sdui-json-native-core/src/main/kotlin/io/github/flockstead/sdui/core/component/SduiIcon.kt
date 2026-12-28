@@ -1,6 +1,9 @@
 package io.github.flockstead.sdui.core.component
 
+import io.github.flockstead.sdui.core.SduiRendererApi
+
 /** `icon` の絵をどこから引くか（仕様 13.5 節）。 */
+@SduiRendererApi
 public enum class SduiIconSource(
     /** 共有の表での書き方。 */
     public val rawValue: String,
@@ -22,6 +25,7 @@ public enum class SduiIconSource(
  * 絵をどこから引くかを決める。アプリの絵が組み込みより勝つ。名前は正規化せず、コードポイントの並びで比べる
  * （[hasApp]・[hasBuiltIn] もそう比べること）。`heart` を登録しても `heart.fill` は覆わない。
  */
+@SduiRendererApi
 public fun SduiComponent.Icon.source(hasApp: (String) -> Boolean, hasBuiltIn: (String) -> Boolean): SduiIconSource {
     val name = name ?: return SduiIconSource.UNSET
     return when {

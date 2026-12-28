@@ -281,3 +281,9 @@ test("template を繰り返す row・column は、template を木に出し、子
   assert.equal(canInsert({ type: "row" }, [], "children"), true);
   assert.equal(canInsert({ type: "row" }, [], "template"), false);
 });
+
+test("レイヤーの行は、一覧の上・並べるもの・下・0 件のときの順（画面と同じ並び）", () => {
+  const text = (value: string) => ({ type: "text", props: { text: value } });
+  const list = { type: "list", empty: text("0 件"), template: text("1 件"), footer: text("下"), children: [text("直に書いた行")], header: text("上") };
+  assert.deepEqual(treeRows(list).map((row) => row.label), ["", "上", "1 件", "直に書いた行", "下", "0 件"]);
+});

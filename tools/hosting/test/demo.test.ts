@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createApi, DEMO_MAX_AGE } from "../src/api.ts";
+import { createApi } from "../src/api.ts";
+import { DEMO_MAX_AGE } from "../src/public-api.ts";
 import { Store } from "../src/store.ts";
 import { createTestDatabase } from "./sqlite-d1.ts";
 

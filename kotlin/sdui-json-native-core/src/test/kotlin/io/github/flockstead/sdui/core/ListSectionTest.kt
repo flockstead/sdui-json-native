@@ -3,7 +3,6 @@ package io.github.flockstead.sdui.core
 import io.github.flockstead.sdui.core.component.SduiComponent
 import io.github.flockstead.sdui.core.component.SduiListEntryCache
 import io.github.flockstead.sdui.core.component.SduiListSection
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -13,7 +12,7 @@ import kotlin.test.fail
 class ListSectionTest {
     @Test
     fun sectionsTable() {
-        val cases = Samples.load(File(Samples.root, "lists/sections.json"))["cases"]?.arrayValue ?: fail("cases are missing")
+        val cases = Samples.rows("lists/sections.json")
         assertTrue(cases.size >= 10)
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"

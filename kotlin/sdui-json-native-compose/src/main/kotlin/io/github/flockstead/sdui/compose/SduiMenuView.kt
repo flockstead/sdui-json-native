@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,10 +90,15 @@ private fun SduiMenuList(
 ) {
     val dark = isSystemInDarkTheme()
     val plain = if (dark) Color.White else Color.Black
+    val textStyle = TextStyle(fontSize = 16.sp)
+    // 幅を測るためだけに読むので、ここでは報告しない（項目を描くときに報告する）。
+    val titles = items.mapIndexed { index, item -> item.title(scope, null, "$location.$index") }
+    // 左右の余白 16 ずつと、アイコン 20 と文字の間 12。
+    val extra = if (items.any { it.icon != null }) listOf(16.dp, 20.dp, 12.dp, 16.dp) else listOf(16.dp, 16.dp)
     LazyColumn(
         Modifier
-            .widthIn(min = 180.dp, max = 320.dp)
-            .heightIn(max = 400.dp)
+            .width(rememberSduiMenuWidth(titles, textStyle, extra, min = 180.dp, max = 320.dp))
+            .heightIn(max = sduiMenuMaxHeight(400.dp))
             .shadow(8.dp, MENU_ITEM_SHAPE)
             .background(if (dark) MENU_ITEM_DARK else Color.White, MENU_ITEM_SHAPE),
         contentPadding = PaddingValues(vertical = 6.dp),
@@ -114,7 +119,7 @@ private fun SduiMenuList(
                 BasicText(
                     title,
                     Modifier.weight(1f),
-                    style = TextStyle(color = color, fontSize = 16.sp),
+                    style = textStyle.copy(color = color),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readableText } from "../src/expression-words.ts";
-import { MAX_LENGTH, resolve } from "../src/sample.ts";
+import { MAX_LENGTH } from "../src/expression.ts";
+import { resolve } from "../src/sample.ts";
 import { allTexts, skeletonOf, withWrittenText, writtenTexts, type WrittenText } from "../src/written-texts.ts";
 
 const texts = (value: string) => writtenTexts(value).map((written) => written.text);

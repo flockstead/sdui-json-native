@@ -1274,7 +1274,7 @@
           }
         ],
         "bind": null,
-        "showsIndicator": true,
+        "showsIndicators": true,
         "indicatorColor": "#C8C8C8FF",
         "indicatorActiveColor": "#5F6368FF"
       },
@@ -1317,7 +1317,7 @@
           }
         ],
         "bind": null,
-        "showsIndicator": true,
+        "showsIndicators": true,
         "indicatorColor": "#C8C8C8FF",
         "indicatorActiveColor": "#5F6368FF"
       },
@@ -1338,7 +1338,7 @@
           "carousel",
           "page"
         ],
-        "showsIndicator": true,
+        "showsIndicators": true,
         "indicatorColor": "#C8C8C8FF",
         "indicatorActiveColor": "#5F6368FF"
       },
@@ -1358,7 +1358,7 @@
           "state",
           "ページ"
         ],
-        "showsIndicator": true,
+        "showsIndicators": true,
         "indicatorColor": "#C8C8C8FF",
         "indicatorActiveColor": "#5F6368FF"
       },
@@ -1375,7 +1375,7 @@
         "component": "pager",
         "entries": [],
         "bind": null,
-        "showsIndicator": true,
+        "showsIndicators": true,
         "indicatorColor": "#C8C8C8FF",
         "indicatorActiveColor": "#5F6368FF"
       },
@@ -1392,7 +1392,7 @@
         "component": "pager",
         "entries": [],
         "bind": null,
-        "showsIndicator": true,
+        "showsIndicators": true,
         "indicatorColor": "#C8C8C8FF",
         "indicatorActiveColor": "#5F6368FF"
       },
@@ -1411,7 +1411,7 @@
         "component": "pager",
         "entries": [],
         "bind": null,
-        "showsIndicator": true,
+        "showsIndicators": true,
         "indicatorColor": "#C8C8C8FF",
         "indicatorActiveColor": "#5F6368FF"
       },
@@ -1424,7 +1424,7 @@
       "type": "pager",
       "props": {
         "items": [],
-        "showsIndicator": false,
+        "showsIndicators": false,
         "indicatorColor": "#fff",
         "indicatorActiveColor": "#1A73E880"
       },
@@ -1432,9 +1432,44 @@
         "component": "pager",
         "entries": [],
         "bind": null,
-        "showsIndicator": false,
+        "showsIndicators": false,
         "indicatorColor": "#FFFFFFFF",
         "indicatorActiveColor": "#1A73E880"
+      },
+      "issues": []
+    },
+    {
+      "name": "pager: the old name showsIndicator is still read",
+      "type": "pager",
+      "props": {
+        "items": [],
+        "showsIndicator": false
+      },
+      "expect": {
+        "component": "pager",
+        "entries": [],
+        "bind": null,
+        "showsIndicators": false,
+        "indicatorColor": "#C8C8C8FF",
+        "indicatorActiveColor": "#5F6368FF"
+      },
+      "issues": []
+    },
+    {
+      "name": "pager: the new name wins over the old one",
+      "type": "pager",
+      "props": {
+        "items": [],
+        "showsIndicators": true,
+        "showsIndicator": false
+      },
+      "expect": {
+        "component": "pager",
+        "entries": [],
+        "bind": null,
+        "showsIndicators": true,
+        "indicatorColor": "#C8C8C8FF",
+        "indicatorActiveColor": "#5F6368FF"
       },
       "issues": []
     },
@@ -1443,7 +1478,7 @@
       "type": "pager",
       "props": {
         "items": [],
-        "showsIndicator": "yes",
+        "showsIndicators": "yes",
         "indicatorColor": "red",
         "indicatorActiveColor": 1
       },
@@ -1451,12 +1486,12 @@
         "component": "pager",
         "entries": [],
         "bind": null,
-        "showsIndicator": true,
+        "showsIndicators": true,
         "indicatorColor": "#C8C8C8FF",
         "indicatorActiveColor": "#5F6368FF"
       },
       "issues": [
-        "invalidProp@props.showsIndicator",
+        "invalidProp@props.showsIndicators",
         "invalidProp@props.indicatorColor",
         "invalidProp@props.indicatorActiveColor"
       ]
@@ -1471,7 +1506,7 @@
         "component": "pager",
         "entries": [],
         "bind": null,
-        "showsIndicator": true,
+        "showsIndicators": true,
         "indicatorColor": "#C8C8C8FF",
         "indicatorActiveColor": "#5F6368FF"
       },
@@ -2214,6 +2249,75 @@
         "component": "column",
         "spacing": 0,
         "alignment": "start",
+        "entryCount": 100
+      },
+      "issues": [
+        "invalidProp@props.items"
+      ]
+    },
+    {
+      "name": "stack: repeats with a key path (#2065)",
+      "type": "stack",
+      "props": {
+        "items": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          }
+        ],
+        "key": "id",
+        "alignment": "center"
+      },
+      "expect": {
+        "component": "stack",
+        "alignment": "center",
+        "entries": [
+          {
+            "index": 0,
+            "key": "k:a"
+          },
+          {
+            "index": 1,
+            "key": "k:b"
+          }
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "stack: a key alone repeats nothing (#2065)",
+      "type": "stack",
+      "props": {
+        "key": "id"
+      },
+      "expect": {
+        "component": "stack",
+        "alignment": "topStart"
+      },
+      "issues": []
+    },
+    {
+      "name": "stack: 100 items (#2065)",
+      "type": "stack",
+      "props": {},
+      "itemCount": 100,
+      "expect": {
+        "component": "stack",
+        "alignment": "topStart",
+        "entryCount": 100
+      },
+      "issues": []
+    },
+    {
+      "name": "stack: 101 items (#2065)",
+      "type": "stack",
+      "props": {},
+      "itemCount": 101,
+      "expect": {
+        "component": "stack",
+        "alignment": "topStart",
         "entryCount": 100
       },
       "issues": [

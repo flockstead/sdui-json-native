@@ -1,11 +1,10 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/layout/sticky.json` の表（縦の `scroll` の子を `sticky` で区切る）。Kotlin 側（`ScrollSectionTest`）と同じ表・同じ判定。
 final class ScrollSectionTests: XCTestCase {
     func testStickyTable() throws {
-        let file = Samples.root.appendingPathComponent("layout/sticky.json")
-        let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue)
+        let cases = try Samples.rows("layout/sticky.json")
         XCTAssertGreaterThanOrEqual(cases.count, 10)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"
@@ -25,8 +24,7 @@ final class ScrollSectionTests: XCTestCase {
 
     /// 表の `shifts`（``SduiScrollSection/stickyShift(placed:natural:size:next:inset:)``。`stickyInset` の所に貼り付ける）。
     func testStickyShifts() throws {
-        let file = Samples.root.appendingPathComponent("layout/sticky.json")
-        let cases = try XCTUnwrap(Samples.load(file)["shifts"]?.arrayValue)
+        let cases = try Samples.rows("layout/sticky.json", "shifts")
         XCTAssertGreaterThanOrEqual(cases.count, 10)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"
@@ -43,8 +41,7 @@ final class ScrollSectionTests: XCTestCase {
 
     /// 表の `layouts`（``SduiScrollSection/stickyShifts(headers:frames:inset:)``。測った枠から見出しごとにずらす長さを決める）。
     func testStickyLayouts() throws {
-        let file = Samples.root.appendingPathComponent("layout/sticky.json")
-        let cases = try XCTUnwrap(Samples.load(file)["layouts"]?.arrayValue)
+        let cases = try Samples.rows("layout/sticky.json", "layouts")
         XCTAssertGreaterThanOrEqual(cases.count, 8)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"

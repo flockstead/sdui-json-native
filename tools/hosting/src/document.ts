@@ -1,8 +1,7 @@
 // 保存する画面ドキュメントの検査と、保存する形（本文・ハッシュ・版）への変換。
 // サーバの外から来る JSON は信用しない入力として扱い、大きさ・深さ・スキーマを確かめてから保存する。
 
-import type { Json as EditorJson } from "../../editor/src/json.ts";
-import { isObject } from "../../editor/src/json.ts";
+import { escapeToken, isObject, type Json, type JsonObject } from "../../editor/src/json.ts";
 import { BASE_LIBRARY_VERSION, requiredLibrary } from "../../editor/src/release-library.ts";
 import { validateApp, validateComponentLibrary, validateDocument, validateTheme } from "./generated/document-validator.js";
 
@@ -41,7 +40,7 @@ export type CheckedDocument =
 
 /** 中身を読めるライブラリの一番古い版（能力表の since の最大。エディタの release-library.ts と同じ計算）。 */
 function minLibraryOf(value: unknown): string {
-  return requiredLibrary(value as EditorJson).version;
+  return requiredLibrary(value as Json).version;
 }
 
 /** 配列・オブジェクトの入れ子の深さ（スカラーは 0、`{}` は 1）。再帰せずに数える。 */
@@ -115,49 +114,47 @@ function problemsOf(errors: ReadonlyArray<{ instancePath: string; message?: stri
   }));
 }
 
+type SchemaValidator = typeof validateTheme | typeof validateApp | typeof validateComponentLibrary;
+
+/** 大きさ・JSON・スキーマを見て、読めた中身（オブジェクト）を返す。label は断るときの文言に使う。 */
+function parseWithSchema(text: string, maxBytes: number, label: string, validate: SchemaValidator): { ok: true; value: JsonObject } | Extract<CheckedDocument, { ok: false }> {
+  const read = parseChecked(text, maxBytes, label);
+  if (!read.ok) return read;
+  const parsed = read.value;
+  if (isObject(parsed) && validate(parsed)) return { ok: true, value: parsed };
+  const problems = isObject(parsed) ? problemsOf(validate.errors) : [{ path: "", message: "オブジェクトでない" }];
+  return { ok: false, status: 422, code: "schemaViolation", message: `${label}のスキーマに合わない`, problems };
+}
+
+/** 検査を通った中身を、保存する形（空白を除いた JSON。キーの順は変えない）にする。 */
+async function stored(value: unknown, version = 1, minLibrary = BASE_LIBRARY_VERSION): Promise<CheckedDocument> {
+  const body = JSON.stringify(value);
+  return { ok: true, body, hash: await sha256Hex(body), version, minLibrary };
+}
+
+const versionOf = (value: JsonObject): number => (typeof value.version === "number" ? value.version : 1);
+
 /**
  * 受け取ったテーマ（仕様 15 節の JSON。`{appearance, colors, …}`）を検査し、保存する形にする。オブジェクトだけを受ける
  * （`null` の「テーマなし」は保存しない）。版は 1 とする。
  */
 export async function checkTheme(text: string): Promise<CheckedDocument> {
-  const read = parseChecked(text, MAX_THEME_BYTES, "テーマ");
-  if (!read.ok) return read;
-  const parsed = read.value;
-  if (!isObject(parsed) || !validateTheme(parsed)) {
-    const problems = isObject(parsed) ? problemsOf(validateTheme.errors) : [{ path: "", message: "オブジェクトでない" }];
-    return { ok: false, status: 422, code: "schemaViolation", message: "テーマのスキーマに合わない", problems };
-  }
-  const body = JSON.stringify(parsed);
-  // テーマはノード・アクションを持たないので、最初の版で読める。
-  return { ok: true, body, hash: await sha256Hex(body), version: 1, minLibrary: BASE_LIBRARY_VERSION };
+  const read = parseWithSchema(text, MAX_THEME_BYTES, "テーマ", validateTheme);
+  // 要る版を記録しない（どのアプリにも今のテーマを返す）。古いアプリはスタイルの中の知らないキーだけを外して使えるが、
+  // 版で断ると、色もスタイルも無いまま描くか、画面が指す名前のまだ無い古いテーマになる。公開の前の検査が知らせる。
+  return read.ok ? stored(read.value) : read;
 }
 
 /** 受け取ったアプリの骨格（仕様 18 節の JSON）を検査し、保存する形にする。版は `version`（無ければ 1）。 */
 export async function checkApp(text: string): Promise<CheckedDocument> {
-  const read = parseChecked(text, MAX_APP_BYTES, "アプリの骨格");
-  if (!read.ok) return read;
-  const parsed = read.value;
-  if (!isObject(parsed) || !validateApp(parsed)) {
-    const problems = isObject(parsed) ? problemsOf(validateApp.errors) : [{ path: "", message: "オブジェクトでない" }];
-    return { ok: false, status: 422, code: "schemaViolation", message: "アプリの骨格のスキーマに合わない", problems };
-  }
-  const body = JSON.stringify(parsed);
-  const version = typeof parsed.version === "number" ? parsed.version : 1;
-  return { ok: true, body, hash: await sha256Hex(body), version, minLibrary: minLibraryOf(parsed) };
+  const read = parseWithSchema(text, MAX_APP_BYTES, "アプリの骨格", validateApp);
+  return read.ok ? stored(read.value, versionOf(read.value), minLibraryOf(read.value)) : read;
 }
 
 /** 受け取った部品の束（仕様 1.6 節の `{version, components}`）を検査し、保存する形にする。版は `version`（無ければ 1）。 */
 export async function checkComponentLibrary(text: string): Promise<CheckedDocument> {
-  const read = parseChecked(text, MAX_COMPONENT_LIBRARY_BYTES, "部品の束");
-  if (!read.ok) return read;
-  const parsed = read.value;
-  if (!isObject(parsed) || !validateComponentLibrary(parsed)) {
-    const problems = isObject(parsed) ? problemsOf(validateComponentLibrary.errors) : [{ path: "", message: "オブジェクトでない" }];
-    return { ok: false, status: 422, code: "schemaViolation", message: "部品の束のスキーマに合わない", problems };
-  }
-  const body = JSON.stringify(parsed);
-  const version = typeof parsed.version === "number" ? parsed.version : 1;
-  return { ok: true, body, hash: await sha256Hex(body), version, minLibrary: minLibraryOf(parsed) };
+  const read = parseWithSchema(text, MAX_COMPONENT_LIBRARY_BYTES, "部品の束", validateComponentLibrary);
+  return read.ok ? stored(read.value, versionOf(read.value), minLibraryOf(read.value)) : read;
 }
 
 /** 受け取った本文を検査し、保存する形にする。ノード単体の JSON は body だけのドキュメントとして検査する。 */
@@ -170,10 +167,7 @@ export async function checkDocument(text: string): Promise<CheckedDocument> {
     const problems = problemsOf(validateDocument.errors, (path) => (single ? path.replace(/^\/body/, "") : path));
     return { ok: false, status: 422, code: "schemaViolation", message: "スキーマに合わない", problems };
   }
-  // 空白を除いた形で保存する（キーの順は変えない。エディタの書き出しと同じ順で返す）。
-  const body = JSON.stringify(parsed);
-  const version = isObject(parsed) && !single && typeof parsed.version === "number" ? parsed.version : 1;
-  return { ok: true, body, hash: await sha256Hex(body), version, minLibrary: minLibraryOf(single ? { body: parsed } : parsed) };
+  return single ? stored(parsed, 1, minLibraryOf({ body: parsed })) : stored(parsed, isObject(parsed) ? versionOf(parsed) : 1, minLibraryOf(parsed));
 }
 
 /**
@@ -201,13 +195,12 @@ export async function checkScreenTests(text: string, screen: string): Promise<Ch
     if (problems.length >= MAX_PROBLEMS) break;
   }
   if (problems.length > 0) return invalid(problems);
-  const body = JSON.stringify(parsed);
-  return { ok: true, body, hash: await sha256Hex(body), version: 1, minLibrary: BASE_LIBRARY_VERSION };
+  return stored(parsed);
 }
 
 /**
  * 訳の表（エディタの翻訳の画面が書く）を確かめる。形は
- * `{"version": 1, "entries": {<元の札>: {<JSON Pointer>: {"source": 原文, "text": 訳, "owner"?: 部品, "shape"?: 場合によって変わる文の式の骨組み}}}}`。
+ * `{"version": 1, "entries": {<元の札>: {<JSON Pointer>: {"source": 原文, "text": 訳, "owner"?: 部品, "shape"?: 場合によって変わる文の式の骨組み, "copied"?: true（複製した元の画面の訳）}}}}`。
  * 配らないので中身の意味は見ず、形と大きさだけを見る。
  */
 export async function checkTranslations(text: string): Promise<CheckedDocument> {
@@ -217,26 +210,23 @@ export async function checkTranslations(text: string): Promise<CheckedDocument> 
   const invalid = (path: string, message: string) => ({ ok: false as const, status: 422 as const, code: "invalidTranslations", message: "訳の表の形に合わない", problems: [{ path, message }] });
   if (!isObject(parsed)) return invalid("", '{"version": 1, "entries": {…}} のオブジェクトでない');
   const extra = Object.keys(parsed).find((key) => key !== "version" && key !== "entries");
-  if (extra !== undefined) return invalid(`/${escapePointer(extra)}`, "知らないキー（version と entries だけ）");
+  if (extra !== undefined) return invalid(`/${escapeToken(extra)}`, "知らないキー（version と entries だけ）");
   if (parsed.version !== 1) return invalid("/version", "1 でない");
   const entries = parsed.entries;
   if (!isObject(entries)) return invalid("/entries", "オブジェクトでない");
   for (const [entry, spots] of Object.entries(entries)) {
-    const at = `/entries/${escapePointer(entry)}`;
+    const at = `/entries/${escapeToken(entry)}`;
     if (!isObject(spots)) return invalid(at, "オブジェクトでない");
     for (const [pointer, record] of Object.entries(spots)) {
-      const where = `${at}/${escapePointer(pointer)}`;
+      const where = `${at}/${escapeToken(pointer)}`;
       if (!isObject(record) || typeof record.source !== "string" || typeof record.text !== "string") return invalid(where, '{"source": 文字列, "text": 文字列} でない');
       if (record.owner !== undefined && typeof record.owner !== "string") return invalid(`${where}/owner`, "文字列でない");
       if (record.shape !== undefined && typeof record.shape !== "string") return invalid(`${where}/shape`, "文字列でない");
-      const unknown = Object.keys(record).find((key) => key !== "source" && key !== "text" && key !== "owner" && key !== "shape");
-      if (unknown !== undefined) return invalid(`${where}/${escapePointer(unknown)}`, "知らないキー（source・text・owner・shape だけ）");
+      if (record.copied !== undefined && record.copied !== true) return invalid(`${where}/copied`, "true でない");
+      const unknown = Object.keys(record).find((key) => key !== "source" && key !== "text" && key !== "owner" && key !== "shape" && key !== "copied");
+      if (unknown !== undefined) return invalid(`${where}/${escapeToken(unknown)}`, "知らないキー（source・text・owner・shape・copied だけ）");
     }
   }
-  const body = JSON.stringify(parsed);
-  return { ok: true, body, hash: await sha256Hex(body), version: 1, minLibrary: BASE_LIBRARY_VERSION };
+  return stored(parsed);
 }
 
-function escapePointer(key: string): string {
-  return key.replace(/~/g, "~0").replace(/\//g, "~1");
-}

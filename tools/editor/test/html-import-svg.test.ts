@@ -1,30 +1,14 @@
 // インラインの svg と、ページに埋めた画像（data:image）の取り込み（実在のページを一括で取り込んで、アイコン・ロゴが全部出ていなかったもの）。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import { htmlToDocument, svgDataUrl, type SnapshotBox } from "../src/html-import.ts";
-import type { Json, JsonObject } from "../src/json.ts";
-import { createValidator } from "../src/validate.ts";
+import { htmlToDocument, svgDataUrl } from "../src/html-import.ts";
+import type { JsonObject } from "../src/json.ts";
+import { plainBody as body, plainBox as box, readSnapshot } from "./html-page.ts";
+import { nodes, props } from "./node-paths.ts";
+import { validate } from "./schema.ts";
 
-const repo = join(import.meta.dirname, "..", "..", "..");
-const validate = createValidator(JSON.parse(readFileSync(join(repo, "schema", "sdui.schema.json"), "utf8")) as Json);
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
-const images = (document: unknown): JsonObject[] => {
-  const out: JsonObject[] = [];
-  const walk = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v !== null && typeof v === "object") {
-      const o = v as JsonObject;
-      if (o.type === "image") out.push(o);
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk(document);
-  return out;
-};
-const props = (n: JsonObject | undefined): JsonObject => (n?.props ?? {}) as JsonObject;
+const images = (document: unknown): JsonObject[] =>
+  nodes(document).filter((o) => o.type === "image");
 const markup = (url: unknown): string => decodeURIComponent(String(url).replace(/^data:image\/svg\+xml;charset=utf-8,/, ""));
 
 test("インラインの svg は、それだけで描ける SVG の data: URL の画像にする（全体を収める・描いた大きさ）", () => {
@@ -59,7 +43,7 @@ test("ページに埋めた画像（data:image/…）は url にそのまま書�
 });
 
 test("描いた svg：ページの CSS の塗り・currentColor・線は属性に写し、スクリプト・on* は落とし、別の所の記号は defs に写す", () => {
-  const snapshot = JSON.parse(readFileSync(join(import.meta.dirname, "html", "svg.snapshot.json"), "utf8")) as SnapshotBox;
+  const snapshot = readSnapshot("svg");
   const { document } = htmlToDocument(snapshot);
   assert.deepEqual(validate(document), []);
   const svgs = images(document).map((n) => markup(props(n).url));

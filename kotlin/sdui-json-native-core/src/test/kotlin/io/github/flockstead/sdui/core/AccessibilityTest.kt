@@ -15,7 +15,7 @@ class AccessibilityTest {
         assertTrue(files.isNotEmpty(), "accessibility tables are missing")
         var total = 0
         for (file in files) {
-            val cases = Samples.load(file)["cases"]?.arrayValue ?: fail("${file.name}: cases are missing")
+            val cases = Samples.rows(file)
             for (c in cases) {
                 total += 1
                 val name = "${file.name}: ${c["name"]?.stringValue}"
@@ -33,8 +33,7 @@ class AccessibilityTest {
     /** `schema/samples/accessibility/applied.json`: type のノードに実際に掛けるもの。 */
     @Test
     fun appliedTable() {
-        val file = Samples.files("accessibility").firstOrNull { it.name == "applied.json" } ?: fail("applied.json is missing")
-        val cases = Samples.load(file)["cases"]?.arrayValue ?: fail("cases are missing")
+        val cases = Samples.rows("accessibility/applied.json")
         assertTrue(cases.size > 5)
         for (c in cases) {
             val name = "applied.json: ${c["name"]?.stringValue}"

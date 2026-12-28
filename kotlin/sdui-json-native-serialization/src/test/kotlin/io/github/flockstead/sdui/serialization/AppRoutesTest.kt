@@ -5,7 +5,6 @@ import io.github.flockstead.sdui.core.document.SduiNavigationStack
 import io.github.flockstead.sdui.core.document.SduiPresentation
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -69,11 +68,7 @@ private sealed interface RequiredNullableRoute : SduiAppRoute {
 
 /** `schema/samples/app-types/routes.json`。Swift 側（`AppRoutesTests`）と同じ表・同じ判定。 */
 class AppRoutesTest {
-    private fun cases(): List<JsonValue> {
-        val root = File(System.getProperty("sdui.samplesDir") ?: fail("sdui.samplesDir is not set"))
-        val table = JsonValue.parse(File(root, "app-types/routes.json").readBytes())
-        return table["cases"]?.arrayValue ?: fail("cases are missing")
-    }
+    private fun cases() = sampleCases("app-types/routes.json")
 
     @Test
     fun matchesTheTable() {

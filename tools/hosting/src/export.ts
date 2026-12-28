@@ -16,6 +16,7 @@
 import { isRecord } from "../../editor/src/json.ts";
 import type { EntryMeta } from "./meta.ts";
 import { metaView } from "./meta.ts";
+import { HASH } from "./names.ts";
 import { releaseView } from "./release-api.ts";
 import { APP_ENTRY_PREFIX, COMPONENTS_ENTRY_PREFIX, LOCALE_ENTRY_PREFIX, TESTS_ENTRY_PREFIX, THEME_ENTRY, THEMES_ENTRY_PREFIX, TRANSLATIONS_ENTRY_PREFIX, type Rollout, type Screen, type Store } from "./store.ts";
 
@@ -60,7 +61,6 @@ export interface ExportDump {
 
 /** 1 回の要求で返す本文の数（本文は 1 つ 256KB まで、下書きと公開中で 2 倍まで見込んでも 1 回 10MB 程度）。 */
 export const EXPORT_BODIES_PER_REQUEST = 20;
-const HASH = /^[0-9a-f]{64}$/;
 
 /** 本文を除いた中身を読む（問い合わせは札の数によらず 6 回）。 */
 export async function exportIndex(store: Store): Promise<ExportDump> {

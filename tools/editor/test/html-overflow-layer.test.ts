@@ -1,13 +1,12 @@
 // z-index を持つ流れの子（sticky のヘッダーの帯）から下へはみ出した absolute の要素を、親のいちばん手前の層に移す（html-overflow-layer.ts）。
 // test/html/overhang.html を Chromium で描いた結果（overhang.snapshot.json。描き直しは scripts/html-snapshots.ts）で確かめる。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import { liftOverhangs } from "../src/html-overflow-layer.ts";
+import { readSnapshot } from "./html-page.ts";
 
-const snapshot = JSON.parse(readFileSync(join(import.meta.dirname, "html", "overhang.snapshot.json"), "utf8")) as SnapshotBox;
+const snapshot = readSnapshot("overhang");
 const names = (box: SnapshotBox): string[] => box.children.map((c) => c.name);
 
 test("読み取り: z-index: 1 も残す（opacity の既定の 1 と同じ書き方でも落とさない）", () => {

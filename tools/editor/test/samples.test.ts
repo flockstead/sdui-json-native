@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { scanNavigations } from "../src/board.ts";
+import { scanNavigations } from "../src/screen-links.ts";
 import { BUILTIN_TYPES } from "../src/catalog.ts";
 import { SCREEN_NAME } from "../src/hosting-client.ts";
 import type { Json } from "../src/json.ts";
@@ -163,7 +163,7 @@ for (const app of apps) {
   });
 }
 
-/** ノード（`type` を持つオブジェクト）と、アクション列の中のアクションの type を集める（アクションの位置の見分けは board.ts と同じ考え）。 */
+/** ノード（`type` を持つオブジェクト）と、アクション列の中のアクションの type を集める（アクションの位置の見分けは screen-links.ts と同じ考え）。 */
 function collectTypes(document: Json): { nodes: Set<string>; actions: Set<string> } {
   const nodes = new Set<string>();
   const actions = new Set<string>();

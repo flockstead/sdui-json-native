@@ -1,7 +1,7 @@
 /// `button`・`icon` に書くメニュー（ノードの `menu`。仕様 13 節）の 1 項目。一覧の行を払うと出すボタン（``SduiSwipeActions``）も同じ形。
 ///
 /// 押すとメニューが開き、項目を選ぶと `onTap` を実行します。並びは JSON の順です。
-public struct SduiMenuItem: Sendable, Hashable {
+@_spi(Renderer) public struct SduiMenuItem: Sendable, Hashable {
     /// 項目の役割。見た目（赤など）を決める。
     public enum Role: String, Sendable, Hashable {
         /// ふつうの項目。
@@ -60,7 +60,7 @@ public struct SduiMenuItem: Sendable, Hashable {
 
             var icon: String?
             if let v = f["icon"], v != .null {
-                if let s = v.stringValue, !s.isEmpty {
+                if let s = v.nonEmptyString {
                     icon = s
                 } else {
                     issues.append(SduiIssue(.invalidNode, at: "\(at).icon", "\(kind) item 'icon' must be a non-empty string"))

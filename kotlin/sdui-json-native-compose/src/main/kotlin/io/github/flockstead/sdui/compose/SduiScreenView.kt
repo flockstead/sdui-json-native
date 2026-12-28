@@ -2,7 +2,9 @@ package io.github.flockstead.sdui.compose
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -10,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
@@ -46,7 +49,7 @@ import java.util.UUID
  *
  * 読み込み役は [SduiView] のモデルと同じく画面の履歴（`ViewModelStoreOwner`）に置くので、回転・履歴から戻ったときも
  * 出していたドキュメントのまま続きます。ドキュメントが差し替わる（キャッシュの後に新しいものが届いた など）と、
- * 中の [SduiView] を作り直します（`state` も初めから）。[request]・[cache]・[maxAge]・[fallback]・[componentLibrary] が
+ * 中の [SduiView] を作り直します（`state` も初めから。利用者が触った後の画面は替えず、次に開いたときに新しいものを出します。流しただけなら、次に表示されたとき）。[request]・[cache]・[maxAge]・[fallback]・[componentLibrary] が
  * 変わったら読み込み役を作り直す（束は中身で比べる）ので、`remember` したものを渡してください。引っ張って更新はまだ付けていません。
  *
  * @param request fetcher に渡すリクエストで、キャッシュの鍵。
@@ -107,7 +110,13 @@ public fun SduiScreenView(
     val document = snapshot.document
     when (val phase = snapshot.asyncPhase) {
         SduiAsyncPhase.CONTENT -> if (document != null) {
-            key(snapshot.documentRevision) { SduiView(document, modifier, env) }
+            // 文書が替わったら SduiView が初めから作り直す。番号（documentRevision）を鍵にすると、番号は起動のたびに数え直すので、
+            // キャッシュの後に取得で替わった画面では、プロセスの作り直しの後に保存した値を引けない。
+            val outer = LocalSduiScreenTouch.current
+            val touch = remember(entry.loader, outer) { SduiScreenTouch(entry.loader, outer) }
+            // 子より先に見るだけで受け取らない。入れ子の画面では、外側のここにも届く。
+            val seen = modifier.sduiTouched { if (it) entry.loader.fingerDown() }
+            CompositionLocalProvider(LocalSduiScreenTouch provides touch) { SduiView(document, seen, env) }
         }
         else -> Box(modifier, contentAlignment = Alignment.Center) {
             val placeholder = settings.asyncPlaceholder
@@ -120,6 +129,20 @@ public fun SduiScreenView(
         }
     }
 }
+
+/**
+ * 利用者が画面を触ったことを、その画面の読み込み役に伝える。[SduiScreenView] を入れ子にした画面では外側（[outer]）にも伝える
+ * （外側を作り直すと、内側の入力も消えるため）。
+ */
+internal class SduiScreenTouch(private val loader: SduiScreenLoader, private val outer: SduiScreenTouch?) {
+    fun touched() {
+        loader.touched()
+        outer?.touched()
+    }
+}
+
+/** 画面の中の [SduiView] が、利用者が触ったことを伝える先（[SduiScreenView] の外なら `null`）。 */
+internal val LocalSduiScreenTouch: ProvidableCompositionLocal<SduiScreenTouch?> = staticCompositionLocalOf { null }
 
 /** 読み込み役を作り直すかを決める値（どれかが変われば作り直す）。 */
 internal data class ScreenConfig(

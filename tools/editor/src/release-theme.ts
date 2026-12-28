@@ -8,8 +8,8 @@
 // - 名前は最初の `/` より後ろ全部で、大文字小文字も区別して比べる（15 節）。`@space/` は spaces、`@radius/` は radii で引く。
 // - テーマの `defaults` が styles に無い名前を指すのも知らせる（ライブラリは invalidTheme を報告して使わない）。
 
-import { isObject, type Json } from "./json.ts";
-import { suggestion } from "./release-types.ts";
+import { escapeToken, isObject, type Json } from "./json.ts";
+import { suggestion } from "./release-names.ts";
 
 export interface ThemeIssue {
   path: string;
@@ -17,7 +17,6 @@ export interface ThemeIssue {
 }
 
 const MAX_DEPTH = 64;
-const pointerKey = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");
 
 /** トークンの種類 → テーマのグループ。 */
 const GROUPS: Readonly<Record<string, string>> = { color: "colors", space: "spaces", radius: "radii", typography: "typography", style: "styles" };
@@ -87,7 +86,7 @@ export function checkThemeTokens(document: Json, theme: Json): ThemeIssue[] {
     }
     if (!isObject(value)) return;
     for (const [key, child] of Object.entries(value)) {
-      const at = `${path}/${pointerKey(key)}`;
+      const at = `${path}/${escapeToken(key)}`;
       if (TEXT_KEYS.has(key) || at === "/state") continue;
       visit(child as Json, at, depth + 1);
     }
@@ -110,7 +109,7 @@ export function checkThemeDefaults(theme: Json): ThemeIssue[] {
     if (message !== null) issues.push({ path, message: message.replace("指定なしとして描く", "使わない") });
   };
   for (const [type, value] of Object.entries(defaults)) {
-    const at = `/defaults/${pointerKey(type)}`;
+    const at = `/defaults/${escapeToken(type)}`;
     if (Array.isArray(value)) value.forEach((item, i) => one(item as Json, `${at}/${i}`));
     else one(value as Json, at);
   }

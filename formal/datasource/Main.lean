@@ -151,7 +151,7 @@ def genEvent (src : Source) (s : St) (serial : Nat) : Gen Event := do
   -- 続きの取得が走っていれば、その結果（成功・失敗）を多めに出す
   let succeededW := if s.moreInFlight.isSome then 45 else 14
   let kind ← weighted [(12, 0), (5, 1), (8, 2), (7, 3), (5, 4), (pagingW, 5), (refreshW, 6), (succeededW, 7), (receivedW, 8),
-    (6, 9), (7, 10)]
+    (6, 9), (7, 10), (8, 11)]
   match kind with
   | 0 => return .start false
   | 1 => return .start true
@@ -163,6 +163,7 @@ def genEvent (src : Source) (s : St) (serial : Nat) : Gen Event := do
   | 7 => return .succeeded (← genID s) (← genValue src serial)
   | 8 => return .received (← genID s) (← genValue src serial)
   | 9 => return .finished (← genID s)
+  | 11 => return .write (← genValue src serial)
   | _ => return .failed (← genID s) (← pick errPool)
 
 def eventJson : Event → Json
@@ -173,6 +174,7 @@ def eventJson : Event → Json
   | .reload => "reload"
   | .refresh => "refresh"
   | .changed => "changed"
+  | .write v => Json.mkObj [("write", v)]
   | .succeeded id v => Json.mkObj [("succeeded", toJson id), ("value", v)]
   | .received id v => Json.mkObj [("received", toJson id), ("value", v)]
   | .finished id => Json.mkObj [("finished", toJson id)]

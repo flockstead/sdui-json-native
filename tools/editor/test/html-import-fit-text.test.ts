@@ -1,14 +1,13 @@
 // 1 行で描いた文字を、端末の書体の字の幅で折らずに縮めて 1 行に収める（#873 の minimumScaleFactor。html-fit.ts）。
 // test/html/fit-text.html を Chromium で描いた結果（fit-text.snapshot.json）で確かめる。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import { htmlToDocument } from "../src/html-import.ts";
 import { FIT_SCALE } from "../src/html-fit.ts";
+import { readSnapshot } from "./html-page.ts";
 
 type Node = { type: string; props?: Record<string, unknown>; children?: Node[] };
-const snapshot = JSON.parse(readFileSync(join(import.meta.dirname, "html", "fit-text.snapshot.json"), "utf8")) as SnapshotBox;
+const snapshot = readSnapshot("fit-text");
 const [heading, body, nowrap, cut, wrapped, sale] = (htmlToDocument(snapshot).document.body as unknown as Node).children![0]!.children!;
 
 test("1 行で描いた大きな見出しは、1 行に限って縮めてよくする", () => {

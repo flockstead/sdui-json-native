@@ -1,6 +1,6 @@
 import XCTest
-@testable import SduiNative
-import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) import SduiNativeCore
 
 /// `onTap`・`onLongPress` のどのジェスチャを付けるか（仕様 13 節）。SwiftUI に依存しないので Linux でも回る。
 final class SduiPressPlanTests: XCTestCase {

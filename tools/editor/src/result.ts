@@ -12,3 +12,6 @@ export function ok<T>(value: T): Result<T> {
 export function fail(error: string): { ok: false; error: string } {
   return { ok: false, error };
 }
+
+/** 捕まえた例外の、人に見せる理由。 */
+export const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));

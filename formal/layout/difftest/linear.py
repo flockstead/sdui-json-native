@@ -11,7 +11,7 @@ def main() -> None:
     cases = json.load(sys.stdin)["cases"]
     desc = ("残りを分け合う並びの表（仕様 13 節）。形と比べ方は frames.json と同じ（320×480 の枠、id の付いたノードの外枠を root の左上から）。"
             "Lean の模型（formal/layout の Linear.lean）が期待値を決めた。固定の高さ（column）・幅（row）の並び c に、固定の長さの stack・"
-            "主軸が fill の stack・spacer をでたらめに並べ、padding・spacing・alignment を変える。分け合う長さが整数になる場面だけを選ぶ"
+            "主軸が fill の stack・spacer をでたらめに並べ、padding・spacing・alignment と、分け合う比 weight（書かなければ 1。小数も）を変える。分け合う長さが整数になる場面だけを選ぶ"
             "（割り切れないときの 1 未満の丸めは決めない。Android は px の整数に丸め、差を前の子から 1 ずつ合わせる）。"
             "交わる向きの center のずれも整数になるようにしてある")
     w = sys.stdout

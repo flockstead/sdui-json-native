@@ -2,7 +2,6 @@ package io.github.flockstead.sdui.core
 
 import io.github.flockstead.sdui.core.component.SduiHiddenScrollTargets
 import io.github.flockstead.sdui.core.document.SduiDocument
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -12,7 +11,7 @@ import kotlin.test.fail
 class HiddenScrollTargetsTest {
     @Test
     fun table() {
-        val cases = Samples.load(File(Samples.root, "layout/scroll-hidden.json"))["cases"]?.arrayValue ?: fail("cases are missing")
+        val cases = Samples.rows("layout/scroll-hidden.json")
         assertTrue(cases.size >= 23)
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"

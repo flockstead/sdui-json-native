@@ -65,11 +65,6 @@ class SduiScrollToEchoTest {
         }
     }
 
-    private fun tap(title: String) {
-        rule.onNodeWithText(title).performClick()
-        rule.waitForIdle()
-    }
-
     /** 高さ 60 の行を 20 個（1,200dp）並べた scroll。 */
     private val scroll: String = (0 until 20).joinToString(",", """{"type":"scroll","id":"s","props":{"width":"fill","height":"fill"},"children":[""", "]}") {
         """{"type":"text","props":{"text":"行 $it","height":60,"width":60}}"""
@@ -93,12 +88,12 @@ class SduiScrollToEchoTest {
 
     /** [exact] なら、戻したときの差し引きが 0 に戻ることも見る（Lazy の並びは、遠くへ飛ぶと量を枠の高さで見積もる）。 */
     private fun assertEchoes(exact: Boolean = true) {
-        tap("下へ")
+        rule.tap("下へ")
         // 動いた量は、先にバーへ（pre）、残りとして外へ（post）渡す。どちらも先へ進む向き（負）。
         assertTrue("pre=${recorder.pre}", recorder.pre < -100f)
         assertEquals(recorder.pre, recorder.postConsumed, 1f)
         assertTrue(!recorder.release)
-        tap("上へ")
+        rule.tap("上へ")
         // 先頭へ戻したら、差し引きで 0 に戻る。縮んだバーを広げる分は渡さない。
         if (exact) assertEquals(0f, recorder.postConsumed, 1f) else assertTrue(recorder.postConsumed > recorder.pre)
         assertTrue(!recorder.release)

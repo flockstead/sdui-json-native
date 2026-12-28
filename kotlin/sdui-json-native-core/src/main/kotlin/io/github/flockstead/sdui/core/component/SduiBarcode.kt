@@ -1,5 +1,6 @@
 package io.github.flockstead.sdui.core.component
 
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.PropReader
 import kotlin.math.floor
 
@@ -8,6 +9,7 @@ import kotlin.math.floor
  * 1〜[MAX_LENGTH] 文字。符号の組は B から始め、数字が続く所だけ C にする（決め方は共有の表 `schema/samples/barcode/code128.json`）。
  * Swift の `SduiBarcode` と同じ線になる。
  */
+@SduiRendererApi
 public class SduiBarcode private constructor(
     /** 開始・中身・検査の値（終了は含まない）。 */
     internal val symbols: List<Int>,

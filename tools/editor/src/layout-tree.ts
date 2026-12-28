@@ -72,6 +72,8 @@ export interface FigmaNode {
   maxWidth?: number;
   minHeight?: number;
   maxHeight?: number;
+  /** 並べる向きが FILL の子どうしで、残りを分ける比（書かなければ 1）。Figma には無い（FILL は等分）。HTML の取り込みが書く。 */
+  weight?: number;
   /** 親の Auto Layout の流れから外して置いたもの。 */
   layoutPositioning?: "AUTO" | "ABSOLUTE";
   /** はみ出したときにスクロールさせる向き（プロトタイプの設定）。 */

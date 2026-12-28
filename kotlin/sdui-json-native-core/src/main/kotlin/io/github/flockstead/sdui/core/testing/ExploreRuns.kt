@@ -31,6 +31,8 @@ internal class Operation(
     val free: Boolean = false,
     /** `menu` の項目・`swipeActions` のボタンを押す手なら、その番号と（`swipeActions` なら）`leading`・`trailing`。 */
     val pick: Int? = null,
+    /** 地図のピン・表の行を押す手なら、その番号。 */
+    val element: JsonValue? = null,
     val side: String? = null,
     /** swipeCards を払う手なら、その報告と `bind` の有無（[bind] に [value] を書いてから [list] を実行する）。 */
     val deck: DeckSwipe? = null,
@@ -40,17 +42,8 @@ internal class Operation(
     /** 手の場所（ノード・バーのボタン・検索欄は場所、データの応答は `data.<名前>`）。 */
     val at: String get() = entry?.location ?: place ?: "data.$source"
 
-    companion object {
-        /**
-         * `list` の 1 行目を 2 行目の後ろへ動かす手（画面のユニットテストの `reorder` と同じ。もう一度起こすと並びは元に戻るので、並びの状態は 2 倍までしか
-         * 増えない）。動かせなければ `null`。ほかの並びはたどらないので、書く `state` は `neverOperable` で確かめられない値とみなす。
-         */
-        fun reorder(entry: ExploreNode, props: Map<String, JsonValue>, locals: Map<String, JsonValue>, store: SduiStore): Operation? {
-            val moved = ScreenTestReorder.of(entry.node.type, props, 0, 1, store::value) as? ScreenTestReorder.Write ?: return null
-            val list = entry.node.events["onReorder"]
-            return Operation(entry, "onReorder", list, locals + moved.locals, value = moved.value, bind = moved.bind, free = true, reorders = true)
-        }
-    }
+    /** [entry] までの `let`（[bind] に書いた後の列で評価し直す）。 */
+    var lets: ScreenTestLet? = null
 }
 
 /** swipeCards を払う手の、いちばん上の番号を決めるときの報告と、`bind` で番号を持つか。 */

@@ -1,4 +1,5 @@
-import SduiNative
+@_spi(Renderer) import SduiNative
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 import UIKit
 import XCTest
@@ -66,32 +67,6 @@ final class ReplacedListTests: XCTestCase {
             XCTAssertTrue(visible("安い順 0"), "並べ替えた後に先頭が見えない（\(first)）")
             XCTAssertFalse(visible("安い順 39"))
         }
-    }
-
-    /// [view] を新しい窓に描いて [read] で読む。
-    private func render(view: some View, read: (UIWindow) throws -> Void) throws {
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
-            throw XCTSkip("窓の場面が無い（テストはアプリの中で回す）")
-        }
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: view)
-        window.makeKeyAndVisible()
-        defer {
-            window.isHidden = true
-            window.rootViewController = nil
-        }
-        try read(window)
-    }
-
-    private static func waitUntil(seconds: TimeInterval, _ condition: () -> Bool) {
-        let deadline = Date().addingTimeInterval(seconds)
-        while !condition(), Date() < deadline {
-            wait(seconds: 0.05)
-        }
-    }
-
-    private static func wait(seconds: TimeInterval) {
-        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 }
 

@@ -200,3 +200,26 @@ test("どれも出ない値の報告に、意図どおりのときの包み方�
   assert.match(bare[0]!.message, /column で包み/);
   assert.deepEqual(checkBranches(screen(true)), []);
 });
+
+test("段の番号で出し分け：最後の段を大小の比較で書いたら、取りこぼしにしない。抜けた段は知らせる", () => {
+  const steps = (last: string, of = "state.step") => screen([text("届け先", `\${${of} == 0}`), text("支払い", `\${${of} == 1}`), text("確認", last)]);
+  const gap = ["gap /body/children"];
+  assert.deepEqual(kinds(steps("${state.step == 2}")), gap);
+  assert.match(checkBranches(steps("${state.step == 2}"))[0]?.message ?? "", /最後の段を \$\{state\.step >= 2\}/);
+  for (const last of ["state.step >= 2", "state.step > 1", "2 <= state.step", "!(state.step < 2)", "state.step >= 2 && length(state.cart) > 0"]) assert.deepEqual(kinds(steps(`\${${last}}`)), [], last);
+  for (const last of ["state.count >= 2", "state.step >= 3", "state.step < 1", "state.step == 0 && state.count > 0"]) assert.deepEqual(kinds(steps(`\${${last}}`)), gap, last);
+  assert.match(checkBranches(steps("${state.step >= 3}"))[0]?.message ?? "", /state\.step が 2（/);
+  // 項目の番号も同じ。
+  const items = (last: string): Json => ({ body: { type: "list", props: { items: "${data.a.value}" }, template: (steps(last, "index") as { body: Json }).body } });
+  assert.deepEqual(kinds(items("${index >= 2}")), []);
+  assert.deepEqual(kinds(items("${index >= 3}")), ["gap /body/template/children"]);
+  // 文字の組には、大小の書き方を勧めない。
+  assert.doesNotMatch(checkBranches(screen([text("a", "${state.tab == 'a'}"), text("b", "${state.tab == 'b'}")]))[0]?.message ?? "", />=/);
+});
+
+test("同じ条件の札を複製しただけでは、出し分けの組にしない", () => {
+  const badge = text("値下げ", "${item.discount != null && item.available != false}");
+  const soldOut = text("売り切れ", "${item.available == false}");
+  assert.deepEqual(kinds(screen([badge, soldOut])), []);
+  assert.deepEqual(kinds(screen([badge, badge, soldOut])), []);
+});

@@ -77,9 +77,11 @@ class SduiNavigationMotionTest {
         tap("open home none", shown = "本文 none")
         rule.mainClock.advanceTimeBy(FRAME_MS)
         rule.onNodeWithText("本文 home").assertDoesNotExist()
+        rule.mainClock.advanceTimeBy(DOUBLE_TAP_MS)
         tap("back none", shown = "本文 home")
         rule.mainClock.advanceTimeBy(FRAME_MS)
         rule.onNodeWithText("本文 none").assertDoesNotExist()
+        rule.mainClock.advanceTimeBy(DOUBLE_TAP_MS)
 
         // fade: 途中では前の画面が残り、次の画面は横へ動かずに同じ位置で浮かび上がる。0.22 秒ほどで終わる。戻るときも同じ。
         tap("open home fade", shown = "本文 fade")
@@ -122,6 +124,7 @@ class SduiNavigationMotionTest {
     }
 
     private companion object {
+        const val DOUBLE_TAP_MS = 350L // 移った直後は 2 回押しとして受けない
         const val FRAME_MS = 32L
         const val MIDWAY_MS = 100L
         const val AFTER_FADE_MS = 300L

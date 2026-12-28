@@ -14,8 +14,7 @@ class StateSnapshotTest {
         val files = Samples.files("state")
         assertTrue(files.isNotEmpty(), "state tables are missing")
         for (file in files) {
-            val cases = Samples.load(file)["cases"]?.arrayValue ?: fail(file.name)
-            assertTrue(cases.isNotEmpty(), file.name)
+            val cases = Samples.rows(file)
             for (c in cases) {
                 val name = "${file.name}: ${c["name"]?.stringValue}"
                 val issues = mutableListOf<SduiIssue>()

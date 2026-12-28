@@ -3,10 +3,11 @@
 // 時刻のほかの条件（state・data など）はそのまま評価する。React に触れない。
 
 import { dependsOnPendingData } from "./pending-visible.ts";
-import { isObject, type Json } from "./json.ts";
+import { isObject, type Json, objectOf } from "./json.ts";
 import { hiddenByPeriod, periodOf } from "./period.ts";
 import { treeRows, nodeAt } from "./tree.ts";
-import { resolve, type Scope } from "./sample.ts";
+import { type Scope } from "./evaluate.ts";
+import { resolve } from "./sample.ts";
 
 /** 値が `${…}` の中でアプリの時計（env.now）を読むか。 */
 export function readsNow(value: Json | undefined): boolean {
@@ -36,7 +37,9 @@ export function visibleAtSomeTime(visible: Json, scope: Scope): boolean {
   if (!readsNow(visible) || typeof visible !== "string") return truthy(resolve(visible, scope));
   const tries = [0, 8.64e15];
   for (const at of writtenTimes(visible)) tries.push(at - 1, at, at + 1);
-  const env = scope.env !== null && typeof scope.env === "object" && !Array.isArray(scope.env) ? scope.env : {};
+  // 曜日で出し分ける式（週の始まりからの時間で比べる）は、その前後の 7 日も試す。
+  if (visible.includes("% 604800000")) for (const at of [...tries]) for (let day = 1; day < 7; day++) tries.push(at < 8.64e15 ? at + day * 86_400_000 : at - day * 86_400_000);
+  const env = objectOf(scope.env);
   return tries.slice(0, MAX_TRIES).some((now) => {
     const at = { ...scope, env: { ...env, now } };
     // その時刻なら、まだ無い取得したデータしだいで出る（公開期間を付けた商品の棚など）なら出す。

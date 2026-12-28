@@ -6,8 +6,9 @@ resolved のある行は、部分ごとに描く文字の見た目（ノード�
 
     python3 schema/tools/gen_spans.py schema/samples/components/spans.json
 """
-import json
 import sys
+
+from table_rows import write_table
 
 cases = []
 
@@ -153,8 +154,4 @@ doc = {
     "description": "text の spans（部分ごとに装飾した文字）の解釈。表の形は basic.json と同じ。spans を読んだ text の expect には spans（各部分の全部のキー。指定が無ければ null。isLink は link が null 以外か）と linkColor（最初のリンクの部分の color）を足す。resolved のある行は、部分ごとに描く文字の見た目（ノードの文字の見た目に部分の指定を重ねたもの）も比べる（キーは fontSize・fontWeight・color・italic・fontFamily・textDecoration。無ければ null）。spanCount のある行は、props.spans の前に {\"text\": \"あ\"} を spanCount 個足して読み、expect の spanCount（読んだ部分の数。どれも「あ」だけの部分）と比べる。色は #RRGGBBAA（大文字）。issues は invalidProp の場所（props の下）",
     "cases": cases,
 }
-out = json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
-if len(sys.argv) > 1:
-    open(sys.argv[1], "w").write(out)
-else:
-    sys.stdout.write(out)
+write_table(sys.argv[1], doc)

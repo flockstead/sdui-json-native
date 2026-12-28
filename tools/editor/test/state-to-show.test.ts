@@ -3,8 +3,8 @@ import { test } from "node:test";
 import type { Json, JsonObject } from "../src/json.ts";
 import { stateToShow } from "../src/state-to-show.ts";
 import { placedNode } from "../src/tree.ts";
+import { at } from "./node-paths.ts";
 
-const at = (...indexes: number[]) => indexes.map((index) => ({ slot: "children", index }));
 const shown = (visible: Json, state: Json = null, more: JsonObject = {}) => stateToShow({ type: "column", children: [{ type: "text", visible } as JsonObject] }, at(0), { state, ...more });
 
 test("タブの 2 つ目の中身や、タブのボタンを選ぶと、そのタブの様子になる", () => {

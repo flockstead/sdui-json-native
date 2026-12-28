@@ -3,7 +3,7 @@ import Foundation
 /// 1 次元のバーコードの線（仕様 13 節の `barcode`）。今は Code 128 だけ。値は ASCII の表示できる文字（U+0020〜U+007E）を
 /// 1〜`maxLength` 文字。符号の組は B から始め、数字が続く所だけ C にする（決め方は共有の表 `schema/samples/barcode/code128.json`）。
 /// Kotlin の `SduiBarcode` と同じ線になる。
-public struct SduiBarcode: Sendable, Hashable {
+@_spi(Renderer) public struct SduiBarcode: Sendable, Hashable {
     /// 開始・中身・検査の値（終了は含まない）。
     let symbols: [Int]
     private let modules: [Bool]
@@ -130,7 +130,7 @@ public struct SduiBarcode: Sendable, Hashable {
 
 extension SduiComponent {
     /// 1 次元のバーコード（13 節）。`value` が空なら何も描かない。線は `code`（空・符号にできないときは `nil`）。
-    public struct Barcode: Sendable, Hashable {
+    @_spi(Renderer) public struct Barcode: Sendable, Hashable {
         /// 符号にする文字列。
         public var value: String
         /// バーコードの種類。既定は `code128`。

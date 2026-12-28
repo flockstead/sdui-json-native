@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `skeleton`（読み込み中の形だけの仮の表示。仕様 13 節）。大きさ・明滅の明るさはコアの `SduiComponent.Skeleton` が決める

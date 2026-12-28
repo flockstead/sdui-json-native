@@ -6,24 +6,12 @@ import type { FigmaNode } from "../src/layout-tree.ts";
 import { edgeLinesOf, wrapWithEdgeLines } from "../src/html-edges.ts";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import type { JsonObject } from "../src/json.ts";
+import { body, box } from "./html-page.ts";
+import { objects } from "./node-paths.ts";
 
 const line = (side: string, width: string, color = "rgb(204, 204, 204)", style = "solid"): Record<string, string> => ({ [`border-${side}-width`]: width, [`border-${side}-style`]: style, [`border-${side}-color`]: color });
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...partial });
 const text = (t: string, y: number): SnapshotBox => box({ kind: "text", tag: "p", name: "p", text: t, x: 16, y, width: 358, height: 20, style: { display: "block", "font-size": "16px" } });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
 
-function nodes(value: unknown): JsonObject[] {
-  const out: JsonObject[] = [];
-  const walk = (n: unknown): void => {
-    if (Array.isArray(n)) n.forEach(walk);
-    else if (n !== null && typeof n === "object") {
-      out.push(n as JsonObject);
-      Object.values(n as JsonObject).forEach(walk);
-    }
-  };
-  walk(value);
-  return out;
-}
 const props = (n: JsonObject): JsonObject => (n.props as JsonObject | undefined) ?? {};
 
 test("上・下の辺だけの実線を読み、左右にある・実線でない・四辺そろいの線は今までどおり", () => {
@@ -48,19 +36,25 @@ test("包みは枠の大きさの決め方を引き継ぎ、枠は幅いっぱ�
 test("取り込むと、一覧の行の下の線が divider になり、知らせを出さない。余白に線の太さを含めない", () => {
   const rows = [0, 1, 2].map((i) => box({ tag: "li", name: "li", y: i * 41, height: 41, style: { display: "list-item", "padding-top": "10px", "padding-bottom": "10px", ...line("bottom", "1px") }, children: [text(`行 ${i}`, i * 41 + 10)] }));
   const { document, warnings } = htmlToDocument(body([box({ tag: "ul", name: "ul", height: 123, children: rows })]));
-  const dividers = nodes(document).filter((n) => n.type === "divider");
+  const dividers = objects(document).filter((n) => n.type === "divider");
   assert.equal(dividers.length, 3);
   assert.equal(props(dividers[0]!).color, "#CCCCCC");
   assert.ok(!warnings.some((w) => w.message.includes("辺ごとに違う枠線")));
   // 行の枠の上下の余白は 10（線の 1px を足さない）。左右は子の margin の空き（16）を余白に写したもの（html-margins.ts）。
-  assert.ok(nodes(document).some((n) => JSON.stringify(props(n).padding) === '{"vertical":10,"horizontal":16}'), JSON.stringify(document));
+  assert.ok(objects(document).some((n) => JSON.stringify(props(n).padding) === '{"vertical":10,"horizontal":16}'), JSON.stringify(document));
 });
 
-test("左右の辺の線は、今までどおり飛ばして知らせる", () => {
+test("左の辺の線は、中身の左に置いた細い箱にする。高さは中身に合わせる", () => {
   const quote = box({ tag: "blockquote", name: "blockquote", height: 40, style: { display: "block", "padding-left": "12px", ...line("left", "4px") }, children: [text("引用", 10)] });
   const { document, warnings } = htmlToDocument(body([quote]));
-  assert.equal(nodes(document).filter((n) => n.type === "divider").length, 0);
-  assert.ok(warnings.some((w) => w.message.includes("辺ごとに違う枠線")));
+  assert.equal(objects(document).filter((n) => n.type === "divider").length, 0);
+  assert.ok(!warnings.some((w) => w.message.includes("辺ごとに違う枠線")));
+  assert.ok(objects(document).some((n) => props(n).width === 4 && props(n).height === "fill"), JSON.stringify(document));
+});
+
+test("上と左に線のある枠は、今までどおり飛ばして知らせる", () => {
+  const cell = box({ height: 40, style: { display: "block", ...line("left", "1px"), ...line("top", "1px") }, children: [text("枠", 10)] });
+  assert.ok(htmlToDocument(body([cell])).warnings.some((w) => w.message.includes("辺ごとに違う枠線")));
 });
 
 test("中身なりの枠（中央に寄せた下線付きのリンク）は、包みを描いた幅に決める（画面の幅に伸ばさない）", () => {
@@ -68,7 +62,7 @@ test("中身なりの枠（中央に寄せた下線付きのリンク）は、�
   link.children[0] = { ...link.children[0]!, x: 155, width: 80 };
   const column = box({ name: "div.footer", height: 22, style: { display: "flex", "flex-direction": "column", "align-items": "center" }, children: [link] });
   const { document } = htmlToDocument(body([column]));
-  const holder = nodes(document).find((n) => n.type === "column" && ((n.children as JsonObject[] | undefined) ?? []).some((k) => k.type === "divider"));
+  const holder = objects(document).find((n) => n.type === "column" && ((n.children as JsonObject[] | undefined) ?? []).some((k) => k.type === "divider"));
   assert.ok(holder !== undefined);
   assert.equal(props(holder).width, 80, JSON.stringify(holder));
 });
@@ -86,7 +80,7 @@ test("中身なりに縮んだ下線のボタンの文字は、1 行に限って
   const link = (textWidth: number | undefined): SnapshotBox =>
     box({ kind: "text", tag: "a", name: "a.button", text: "SHOP HOLIDAY", x: 16, y: 40, width: 118, height: 22, ...(textWidth === undefined ? {} : { textWidth }), style: { display: "inline-block", "font-size": "13px", "line-height": "19.5px", "padding-bottom": "2px", ...line("bottom", "1px", "rgb(255, 255, 255)") } });
   const shop = (textWidth: number | undefined) => {
-    const out = nodes(htmlToDocument(body([box({ name: "div.wrap", x: 16, y: 40, width: 358, height: 22, children: [link(textWidth)] })])).document).find((n) => n.type === "text" && props(n).text === "SHOP HOLIDAY");
+    const out = objects(htmlToDocument(body([box({ name: "div.wrap", x: 16, y: 40, width: 358, height: 22, children: [link(textWidth)] })])).document).find((n) => n.type === "text" && props(n).text === "SHOP HOLIDAY");
     return out === undefined ? undefined : { maxLines: props(out).maxLines, scale: props(out).minimumScaleFactor };
   };
   assert.deepEqual(shop(118), { maxLines: 1, scale: 0.7 });

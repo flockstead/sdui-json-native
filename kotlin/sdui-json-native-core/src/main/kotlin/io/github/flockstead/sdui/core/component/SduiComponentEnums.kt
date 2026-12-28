@@ -1,6 +1,9 @@
 package io.github.flockstead.sdui.core.component
 
+import io.github.flockstead.sdui.core.SduiRendererApi
+
 /** 並べた子の揃え。`column` では横（`START` は書き始め側）、`row` では縦（`START` は上）の揃え。 */
+@SduiRendererApi
 public enum class SduiAlignment(
     /** JSON での書き方。 */
     public val rawValue: String,
@@ -11,6 +14,7 @@ public enum class SduiAlignment(
 }
 
 /** `stack` の子の置き場所。左右は書字方向に従う。`START` / `END` は縦が中央。 */
+@SduiRendererApi
 public enum class SduiStackAlignment(
     /** JSON での書き方。 */
     public val rawValue: String,
@@ -39,6 +43,7 @@ public enum class SduiContentMode(
 }
 
 /** スクロールの向き。 */
+@SduiRendererApi
 public enum class SduiAxis(
     /** JSON での書き方。 */
     public val rawValue: String,
@@ -48,6 +53,7 @@ public enum class SduiAxis(
 }
 
 /** 縦の `list` の並べ始める端（`anchor`。仕様 14.1 節）。 */
+@SduiRendererApi
 public enum class SduiListAnchor(
     /** JSON での書き方。 */
     public val rawValue: String,
@@ -60,6 +66,7 @@ public enum class SduiListAnchor(
 }
 
 /** 進み具合（`progress`）の形。 */
+@SduiRendererApi
 public enum class SduiProgressShape(
     /** JSON での書き方。 */
     public val rawValue: String,

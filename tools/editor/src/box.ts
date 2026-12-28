@@ -19,10 +19,13 @@
 //   button はそれだけで押せるので、onTap が無くてもタップありとみなす。
 // React に触れない。
 
-import { argLabel } from "./arg-labels.ts";
-import { partInfo, type PartInfo } from "./catalog.ts";
-import { copyObject, isObject, put, type Json, type JsonObject } from "./json.ts";
-import { newNode } from "./tree.ts";
+import { templateInfo } from "./part-names.ts";
+import { STYLE_PROPS, partInfo, type PartInfo } from "./catalog.ts";
+import { withoutMarks } from "./plain-words.ts";
+import { copyObject, isObject, type Json, type JsonObject, propsOf, put } from "./json.ts";
+import { NO_TEXT_COMPONENTS, TEXT_STYLE_KEYS } from "./release-text-style.ts";
+import { untouchedTexts } from "./release-untouched.ts";
+import { newNode, placedNode } from "./tree.ts";
 
 /** 箱の中身。group は、選んで包んだ枠（column・row・stack で子がある）。 */
 export type BoxContent = "empty" | "text" | "image" | "icon" | "group";
@@ -47,45 +50,12 @@ export interface BoxChange {
 
 /** どの部品にも書ける props（スキーマの $defs/props）。入れ替えても残す。 */
 const SHARED_PROPS: ReadonlySet<string> = new Set([
-  "padding",
-  "width",
-  "height",
-  "minWidth",
-  "maxWidth",
-  "minHeight",
-  "maxHeight",
-  "aspectRatio",
-  "background",
-  "cornerRadius",
-  "border",
-  "opacity",
-  "shadow",
-  "offset",
-  "animation",
-  "blur",
-  "material",
-  "ignoresSafeArea",
-  "backgroundIgnoresSafeArea",
-  "typography",
-  "fontSize",
-  "fontWeight",
-  "color",
-  "textAlign",
-  "maxLines",
-  "minimumScaleFactor",
-  "textOverflow",
-  "textScaling",
-  "fontFamily",
-  "italic",
-  "lineHeight",
-  "letterSpacing",
-  "textDecoration",
+  ...STYLE_PROPS,
   "accessibilityLabel",
   "accessibilityHint",
   "accessibilityHidden",
   "accessibilityHeading",
   "accessibilitySelected",
-  "style",
 ]);
 
 /** 読み上げの「タップしたときの説明」は button だけに書ける（仕様の 12 節）。 */
@@ -115,15 +85,23 @@ export function boxOf(node: JsonObject & { type: string }): Box | null {
 /** 部品の一覧の箱。置くと空の箱（子の無い stack。newNode("stack") と同じ）になる。 */
 export const BOX_PART: PartInfo = { type: "stack", label: "箱", icon: "□", description: "置いてから、右の「中身」で文字・画像・アイコンを入れる。押せるようにしたいときはタップを付ける" };
 
-/** レイヤーの木・右の欄の見出しに出す名前と印。空の箱は「箱」、ほかは部品の一覧のもの。 */
-export function infoOf(node: (JsonObject & { type: string }) | null, type: string): PartInfo | null {
-  if (node !== null && boxOf(node)?.content === "empty") return BOX_PART;
-  return partInfo(type);
+/** 高さ（か幅）だけを決めた空の箱は、上下（左右）の部品の間を空けるためのもの。塗りなど見えるものを足せば箱に戻る。 */
+function gapInfo(node: JsonObject): PartInfo | null {
+  const [only, ...rest] = Object.entries(propsOf(node)).filter(([, value]) => value !== null);
+  if (only === undefined || rest.length > 0 || typeof only[1] !== "number" || hasTap(node)) return null;
+  return only[0] === "height" ? { ...BOX_PART, label: "すき間", icon: "↕" } : only[0] === "width" ? { ...BOX_PART, label: "すき間", icon: "↔" } : null;
 }
 
-/** 空の箱（子の無い stack）。部品の一覧から置く。 */
-export function newBox(): JsonObject {
-  return { type: "stack", children: [] };
+/** 部品の間を空けるだけの部品か（空いた所を埋める spacer と、高さか幅だけの空の箱）。 */
+export const isGap = (node: JsonObject): boolean => node.type === "spacer" || isFixedGap(node);
+
+/** 決まった高さ・幅だけ空けるものか。 */
+export const isFixedGap = (node: JsonObject): boolean => typeof node.type === "string" && boxOf(node as JsonObject & { type: string })?.content === "empty" && gapInfo(node) !== null;
+
+/** レイヤーの木・右の欄の見出しに出す名前と印。空の箱は「箱」（間を空けるだけなら「すき間」）、テンプレから置いたまとまりはテンプレの名前、ほかは部品の一覧のもの。 */
+export function infoOf(node: (JsonObject & { type: string }) | null, type: string): PartInfo | null {
+  if (node !== null && boxOf(node)?.content === "empty") return gapInfo(node) ?? BOX_PART;
+  return (node === null ? null : templateInfo(node)) ?? partInfo(type);
 }
 
 /** 中身を変える。group にはしない・group からは変えない（null）。同じ中身なら同じ値を返す。 */
@@ -134,12 +112,57 @@ export function withContent(node: JsonObject & { type: string }, content: Pickab
   const button = box.content === "text" && box.look === "button";
   // 押せる文字（button）から画像・アイコンへ移るときは、onTap を書いて押せるまま残す。
   const type = content === "empty" ? "stack" : content;
-  const carried = content === "text" ? carryText(node) : undefined;
-  return retype(node, type, carried, button && content !== "empty" ? "keep" : "as-is");
+  const carried = content === "text" ? (carryText(node) ?? altOf(node)) : undefined;
+  const change = retype(node, type, carried, button && content !== "empty" ? "keep" : "as-is");
+  const spoken = content === "image" || content === "icon" ? withAlt(change, spokenOf(node)) : change;
+  const swapped = box.content === "icon" && content === "image" ? pictureOfIcon(spoken.node, iconSizeOf(node)) : box.content === "image" && content === "icon" ? iconOfPicture(spoken.node) : null;
+  return swapped === null ? { ...spoken, node: withPhotoSize(spoken.node, box.content, content) } : { node: swapped, dropped: spoken.dropped.filter((key) => key !== "size") };
 }
 
-/** タップを付ける・外す。文字の箱に付けるときの見た目は look（既定はボタン）。 */
-export function withTap(node: JsonObject & { type: string }, on: boolean, look: TapLook = "button"): BoxChange | null {
+/** 部品の一覧から置く画像の大きさ（幅いっぱい・横長）。 */
+const { width, aspectRatio } = placedNode("image").props as JsonObject;
+const PHOTO_SIZE = { width, aspectRatio } as JsonObject;
+
+/** アイコンの大きさ（書いていなければ 24。仕様の 12 節）。 */
+const iconSizeOf = ({ props }: JsonObject): number => (isObject(props) && typeof props.size === "number" ? props.size : 24);
+
+/** アイコンの代わりに入れる画像は、アイコンと同じ大きさの四角（横いっぱいに広げると、ロゴの枠や行の並びが崩れる）。大きさを決めてあれば null。 */
+function pictureOfIcon(node: JsonObject, size: number): JsonObject | null {
+  const props = propsOf(node);
+  return ["width", "height", "aspectRatio"].every((key) => props[key] === undefined) ? { ...node, props: { ...props, width: size, height: size } } : null;
+}
+
+/** 四角い画像をアイコンに変えたら、同じ大きさのアイコン。 */
+function iconOfPicture(node: JsonObject): JsonObject | null {
+  const { width, height, ...rest } = propsOf(node);
+  return typeof width === "number" && width === height ? { ...node, props: { ...rest, size: width } } : null;
+}
+
+/** 画像に変えたら、置いたときと同じ大きさにする（高さが決まらない画像は、アプリで見えないことがある）。その大きさのまま画像をやめたら外す。 */
+function withPhotoSize(node: JsonObject, before: BoxContent, after: BoxContent): JsonObject {
+  const props = propsOf(node);
+  if (after === "image" && ["height", "aspectRatio"].every((key) => props[key] === undefined)) return { ...node, props: { ...props, ...PHOTO_SIZE, ...(props.width === undefined ? {} : { width: props.width }) } };
+  if (before !== "image" || !Object.entries(PHOTO_SIZE).every(([key, value]) => props[key] === value)) return node;
+  return { ...node, props: Object.fromEntries(Object.entries(props).filter(([key]) => !Object.hasOwn(PHOTO_SIZE, key))) };
+}
+
+/** 付けたタップが走るか。メニューを開くアイコンと、指で拡大できる写真は、押す操作をそちらに使う（付けても動かない）。 */
+export function canTap(node: JsonObject & { type: string }): boolean {
+  return !opensMenu(node) && !(node.type === "image" && isObject(node.props) && node.props.zoomable === true);
+}
+
+/** 押すとメニューが開く部品か（項目のある menu を持つ button・icon）。 */
+export function opensMenu(node: JsonObject & { type: string }): boolean {
+  return (node.type === "button" || node.type === "icon") && Array.isArray(node.menu) && node.menu.length > 0;
+}
+
+/** 部分ごとの見た目（spans）か、印の付いた文字（format）を持つ文字か。 */
+function isStyledText(node: JsonObject): boolean {
+  return node.type === "text" && isObject(node.props) && [node.props.spans, node.props.format].some((value) => value !== undefined && value !== null);
+}
+
+/** タップを付ける・外す。文字の箱に付けるときの見た目は look（既定はボタン。部分ごとの見た目・リンクのある文字は、ボタンにすると消えるので、文字のまま押せるようにする）。 */
+export function withTap(node: JsonObject & { type: string }, on: boolean, look: TapLook = isStyledText(node) ? "text" : "button"): BoxChange | null {
   const box = boxOf(node);
   if (box === null) return null;
   if (box.tap === on) return { node, dropped: [] };
@@ -171,10 +194,43 @@ function hasTap(node: JsonObject): boolean {
   return Object.hasOwn(node, "onTap") && node.onTap !== null;
 }
 
-/** 文字の中身（text の text・button の title）。無ければ undefined。 */
+/** 画像・アイコンの説明（alt）。無い・空なら undefined。 */
+function altOf(node: JsonObject): string | undefined {
+  const alt = isObject(node.props) && (node.type === "image" || node.type === "icon") ? node.props.alt : undefined;
+  return typeof alt === "string" && alt.trim() !== "" ? alt : undefined;
+}
+
+/**
+ * 読み上げる言葉（人が書いた文字か、画像・アイコンの説明）。置いたままの「テキスト」「ボタン」などとは言葉とみなさない。
+ */
+function spokenOf(node: JsonObject & { type: string }): string | undefined {
+  const text = carryText(node);
+  if (text === undefined) return altOf(node);
+  if (typeof text !== "string" || text.trim() === "") return undefined;
+  return untouchedTexts({ version: 1, body: node }).length > 0 ? undefined : text;
+}
+
+/** 画像・アイコンに変えたら、元の言葉を説明（alt）に残す。残さないと、アイコンだけのボタンが「ボタン」としか読まれない。 */
+function withAlt(change: BoxChange, spoken: string | undefined): BoxChange {
+  const props = propsOf(change.node);
+  if (spoken === undefined || Object.hasOwn(props, "accessibilityLabel") || props.accessibilityHidden === true) return change;
+  const next = copyObject(props);
+  put(next, "alt", spoken);
+  const node = copyObject(change.node);
+  put(node, "props", next);
+  return { node, dropped: change.dropped.filter((key) => key !== "alt") };
+}
+
+/** 文字の中身（text の text・button の title）。飾りの印は外す。無ければ undefined。 */
 function carryText(node: JsonObject): Json | undefined {
-  const props = isObject(node.props) ? node.props : {};
+  const props = propsOf(node);
+  if (node.type === "text" && typeof props.text === "string" && props.format === "markdown") return withoutMarks(props.text);
   if (node.type === "text" && Object.hasOwn(props, "text")) return props.text as Json;
+  // 部分ごとに見た目を変えた文字は、つないだ文字。
+  if (node.type === "text" && Array.isArray(props.spans)) {
+    const words = props.spans.map((span) => (isObject(span) && typeof span.text === "string" ? span.text : "")).join("");
+    return words === "" ? undefined : words;
+  }
   if (node.type === "button" && Object.hasOwn(props, "title")) return props.title as Json;
   return undefined;
 }
@@ -186,7 +242,7 @@ function carryText(node: JsonObject): Json | undefined {
  */
 function retype(node: JsonObject & { type: string }, type: string, carried: Json | undefined, tap: "keep" | "as-is"): BoxChange {
   const fresh = newNode(type);
-  const props = retypeProps(node, type, isObject(fresh.props) ? fresh.props : {}, carried);
+  const props = retypeProps(node, type, propsOf(fresh), carried);
   const keys = retypeKeys(node, type, fresh, props.props);
   const out = tap === "keep" && !hasTap(keys.node) ? withOnTap(keys.node, []) : keys.node;
   // 知らせる順は、props の中身 → ノードのキー。
@@ -228,9 +284,10 @@ function retypeProps(
       continue;
     }
     if (Object.hasOwn(props, key)) continue;
-    const keep = SHARED_PROPS.has(key) && (type === "button" || !BUTTON_ONLY_SHARED.has(key));
+    // 文字の見た目は、画像・空の箱では効かない（公開前の検査が知らせる）。
+    const keep = SHARED_PROPS.has(key) && (type === "button" || !BUTTON_ONLY_SHARED.has(key)) && !(NO_TEXT_COMPONENTS.has(type) && TEXT_STYLE_KEYS.includes(key));
     if (keep) put(props, key, value as Json);
-    else if (!(contentKey !== null && isTextKey(node.type, key))) dropped.push(key);
+    else if (!(contentKey !== null && (isTextKey(node.type, key) || (key === "alt" && value === carried)))) dropped.push(key);
   }
   return { props, dropped };
 }
@@ -289,9 +346,27 @@ const DROPPED_WORDS: Readonly<Record<string, string>> = {
   menu: "メニュー",
   props: "中身の設定",
   disabled: "押せなくする設定",
+  title: "ボタンの文字",
+  text: "文字",
+  spans: "文字の一部だけの色や太さ",
+  format: "文字の読み方",
+  fontSize: "文字の大きさ",
+  fontWeight: "文字の太さ",
+  color: "文字の色",
+  textAlign: "文字の寄せ方",
+  url: "画像",
+  contentMode: "写真の収め方",
+  zoomable: "写真の拡大",
+  alt: "写真の説明（読み上げ用）",
+  name: "アイコンの絵",
+  size: "アイコンの大きさ",
+  onLink: "リンクを押したときの動き",
+  accessibilityHint: "読み上げの説明",
+  ...Object.fromEntries(["fontFamily", "italic", "maxLines", "minimumScaleFactor", "textOverflow", "lineHeight", "lineHeightMode", "letterSpacing", "textDecoration", "typography", "textScaling", "linkColor", "codeBackground"].map((key) => [key, "文字の細かい見た目"])),
 };
 
-/** 消える値の名前を、知らせに出す呼び名の並び（「タップしたときの動き・見出し」）にする。 */
+/** 消える値の名前を、知らせに出す呼び名の並び（「タップしたときの動き・文字の大きさ」）にする。同じ呼び名は 1 回、呼び名の無いものは最後に「ほかの設定」とまとめる。 */
 export function droppedWords(keys: readonly string[]): string {
-  return keys.map((key) => (Object.hasOwn(DROPPED_WORDS, key) ? (DROPPED_WORDS[key] as string) : argLabel(key))).join("・");
+  const words = keys.flatMap((key) => (Object.hasOwn(DROPPED_WORDS, key) ? [DROPPED_WORDS[key] as string] : []));
+  return [...new Set(words), ...(words.length < keys.length ? ["ほかの設定"] : [])].join("・");
 }

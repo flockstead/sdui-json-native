@@ -23,10 +23,6 @@ def tab(i, **kw):
 def resolved(id, label, route, icon=None, selectedIcon=None, params=None, badge=None, iconImage=None):
     return {"id": id, "label": label, "icon": icon, "selectedIcon": selectedIcon, "iconImage": iconImage, "route": route, "params": params, "badge": badge}
 
-def badges_case(name, values, env=None):
-    tabs = [tab(i, badge=v) for i, v in enumerate(values)]
-    return tabs, env
-
 app_cases = []
 
 def case(name, app, expect=None, issues=(), env=None, error=None, theme=None, scheme=None):

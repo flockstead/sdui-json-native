@@ -40,8 +40,6 @@ private class StepRefreshClock : SduiRefreshClock {
  * Swift の `DataSourceReplacedTests` と同じことを確かめる。
  */
 class DataSourceReplacedTest {
-    private fun runTest(body: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(10_000) { body() } }
-
     private suspend fun waitFor(store: SduiStore, expected: JsonValue) {
         withTimeout(5_000) { store.values(JsonPath.of("data", "s", "value")).first { it.strictlyEquals(expected) } }
     }

@@ -104,7 +104,7 @@ class SduiFirstFrameRedrawTest {
             model.markDrawn()
             detail = model.dataRevisions.read(readsDetail)
             feed = model.dataRevisions.read(readsFeed)
-            model.prepareNodeData("o", node.body.data, SduiDataScope(), emptyMap(), "body.data")
+            model.data.prepareNode("o", node.body.data, SduiDataScope(), emptyMap(), "body.data")
         }) { model ->
             waitUntil { model.dataRevisions.read(readsDetail) == detail + 1 }
             delay(50)
@@ -192,12 +192,5 @@ class SduiFirstFrameRedrawTest {
     @Test
     fun observingBeforeDrawingRedrawsTheScreen() = observed({ }) { model ->
         waitUntil { model.revision == 1 }
-    }
-
-    /** 条件が満たされるまで待つ。2 秒で時間切れにする（待ち続けるテストは壊れた実装で止まるだけになる）。 */
-    private suspend fun waitUntil(condition: () -> Boolean) {
-        withTimeout(2_000) {
-            while (!condition()) delay(10)
-        }
     }
 }

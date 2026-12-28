@@ -2,11 +2,13 @@ package io.github.flockstead.sdui.core.component
 
 import io.github.flockstead.sdui.core.JsonPath
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.SduiStore
 import io.github.flockstead.sdui.core.action.SduiActionRunner
 import io.github.flockstead.sdui.core.style.PropReader
 
 /** キーボードの種類（13.1 節）。 */
+@SduiRendererApi
 public enum class SduiKeyboard(
     /** JSON での書き方。 */
     public val rawValue: String,
@@ -20,6 +22,7 @@ public enum class SduiKeyboard(
 }
 
 /** キーボードの確定キーの種類（`textField` の `submitLabel`）。iOS の `UIReturnKeyType`、Android の `ImeAction` に対応づける（13.1 節）。 */
+@SduiRendererApi
 public enum class SduiSubmitLabel(
     /** JSON での書き方。 */
     public val rawValue: String,
@@ -32,6 +35,7 @@ public enum class SduiSubmitLabel(
 }
 
 /** 自動の大文字化の種類（`textField` の `autocapitalize`）。iOS の `UITextAutocapitalizationType`、Android の `KeyboardCapitalization` に対応づける（13.1 節）。 */
+@SduiRendererApi
 public enum class SduiAutocapitalize(
     /** JSON での書き方。 */
     public val rawValue: String,
@@ -43,6 +47,7 @@ public enum class SduiAutocapitalize(
 }
 
 /** 自動入力の種類。iOS の `UITextContentType`、Android の autofill のヒントに対応づける（13.1 節）。 */
+@SduiRendererApi
 public enum class SduiContentType(
     /** JSON での書き方。 */
     public val rawValue: String,
@@ -108,6 +113,24 @@ internal fun PropReader.bind(): JsonPath? {
     return path?.let { JsonPath(listOf(SduiStore.STATE_SCOPE) + it.segments) }
 }
 
+/** 値を `bind` の代わりに `value`（式）で映せる入力部品（仕様 13.1 節「サーバの値を映す」）。 */
+internal val VALUE_INPUTS: Set<String> = setOf("toggle", "picker", "slider", "datePicker")
+
+/**
+ * 評価した [props] の [type] の部品が、`bind` の代わりに映す `value` の値。`value` を書いていない・`bind` も書いてある
+ * （`bind` を使う）なら `null`。式の結果が `null` なら [JsonValue.Null]（まだ選んでいない・取得する前）。
+ */
+internal fun shownInputValue(type: String, props: Map<String, JsonValue>): JsonValue? =
+    if (type in VALUE_INPUTS && props["bind"]?.isNull != false) props["value"] else null
+
+/** `value` で値を映せる入力の `bind`。`value` で映すなら（[shownInputValue]）`null`。どちらも無ければ報告する。両方あれば `value` を報告して `bind` を使う。 */
+internal fun PropReader.bindOrValue(): JsonPath? {
+    val value = props["value"] ?: return bind()
+    if (props["bind"]?.isNull != false) return null
+    if (!value.isNull) reportAt("value", "'value' is not used when 'bind' is written")
+    return bind()
+}
+
 /** 書かなくてもよい `bind`（`pager`）。無い・`null` は報告せずに `null`、読めないときは報告して `null`。 */
 internal fun PropReader.optionalBind(): JsonPath? = optionalStatePath("bind")
 
@@ -143,12 +166,15 @@ internal fun PropReader.textField(): SduiComponent.TextField {
  * 文を打つ欄か（`autocorrect`・`autocapitalize` の既定を決める。仕様 13.1 節）。キーボードが `text` で、伏せ字でなく、
  * `contentType` がメール・ユーザー名・パスワード・ワンタイムコード・カード番号・郵便番号でないとき。
  */
+@SduiRendererApi
 public val SduiComponent.TextField.isProse: Boolean get() = keyboard == SduiKeyboard.TEXT && !secure && contentType !in CODE_LIKE
 
 /** 自動修正を効かせるか。`autocorrect` を書いていればそれ、無ければ [isProse]。伏せ字の欄では常に効かせない。 */
+@SduiRendererApi
 public val SduiComponent.TextField.autocorrects: Boolean get() = !secure && (autocorrect ?: isProse)
 
 /** 自動の大文字化。`autocapitalize` を書いていればそれ、無ければ [isProse] なら文の頭、そうでなければしない。 */
+@SduiRendererApi
 public val SduiComponent.TextField.capitalization: SduiAutocapitalize
     get() = autocapitalize ?: if (isProse) SduiAutocapitalize.SENTENCES else SduiAutocapitalize.NONE
 

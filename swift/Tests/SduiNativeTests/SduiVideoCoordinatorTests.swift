@@ -1,8 +1,8 @@
 #if canImport(SwiftUI)
 import Foundation
 import XCTest
-@testable import SduiNative
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 同じ回に届いた見え方は、届いた順でなく仕様 13 節の順で選ぶ。動画ごとの見え方の届く順は決まらないので、
 /// 順を固定して渡し、メインのキューの次の番を待って確かめる（Compose の `SduiVideoCoordinatorTest` と同じ項目）。

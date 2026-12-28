@@ -1,8 +1,10 @@
 package io.github.flockstead.sdui.core.style
 
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 
 /** 文字の書体（仕様 12 節の `fontFamily`）。 */
+@SduiRendererApi
 public sealed interface SduiFontFamily {
     /** JSON での書き方（`serif`、`@font/brand`）。 */
     public val rawValue: String
@@ -43,6 +45,7 @@ public sealed interface SduiFontFamily {
 }
 
 /** 文字の線（仕様 12 節の `textDecoration`）。 */
+@SduiRendererApi
 public enum class SduiTextDecoration(
     /** JSON での書き方。 */
     public val rawValue: String,

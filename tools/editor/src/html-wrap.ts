@@ -1,8 +1,11 @@
 // 折り返す横並び（display: flex と flex-wrap: wrap）を、sdui-json-native の折り返す row（wrap）に写す。
 // 純粋な関数（DOM に触らない）。行の分け方は端末が決め直すので、画面の幅が変わっても子が流れ直す。
-import type { FigmaCounterAlign, FigmaNode } from "./layout-tree.ts";
-import { bounds, crossAlign, fillsInside, gapOf, hugSingleLineTexts, mainAlign, singleLine, sortBy } from "./html-geometry.ts";
+import type { FigmaCounterAlign, FigmaNode, FigmaPrimaryAlign } from "./layout-tree.ts";
+import { crossAlign, mainAlign } from "./html-align.ts";
+import { bounds, fillsInside, gapOf, sortBy } from "./html-geometry.ts";
+import { hugSingleLineTexts, singleLine } from "./html-text-fit.ts";
 import type { SnapshotBox } from "./html-snapshot-types.ts";
+import { inlineRow } from "./html-row-margins.ts";
 import { innerWidth } from "./html-style.ts";
 
 /** 行に入るかの許し（SduiFlowLayout の tolerance と同じ）。 */
@@ -17,9 +20,9 @@ type Kid = { box: SnapshotBox; node: FigmaNode };
  * 後で html-columns.ts が同じ幅の列に書き直す）。
  */
 export function wrapsAsRow(box: SnapshotBox, rows: ReadonlyArray<ReadonlyArray<Kid>>): boolean {
-  const flex = box.style.display === "flex" || box.style.display === "inline-flex";
+  if (inlineWraps(box, rows)) return true;
   const direction = box.style["flex-direction"] ?? "row";
-  if (!flex || direction !== "row" || box.style["flex-wrap"] !== "wrap") return false;
+  if (!isFlex(box) || direction !== "row" || box.style["flex-wrap"] !== "wrap") return false;
   if (rows.length < 2) return false;
   const align = mainAlign(box.style["justify-content"]);
   if (align.startsWith("SPACE_")) return false;
@@ -34,6 +37,33 @@ export function wrapsAsRow(box: SnapshotBox, rows: ReadonlyArray<ReadonlyArray<K
   if (all.every((k) => Math.abs(k.box.width - all[0]!.box.width) < 1.5)) return false;
   // 真ん中・終わりに寄せた並びは、行ごとに積んだ形でも描いたとおりに写せるので、折り返す所が変わるなら積んだ形のままにする。
   return align === "MIN" || breaksAsDrawn(rows, innerWidth(box));
+}
+
+/**
+ * ふつうの箱の中で、インラインの箱（inline-block のタグ・小さなボタン）だけが折り返して何行かに並んだものか。改行（br）で分けた並び・
+ * 幅のそろった子の並び（3 列の写真）は、行ごとの枠に積む今までの形のほうが列を保つ。
+ */
+function inlineWraps(box: SnapshotBox, rows: ReadonlyArray<ReadonlyArray<Kid>>): boolean {
+  const all = rows.flat();
+  if (rows.length < 2 || !rows.some((row) => row.length > 1) || !flowsInline(box, all.map((k) => k.box))) return false;
+  if (all.every((k) => Math.abs(k.box.width - all[0]!.box.width) < 1.5) || all.some((k) => k.box.written?.width === "ratio")) return false;
+  return breaksAsDrawn(rows, innerWidth(box));
+}
+
+/** 折り返せる箱の中に、インラインの箱だけを並べた行か（文字だけの inline の子は、中身なりの箱でないので数えない）。 */
+export function flowsInline(box: SnapshotBox, kids: readonly SnapshotBox[]): boolean {
+  return (box.style.display ?? "block") === "block" && !/^(nowrap|pre)$/.test(box.style["white-space"] ?? "") && inlineRow(box, kids) && kids.every((k) => k.style.display !== "inline");
+}
+
+/** 折り返す行の揃え（インラインの並びは text-align、flex は justify-content）。 */
+export function wrapAlign(box: SnapshotBox): FigmaPrimaryAlign {
+  if (isFlex(box)) return mainAlign(box.style["justify-content"]);
+  const align = (box.style["text-align"] ?? "").replace("-webkit-", "");
+  return align === "center" ? "CENTER" : align === "right" || align === "end" ? "MAX" : "MIN";
+}
+
+function isFlex(box: SnapshotBox): boolean {
+  return box.style.display === "flex" || box.style.display === "inline-flex";
 }
 
 /** 折り返す row に流しても、描いた幅で同じ所で折り返すか。子の margin で間を空けた並びは、行の端の margin を数えない分、多く入ることがある。 */

@@ -109,7 +109,7 @@ test("横の scroll の stickyInset、sheet でない navigate の detents、pan
             { type: "navigate", route: "a", presentation: "push", detents: [] },
           ],
         },
-        { type: "panel", props: { bind: "open" }, appear: { type: "fade" }, transition: { type: "fade" }, children: [] },
+        { type: "panel", props: { bind: "open", rotation: 8 }, appear: { type: "fade" }, transition: { type: "fade" }, children: [] },
         { type: "row", props: { lineSpacing: 8 }, children: [] },
         { type: "row", props: { lineSpacing: 8, wrap: true }, children: [] },
         { type: "row", props: { lineSpacing: 8, wrap: "${state.w}" }, children: [] },
@@ -124,6 +124,7 @@ test("横の scroll の stickyInset、sheet でない navigate の detents、pan
     "/body/children/0/props/stickyInset 横の scroll の stickyInset は効かない（縦の scroll だけ）",
     "/body/children/2/appear panel の appear は効かない（panel は置いた場所に描かない）",
     "/body/children/2/transition panel の transition は効かない（panel は置いた場所に描かない）",
+    "/body/children/2/props/rotation panel の rotation は効かない（開いたパネルは傾けない）",
     "/body/children/3/props/lineSpacing wrap が真でない row の lineSpacing は効かない（折り返さないので行の間が無い）",
     "/body/children/6/props/minColumnWidth wrap が真でない row の minColumnWidth は効かない（wrap: true と一緒に書く）",
     "/body/children/6/props/lineAlignment wrap が真でない row の lineAlignment は効かない（wrap: true と一緒に書く）",
@@ -188,4 +189,14 @@ test("縦の scroll の中で height も aspectRatio も決めない pager（14.
   assert.deepEqual(found(doc), [0, 1, 2, 3].map((i) => `/body/children/0/children/${i}/props/height ${why}`));
   // scroll の外（column の中）の pager は高さを決めなくてよい。
   assert.deepEqual(found({ body: { type: "column", children: [pager({ width: "fill" })] } }), []);
+});
+
+test("縦の scroll の中の swipeCards を知らせる（カードの上から縦に払っても画面を送れない。14.4 節）", () => {
+  const cards = (props: Json): Json => ({ type: "swipeCards", props: { items: "${state.a}", ...(props as object) }, template: { type: "text", props: { text: "a" } } });
+  const why = "縦の scroll の中に swipeCards は置かない（カードの上から縦に払っても画面が送られず、カードが動く。scroll の外に置く。14.4 節）";
+  const inScroll = (child: Json): Json => ({ body: { type: "scroll", children: [{ type: "column", children: [child] }] } });
+  assert.deepEqual(found(inScroll(cards({}))), [`/body/children/0/children/0 ${why}`]);
+  assert.deepEqual(found(inScroll(cards({ height: 300 }))), [`/body/children/0/children/0 ${why}`]);
+  assert.deepEqual(found({ body: { type: "column", children: [cards({ height: "fill" })] } }), []);
+  assert.deepEqual(found({ body: { type: "scroll", props: { axis: "horizontal" }, children: [cards({ width: 300 })] } }), []);
 });

@@ -1,5 +1,5 @@
 #if os(iOS)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 import UIKit
 

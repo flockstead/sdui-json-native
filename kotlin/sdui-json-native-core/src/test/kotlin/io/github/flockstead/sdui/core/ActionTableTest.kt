@@ -18,6 +18,7 @@ import io.github.flockstead.sdui.core.document.SduiAlertStyle
 import io.github.flockstead.sdui.core.document.SduiConcurrency
 import io.github.flockstead.sdui.core.document.SduiDocument
 import io.github.flockstead.sdui.core.document.SduiNavigationTransition
+import io.github.flockstead.sdui.core.document.SduiNode
 import io.github.flockstead.sdui.core.document.SduiPresentation
 import io.github.flockstead.sdui.core.document.SduiScrollAlign
 import io.github.flockstead.sdui.core.expression.SduiStrings
@@ -138,9 +139,7 @@ class ActionTableTest {
         assertTrue(files.isNotEmpty(), "action tables are missing")
         var total = 0
         for (file in files) {
-            val table = Samples.load(file)
-            val cases = table["cases"]?.arrayValue.orEmpty()
-            assertTrue(cases.isNotEmpty(), "${file.name}: no cases")
+            val cases = Samples.rows(file)
             for (c in cases) {
                 total++
                 val name = "${file.name}: ${c["name"]?.stringValue}"
@@ -170,6 +169,12 @@ class ActionTableTest {
                     loadMore = c["loadMore"]?.let { response ->
                         { source ->
                             calls += "loadMore ${obj("source" to JsonValue.Str(source)).canonicalJson}"
+                            result(response)
+                        }
+                    },
+                    setData = c["setData"]?.let { response ->
+                        { source, value ->
+                            calls += "setData ${obj("source" to JsonValue.Str(source), "value" to value).canonicalJson}"
                             result(response)
                         }
                     },
@@ -493,15 +498,14 @@ class ActionRunnerTest {
 class EventGateTest {
     @Test
     fun eventGateTables() {
-        // events/ のほかの表（activity.json・expire.json・expire-model-random.json）は、それぞれのテストが読む。表が増えたら、読むテストを決めてここに足す。
+        // events/ のほかの表（activity.json・expire.json・expire-model-random.json・unfinished.json・unfinished-walks.json）は、それぞれのテストが読む。表が増えたら、読むテストを決めてここに足す。
         val all = Samples.files("events")
-        assertEquals(setOf("activity.json", "expire.json", "expire-model-random.json", "gate.json", "gate-model-random.json"), all.map { it.name }.toSet())
+        assertEquals(setOf("activity.json", "expire.json", "expire-model-random.json", "gate.json", "gate-model-random.json", "unfinished.json", "unfinished-walks.json"), all.map { it.name }.toSet())
         // gate-model-random.json は Lean の模型（formal/events）が期待値を決めた表（同じ形）。
         val files = all.filter { it.name == "gate.json" || it.name == "gate-model-random.json" }
         assertTrue(files.isNotEmpty(), "event tables are missing")
         for (file in files) {
-            val cases = Samples.load(file)["cases"]?.arrayValue.orEmpty()
-            assertTrue(cases.isNotEmpty(), "${file.name}: no cases")
+            val cases = Samples.rows(file)
             for (c in cases) {
                 val name = "${file.name}: ${c["name"]?.stringValue}"
                 val raw = c["concurrency"]?.stringValue ?: "drop"
@@ -571,12 +575,21 @@ class EventGateTest {
 }
 
 class FocusRegistryTest {
+    /** 共有の表 `schema/samples/focus/registry.json` の `scopedIds`（部品の中の欄を指す名前）。 */
+    @Test
+    fun scopedIdTable() {
+        val cases = Samples.rows("focus/registry.json", "scopedIds")
+        fun visit(node: SduiNode): List<JsonValue> {
+            val own = node.id?.let { listOf(JsonValue.Array(listOf(JsonValue.Str(it), node.scopedId?.let(JsonValue::Str) ?: JsonValue.Null))) }
+            return own.orEmpty() + node.children.flatMap(::visit) + node.slots.toSortedMap().values.flatMap(::visit)
+        }
+        for (c in cases) assertEquals(c["scoped"], JsonValue.Array(visit(SduiDocument.parse(c["document"]!!).body)), c["name"]?.stringValue)
+    }
+
     /** 共有の表 `schema/samples/focus/registry.json`。 */
     @Test
     fun focusRegistryTable() {
-        val file = Samples.files("focus").first { it.name == "registry.json" }
-        val cases = Samples.load(file)["cases"]?.arrayValue.orEmpty()
-        assertTrue(cases.isNotEmpty())
+        val cases = Samples.rows("focus/registry.json")
         for (c in cases) {
             val name = c["name"]?.stringValue
             val registry = SduiFocusRegistry()
@@ -585,7 +598,7 @@ class FocusRegistryTest {
                 val unregister = step["unregister"]?.numberValue
                 val target = step["target"]?.stringValue
                 when {
-                    register != null -> assertEquals(step["expect"]?.numberValue, registry.register(register).toDouble(), name)
+                    register != null -> assertEquals(step["expect"]?.numberValue, registry.register(register, step["scoped"]?.stringValue).toDouble(), name)
                     unregister != null -> registry.unregister(unregister.toInt())
                     target != null -> {
                         val actual = when (val t = registry.target(target)) {

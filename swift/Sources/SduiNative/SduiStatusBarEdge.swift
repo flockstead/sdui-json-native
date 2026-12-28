@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 // 上のバーを隠した画面の、状態バーの帯の扱い（仕様 1.4 節・12 節の `ignoresSafeArea`）。Android と同じ見え方にする。

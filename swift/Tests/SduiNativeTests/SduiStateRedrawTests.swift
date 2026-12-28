@@ -2,8 +2,8 @@
 import Foundation
 import SwiftUI
 import XCTest
-@testable import SduiNative
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `state` が変わったときは、変わったキーを読むノードだけを描き直す（仕様 2.2 節。Compose の `SduiStateRedrawTest` と同じ項目）。
 /// 画面のモデルの `revision`（画面全体を描き直す合図）は進めず、`stateTickers`（そのキーを読むノードだけが購読する）だけを進める。
@@ -50,12 +50,6 @@ final class SduiStateRedrawTests: XCTestCase {
         try await waitUntil { model.revision == revision + 1 }
     }
 
-    // 不変条件: テストと描画（どちらもメインアクター）からだけ触る。
-    private final class Box<Value>: @unchecked Sendable {
-        var value: Value
-        init(_ value: Value) { self.value = value }
-    }
-
     /// 絞り込みのように 1 つのキーを書くと、そのキーを読む部品は新しい値で描き直し、読まない部品は描き直さない。入力の `bind` も読む。
     func testSetStateRedrawsOnlyReaders() async throws {
         #if os(macOS)
@@ -68,40 +62,20 @@ final class SduiStateRedrawTests: XCTestCase {
            "onLongPress":[{"type":"setState","path":"name","value":"ほし🌟"}]}
         ]}}
         """#)
-        let seen = Box<[String]>([])
-        let draws = Box(0)
-        let trigger = Box<SduiCustomNode?>(nil)
-        var components = SduiComponents()
-        components.register("probe") { node in
-            seen.value.append(node.props.string("label") ?? "nil")
-            return AnyView(Color.clear.frame(width: 1, height: 1))
-        }
-        components.register("counter") { _ in
-            draws.value += 1
-            return AnyView(Text("数える"))
-        }
-        components.register("trigger") { node in
-            trigger.value = node
-            return AnyView(Color.clear.frame(width: 1, height: 1))
-        }
-        let hosting = NSHostingView(rootView: AnyView(SduiView(document: document).sduiComponents(components)))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
-        // close() で窓を解放させない（ARC が持つ窓を二重に解放して落ちる）。
-        window.isReleasedWhenClosed = false
-        window.contentView = hosting
-        window.orderFront(nil)
+        let log = DrawLog()
+        let window = openWindow(NSHostingView(rootView: SduiView(document: document).sduiComponents(log.components)))
         defer { window.close() }
-        try await waitUntil { trigger.value != nil && seen.value.contains("all") }
+        try await waitUntil { log.trigger != nil && log.seen.contains("all") }
         // 出たときの描き直しが済むのを待つ。
         try await Task.sleep(for: .milliseconds(200))
-        let before = draws.value
+        let before = log.draws
 
-        trigger.value?.fire("onTap")
-        try await waitUntil { seen.value.contains { $0.unicodeScalars.elementsEqual("か\u{3099}❤️".unicodeScalars) } }
-        trigger.value?.fire("onLongPress")
-        try await waitUntil { seen.value.contains("名前: ほし🌟") }
+        log.trigger?.fire("onTap")
+        try await waitUntil { log.seen.contains { $0.unicodeScalars.elementsEqual("か\u{3099}❤️".unicodeScalars) } }
+        log.trigger?.fire("onLongPress")
+        try await waitUntil { log.seen.contains("名前: ほし🌟") }
         try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(draws.value, before)
+        XCTAssertEqual(log.draws, before)
         #endif
     }
 
@@ -120,55 +94,50 @@ final class SduiStateRedrawTests: XCTestCase {
           {"type":"trigger","onTap":[{"type":"setState","path":"lp","value":"が❤️"}]}
         ]}}
         """#)
-        let seen = Box<[String]>([])
-        let draws = Box(0)
-        let trigger = Box<SduiCustomNode?>(nil)
-        var components = SduiComponents()
-        components.register("probe") { node in
-            seen.value.append(node.props.string("label") ?? "nil")
-            return AnyView(Color.clear.frame(width: 1, height: 1))
-        }
-        components.register("counter") { _ in
-            draws.value += 1
-            return AnyView(Text("数える"))
-        }
-        components.register("trigger") { node in
-            trigger.value = node
-            return AnyView(Color.clear.frame(width: 1, height: 1))
-        }
-        let hosting = NSHostingView(rootView: AnyView(SduiView(document: document).sduiComponents(components)))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
-        // close() で窓を解放させない（ARC が持つ窓を二重に解放して落ちる）。
-        window.isReleasedWhenClosed = false
-        window.contentView = hosting
-        window.orderFront(nil)
+        let log = DrawLog()
+        let window = openWindow(NSHostingView(rootView: SduiView(document: document).sduiComponents(log.components)))
         defer { window.close() }
-        try await waitUntil { trigger.value != nil && seen.value.contains("部品: all") && seen.value.contains("項目1・all") }
+        try await waitUntil { log.trigger != nil && log.seen.contains("部品: all") && log.seen.contains("項目1・all") }
         // 出たときの描き直しが済むのを待つ。
         try await Task.sleep(for: .milliseconds(200))
-        let before = draws.value
+        let before = log.draws
 
-        trigger.value?.fire("onTap")
+        log.trigger?.fire("onTap")
         let heart = "が❤️"
         try await waitUntil {
-            seen.value.contains { $0.unicodeScalars.elementsEqual(("部品: " + heart).unicodeScalars) }
-                && seen.value.contains { $0.unicodeScalars.elementsEqual(("項目1・" + heart).unicodeScalars) }
+            log.seen.contains { $0.unicodeScalars.elementsEqual(("部品: " + heart).unicodeScalars) }
+                && log.seen.contains { $0.unicodeScalars.elementsEqual(("項目1・" + heart).unicodeScalars) }
         }
         try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(draws.value, before)
+        XCTAssertEqual(log.draws, before)
         #endif
     }
 
-    /// 条件が満たされるまで待つ。2 秒で時間切れにする（待ち続けるテストは壊れた実装で止まるだけになる）。
-    private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(2)
-        while !condition() {
-            if ContinuousClock.now > deadline {
-                XCTFail("timed out")
-                return
-            }
-            try await Task.sleep(for: .milliseconds(10))
+    /// 縦の `scroll` の中で外側の高さが後から決まると、式を読む `column` にも「高さに上限がある」ことが届き、`spacer` が残りを取る。
+    func testHeightSetLaterReachesReaders() async throws {
+        #if os(macOS)
+        let document = try SduiDocument.parse(#"""
+        {"state":{"outer":null,"inner":null},"body":{"type":"scroll","children":[
+          {"type":"stack","props":{"height":"${state.outer}"},"children":[
+            {"type":"column","id":"inner","props":{"height":"${state.inner}"},"children":[
+              {"type":"spacer"},{"type":"stack","id":"mark","props":{"width":20,"height":40}},{"type":"spacer"}]}]},
+          {"type":"trigger","onTap":[{"type":"setState","path":"outer","value":"${240}"},{"type":"setState","path":"inner","value":"fill"}]}
+        ]}}
+        """#)
+        let log = DrawLog()
+        let recorder = SduiFrameRecorder()
+        let window = openWindow(NSHostingView(
+            rootView: SduiView(document: document).sduiComponents(log.components).environment(\.sduiFrameRecorder, recorder)
+        ))
+        defer { window.close() }
+        try await waitUntil { log.trigger != nil && recorder.frames["inner"]?.height == 40 }
+
+        log.trigger?.fire("onTap")
+        try await waitUntil {
+            guard let inner = recorder.frames["inner"], let mark = recorder.frames["mark"] else { return false }
+            return inner.height == 240 && abs(mark.midY - inner.midY) <= 1
         }
+        #endif
     }
 }
 #endif

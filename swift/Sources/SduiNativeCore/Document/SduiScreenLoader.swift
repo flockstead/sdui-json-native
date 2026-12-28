@@ -11,7 +11,7 @@ import Foundation
 /// パースできなかったものは報告（`screenLoadFailed`）に流します。画面が消えたら `stop()` を呼んでください
 /// （捨てたときも取得は止めますが、表示から外れた画面の取得はそこで止めるため）。
 @MainActor
-public final class SduiScreenLoader {
+@_spi(Renderer) public final class SduiScreenLoader {
     /// 出しているものと段階。
     public struct Snapshot: Sendable {
         public var phase: SduiScreenLoadState.Phase
@@ -158,6 +158,19 @@ public final class SduiScreenLoader {
     /// 取得し直す。
     public func refresh() {
         apply { $0.refresh() }
+    }
+
+    /// 出している画面を、利用者が触った（``SduiScreenLoadState/isUserEvent(_:)`` のイベント・入力）。この後にキャッシュの取得し直しで届いた
+    /// 違う画面は、出しているものと替えず、キャッシュにだけ書く。``SduiScreenLoader`` を自分で使うアプリが呼ぶ（`SduiScreenView` は呼んでいる）。
+    public func touched() {
+        // 出すものは変わらないので、描き直しの合図を出さない（スライダーを動かす間など、続けて呼ばれる）。
+        _ = state.touched()
+    }
+
+    /// 出している画面に、利用者の指が触れた。見ている間は、キャッシュの取得し直しで届いた違う画面に替えず、次の `start` で取得し直す。
+    /// ``SduiScreenLoader`` を自分で使うアプリが呼ぶ（`SduiScreenView` は呼んでいる）。
+    public func fingerDown() {
+        _ = state.fingerDown()
     }
 
     // MARK: - 指示の実行

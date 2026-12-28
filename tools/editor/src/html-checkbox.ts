@@ -10,11 +10,10 @@ import { becomeField, fieldLook } from "./html-field.ts";
 import type { SnapshotBox } from "./html-snapshot-types.ts";
 import { opacityOf } from "./html-style.ts";
 import type { JsonObject } from "./json.ts";
+import { MAX_DEPTH } from "./html-walk.ts";
 
 /** これより小さい箱は見せる箱でない（自前の箱を疑似要素で描き、本物の input を 1px に縮めたもの）。 */
 const MIN_SIDE = 4;
-/** 木をたどる深さの上限。 */
-const MAX_DEPTH = 512;
 
 /**
  * 画面に見えている箱か。opacity 0・小さすぎる箱・窓の左の外へ出した箱は、ページが自前の箱を別に描いている

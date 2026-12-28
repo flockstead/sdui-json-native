@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 結合文字の長い並び（並べ替えが要る順）を持つ入力でも、長さにほぼ比例する時間で終わること（Kotlin の `CombiningRunTest` と同じ入力）。
 ///

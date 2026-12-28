@@ -16,11 +16,12 @@
 
 import capabilitiesTable from "../../../schema/capabilities.json" with { type: "json" };
 import schema from "../../../schema/sdui.schema.json" with { type: "json" };
-import { isObject, type Json } from "./json.ts";
+import { escapeToken, isObject, type Json, objectOf } from "./json.ts";
 import { forEachExpressionString } from "./release-expressions.ts";
 import { parseLibraryVersion } from "./release-library.ts";
 import { walkDocument } from "./release-types.ts";
-import { expressionCalls, scopeReads, segments } from "./sample.ts";
+import { expressionsIn, segments } from "./embedded-text.ts";
+import { expressionCalls, scopeReads } from "./expression.ts";
 
 /** params の 1 つのキーの決まり。 */
 export interface AppParam {
@@ -71,8 +72,6 @@ function onlyExpression(value: Json | undefined): boolean {
 const PARAM_TYPES = new Set(["string", "number", "integer", "boolean", "object", "array", "any"]);
 const ITEM_KINDS = ["components", "actions", "custom", "functions", "routes"] as const;
 
-const pointerKey = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");
-
 /**
  * 宣言の JSON を読む。形が違う所は errors に場所付きで返し、読めた所だけを capabilities に入れる（壊れた宣言でも検査は続ける）。
  */
@@ -90,7 +89,7 @@ export function parseAppCapabilities(value: Json): { capabilities: AppCapabiliti
   } = {};
   if (!isObject(value)) return { capabilities: out, errors: [{ path: "", message: "宣言はオブジェクト" }] };
   const known = new Set<string>(["$schema", "version", "library", "env", "icons", ...ITEM_KINDS]);
-  for (const key of Object.keys(value)) if (!known.has(key)) errors.push({ path: `/${pointerKey(key)}`, message: `知らないキー ${key}（使えるキー: ${[...known].filter((k) => k !== "$schema").join("・")}）` });
+  for (const key of Object.keys(value)) if (!known.has(key)) errors.push({ path: `/${escapeToken(key)}`, message: `知らないキー ${key}（使えるキー: ${[...known].filter((k) => k !== "$schema").join("・")}）` });
   if (value.library !== undefined) {
     if (typeof value.library === "string" && parseLibraryVersion(value.library) !== null) out.library = value.library;
     else errors.push({ path: "/library", message: "library は x.y.z の版" });
@@ -111,7 +110,7 @@ export function parseAppCapabilities(value: Json): { capabilities: AppCapabiliti
     }
     const spec: Record<string, AppParam> = {};
     for (const [key, rule] of Object.entries(raw)) {
-      const where = `${at}/${pointerKey(key)}`;
+      const where = `${at}/${escapeToken(key)}`;
       if (!isObject(rule) || (rule.type !== undefined && !PARAM_TYPES.has(rule.type as string)) || (rule.required !== undefined && typeof rule.required !== "boolean")) {
         errors.push({ path: where, message: "params のキーの決まりは { type?: string|number|integer|boolean|object|array|any, required?: 真偽値 }" });
         continue;
@@ -129,7 +128,7 @@ export function parseAppCapabilities(value: Json): { capabilities: AppCapabiliti
     }
     const items: Record<string, never> = {};
     for (const [name, item] of Object.entries(raw)) {
-      const at = `/${kind}/${pointerKey(name)}`;
+      const at = `/${kind}/${escapeToken(name)}`;
       if (!isObject(item)) {
         errors.push({ path: at, message: "決まりはオブジェクト" });
         continue;
@@ -186,14 +185,14 @@ function typeMatches(value: Json, type: AppParam["type"]): boolean {
 function checkParams(params: Json | undefined, spec: AppParams, path: string, what: string, out: AppIssue[]): void {
   // params を式 1 つで渡す（`"params": "${state.p}"`）なら中身は分からない。
   if (onlyExpression(params)) return;
-  const given = isObject(params) ? params : {};
+  const given = objectOf(params);
   if (params !== undefined && params !== null && !isObject(params)) {
     out.push({ path, message: `${what}の params はオブジェクト` });
     return;
   }
   for (const [key, value] of Object.entries(given)) {
     const rule = spec[key];
-    const at = `${path}/${pointerKey(key)}`;
+    const at = `${path}/${escapeToken(key)}`;
     if (rule === undefined) out.push({ path: at, message: `${what}の params に、アプリが宣言していないキー ${key} がある（アプリは読まない）` });
     else if (!typeMatches(value as Json, rule.type)) out.push({ path: at, message: `${what}の params の ${key} は ${rule.type}（アプリの型で読めず、処理が失敗する）` });
   }
@@ -212,7 +211,7 @@ export function checkAppCapabilities(document: Json, capabilities: AppCapabiliti
       if (declared?.props === undefined || !isObject(node.props)) return;
       const allowed = new Set(declared.props);
       for (const key of Object.keys(node.props)) {
-        if (!allowed.has(key) && !LIBRARY_PROPS.has(key)) out.push({ path: `${path}/props/${pointerKey(key)}`, message: `部品 ${node.type as string} の props に、アプリが宣言していないキー ${key} がある` });
+        if (!allowed.has(key) && !LIBRARY_PROPS.has(key)) out.push({ path: `${path}/props/${escapeToken(key)}`, message: `部品 ${node.type as string} の props に、アプリが宣言していないキー ${key} がある` });
       }
     },
     action: (action, path) => {
@@ -245,16 +244,15 @@ export function checkAppCapabilities(document: Json, capabilities: AppCapabiliti
     const envKeys = env === undefined ? null : new Set([...env, ...LIBRARY_ENV_KEYS]);
     forEachExpressionString(document, (value, path) => {
       const seen = new Set<string>();
-      for (const part of segments(value)) {
-        if (part.kind !== "expression") continue;
-        for (const call of expressionCalls(part.source) ?? []) {
+      for (const source of expressionsIn(value)) {
+        for (const call of expressionCalls(source) ?? []) {
           const f = functions?.[call.name];
           if (f === undefined || (call.args >= f.minArgs && (f.maxArgs === null || call.args <= f.maxArgs))) continue;
           const range = f.maxArgs === null ? `${f.minArgs} 個以上` : f.minArgs === f.maxArgs ? `${f.minArgs} 個` : `${f.minArgs}〜${f.maxArgs} 個`;
           out.push({ path, message: `アプリの関数 ${call.name} を引数 ${call.args} 個で呼んでいるが、宣言は ${range}` });
         }
         if (envKeys === null) continue;
-        for (const read of scopeReads(part.source, ["env"] as const)) {
+        for (const read of scopeReads(source, ["env"] as const)) {
           if (read.key === null || envKeys.has(read.key) || seen.has(read.key)) continue;
           seen.add(read.key);
           out.push({ path, message: `env.${read.key} はアプリが入れると宣言していない（いつも null）` });

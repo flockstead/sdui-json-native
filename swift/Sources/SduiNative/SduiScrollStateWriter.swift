@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// 縦にスクロールする `scroll`・`list`・`grid` の `scrollState`（仕様 13 節）の書き先。
@@ -357,7 +357,7 @@ struct SduiScrollSpyMarker: ViewModifier {
 
 extension EnvironmentValues {
     /// いちばん近い、`scrollState` を書く縦のスクロールの測り手。
-    fileprivate var sduiScrollStateTracker: SduiScrollStateTracker? {
+    var sduiScrollStateTracker: SduiScrollStateTracker? {
         get { self[ScrollStateTrackerKey.self] }
         set { self[ScrollStateTrackerKey.self] = newValue }
     }

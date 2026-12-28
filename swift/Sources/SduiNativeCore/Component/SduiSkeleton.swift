@@ -2,7 +2,7 @@ import Foundation
 
 extension SduiComponent {
     /// 読み込み中に出す、形だけの仮の表示（スケルトン。仕様 13 節）。明滅の明るさと行の幅はここで決め、両プラットフォームで同じにする。
-    public struct Skeleton: Sendable, Hashable {
+    @_spi(Renderer) public struct Skeleton: Sendable, Hashable {
         /// 形。
         public var shape: SduiSkeletonShape
         /// 文字の行の数（`text` のときだけ使う。1〜``maxLines``）。
@@ -56,7 +56,7 @@ extension SduiComponent {
 }
 
 /// スケルトン（`skeleton`）の形。
-public enum SduiSkeletonShape: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiSkeletonShape: String, Sendable, Hashable, CaseIterable {
     /// 文字の行の帯（既定）。幅いっぱい、`lines` 行。
     case text
     /// 角の丸い箱（画像・カードの代わり）。枠いっぱい。

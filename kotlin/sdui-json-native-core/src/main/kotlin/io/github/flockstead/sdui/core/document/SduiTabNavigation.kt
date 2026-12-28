@@ -1,6 +1,7 @@
 package io.github.flockstead.sdui.core.document
 
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 
 /**
  * タブごとの画面の履歴（仕様 18.1 節）。[SduiAppDocument] のタブごとに [SduiNavigationStack] を持ち、選んでいるタブの
@@ -15,6 +16,7 @@ import io.github.flockstead.sdui.core.JsonValue
  * 値は変えられない。操作は変えた後の値を返し、変わらなければ `null` を返す（[SduiNavigationStack] と同じ）。Swift の
  * `SduiTabNavigation` と同じ。
  */
+@SduiRendererApi
 @ConsistentCopyVisibility
 public data class SduiTabNavigation private constructor(
     /** タブの最初の画面。添字はアプリのタブの並び。 */

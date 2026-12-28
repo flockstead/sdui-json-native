@@ -4,7 +4,9 @@
 import { MetaStore } from "./meta.ts";
 import { ReleaseStore } from "./release-store.ts";
 import type { RolloutPlatform, RolloutRule } from "./rollout.ts";
-import type { SqlDatabase } from "./sql.ts";
+import { endOf, liveChanges, localeMoves } from "./locale-rollback.ts";
+import { addEventIfChanged, insertBlob, rollbackStatements, stopRolloutIfChanged } from "./screen-statements.ts";
+import type { SqlDatabase, SqlResult } from "./sql.ts";
 
 
 /**
@@ -73,6 +75,8 @@ export interface ScreenEvent {
   hash: string;
   actor: string;
   at: string;
+  /** 下書きのままでない中身（下書きの変更の一部だけ）を出した公開か。そのときだけ true で入る。 */
+  partial?: true;
 }
 
 export interface Blob {
@@ -177,6 +181,23 @@ export class Store {
       .bind(this.app)
       .all<ScreenRow>();
     return results.map(toScreen);
+  }
+
+  /**
+   * 画面の札と下書きの中身（読むのは名前の順に `maxBytes` まで。エディタが開くときに、画面の数だけ往復させない）。
+   * 上限を超えた画面と中身が見つからない画面は draft を付けない（1 つずつ読んでもらう）。
+   */
+  async listDrafts(maxBytes: number): Promise<Array<Screen & { draft?: string }>> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT s.name, s.draft_hash, s.published_hash, s.updated_at,
+           CASE WHEN SUM(COALESCE(b.size, 0)) OVER (ORDER BY s.name) <= ? THEN b.body END AS draft
+         FROM screens s LEFT JOIN blobs b ON b.hash = s.draft_hash
+         WHERE s.app = ? AND substr(s.name, 1, 1) <> '_' ORDER BY s.name`,
+      )
+      .bind(maxBytes, this.app)
+      .all<ScreenRow & { draft: string | null }>();
+    return results.map((row) => (row.draft === null ? toScreen(row) : { ...toScreen(row), draft: row.draft }));
   }
 
   /** 全部の札（画面・テーマ `_theme`・アプリの骨格 `_app.<名前>`・部品の束 `_components.<名前>`・画面のテスト `_tests.<画面名>` など）。名前の順。書き出し（src/export.ts）が使う。 */
@@ -287,23 +308,28 @@ export class Store {
 
   /**
    * 新しい順の履歴。新しい `limit` 件に、それより前の公開・巻き戻しの新しい `limit` 件を足す（下書きの保存が続いても、
-   * 巻き戻しの行き先を知る道である公開・巻き戻しの行を押し出さない）。
+   * 巻き戻しの行き先を知る道である公開・巻き戻しの行を押し出さない）。人ごとの最後の下書きの保存も足す
+   * （1 人が何度も保存しても、ほかの人の直しが入っていることを、エディタの公開の窓が言えるように）。
    */
   async history(name: string, limit = 50): Promise<ScreenEvent[]> {
     const { results } = await this.db
       .prepare(
-        `SELECT kind, hash, actor, at FROM (
+        `SELECT kind, hash, actor, at, kind = 'publish' AND NOT EXISTS (
+           SELECT 1 FROM events d WHERE d.app = ? AND d.name = ? AND d.kind = 'draft' AND d.hash = found.hash) AS partial FROM (
            SELECT * FROM (SELECT id, kind, hash, actor, at FROM events WHERE app = ? AND name = ? ORDER BY id DESC LIMIT ?)
            UNION
            SELECT * FROM (
              SELECT id, kind, hash, actor, at FROM events
              WHERE app = ? AND name = ? AND kind IN ('publish', 'rollback') ORDER BY id DESC LIMIT ?
            )
-         ) ORDER BY id DESC`,
+           UNION
+           SELECT id, kind, hash, actor, at FROM events
+           WHERE id IN (SELECT MAX(id) FROM events WHERE app = ? AND name = ? AND kind = 'draft' GROUP BY actor)
+         ) found ORDER BY id DESC`,
       )
-      .bind(this.app, name, limit, this.app, name, limit)
-      .all<ScreenEvent>();
-    return results;
+      .bind(this.app, name, this.app, name, limit, this.app, name, limit, this.app, name)
+      .all<Omit<ScreenEvent, "partial"> & { partial: number }>();
+    return results.map(({ partial, ...event }) => (Number(partial) === 1 ? { ...event, partial: true } : event));
   }
 
   /**
@@ -318,36 +344,23 @@ export class Store {
     now: string,
     expectedHash?: string,
   ): Promise<ChangeResult> {
-    const insertBlob = this.db
-      .prepare(`INSERT INTO blobs (hash, body, version, size, created_at, min_library) VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT (hash) DO UPDATE SET min_library = excluded.min_library`)
-      .bind(blob.hash, blob.body, blob.version, new TextEncoder().encode(blob.body).byteLength, now, blob.minLibrary ?? null);
-    if (expectedHash !== undefined) {
-      const [, update] = await this.db.batch([
-        insertBlob,
-        this.db
-          .prepare("UPDATE screens SET draft_hash = ?, updated_at = ? WHERE app = ? AND name = ? AND draft_hash = ?")
-          .bind(blob.hash, now, this.app, name, expectedHash),
-        this.db
-          .prepare("INSERT INTO events (app, name, kind, hash, actor, at) SELECT ?, ?, 'draft', ?, ?, ? WHERE changes() > 0")
-          .bind(this.app, name, blob.hash, actor, now),
-      ]);
-      if ((update?.meta.changes ?? 0) > 0) return "ok";
-      return (await this.getScreen(name)) === null ? "notFound" : "conflict";
-    }
-    await this.db.batch([
-      insertBlob,
-      this.db
-        .prepare(
-          `INSERT INTO screens (app, name, draft_hash, published_hash, updated_at) VALUES (?, ?, ?, NULL, ?)
-           ON CONFLICT (app, name) DO UPDATE SET draft_hash = excluded.draft_hash, updated_at = excluded.updated_at`,
-        )
-        .bind(this.app, name, blob.hash, now),
-      this.db
-        .prepare("INSERT INTO events (app, name, kind, hash, actor, at) VALUES (?, ?, 'draft', ?, ?, ?)")
-        .bind(this.app, name, blob.hash, actor, now),
+    const point =
+      expectedHash === undefined
+        ? this.db
+            .prepare(
+              `INSERT INTO screens (app, name, draft_hash, published_hash, updated_at) VALUES (?, ?, ?, NULL, ?)
+               ON CONFLICT (app, name) DO UPDATE SET draft_hash = excluded.draft_hash, updated_at = excluded.updated_at`,
+            )
+            .bind(this.app, name, blob.hash, now)
+        : this.db
+            .prepare("UPDATE screens SET draft_hash = ?, updated_at = ? WHERE app = ? AND name = ? AND draft_hash = ?")
+            .bind(blob.hash, now, this.app, name, expectedHash);
+    const [, pointed] = await this.db.batch([
+      insertBlob(this.db, blob, now),
+      point,
+      addEventIfChanged(this.db, this.app, name, { kind: "draft", hash: blob.hash, actor, at: now }),
     ]);
-    return "ok";
+    return this.outcome(name, pointed);
   }
 
   /**
@@ -356,16 +369,11 @@ export class Store {
    */
   async createDraft(name: string, blob: NewBlob, actor: string, now: string): Promise<ChangeResult> {
     const [, insert] = await this.db.batch([
-      this.db
-        .prepare(`INSERT INTO blobs (hash, body, version, size, created_at, min_library) VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT (hash) DO UPDATE SET min_library = excluded.min_library`)
-        .bind(blob.hash, blob.body, blob.version, new TextEncoder().encode(blob.body).byteLength, now, blob.minLibrary ?? null),
+      insertBlob(this.db, blob, now),
       this.db
         .prepare("INSERT INTO screens (app, name, draft_hash, published_hash, updated_at) VALUES (?, ?, ?, NULL, ?) ON CONFLICT (app, name) DO NOTHING")
         .bind(this.app, name, blob.hash, now),
-      this.db
-        .prepare("INSERT INTO events (app, name, kind, hash, actor, at) SELECT ?, ?, 'draft', ?, ?, ? WHERE changes() > 0")
-        .bind(this.app, name, blob.hash, actor, now),
+      addEventIfChanged(this.db, this.app, name, { kind: "draft", hash: blob.hash, actor, at: now }),
     ]);
     return (insert?.meta.changes ?? 0) > 0 ? "ok" : "conflict";
   }
@@ -384,19 +392,16 @@ export class Store {
              SELECT 1 FROM rollouts r WHERE r.app = screens.app AND r.name = screens.name AND r.hash = ?))`,
         )
         .bind(expectedHash, now, this.app, name, expectedHash, expectedHash),
-      this.db
-        .prepare("INSERT INTO events (app, name, kind, hash, actor, at) SELECT ?, ?, 'publish', ?, ?, ? WHERE changes() > 0")
-        .bind(this.app, name, expectedHash, actor, now),
-      this.db
-        .prepare("DELETE FROM rollouts WHERE app = ? AND name = ? AND changes() > 0")
-        .bind(this.app, name),
+      addEventIfChanged(this.db, this.app, name, { kind: "publish", hash: expectedHash, actor, at: now }),
+      stopRolloutIfChanged(this.db, this.app, name),
     ]);
-    if ((update?.meta.changes ?? 0) > 0) return "ok";
-    return (await this.getScreen(name)) === null ? "notFound" : "conflict";
+    return this.outcome(name, update);
   }
 
-  /** 公開の札を、この画面で公開されたことのある過去の版に向ける。そうでない版なら `conflict`。 */
+  /** 公開の札を、この画面で公開されたことのある過去の版に向ける。そうでない版なら `conflict`。言語の版も、その版が出ていた頃のものに戻す。 */
   async rollback(name: string, hash: string, actor: string, now: string): Promise<ChangeResult> {
+    const until = endOf(await liveChanges(this.db, this.app, name), hash);
+    const locales = until === null ? [] : await localeMoves(this.db, this.app, name, until);
     const [update] = await this.db.batch([
       this.db
         .prepare(
@@ -405,16 +410,12 @@ export class Store {
              SELECT 1 FROM events e WHERE e.app = screens.app AND e.name = screens.name AND e.hash = ? AND e.kind IN ('publish', 'rollback'))`,
         )
         .bind(hash, now, this.app, name, hash),
-      this.db
-        .prepare("INSERT INTO events (app, name, kind, hash, actor, at) SELECT ?, ?, 'rollback', ?, ?, ? WHERE changes() > 0")
-        .bind(this.app, name, hash, actor, now),
+      addEventIfChanged(this.db, this.app, name, { kind: "rollback", hash, actor, at: now }),
       // 巻き戻したら試す版も止める（問題が出て戻すときに、試す側の端末にも前の版を返す）。
-      this.db
-        .prepare("DELETE FROM rollouts WHERE app = ? AND name = ? AND changes() > 0")
-        .bind(this.app, name),
+      stopRolloutIfChanged(this.db, this.app, name),
+      ...locales.flatMap((move) => rollbackStatements(this.db, this.app, move, actor, now)),
     ]);
-    if ((update?.meta.changes ?? 0) > 0) return "ok";
-    return (await this.getScreen(name)) === null ? "notFound" : "conflict";
+    return this.outcome(name, update);
   }
 
   /**
@@ -475,7 +476,12 @@ export class Store {
         .bind(this.app, name, this.app, name, this.app, name),
       ...cascade,
     ]);
-    if ((removed?.meta.changes ?? 0) > 0) return "ok";
+    return this.outcome(name, removed);
+  }
+
+  /** 札を変える文の結果を返事にする。何も変わらなければ、札が無いのか、条件が合わなかったのかを見分ける。 */
+  private async outcome(name: string, result: SqlResult<unknown> | undefined): Promise<ChangeResult> {
+    if ((result?.meta.changes ?? 0) > 0) return "ok";
     return (await this.getScreen(name)) === null ? "notFound" : "conflict";
   }
 
@@ -537,8 +543,7 @@ export class Store {
       )
       .bind(hash, rule.percent, rule.minAppVersion, rule.platforms?.join(",") ?? null, actor, now, this.app, name, hash, hash, hash)
       .run();
-    if (result.meta.changes > 0) return "ok";
-    return (await this.getScreen(name)) === null ? "notFound" : "conflict";
+    return this.outcome(name, result);
   }
 
   /** 試す版を止める（全員に公開中の版を返す）。無ければ `notFound`。 */

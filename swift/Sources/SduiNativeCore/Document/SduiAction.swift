@@ -1,12 +1,3 @@
-/// `setState` の書き先（`state.` を省いたパス）。Kotlin の `SduiStatePath` と同じ。
-public enum SduiStatePath: Sendable, Hashable {
-    /// パースのときに決まるパス。
-    case fixed(JsonPath)
-    /// `${}` を含むパス（`liked.${item.id}`）。実行の直前に評価して埋め込みの文字列にし、ドット区切りのパスとして読む
-    /// （読めなければ `actionFailed`）。
-    case template(String)
-}
-
 /// アクション（`onTap` などに書くもの）。
 ///
 /// 組み込みのアクションは型付きで、`custom` と未知の `type` は名前とパラメータのままアプリに渡します。
@@ -18,6 +9,8 @@ public enum SduiAction: Sendable, Hashable {
     case reload(source: String)
     /// データソースの続きのページを読み、前の値の後ろにつなぐ（`paging` を書いたデータソース。仕様 11.2 節）。
     case loadMore(source: String)
+    /// データソースの値を、取得し直さずに `value` に替える（書き込みの応答で、カートなどを差し替える。仕様 11.5 節）。`value` は実行のときに評価する。
+    case setData(source: String, value: JsonValue)
     /// 書き込み系のリクエストをアプリの Fetcher に送る。
     case request(request: JsonValue, onSuccess: SduiActionList, onFailure: SduiActionList)
     /// 画面遷移をアプリに頼む。`presentation` は開き方（上に積む・モーダル・下から出るシート・履歴を消して `route` の画面だけにする。
@@ -42,9 +35,9 @@ public enum SduiAction: Sendable, Hashable {
     case alert(title: JsonValue, message: JsonValue, buttons: [SduiAlertButton], style: SduiAlertStyle = .alert)
     /// 短いお知らせ（トースト・スナックバー）を出すようアプリに頼む。
     case toast(message: JsonValue)
-    /// `id` の `textField` にフォーカスを移す（キーボードを出す）。`id` が `null` ならフォーカスを外す（キーボードを下げる）。
-    /// `id` は実行のときに評価する（仕様 10 節）。
-    case focus(id: JsonValue)
+    /// id が `target` の `textField` にフォーカスを移す（キーボードを出す）。`target` が `null` ならフォーカスを外す（キーボードを下げる）。
+    /// `target` は実行のときに評価する（仕様 10 節）。
+    case focus(target: JsonValue)
     /// 文と URL を OS の共有シートで出す（仕様 1.3 節）。`text`・`url` の少なくとも一方を書く。
     /// アプリのハンドラが処理しなければ（`notHandled`）、ライブラリの画面が OS の共有シートを出す。
     case share(text: JsonValue, url: JsonValue)
@@ -79,6 +72,7 @@ public enum SduiAction: Sendable, Hashable {
         case .focus: "focus"
         case .reload: "reload"
         case .loadMore: "loadMore"
+        case .setData: "setData"
         case .request: "request"
         case .navigate: "navigate"
         case .openURL: "openURL"
@@ -98,240 +92,6 @@ public enum SduiAction: Sendable, Hashable {
         case .custom: "custom"
         case let .unknown(type, _): type
         }
-    }
-}
-
-/// `alert` の出し方（仕様 1.3 節）。Kotlin の `SduiAlertStyle` と同じ。
-public enum SduiAlertStyle: String, Sendable, Hashable, CaseIterable {
-    /// 画面の中央のダイアログ（iOS の `alert`、Android の `AlertDialog`）。既定。
-    case alert
-    /// 下から出る選択肢の並び（iOS の `confirmationDialog`、Android の下から出るシートの一覧）。
-    case actionSheet
-
-    /// `alert` の `style` を読む。省略・`null` は ``alert``。知らない値・文字列でない値は `invalidAction` を報告して
-    /// ``alert`` で読む（`alert` 自体は読む。新しい版で増える出し方を、古いアプリがダイアログで出せるように）。
-    static func parse(_ value: JsonValue?, location: String, issues: inout [SduiIssue]) -> SduiAlertStyle {
-        guard let value, value != .null else { return .alert }
-        if let style = value.stringValue.flatMap(SduiAlertStyle.init(rawValue:)) { return style }
-        issues.append(SduiIssue(.invalidAction, at: "\(location).style", "alert 'style' must be 'alert' or 'actionSheet'"))
-        return .alert
-    }
-}
-
-/// `haptic` の種類（仕様 1.3 節）。Kotlin の `SduiHapticStyle` と同じ。
-public enum SduiHapticStyle: String, Sendable, Hashable, CaseIterable {
-    /// 軽い反応（選択の切り替えなど）。
-    case light
-    /// ふつうの反応。既定。
-    case medium
-    /// 成功の知らせ。
-    case success
-    /// 注意の知らせ。
-    case warning
-    /// 失敗の知らせ。
-    case error
-
-    /// `haptic` の `style` を読む。省略・`null` は ``medium``。知らない値・文字列でない値は `invalidAction` を報告して
-    /// ``medium`` で読む（`haptic` 自体は読む。新しい版で増える種類を、古いアプリがふつうの反応で鳴らせるように）。
-    static func parse(_ value: JsonValue?, location: String, issues: inout [SduiIssue]) -> SduiHapticStyle {
-        guard let value, value != .null else { return .medium }
-        if let style = value.stringValue.flatMap(SduiHapticStyle.init(rawValue:)) { return style }
-        issues.append(SduiIssue(
-            .invalidAction, at: "\(location).style", "haptic 'style' must be 'light', 'medium', 'success', 'warning' or 'error'"
-        ))
-        return .medium
-    }
-}
-
-/// `scrollTo` の行き先（評価する前）。Kotlin の `SduiScrollTo` と同じ。
-public enum SduiScrollTo: Sendable, Hashable {
-    /// 先頭（横の並びでは書く向きの始まりの側。左から右の言語では左端）。
-    case top
-    /// 末尾（横の並びでは書く向きの終わりの側。左から右の言語では右端）。
-    case bottom
-    /// `scroll` のすぐ中の子の `id`、`list`・`grid` の項目のキー（`key` で引いた値）。`${}` を書ける。
-    case key(JsonValue, align: SduiScrollAlign = .start)
-}
-
-/// `scrollTo` の `key` の先を、並びの枠のどこに合わせるか（`align`）。Kotlin の `SduiScrollAlign` と同じ。
-public enum SduiScrollAlign: String, Sendable, Hashable {
-    /// 並びの先頭の側（既定）。
-    case start
-    /// 並びの枠の真ん中。端まで動ききる項目は、端で止まる。
-    case center
-}
-
-/// `alert` のボタン。
-public struct SduiAlertButton: Sendable, Hashable {
-    /// ボタンの役割。見た目（太字・赤など）と、取り消しのボタンの置き場所を決める。
-    public enum Role: String, Sendable, Hashable {
-        /// ふつうのボタン。
-        case `default`
-        /// 取り消し。1 つの `alert` に 1 つまで。
-        case cancel
-        /// 削除など、元に戻せない操作。
-        case destructive
-    }
-
-    /// ボタンの文字。ハンドラに渡すときは評価し終えた値で、文字列とは限らない（式の誤りなら `null`）。
-    /// 文字列でなければ、`${}` の埋め込みと同じ規則で文字列にして表示する。
-    public var label: JsonValue
-    /// ボタンの役割。既定は `default`。
-    public var role: Role
-    /// 選ばれたときに実行するアクション列。ハンドラは実行しない（ランナーが実行する）。
-    public var onTap: SduiActionList
-
-    public init(label: JsonValue, role: Role = .default, onTap: SduiActionList = .empty) {
-        self.label = label
-        self.role = role
-        self.onTap = onTap
-    }
-}
-
-/// 同時に来たイベントの扱い。
-public enum SduiConcurrency: String, Sendable, Hashable {
-    /// 前のアクション列が終わるまで、次を無視する（既定）。
-    case drop
-    /// 前のアクション列を取り消して、新しい方を走らせる。
-    case replace
-}
-
-/// イベントに書くアクションの列。
-///
-/// JSON では、アクション 1 つ・アクションの配列・`{"do": [...], "finally": [...]}` のどれでも書けます。
-public struct SduiActionList: Sendable, Hashable {
-    /// 順に実行するアクション。失敗したらそこで止まる。
-    public var steps: [SduiAction]
-    /// `steps` が成功しても失敗しても、最後に必ず実行するアクション。
-    public var finally: [SduiAction]
-    public var concurrency: SduiConcurrency
-    /// `onChange` などで、最後のイベントからこの時間（ミリ秒）待ってから実行する。
-    public var debounceMs: Int?
-
-    public init(
-        steps: [SduiAction] = [],
-        finally: [SduiAction] = [],
-        concurrency: SduiConcurrency = .drop,
-        debounceMs: Int? = nil
-    ) {
-        self.steps = steps
-        self.finally = finally
-        self.concurrency = concurrency
-        self.debounceMs = debounceMs
-    }
-
-    public static let empty = SduiActionList()
-
-    public var isEmpty: Bool { steps.isEmpty && finally.isEmpty }
-
-    /// 各アクションの場所（列の場所からの相対。`.0`・`.do.1`・空文字列）。パースしたときの JSON の書き方を覚えておき、
-    /// 実行時の報告もパース時と同じ場所にするために使う。`nil` なら `.i`・`.finally.i`。等価性には含めない。
-    var stepLocations: [String]?
-    var finallyLocations: [String]?
-
-    func stepLocation(_ i: Int) -> String {
-        if let l = stepLocations, l.indices.contains(i) { return l[i] }
-        return ".\(i)"
-    }
-
-    func finallyLocation(_ i: Int) -> String {
-        if let l = finallyLocations, l.indices.contains(i) { return l[i] }
-        return ".finally.\(i)"
-    }
-
-    public static func == (a: SduiActionList, b: SduiActionList) -> Bool {
-        a.steps == b.steps && a.finally == b.finally && a.concurrency == b.concurrency && a.debounceMs == b.debounceMs
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(steps)
-        hasher.combine(finally)
-        hasher.combine(concurrency)
-        hasher.combine(debounceMs)
-    }
-}
-
-// MARK: - パース
-
-extension SduiActionList {
-    static func parse(_ value: JsonValue?, location: String, issues: inout [SduiIssue]) -> SduiActionList {
-        guard let value, value != .null else { return .empty }
-        switch value {
-        case let .array(items):
-            let steps = parseSteps(items, location: location, issues: &issues)
-            return SduiActionList(steps: steps.map(\.action)).located(location, steps: steps, finally: [])
-        case let .object(fields) where fields["type"] == nil && (fields["do"] != nil || fields["finally"] != nil):
-            return parseBlock(fields, location: location, issues: &issues)
-        case .object:
-            let steps = parseSteps([value], location: location, issues: &issues, single: true)
-            return SduiActionList(steps: steps.map(\.action)).located(location, steps: steps, finally: [])
-        default:
-            issues.append(SduiIssue(.invalidAction, at: location, "action must be an object or an array"))
-            return .empty
-        }
-    }
-
-    /// `{do, finally, concurrency, debounceMs}` の形の列を読む。
-    /// 報告は JSON に書く順（`concurrency` → `debounceMs` → `do` → `finally`）に出す（Kotlin と同じ。表で固めている）。
-    private static func parseBlock(_ fields: [String: JsonValue], location: String, issues: inout [SduiIssue]) -> SduiActionList {
-        var concurrency: SduiConcurrency?
-        if let c = fields["concurrency"] { concurrency = parseConcurrency(c, location: "\(location).concurrency", issues: &issues) }
-        var debounceMs: Int?
-        if let d = fields["debounceMs"] { debounceMs = parseDebounceMs(d, location: "\(location).debounceMs", issues: &issues) }
-        let steps = parseStepsValue(fields["do"], location: "\(location).do", issues: &issues)
-        let finally = parseStepsValue(fields["finally"], location: "\(location).finally", issues: &issues)
-        var list = SduiActionList(steps: steps.map(\.action), finally: finally.map(\.action))
-            .located(location, steps: steps, finally: finally)
-        if let concurrency { list.concurrency = concurrency }
-        if let debounceMs { list.debounceMs = debounceMs }
-        return list
-    }
-
-    /// `concurrency`（`drop`・`replace`）。読めなければ報告して `nil`。
-    private static func parseConcurrency(_ value: JsonValue, location: String, issues: inout [SduiIssue]) -> SduiConcurrency? {
-        if let s = value.stringValue, let parsed = SduiConcurrency(rawValue: s) { return parsed }
-        issues.append(SduiIssue(.invalidAction, at: location, "concurrency must be 'drop' or 'replace'"))
-        return nil
-    }
-
-    /// `debounceMs`（0〜600000 の整数）。読めなければ報告して `nil`。
-    private static func parseDebounceMs(_ value: JsonValue, location: String, issues: inout [SduiIssue]) -> Int? {
-        if let n = value.numberValue, n >= 0, n == n.rounded(), n <= 600_000 { return Int(n) }
-        issues.append(SduiIssue(.invalidAction, at: location, "debounceMs must be an integer in 0...600000"))
-        return nil
-    }
-
-    typealias Located = (action: SduiAction, location: String)
-
-    private func located(_ base: String, steps: [Located], finally: [Located]) -> SduiActionList {
-        var list = self
-        // スカラー単位で外す。書記素の数は、名前の末尾の前置型の文字（U+0600 など）が続く「.」と 1 つに数えられて合わない（JsonPath と同じ）。
-        let prefix = base.unicodeScalars.count
-        let relative = { (location: String) in String(String.UnicodeScalarView(location.unicodeScalars.dropFirst(prefix))) }
-        list.stepLocations = steps.map { relative($0.location) }
-        list.finallyLocations = finally.map { relative($0.location) }
-        return list
-    }
-
-    private static func parseStepsValue(_ value: JsonValue?, location: String, issues: inout [SduiIssue]) -> [Located] {
-        guard let value, value != .null else { return [] }
-        if case let .array(items) = value {
-            return parseSteps(items, location: location, issues: &issues)
-        }
-        return parseSteps([value], location: location, issues: &issues, single: true)
-    }
-
-    private static func parseSteps(
-        _ items: [JsonValue], location: String, issues: inout [SduiIssue], single: Bool = false
-    ) -> [Located] {
-        var out: [Located] = []
-        for (i, item) in items.enumerated() {
-            let loc = single ? location : "\(location).\(i)"
-            if let action = SduiAction.parse(item, location: loc, issues: &issues) {
-                out.append((action, loc))
-            }
-        }
-        return out
     }
 }
 
@@ -355,11 +115,15 @@ extension SduiAction {
         case "setState":
             return parseSetState(f, invalid: invalid)
         case "reload":
-            guard let s = f["source"]?.stringValue, !s.isEmpty else { return invalid("reload needs 'source'") }
+            guard let s = f["source"]?.nonEmptyString else { return invalid("reload needs 'source'") }
             return .reload(source: s)
         case "loadMore":
-            guard let s = f["source"]?.stringValue, !s.isEmpty else { return invalid("loadMore needs 'source'") }
+            guard let s = f["source"]?.nonEmptyString else { return invalid("loadMore needs 'source'") }
             return .loadMore(source: s)
+        case "setData":
+            guard let s = f["source"]?.nonEmptyString else { return invalid("setData needs 'source'") }
+            guard let value = f["value"] else { return invalid("setData needs 'value'") }
+            return .setData(source: s, value: value)
         case "request":
             guard let r = f["request"], r != .null else { return invalid("request needs 'request'") }
             return .request(
@@ -379,7 +143,7 @@ extension SduiAction {
             guard let name = f["name"], name != .null else { return invalid("track needs 'name'") }
             return .track(name: name, params: params)
         case "call":
-            guard let name = f["name"]?.stringValue, !name.isEmpty else { return invalid("call needs 'name'") }
+            guard let name = f["name"]?.nonEmptyString else { return invalid("call needs 'name'") }
             return .call(name: name, args: f["args"] ?? .object([:]))
         case "if":
             guard let condition = f["condition"] else { return invalid("if needs 'condition'") }
@@ -395,8 +159,9 @@ extension SduiAction {
             return .toast(message: message)
         case "focus":
             // null は「フォーカスを外す」なので書ける。キーが無いのは書き忘れとして読まない。
-            guard let id = f["id"] else { return invalid("focus needs 'id' (null to clear the focus)") }
-            return .focus(id: id)
+            // 後ろの id は 0.3 までの名前。
+            guard let target = f["target"] ?? f["id"] else { return invalid("focus needs 'target' (null to clear the focus)") }
+            return .focus(target: target)
         case "share":
             let text = f["text"] ?? .null
             let url = f["url"] ?? .null
@@ -414,13 +179,13 @@ extension SduiAction {
         case "scrollTo":
             return parseScrollTo(f, invalid: invalid)
         case "swipeCard":
-            guard let target = f["target"]?.stringValue, !target.isEmpty else { return invalid("swipeCard needs 'target'") }
+            guard let target = f["target"]?.nonEmptyString else { return invalid("swipeCard needs 'target'") }
             guard let raw = f["direction"]?.stringValue, let direction = SduiSwipeDirection(rawValue: raw) else {
                 return invalid("swipeCard 'direction' must be 'left' or 'right'")
             }
             return .swipeCard(target: target, direction: direction)
         case "custom":
-            guard let name = f["name"]?.stringValue, !name.isEmpty else { return invalid("custom needs 'name'") }
+            guard let name = f["name"]?.nonEmptyString else { return invalid("custom needs 'name'") }
             return .custom(
                 name: name, params: params,
                 onSuccess: SduiActionList.parse(f["onSuccess"], location: "\(location).onSuccess", issues: &issues),
@@ -495,7 +260,7 @@ extension SduiAction {
     private static func parseScrollTo(
         _ f: [String: JsonValue], invalid: (String) -> SduiAction?
     ) -> SduiAction? {
-        guard let target = f["target"]?.stringValue, !target.isEmpty else { return invalid("scrollTo needs 'target'") }
+        guard let target = f["target"]?.nonEmptyString else { return invalid("scrollTo needs 'target'") }
         let to = f["to"] ?? .null
         let key = f["key"] ?? .null
         var align = SduiScrollAlign.start

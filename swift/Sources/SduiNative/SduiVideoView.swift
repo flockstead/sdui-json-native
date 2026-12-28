@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
@@ -26,8 +26,8 @@ struct SduiMediaFrame<Content: View>: View {
 ///
 /// ``shouldPlay`` が真の間だけ再生し、偽なら一時停止する（どれを再生するかはライブラリが画面ごとに決める）。
 /// 利用者が再生の操作で再生・一時停止したら ``userDidPlay``・``userDidPause``、最後まで再生したら（`loop` でないとき）``didEnd``、
-/// 取得・再生に失敗したら ``didFail`` を呼ぶ（失敗は `mediaFailed` として報告し、`poster` を出し続ける。その動画は描かなくなるまで
-/// 再生しない）。作るのはライブラリだけ（項目を足しても壊れないように、生成は公開しない）。
+/// 取得・再生に失敗したら ``didFail`` を呼ぶ（失敗は `mediaFailed` として報告し、`poster` を出し続ける。その動画は、画面の外へ出て
+/// 戻る・画面が裏から表に戻る・`url` か `autoplay` が替わるまで再生しない）。作るのはライブラリだけ（項目を足しても壊れないように、生成は公開しない）。
 public struct SduiVideoState {
     /// 描く動画の `props`。
     public let video: SduiComponent.Video
@@ -70,6 +70,8 @@ final class SduiVideoCoordinator: ObservableObject {
     @Published private(set) var playing: String?
     /// 読み込んでおいてよい動画の id（コアの ``SduiVideoPlayback/prepared``）。
     @Published private(set) var prepared: [String] = []
+    /// 読み込みをやり直した回数（コアの ``SduiVideoPlayback/attempt(_:)``）。増えるのは ``prepared`` に入り直すときなので、描き直しは要らない。
+    func attempt(_ id: String) -> Int { playback.attempt(id) }
     private var playback = SduiVideoPlayback().next(.active(false))
     private var shown = false
     private var foreground = true
@@ -87,7 +89,7 @@ final class SduiVideoCoordinator: ObservableObject {
                     MainActor.assumeIsolated { self?.flush() }
                 }
             }
-            pending.removeAll { Self.same($0.id, id) }
+            pending.removeAll { sameText($0.id, id) }
             pending.append((id, event))
             return
         }
@@ -107,9 +109,9 @@ final class SduiVideoCoordinator: ObservableObject {
         playback = playback.next(event)
         let next = playback.playing
         // 同じなら書かない（見え方はスクロールのたびに届くので、そのたびに描き直さない）。
-        if !Self.same(next, playing) { playing = next }
+        if !sameText(next, playing) { playing = next }
         let ready = playback.prepared
-        if !ready.elementsEqual(prepared, by: { Self.same($0, $1) }) { prepared = ready }
+        if !ready.elementsEqual(prepared, by: { sameText($0, $1) }) { prepared = ready }
     }
 
     /// 画面が出た・隠れた（push した画面の下・別のタブ）。
@@ -134,18 +136,9 @@ final class SduiVideoCoordinator: ObservableObject {
         send(.active(shown && foreground && !overlaid))
     }
 
-    func isPlaying(_ id: String) -> Bool { Self.same(playing, id) }
+    func isPlaying(_ id: String) -> Bool { sameText(playing, id) }
 
-    func isPrepared(_ id: String) -> Bool { prepared.contains { Self.same($0, id) } }
-
-    /// `id` はコードポイントの並びで比べる（`String` の `==` は正規等価で比べるため。コアと同じ）。
-    private static func same(_ a: String?, _ b: String?) -> Bool {
-        switch (a, b) {
-        case (nil, nil): true
-        case let (a?, b?): a.unicodeScalars.elementsEqual(b.unicodeScalars)
-        default: false
-        }
-    }
+    func isPrepared(_ id: String) -> Bool { prepared.contains { sameText($0, id) } }
 }
 
 /// 上にシートの画面が乗っているかを、画面の動画に知らせる（仕様 13 節）。変わったときに画面の body を走らせないよう、読むのをここに閉じ込める。
@@ -190,12 +183,14 @@ struct SduiVideoView: View {
                 }
             }
             if let provider, playerShown {
-                provider(state)
+                // 失敗した後にやり直すときは、プロバイダのビューを作り直す（外側の onDisappear を走らせないよう、中で替える）。
+                ZStack { provider(state).id(videos.attempt(id)) }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                         lastFrame = frame
                         visible(frame)
                     }
                     .onAppear { if let lastFrame { visible(lastFrame) } }
+                    .onChange(of: Source(url: video.url, autoplay: video.autoplay)) { videos.send(.changed(id: id, autoplay: $0.autoplay)) }
                     .onDisappear { videos.send(.removed(id: id)) }
             }
         }
@@ -203,6 +198,12 @@ struct SduiVideoView: View {
         .accessibilityElement(children: playerShown ? .contain : .ignore)
         .accessibilityLabel(SwiftUI.Text(verbatim: video.alt ?? ""))
         .accessibilityHidden(video.alt == nil && !playerShown)
+    }
+
+    /// 替わったら、前の動画の失敗・止めたを忘れる値。
+    private struct Source: Equatable {
+        let url: String?
+        let autoplay: Bool
     }
 
     /// プロバイダのビューを重ねるか（プロバイダがあり、`url` があり、スクショのテストでない）。

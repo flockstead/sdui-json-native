@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { inlineMarkdown, markValue, wrapSelection, type InlineSpan } from "../src/inline-markdown.ts";
+import { linkDone, inlineMarkdown, markValue, wrapSelection, type InlineSpan } from "../src/inline-markdown.ts";
 import { isObject, type Json, type JsonObject } from "../src/json.ts";
 import { markedSampleText, readsInlineMarks } from "../src/sample-data.ts";
 
@@ -96,8 +96,11 @@ test("長さは印を数えずに 20000 まで読み、部分は 1000 で切る�
 
 test("B・I・リンクのボタンは、選んだ範囲を記法で囲む", () => {
   assert.deepEqual(wrapSelection("こんにちは世界", 5, 7, "bold"), { text: "こんにちは**世界**", start: 7, end: 9 });
-  assert.deepEqual(wrapSelection("a", 1, 1, "italic"), { text: "a**", start: 2, end: 2 });
+  assert.deepEqual(wrapSelection("a", 1, 1, "italic"), { text: "*a*", start: 1, end: 2 });
   assert.deepEqual(wrapSelection("規約に同意", 0, 2, "link"), { text: "[規約](https://)に同意", start: 5, end: 13 });
+  assert.deepEqual(wrapSelection("電話 03-1234-5678 へ", 3, 15, "link"), { text: "電話 [03-1234-5678](tel:0312345678) へ", start: 18, end: 32 });
+  assert.equal(wrapSelection("info@example.com", 0, 16, "link").text, "[info@example.com](mailto:info@example.com)");
+  assert.equal(wrapSelection("https://example.com/a_(b)", 0, 25, "link").text, "[https://example.com/a_(b)](https://)");
   assert.deepEqual(wrapSelection("", 0, 0, "link"), { text: "[リンク](https://)", start: 6, end: 14 });
   // 逆向きの選択・範囲の外も、文字の中に収める。
   assert.deepEqual(wrapSelection("abc", 3, 1, "strike"), { text: "a~~bc~~", start: 3, end: 5 });
@@ -107,4 +110,38 @@ test("B・I・リンクのボタンは、選んだ範囲を記法で囲む", () 
   // 両端の空白は記号の外に出す。空白だけならそのまま囲む。
   assert.deepEqual(wrapSelection("a 世界 b", 1, 5, "bold"), { text: "a **世界** b", start: 4, end: 6 });
   assert.deepEqual(wrapSelection("a  b", 1, 3, "italic"), { text: "a*  *b", start: 2, end: 4 });
+});
+
+test("何も選んでいなければ行の全部に付け、もう一度押すと外れる。記号は画面に出ない", () => {
+  const shown = (text: string) => inlineMarkdown(text).map((span) => span.text).join("");
+  assert.equal(wrapSelection("お店からのお知らせ❤️", 0, 0, "strike").text, "~~お店からのお知らせ❤️~~");
+  assert.equal(wrapSelection("1 行目\n- 2 行目\n3 行目", 8, 8, "bold").text, "1 行目\n- **2 行目**\n3 行目");
+  assert.equal(wrapSelection("a\n\nb", 2, 2, "bold").text, "a\n****\nb");
+  assert.equal(wrapSelection("**太字**", 0, 6, "bold").text, "太字");
+  assert.equal(wrapSelection("あ**い**う", 0, 7, "bold").text, "**あいう**");
+  assert.equal(wrapSelection("**太字**", 2, 4, "italic").text, "***太字***");
+  assert.equal(wrapSelection("***太字***", 3, 5, "bold").text, "*太字*");
+  assert.equal(wrapSelection("***太字***", 3, 5, "italic").text, "**太字**");
+  for (const kind of ["bold", "italic", "strike", "code"] as const) {
+    for (const text of ["セール", "冬の セール 開催", "か\u3099い", "❤️A🧢"]) {
+      for (let from = 0; from <= text.length; from++) for (let to = from; to <= text.length; to++) {
+        if (text.slice(from, to).trim() === "" && from !== to) continue;
+        const once = wrapSelection(text, from, to, kind);
+        const back = wrapSelection(once.text, once.start, once.end, kind);
+        assert.equal(back.text, text, `${kind} ${text} ${from}-${to}`);
+        assert.equal(text.slice(back.start, back.end), once.text.slice(once.start, once.end));
+        if (from === to || kind === "code") assert.equal(shown(once.text), text);
+      }
+    }
+  }
+});
+
+test("リンクの URL を打って Enter を押すと、URL を整えてリンクの後ろへ移る。リンクの外では何もしない", () => {
+  const typed = "14 日以内の[返品♻️](shop.example/returns)はこちら、[電話](03-1234-5678)";
+  assert.deepEqual(linkDone(typed, typed.indexOf("shop") + 3), { text: typed.replace("shop.", "https://shop."), caret: typed.indexOf("はこちら") + 8 });
+  assert.equal(linkDone(typed, typed.length - 1)?.text, typed.replace("03-1234-5678", "tel:0312345678"));
+  const link = "[a](https://a.example)b";
+  for (const [caret, inside] of [[3, false], [4, true], [link.length - 2, true], [link.length - 1, false], [0, false]] as const) assert.equal(linkDone(link, caret) !== null, inside, `${caret}`);
+  assert.equal(linkDone("", 0), null);
+  assert.deepEqual(linkDone("[a]()", 4), { text: "[a]()", caret: 5 });
 });

@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 表の型（Kotlin の `AppRequestsTest` と同じ宣言）。
 private enum TableRequest: SduiAppRequest {
@@ -109,8 +109,7 @@ private struct NotAnEnum: SduiAppRequest {
 /// `schema/samples/app-types/requests.json`。Kotlin 側（`AppRequestsTest`）と同じ表・同じ判定。
 final class AppRequestsTests: XCTestCase {
     private func cases() throws -> [JsonValue] {
-        let file = try XCTUnwrap(Samples.files("app-types").first { $0.lastPathComponent == "requests.json" })
-        return try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue)
+        return try Samples.rows("app-types/requests.json")
     }
 
     func testFetchesTheTable() async throws {
@@ -187,13 +186,13 @@ final class AppRequestsTests: XCTestCase {
 
     /// 形が合わない・応答を JSON にできない・読めない形の型は、invalidDataSource を報告する（場所は request:<名前>）。
     func testReportsInvalidRequests() async {
-        let issues = Collected()
-        let fetcher = SduiAppRequests(TableRequest.self, next: Next(), report: issues.add, perform: respond)
+        let issues = CollectedIssues()
+        let fetcher = SduiAppRequests(TableRequest.self, next: Next(), report: issues.append, perform: respond)
         _ = try? await fetcher.fetch(["endpoint": "count", "params": ["limit": "3"]])
         _ = try? await fetcher.fetch(["endpoint": "count", "params": ["limit": -1]])
         _ = try? await fetcher.fetch(["endpoint": "share"])
         _ = try? await fetcher.fetch(["endpoint": "featured"])
-        let raw = SduiAppRequests(NotAnEnum.self, report: issues.add) { _ in 1 }
+        let raw = SduiAppRequests(NotAnEnum.self, report: issues.append) { _ in 1 }
         _ = try? await raw.fetch(["endpoint": "x"])
         XCTAssertEqual(issues.keys, ["invalidDataSource@request:count", "invalidDataSource@request:count", "invalidDataSource@request:x"])
     }
@@ -262,17 +261,5 @@ final class AppRequestsTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? SduiError, expected, "\(error)", line: line)
         }
-    }
-}
-
-/// 報告を集める（報告の関数はどのスレッドからも呼ばれうる）。
-private final class Collected: @unchecked Sendable {
-    private let lock = NSLock()
-    private var items: [String] = []
-
-    var keys: [String] { lock.withLock { items } }
-
-    func add(_ issue: SduiIssue) {
-        lock.withLock { items.append(issue.key) }
     }
 }

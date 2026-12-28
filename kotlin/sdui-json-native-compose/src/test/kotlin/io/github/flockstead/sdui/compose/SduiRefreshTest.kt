@@ -3,15 +3,20 @@ package io.github.flockstead.sdui.compose
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.action.SduiDataFetcher
 import io.github.flockstead.sdui.core.document.SduiDocument
@@ -96,6 +101,60 @@ class SduiRefreshTest {
         rule.waitForIdle()
         assertEquals(before, rule.onNodeWithText("item a").getUnclippedBoundsInRoot())
         assertEquals(1, calls.get())
+    }
+
+    /** 届かずに離して、戻る動きの途中にもう一度引くと、動きに引き戻されずに始まる（続けて 2 回引く）。 */
+    @Test
+    fun pullingAgainWhileTheIndicatorGoesBackRunsTheList() {
+        val document = SduiDocument.parse(
+            """{"state":{"n":0},"body":{"type":"list","props":{"items":["a","b","c"],"width":"fill","height":"fill"},
+               "template":{"type":"text","props":{"text":"item ${'$'}{item} n=${'$'}{state.n}"}},
+               "onRefresh":{"type":"setState","path":"n","value":"${'$'}{state.n + 1}"}}}""",
+        )
+        rule.setContent { SduiView(document, Modifier.fillMaxSize()) }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        pull(steps = 3)
+        rule.mainClock.advanceTimeBy(48)
+        rule.onNodeWithText("item a n=0").assertExists()
+        rule.onNodeWithTag(REFRESH_INDICATOR_TAG).assertExists()
+        // 1 回で足りる長さを、戻る動きより短い間に引く。
+        pull(steps = 6)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNodeWithText("item a n=1").assertExists()
+        rule.onNodeWithTag(REFRESH_INDICATOR_TAG).assertDoesNotExist()
+    }
+
+    /** 戻る動きの途中に、指を使わないスクロール（読み上げなど）が来ても、印は残らず戻りきる。 */
+    @Test
+    fun aScrollWithoutAFingerDoesNotLeaveTheIndicator() {
+        val items = (0 until 60).joinToString(",") { "\"$it\"" }
+        val document = SduiDocument.parse(
+            """{"body":{"type":"list","props":{"items":[$items],"width":"fill","height":"fill"},
+               "template":{"type":"text","props":{"text":"item ${'$'}{item}"}},
+               "onRefresh":{"type":"setState","path":"n","value":true}}}""",
+        )
+        rule.setContent { SduiView(document, Modifier.fillMaxSize()) }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        pull(steps = 3)
+        rule.mainClock.advanceTimeBy(48)
+        rule.onNodeWithTag(REFRESH_INDICATOR_TAG).assertExists()
+        rule.onNode(hasScrollToIndexAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 5f) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNodeWithTag(REFRESH_INDICATOR_TAG).assertDoesNotExist()
+    }
+
+    /** 1 コマに 40 dp ずつ [steps] コマ引いて離す。 */
+    private fun pull(steps: Int) {
+        rule.onRoot().performTouchInput { down(Offset(centerX, 10f)) }
+        repeat(steps) { step ->
+            rule.onRoot().performTouchInput { moveTo(Offset(centerX, 10f + (step + 1) * 40.dp.toPx())) }
+            rule.mainClock.advanceTimeByFrame()
+        }
+        rule.onRoot().performTouchInput { up() }
     }
 
     /** 画面の本体が list だけでも、先頭の項目から引いて離すと列が走る。 */

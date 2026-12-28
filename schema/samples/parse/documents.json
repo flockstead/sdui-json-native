@@ -546,6 +546,45 @@
       }
     },
     {
+      "name": "データソースの paging の候補のパスの配列（1〜8 個。1 つでも読めなければ、そのキー全体を読めないものとする）",
+      "input": {
+        "data": {
+          "a": { "request": {}, "paging": { "items": ["byId.nodes", "", "結果.一覧"], "cursor": ["c1", "c2"], "hasMore": ["m"] } },
+          "b": { "request": {}, "paging": { "items": [] } },
+          "c": { "request": {}, "paging": { "items": ["a", "b", "c", "d", "e", "f", "g", "h", "i"] } },
+          "d": { "request": {}, "paging": { "items": ["ok", 1] } },
+          "e": { "request": {}, "paging": { "items": ["ok"], "cursor": ["", "c"] } },
+          "f": { "request": {}, "paging": { "items": ["ok"], "hasMore": [] } },
+          "g": { "request": {}, "paging": { "items": ["ok", "x..y"] } },
+          "h": { "request": {}, "paging": { "items": ["a", "b", "c", "d", "e", "f", "g", "h"], "cursor": ["か\u3099", "❤️"] } }
+        },
+        "body": { "type": "text" }
+      },
+      "expect": {
+        "outline": [
+          "version 1",
+          "state {}",
+          "data.a onAppear reloadOn= paging=byId.nodes|.|結果.一覧,c1|c2,m",
+          "data.b onAppear reloadOn=",
+          "data.c onAppear reloadOn=",
+          "data.d onAppear reloadOn=",
+          "data.e onAppear reloadOn= paging=ok,,",
+          "data.f onAppear reloadOn= paging=ok,,",
+          "data.g onAppear reloadOn=",
+          "data.h onAppear reloadOn= paging=a|b|c|d|e|f|g|h,か\u3099|❤️,",
+          "body text"
+        ],
+        "issues": [
+          "invalidDataSource@data.b.paging.items",
+          "invalidDataSource@data.c.paging.items",
+          "invalidDataSource@data.d.paging.items",
+          "invalidDataSource@data.e.paging.cursor",
+          "invalidDataSource@data.f.paging.hasMore",
+          "invalidDataSource@data.g.paging.items"
+        ]
+      }
+    },
+    {
       "name": "データソースの refreshInterval: 5〜86400 秒に収めて報告する。数でなければ報告して無いものとする。null は書かないのと同じ。${式} は読むときには評価しない（取得が終わるたびに評価する）",
       "input": {
         "data": {
@@ -1014,6 +1053,8 @@
     {"name": "scrollEffect: オブジェクトでない・stretch・fade が bool でない・parallax が数でないときは報告して既定値。parallax が 0〜1 の外なら報告して収める（0.999 はそのまま）。部品を使うノードの読めない値は報告して中身のルートのものを使う", "input": {"version": 1, "components": {"hero": {"body": {"type": "text", "scrollEffect": {"fade": true}}}}, "body": {"type": "scroll", "children": [{"type": "text", "scrollEffect": "x"}, {"type": "text", "scrollEffect": {"stretch": "yes", "parallax": "0.5", "fade": 1}}, {"type": "text", "scrollEffect": {"parallax": 1.5}}, {"type": "text", "scrollEffect": {"parallax": -0.2, "fade": true}}, {"type": "text", "scrollEffect": {"parallax": 0.999, "stretch": true}}, {"type": "@component/hero", "scrollEffect": 3}]}}, "expect": {"outline": ["version 1", "state {}", "body scroll", "body.children.0 text", "body.children.1 text", "body.children.2 text scrollEffect=parallax:1", "body.children.3 text scrollEffect=fade", "body.children.4 text scrollEffect=stretch,parallax:0.999", "body.children.5 text scrollEffect=fade component=hero"], "issues": ["invalidNode@body.children.0.scrollEffect", "invalidNode@body.children.1.scrollEffect.stretch", "invalidNode@body.children.1.scrollEffect.fade", "invalidNode@body.children.1.scrollEffect.parallax", "invalidNode@body.children.2.scrollEffect.parallax", "invalidNode@body.children.3.scrollEffect.parallax", "invalidNode@body.children.5.scrollEffect"]}},
     {"name": "scrollEffect: 部品を使うノードに何も変えない形（{}・parallax 0）を書いても、中身のルートのものを使う（書かないのと同じ。transition と同じ）", "input": {"version": 1, "components": {"hero": {"body": {"type": "text", "scrollEffect": {"parallax": 0.5, "fade": true}}}}, "body": {"type": "scroll", "children": [{"type": "@component/hero", "scrollEffect": {}}, {"type": "@component/hero", "scrollEffect": {"parallax": 0}}]}}, "expect": {"outline": ["version 1", "state {}", "body scroll", "body.children.0 text scrollEffect=parallax:0.5,fade component=hero", "body.children.1 text scrollEffect=parallax:0.5,fade component=hero"], "issues": []}},
     {"name": "scrollEffect: parallax が bool・stretch が数なら報告して既定値。キーごとの null は書かないのと同じ。知らないキーは報告しない。1 をわずかに超える parallax は報告して 1。column の子に書いても報告しない（描くときに効かないだけ）", "input": {"version": 1, "body": {"type": "column", "children": [{"type": "text", "scrollEffect": {"parallax": true, "stretch": 1, "fade": true}}, {"type": "text", "scrollEffect": {"stretch": null, "parallax": 0.5, "fade": null, "blur": 3}}, {"type": "text", "scrollEffect": {"parallax": 1.0000001}}, {"type": "text", "scrollEffect": {"parallax": 1}}]}}, "expect": {"outline": ["version 1", "state {}", "body column", "body.children.0 text scrollEffect=fade", "body.children.1 text scrollEffect=parallax:0.5", "body.children.2 text scrollEffect=parallax:1", "body.children.3 text scrollEffect=parallax:1"], "issues": ["invalidNode@body.children.0.scrollEffect.stretch", "invalidNode@body.children.0.scrollEffect.parallax", "invalidNode@body.children.2.scrollEffect.parallax"]}},
-    {"name": "row・column の template（並びの繰り返し）。children も書いてあれば報告し、stack の template はただのスロット", "input": {"version": 1, "body": {"type": "column", "children": [{"type": "row", "props": {"items": ["赤", "青❤️"]}, "template": {"type": "text"}}, {"type": "column", "children": [{"type": "text"}], "template": {"type": "text"}}, {"type": "row", "children": [], "template": {"type": "text"}}, {"type": "row", "children": [{"type": "text"}], "template": null}, {"type": "stack", "children": [{"type": "text"}], "template": {"type": "text"}}]}}, "expect": {"outline": ["version 1", "state {}", "body column", "body.children.0 row", "body.children.0.template text", "body.children.1 column", "body.children.1.children.0 text", "body.children.1.template text", "body.children.2 row", "body.children.2.template text", "body.children.3 row", "body.children.3.children.0 text", "body.children.4 stack", "body.children.4.children.0 text", "body.children.4.template text"], "issues": ["invalidNode@body.children.1.children"]}}
+    {"name": "row・column の template（並びの繰り返し）。children も書いてあれば報告し、並びの繰り返しの無い scroll の template はただのスロット", "input": {"version": 1, "body": {"type": "column", "children": [{"type": "row", "props": {"items": ["赤", "青❤️"]}, "template": {"type": "text"}}, {"type": "column", "children": [{"type": "text"}], "template": {"type": "text"}}, {"type": "row", "children": [], "template": {"type": "text"}}, {"type": "row", "children": [{"type": "text"}], "template": null}, {"type": "scroll", "children": [{"type": "text"}], "template": {"type": "text"}}, {"type": "stack", "children": [{"type": "text"}], "template": {"type": "text"}}]}}, "expect": {"outline": ["version 1", "state {}", "body column", "body.children.0 row", "body.children.0.template text", "body.children.1 column", "body.children.1.children.0 text", "body.children.1.template text", "body.children.2 row", "body.children.2.template text", "body.children.3 row", "body.children.3.children.0 text", "body.children.4 scroll", "body.children.4.children.0 text", "body.children.4.template text", "body.children.5 stack", "body.children.5.children.0 text", "body.children.5.template text"], "issues": ["invalidNode@body.children.1.children", "invalidNode@body.children.5.children"]}},
+    {"name": "let: 名前を UTF-16 の順で outline に出す。空・null は書かないのと同じ。値が全部定数でもよい", "input": {"version": 1, "body": {"type": "column", "let": {"b": "${state.x}", "a_1": 1, "_": "が❤️"}, "children": [{"type": "text", "props": {"text": "x"}, "let": {}}, {"type": "text", "props": {"text": "x"}, "let": null}, {"type": "text", "props": {"text": "x"}, "let": {"n": null}}]}}, "expect": {"outline": ["version 1", "state {}", "body column let=_,a_1,b", "body.children.0 text", "body.children.1 text", "body.children.2 text let=n"], "issues": []}},
+    {"name": "let: オブジェクトでなければ報告して読まない。英数字と _ でない名前・数字で始まる名前・空の名前は報告して除く（ほかの名前は残す）。式の構文エラーは値の場所で報告する。部品を使うノードには書けない", "input": {"version": 1, "components": {"c": {"body": {"type": "text", "props": {"text": "y"}}}}, "body": {"type": "column", "children": [{"type": "text", "props": {"text": "x"}, "let": "a"}, {"type": "text", "props": {"text": "x"}, "let": [1]}, {"type": "text", "props": {"text": "x"}, "let": {"": 1, "1a": 1, "a-b": 1, "が": 1, "a": 1, "é": 1}}, {"type": "text", "props": {"text": "x"}, "let": {"n": "${1 +}"}}, {"type": "@component/c", "let": {"a": 1}}]}}, "expect": {"outline": ["version 1", "state {}", "body column", "body.children.0 text", "body.children.1 text", "body.children.2 text let=a", "body.children.3 text let=n", "body.children.4 text component=c"], "issues": ["invalidNode@body.children.0.let", "invalidNode@body.children.1.let", "invalidNode@body.children.2.let.", "invalidNode@body.children.2.let.1a", "invalidNode@body.children.2.let.a-b", "invalidNode@body.children.2.let.é", "invalidNode@body.children.2.let.が", "expressionSyntax@body.children.3.let.n", "invalidNode@body.children.4.let"]}}
   ]
 }

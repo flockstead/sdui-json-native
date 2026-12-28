@@ -4,69 +4,69 @@
 /// 読めない値は `invalidProp` を報告して既定値にする。`null` は「指定なし」で、報告しない。
 /// ケースは今後増える（入力系など）。ケースの追加はソース互換でない変更として、リリースノートに書く。
 public enum SduiComponent: Sendable, Hashable {
-    case text(Text)
+    @_spi(Renderer) case text(Text)
     /// Markdown の文字（13.7 節）。
-    case markdown(Markdown)
-    case image(Image)
+    @_spi(Renderer) case markdown(Markdown)
+    @_spi(Renderer) case image(Image)
     /// 動画（13 節）。
-    case video(Video)
+    @_spi(Renderer) case video(Video)
     /// 地図とピン（13 節）。
-    case map(Map)
+    @_spi(Renderer) case map(Map)
     /// 名前で指す、各 OS の標準の絵のアイコン（13 節）。
-    case icon(Icon)
-    case button(Button)
-    case column(Column)
-    case row(Row)
-    case stack(Stack)
+    @_spi(Renderer) case icon(Icon)
+    @_spi(Renderer) case button(Button)
+    @_spi(Renderer) case column(Column)
+    @_spi(Renderer) case row(Row)
+    @_spi(Renderer) case stack(Stack)
     /// 子のうち、中身の大きさのまま入る最初の 1 つだけを描く（13 節）。
-    case firstFit(FirstFit)
-    case spacer(Spacer)
-    case scroll(Scroll)
-    case divider(Divider)
-    case list(List)
-    case grid(Grid)
+    @_spi(Renderer) case firstFit(FirstFit)
+    @_spi(Renderer) case spacer(Spacer)
+    @_spi(Renderer) case scroll(Scroll)
+    @_spi(Renderer) case divider(Divider)
+    @_spi(Renderer) case list(List)
+    @_spi(Renderer) case grid(Grid)
     /// 横にめくる、1 項目 = 1 ページの並び（14.3 節）。
-    case pager(Pager)
+    @_spi(Renderer) case pager(Pager)
     /// 指で左右に払って 1 枚ずつ選ぶ、重ねたカード（14.4 節）。
-    case swipeCards(SwipeCards)
+    @_spi(Renderer) case swipeCards(SwipeCards)
     /// 1 行の文字の入力（13.1 節）。
-    case textField(TextField)
+    @_spi(Renderer) case textField(TextField)
     /// オン・オフの切り替え（13.1 節）。
-    case toggle(Toggle)
+    @_spi(Renderer) case toggle(Toggle)
     /// 画面の中に重ねるパネル（引き出し・シート。13 節）。
-    case panel(Panel)
+    @_spi(Renderer) case panel(Panel)
     /// 選択肢から 1 つを選ぶ（13.1 節）。
-    case picker(Picker)
+    @_spi(Renderer) case picker(Picker)
     /// 日付を選ぶ（13.1 節）。
-    case datePicker(DatePicker)
+    @_spi(Renderer) case datePicker(DatePicker)
     /// その場に出す月のカレンダー（13.1 節）。
-    case calendar(Calendar)
+    @_spi(Renderer) case calendar(Calendar)
     /// 進み具合のバー・円（13 節）。
-    case progress(Progress)
+    @_spi(Renderer) case progress(Progress)
     /// 読み込み中に出す、形だけの仮の表示（13 節）。
-    case skeleton(Skeleton)
+    @_spi(Renderer) case skeleton(Skeleton)
     /// 数値・数値の範囲を選ぶ（13.1 節）。
-    case slider(Slider)
+    @_spi(Renderer) case slider(Slider)
     /// 中身を横に流し続ける帯（13 節）。子は `row` と同じく横に並べる。
-    case marquee(Marquee)
+    @_spi(Renderer) case marquee(Marquee)
     /// 紙吹雪を一度だけ舞わせる（13 節）。
-    case confetti(Confetti)
+    @_spi(Renderer) case confetti(Confetti)
     /// QR コード（13 節）。
-    case qrCode(QRCode)
+    @_spi(Renderer) case qrCode(QRCode)
     /// 1 次元のバーコード（13 節）。
-    case barcode(Barcode)
+    @_spi(Renderer) case barcode(Barcode)
     /// 行と列のある表（13 節）。
-    case table(Table)
+    @_spi(Renderer) case table(Table)
     /// 数の並びのグラフ（13 節）。
-    case chart(Chart)
+    @_spi(Renderer) case chart(Chart)
     /// `async`（データソースの状態で `content`・`loading`・`error` を出し分ける）。`props` は持たない。
     /// 出し分けは `SduiAsyncPhase.of`、`source`・スロットはノード（`SduiNode`）から読む。
-    case async
+    @_spi(Renderer) case async
     /// 組み込みでない `type`。アプリが登録したカスタムコンポーネント（#7）で描く。
-    case unknown(type: String)
+    @_spi(Renderer) case unknown(type: String)
 
     /// 文字。
-    public struct Text: Sendable, Hashable {
+    @_spi(Renderer) public struct Text: Sendable, Hashable {
         /// 表示する文字列。数値・bool は `${}` の埋め込みと同じ形で文字にする。
         public var text: String
         /// 部分ごとに装飾した文字（`props.spans`）。`nil` 以外なら `text` の代わりにこれを順につないで描く。
@@ -116,7 +116,7 @@ public enum SduiComponent: Sendable, Hashable {
 
     /// Markdown の文字（仕様 13.7 節）と、HTML の文字（`html`。13.7.1 節）。`blocks` を縦に `spacing` あけて並べる。リンクを押すとノードの `onLink` を、
     /// 一時スコープ `link` に URL の文字列を入れて実行する。
-    public struct Markdown: Sendable, Hashable {
+    @_spi(Renderer) public struct Markdown: Sendable, Hashable {
         /// かたまりとかたまりの間の既定（pt / dp）。
         public static let defaultSpacing: Double = 12
         /// リンクの色の既定（iOS の明るい表示の青）。
@@ -165,7 +165,7 @@ public enum SduiComponent: Sendable, Hashable {
 
     /// アイコン。組み込みの名前（`schema/icons.json`）は、iOS は SF Symbols、Android は Material Symbols の絵で描く。
     /// アプリは同じ名前で上書き・追加できる。知らない名前は大きさぶんの空きにして、レンダラが報告する。
-    public struct Icon: Sendable, Hashable {
+    @_spi(Renderer) public struct Icon: Sendable, Hashable {
         /// 既定の大きさ（pt / dp）。
         public static let defaultSize: Double = 24
 
@@ -193,7 +193,7 @@ public enum SduiComponent: Sendable, Hashable {
     }
 
     /// ボタン。押したときは `onTap` を実行する。
-    public struct Button: Sendable, Hashable {
+    @_spi(Renderer) public struct Button: Sendable, Hashable {
         /// ボタンの文字。
         public var title: String
         /// `true` なら押せない。
@@ -206,7 +206,7 @@ public enum SduiComponent: Sendable, Hashable {
     }
 
     /// 子を縦に並べる。
-    public struct Column: Sendable, Hashable {
+    @_spi(Renderer) public struct Column: Sendable, Hashable {
         /// 子と子の間隔（pt / dp）。
         public var spacing: Double
         /// 子の横方向の揃え。既定は `start`。
@@ -221,7 +221,7 @@ public enum SduiComponent: Sendable, Hashable {
     }
 
     /// 子を横に並べる。
-    public struct Row: Sendable, Hashable {
+    @_spi(Renderer) public struct Row: Sendable, Hashable {
         /// 子と子の間隔（pt / dp）。
         public var spacing: Double
         /// 子の縦方向の揃え（`start` は上、`end` は下）。`wrap` なら行の中での揃え。既定は `center`。
@@ -237,7 +237,7 @@ public enum SduiComponent: Sendable, Hashable {
         /// 繰り返す項目（`items`・`key`。``maxItems`` 個まで）。ノードに `template` があれば、子の代わりにこの数だけ `template` を並べる。
         public var entries: [SduiListEntry] = []
 
-        /// `row`・`column` が繰り返す項目の数の上限（スクロールせずに全部を描くので、`list` より小さい）。超えた分は描かない。
+        /// `row`・`column`・`stack` が繰り返す項目の数の上限（スクロールせずに全部を描くので、`list` より小さい）。超えた分は描かない。
         public static let maxItems = 100
 
         public init(spacing: Double = 0, alignment: SduiAlignment = .center, wrap: Bool = false, lineSpacing: Double = 0) {
@@ -249,9 +249,11 @@ public enum SduiComponent: Sendable, Hashable {
     }
 
     /// 子を重ねる（後の子が手前）。
-    public struct Stack: Sendable, Hashable {
+    @_spi(Renderer) public struct Stack: Sendable, Hashable {
         /// 子の置き場所。既定は `topStart`。
         public var alignment: SduiStackAlignment
+        /// 繰り返す項目（`items`・`key`。``Row/maxItems`` 個まで）。ノードに `template` があれば、子の代わりにこの数だけ `template` を重ねる。
+        public var entries: [SduiListEntry] = []
 
         public init(alignment: SduiStackAlignment = .topStart) {
             self.alignment = alignment
@@ -259,7 +261,7 @@ public enum SduiComponent: Sendable, Hashable {
     }
 
     /// 子のうち、`axis` の向きに中身の大きさのまま入る最初の 1 つだけを描く（どれも入らなければ最後の子。仕様 13 節）。
-    public struct FirstFit: Sendable, Hashable {
+    @_spi(Renderer) public struct FirstFit: Sendable, Hashable {
         /// 重ねられる `firstFit` の段数（自分を含む）。これより深いものは測らず、最後の子を描いて報告する。
         public static let maxDepth = 4
         /// ``maxDepth`` を超えたときの報告の文。
@@ -274,7 +276,7 @@ public enum SduiComponent: Sendable, Hashable {
     }
 
     /// `column` / `row` の中で残りの場所を埋める空き。
-    public struct Spacer: Sendable, Hashable {
+    @_spi(Renderer) public struct Spacer: Sendable, Hashable {
         /// 最小の長さ（pt / dp）。既定は 0（SwiftUI の既定の最小間隔ではない）。
         public var minLength: Double
 
@@ -284,7 +286,7 @@ public enum SduiComponent: Sendable, Hashable {
     }
 
     /// 中身をスクロールさせる。
-    public struct Scroll: Sendable, Hashable {
+    @_spi(Renderer) public struct Scroll: Sendable, Hashable {
         /// スクロールの向き。
         public var axis: SduiAxis
         /// スクロールバーを出すか。Android（Compose）には標準のスクロールバーが無いので無視する（仕様 8 節）。
@@ -305,7 +307,7 @@ public enum SduiComponent: Sendable, Hashable {
     }
 
     /// 区切り線。
-    public struct Divider: Sendable, Hashable {
+    @_spi(Renderer) public struct Divider: Sendable, Hashable {
         /// 線の太さ（pt / dp）。
         public var thickness: Double
         /// 線の色。`nil` ならプラットフォームの既定。
@@ -318,7 +320,7 @@ public enum SduiComponent: Sendable, Hashable {
     }
 
     /// 進み具合のバー・円。
-    public struct Progress: Sendable, Hashable {
+    @_spi(Renderer) public struct Progress: Sendable, Hashable {
         /// 進み具合（0〜1）。`nil` なら終わりの見えない形（流れるバー・回る円）。
         public var value: Double?
         /// 形（`props.shape`。`style` は名前付きのスタイル（15.1 節）に使うので別の名前にする）。
@@ -355,13 +357,13 @@ public enum SduiComponent: Sendable, Hashable {
     /// `type` と評価済みの `props` から読みます。`location` は `props` の場所（`body.children.0.props`）。
     /// `type` は正規化せず、コードポイントの並びで比べる。長さ・色のトークンは `theme` で値に置き換える。
     /// `entrySlot` を渡すと、`list`・`grid`・`pager`・`swipeCards` の項目を、`items`・`key` が前と同じ間は作り直さずに使い回す（仕様 14.1 節）。
-    public static func resolve(
+    @_spi(Renderer) public static func resolve(
         type: String, props: [String: JsonValue], location: String, theme: SduiTheme? = nil, report: SduiIssueReporter?,
         entrySlot: SduiListEntryCache.Slot? = nil
     ) -> SduiComponent {
         var r = PropReader(props: props, location: location, theme: theme, report: report)
         r.entrySlot = entrySlot
-        guard let kind = Kind.allCases.first(where: { $0.rawValue.unicodeScalars.elementsEqual(type.unicodeScalars) }) else {
+        guard let kind = Kind.allCases.first(where: { sameText($0.rawValue, type) }) else {
             return .unknown(type: type)
         }
         switch kind {
@@ -395,7 +397,9 @@ public enum SduiComponent: Sendable, Hashable {
             row.entries = r.repeatedEntries()
             return .row(row)
         case .stack:
-            return .stack(Stack(alignment: r.choice("alignment", SduiStackAlignment.allCases) ?? .topStart))
+            var stack = Stack(alignment: r.choice("alignment", SduiStackAlignment.allCases) ?? .topStart)
+            stack.entries = r.repeatedEntries()
+            return .stack(stack)
         case .firstFit:
             return .firstFit(FirstFit(axis: r.choice("axis", SduiAxis.allCases) ?? .horizontal))
         case .spacer:
@@ -420,14 +424,15 @@ public enum SduiComponent: Sendable, Hashable {
             return .panel(Panel(bind: r.bind(), edge: r.choice("edge", SduiPanelEdge.allCases) ?? .bottom))
         case .toggle:
             return .toggle(Toggle(
-                bind: r.bind(), label: r.text("label"), disabled: r.bool("disabled") ?? false, tint: r.color("tint"),
-                variant: r.choice("variant", SduiToggleVariant.allCases) ?? .switch
+                bind: r.bindOrValue(), label: r.text("label"), disabled: r.bool("disabled") ?? false, tint: r.color("tint"),
+                variant: r.choice("variant", SduiToggleVariant.allCases) ?? .switch,
+                showsValue: SduiComponent.shownInputValue(type: "toggle", props: props) != nil
             ))
         case .datePicker:
             let range = r.dateRange()
             return .datePicker(DatePicker(
-                bind: r.bind(), placeholder: r.text("placeholder"), min: range.min, max: range.max, disabled: r.bool("disabled") ?? false,
-                format: r.dateFormat()
+                bind: r.bindOrValue(), placeholder: r.text("placeholder"), min: range.min, max: range.max, disabled: r.bool("disabled") ?? false,
+                format: r.dateFormat(), showsValue: SduiComponent.shownInputValue(type: "datePicker", props: props) != nil
             ))
         case .calendar:
             return .calendar(r.calendar())
@@ -458,7 +463,8 @@ public enum SduiComponent: Sendable, Hashable {
             return .chart(r.chart())
         case .picker:
             return .picker(Picker(
-                bind: r.bind(), options: r.pickerOptions(), placeholder: r.text("placeholder"), disabled: r.bool("disabled") ?? false
+                bind: r.bindOrValue(), options: r.pickerOptions(), placeholder: r.text("placeholder"), disabled: r.bool("disabled") ?? false,
+                showsValue: SduiComponent.shownInputValue(type: "picker", props: props) != nil
             ))
         }
     }
@@ -474,12 +480,12 @@ public enum SduiComponent: Sendable, Hashable {
 
 /// 並べた子の揃え。`column` では横（`start` は書き始め側）、`row` では縦（`start` は上）の揃え。
 /// JSON から読むときは `init(rawValue:)` ではなく `SduiComponent.resolve` を使う（名前を正規化せずに比べるため）。
-public enum SduiAlignment: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiAlignment: String, Sendable, Hashable, CaseIterable {
     case start, center, end
 }
 
 /// `stack` の子の置き場所。左右は書字方向に従う。`start` / `end` は縦が中央。
-public enum SduiStackAlignment: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiStackAlignment: String, Sendable, Hashable, CaseIterable {
     case topStart, top, topEnd, start, center, end, bottomStart, bottom, bottomEnd
 }
 
@@ -492,12 +498,12 @@ public enum SduiContentMode: String, Sendable, Hashable, CaseIterable {
 }
 
 /// スクロールの向き。
-public enum SduiAxis: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiAxis: String, Sendable, Hashable, CaseIterable {
     case vertical, horizontal
 }
 
 /// 縦の `list` の並べ始める端（`anchor`。仕様 14.1 節）。
-public enum SduiListAnchor: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiListAnchor: String, Sendable, Hashable, CaseIterable {
     /// 上から見せる（既定）。
     case top
     /// 下から見せ、下端にいる間は下端に付いたままにする（チャット・コメント欄。``SduiBottomAnchor``）。
@@ -505,7 +511,7 @@ public enum SduiListAnchor: String, Sendable, Hashable, CaseIterable {
 }
 
 /// 進み具合（`progress`）の形。
-public enum SduiProgressShape: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiProgressShape: String, Sendable, Hashable, CaseIterable {
     /// 横に伸びるバー（既定）。
     case bar
     /// 円。
@@ -529,8 +535,9 @@ extension PropReader {
 
     /// 決まった名前のどれか。名前は正規化せず、コードポイントの並びで比べる。
     func choice<T: RawRepresentable>(_ key: String, _ cases: [T]) -> T? where T.RawValue == String {
-        read(key, cases.map(\.rawValue).joined(separator: ", ")) { value in
-            value.stringValue.flatMap { name in cases.first { $0.rawValue.unicodeScalars.elementsEqual(name.unicodeScalars) } }
+        guard isWritten(key) else { return nil }
+        return read(key, cases.map(\.rawValue).joined(separator: ", ")) { value in
+            value.stringValue.flatMap { name in cases.first { sameText($0.rawValue, name) } }
         }
     }
 }

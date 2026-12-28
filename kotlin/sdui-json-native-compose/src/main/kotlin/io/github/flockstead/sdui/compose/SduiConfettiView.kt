@@ -1,7 +1,6 @@
 package io.github.flockstead.sdui.compose
 
 import android.os.SystemClock
-import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +20,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.InfiniteAnimationPolicy
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import io.github.flockstead.sdui.core.component.SduiComponent
 import io.github.flockstead.sdui.core.component.SduiConfettiShape
@@ -41,10 +39,7 @@ import io.github.flockstead.sdui.core.component.SduiConfettiShape
  */
 @Composable
 internal fun SduiConfettiView(confetti: SduiComponent.Confetti, sizedWidth: Boolean, sizedHeight: Boolean, modifier: Modifier) {
-    val context = LocalContext.current
-    val reduceMotion = remember(context) {
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }
+    val reduceMotion = sduiReduceMotion()
     // 舞わせた `trigger` と舞わせ始めた時刻は、画面の状態として残す（戻っただけでは舞わせ直さず、途中なら続きから描く。SwiftUI と同じ）。
     // 大きな値をそのまま残さないよう、長い `trigger` はハッシュと長さで持つ（同じハッシュの別の値は、変わっていないとみなす）。
     val trigger = confetti.trigger.canonicalJson.let { if (it.length <= MAX_SAVED_TRIGGER) it else "#${it.hashCode()}:${it.length}" }
@@ -53,8 +48,9 @@ internal fun SduiConfettiView(confetti: SduiComponent.Confetti, sizedWidth: Bool
     // 舞い始めてからのミリ秒（`delay` を引いた後）。負は何も描かない。
     val elapsed = remember { mutableDoubleStateOf(-1.0) }
     var still by remember { mutableStateOf(false) }
-    // 大きさを測るだけの写し（firstFit）は描かないので、舞わせない。
-    if (!reduceMotion && !LocalSduiMeasureOnly.current) {
+    // 大きさを測るだけの写し（firstFit）は描かないので、舞わせない。「アニメーションを削除」の間も時刻だけは進め（描かない）、
+    // 後で設定を戻しても、もう終わった分を舞わせない（SwiftUI と同じ）。
+    if (!LocalSduiMeasureOnly.current) {
         LaunchedEffect(trigger) {
             if (coroutineContext[InfiniteAnimationPolicy] != null) {
                 still = true

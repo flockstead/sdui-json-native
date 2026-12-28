@@ -3,8 +3,8 @@
 // データソースの initial（取得前の value。仕様 11 節）に見本の応答を入れた写しを描き、本物に近い絵にする。
 
 import { canonicalJson } from "../../editor/src/canonical-json.ts";
-import { isObject, type Json, type JsonObject } from "../../editor/src/json.ts";
-import { parseDataContract } from "../../editor/src/release-data.ts";
+import { isObject, type Json, type JsonObject, objectOf } from "../../editor/src/json.ts";
+import { parseDataContract } from "../../editor/src/data-contract.ts";
 import { parseActionList, type ActionList } from "../../editor/src/action-parse.ts";
 import { ActionRunner } from "../../editor/src/action-run.ts";
 import { PREVIEW_DATA_STATE, withDataSources } from "../../editor/src/sample-data.ts";
@@ -12,6 +12,24 @@ import { walkDocument } from "../../editor/src/release-types.ts";
 
 /** 入れ子の深さの上限（これより深い所のデータソースは見ない）。 */
 const MAX_DEPTH = 256;
+
+/** 画面の data とノードの data（11.1 節）のデータソースの宣言を [change] の返す物に替えた写し。null を返した宣言は替えずに、その中もたどる。 */
+function mapSources(document: Json, change: (name: string, declaration: JsonObject) => JsonObject | null): Json {
+  const visit = (value: Json, depth: number): Json => {
+    if (depth > MAX_DEPTH) return value;
+    if (Array.isArray(value)) return value.map((item) => visit(item, depth + 1));
+    if (!isObject(value)) return value;
+    const copy: JsonObject = {};
+    for (const [key, child] of Object.entries(value)) copy[key] = key === "data" && isObject(child) ? visitSources(child, depth + 1) : visit(child, depth + 1);
+    return copy;
+  };
+  const visitSources = (sources: JsonObject, depth: number): JsonObject => {
+    const copy: JsonObject = {};
+    for (const [name, declaration] of Object.entries(sources)) copy[name] = (isObject(declaration) ? change(name, declaration) : null) ?? visit(declaration, depth + 1);
+    return copy;
+  };
+  return visit(document, 0);
+}
 
 /**
  * 画面の data とノードの data（11.1 節）のうち、initial が無く、request が契約の match に当たるものに、見本の応答を initial として入れた写し。
@@ -21,35 +39,15 @@ export function withContractSamples(document: Json, contract: Json): { document:
   const parsed = parseDataContract(contract);
   const responses = parsed.contract.responses;
   const filled: string[] = [];
-  const visit = (value: Json, depth: number): Json => {
-    if (depth > MAX_DEPTH) return value;
-    if (Array.isArray(value)) return value.map((item) => visit(item, depth + 1));
-    if (!isObject(value)) return value;
-    const copy: JsonObject = {};
-    for (const [key, child] of Object.entries(value)) {
-      copy[key] = key === "data" && isObject(child) ? fillSources(child, depth + 1) : visit(child, depth + 1);
-    }
-    return copy;
-  };
-  const fillSources = (sources: JsonObject, depth: number): Json => {
-    const copy: JsonObject = {};
-    for (const [name, declaration] of Object.entries(sources)) {
-      if (!isObject(declaration) || declaration.initial !== undefined || !isObject(declaration.request)) {
-        copy[name] = visit(declaration, depth + 1);
-        continue;
-      }
-      const request = declaration.request;
-      const hit = responses.find((r) => Object.entries(r.match).every(([k, v]) => Object.hasOwn(request, k) && canonicalJson(request[k] as Json) === canonicalJson(v)));
-      if (hit === undefined) {
-        copy[name] = visit(declaration, depth + 1);
-        continue;
-      }
-      copy[name] = { ...declaration, initial: hit.sample };
-      filled.push(name);
-    }
-    return copy;
-  };
-  return { document: visit(document, 0), filled, errors: parsed.errors };
+  const filledDocument = mapSources(document, (name, declaration) => {
+    const { initial, request } = declaration;
+    if (initial !== undefined || !isObject(request)) return null;
+    const hit = responses.find((r) => Object.entries(r.match).every(([k, v]) => Object.hasOwn(request, k) && canonicalJson(request[k] as Json) === canonicalJson(v)));
+    if (hit === undefined) return null;
+    filled.push(name);
+    return { ...declaration, initial: hit.sample };
+  });
+  return { document: filledDocument, filled, errors: parsed.errors };
 }
 
 /** 取得の様子として受ける status（仕様 11 節。画面のテストの given.data と同じ）。 */
@@ -69,29 +67,13 @@ export function withDataStates(document: Json, states: JsonObject): { document: 
     if (!isObject(given) || typeof given.status !== "string" || !DATA_STATUSES.has(given.status)) errors.push(`${name}: status は idle・loading・success・error のどれか（{"status": "error", "error": {"message": "…", "data": …}} の形）`);
     else valid.set(name, given);
   }
-  const visit = (value: Json, depth: number): Json => {
-    if (depth > MAX_DEPTH) return value;
-    if (Array.isArray(value)) return value.map((item) => visit(item, depth + 1));
-    if (!isObject(value)) return value;
-    const copy: JsonObject = {};
-    for (const [key, child] of Object.entries(value)) copy[key] = key === "data" && isObject(child) ? withStates(child, depth + 1) : visit(child, depth + 1);
-    return copy;
-  };
-  const withStates = (sources: JsonObject, depth: number): Json => {
-    const copy: JsonObject = {};
-    for (const [name, declaration] of Object.entries(sources)) {
-      const given = valid.get(name);
-      if (given === undefined || !isObject(declaration)) {
-        copy[name] = visit(declaration, depth + 1);
-        continue;
-      }
-      const initial = given.value !== undefined ? given.value : given.status === "success" ? (declaration.initial ?? null) : null;
-      copy[name] = { ...declaration, initial, [PREVIEW_DATA_STATE]: { status: given.status as string, error: given.error ?? null } };
-      used.add(name);
-    }
-    return copy;
-  };
-  const out = visit(document, 0);
+  const out = mapSources(document, (name, declaration) => {
+    const given = valid.get(name);
+    if (given === undefined) return null;
+    const initial = given.value !== undefined ? given.value : given.status === "success" ? (declaration.initial ?? null) : null;
+    used.add(name);
+    return { ...declaration, initial, [PREVIEW_DATA_STATE]: { status: given.status as string, error: given.error ?? null } };
+  });
   return { document: out, used: [...used], unknown: [...valid.keys()].filter((name) => !used.has(name)), errors };
 }
 
@@ -101,7 +83,7 @@ export function withDataStates(document: Json, states: JsonObject): { document: 
  */
 export function withStateValues(document: Json, values: JsonObject): { document: Json; added: string[] } {
   if (!isObject(document)) return { document, added: [] };
-  const state = isObject(document.state) ? document.state : {};
+  const state = objectOf(document.state);
   const added = Object.keys(values).filter((key) => !(key in state));
   return { document: { ...document, state: { ...state, ...values } }, added };
 }
@@ -145,7 +127,7 @@ export async function withAppearState(document: Json, env: Json | null): Promise
     },
   });
   if (lists.length === 0) return { document, written: [], errors: [] };
-  let state: Json = isObject(document.state) ? document.state : {};
+  let state: Json = objectOf(document.state);
   const written = new Set<string>();
   const errors: string[] = [];
   const issues: Array<{ code: string; location: string }> = [];

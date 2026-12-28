@@ -49,13 +49,13 @@ struct ExploreSkippedInputs {
     private static func reason(type: String, props: [String: JsonValue], location: String) -> SduiScreenExploreSkippedInput.Reason? {
         let bound: Bool
         switch SduiComponent.resolve(type: type, props: props, location: location, report: nil) {
-        case let .toggle(c): bound = c.bind != nil
-        case let .picker(c): bound = c.bind != nil
+        case let .toggle(c): bound = c.bind != nil || c.showsValue
+        case let .picker(c): bound = c.bind != nil || c.showsValue
         case let .slider(c):
             if c.isRange { return .range }
-            bound = c.bind != nil
+            bound = c.bind != nil || c.showsValue
         case let .textField(c): bound = c.bind != nil
-        case let .datePicker(c): bound = c.bind != nil
+        case let .datePicker(c): bound = c.bind != nil || c.showsValue
         case let .calendar(c):
             if c.isRange { return .range }
             bound = c.bind != nil

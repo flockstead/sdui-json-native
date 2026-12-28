@@ -37,6 +37,7 @@ struct SduiPressPlan: Equatable {
 
 #if canImport(SwiftUI)
 #if os(iOS)
+@_spi(Renderer) import SduiNativeCore
 import UIKit
 #endif
 import SwiftUI
@@ -58,6 +59,7 @@ extension EnvironmentValues {
 /// VoiceOver では、ダブルタップして押したままにすると長押しになる。
 struct SduiTapTarget: ViewModifier {
     let plan: SduiPressPlan
+    let reading: SduiPressReading
     let tap: () -> Void
     let longPress: () -> Void
 
@@ -68,9 +70,24 @@ struct SduiTapTarget: ViewModifier {
                 .contentShape(Rectangle())
                 .onTapGesture { if plan.tap { tap() } }
                 .modifier(LongPress(plan: plan, action: longPress, tap: tap))
-                .accessibilityAddTraits(.isButton)
+                .modifier(Role(reading: reading))
         } else {
             content
+        }
+    }
+
+    /// 読み上げの役割（``SduiPressReading``）。
+    private struct Role: ViewModifier {
+        let reading: SduiPressReading
+
+        @ViewBuilder
+        func body(content: Content) -> some View {
+            switch reading {
+            case .frame: content.accessibilityAddTraits(.isButton)
+            case .combined: content.accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+            // 役割は、中の文字と絵が自分に付ける（``SduiPressPiece``）。
+            case .pieces: content
+            }
         }
     }
 
@@ -142,12 +159,17 @@ func sduiLongPressFeedback() {
 /// 内側に掛けた操作は消えるため。
 struct SduiTapAccessibilityAction: ViewModifier {
     let plan: SduiPressPlan
+    let reading: SduiPressReading
     let tap: () -> Void
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if plan.framePressable {
+        if plan.framePressable, reading == .pieces {
+            // 枠に掛けると、中の button などの操作まで置き換わる。文字と絵に渡して、そこに掛ける。
+            content.environment(\.sduiPressPiece, SduiPressPieceAction { if plan.tap { tap() } })
+        } else if plan.framePressable {
             content.accessibilityAction { if plan.tap { tap() } }
+                .environment(\.sduiPressPiece, nil)
         } else {
             content
         }

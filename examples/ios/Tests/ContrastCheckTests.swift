@@ -82,6 +82,20 @@ final class ContrastCheckTests: XCTestCase {
         XCTAssertEqual(check([text("幕の下", white), panel], plain), [])
     }
 
+    /// 写真の上かは、見えている所の真ん中で決める（低いカードの上へはみ出した文字も、見える所は写真の上）。
+    func testTextOverAnImageIsJudgedByItsVisiblePart() {
+        let card = CGRect(x: 0, y: 0, width: 40, height: 10)
+        let deck = ContrastCheck.Node(location: "body", type: "swipeCards", bounds: card)
+        let image = ContrastCheck.Node(location: "body.template.children.0", type: "image", bounds: card)
+        let note = ContrastCheck.Node(
+            location: "body.template.children.1", type: "text", bounds: CGRect(x: 0, y: -15, width: 40, height: 20), text: "写真の上",
+            color: ContrastCheck.Ink(rgb: white)
+        )
+        XCTAssertEqual(check([deck, image, note], pixels(white)), [])
+        // 写真が無ければ、見えている所を見る。
+        XCTAssertEqual(check([deck, note], pixels(white)).count, 1)
+    }
+
     /// スクロールする部品の外へ出た所は見ない（先祖の scroll の枠で切る）。境界は ``ContrastCheck/minAreaPixels``。
     func testClippedByScrollingAncestor() {
         let scroll = ContrastCheck.Node(location: "body", type: "scroll", bounds: CGRect(x: 0, y: 0, width: 40, height: 20))

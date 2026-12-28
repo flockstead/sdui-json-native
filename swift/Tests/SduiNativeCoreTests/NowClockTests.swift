@@ -1,11 +1,10 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/screen/now.json`。Kotlin 側（`NowClockTest`）と同じ表・同じ判定。
 final class NowClockTests: XCTestCase {
     private func table() throws -> JsonValue {
-        let file = try XCTUnwrap(Samples.files("screen").first { $0.lastPathComponent == "now.json" }, "now.json is missing")
-        return try Samples.load(file)
+        return try Samples.table("screen/now.json")
     }
 
     func testReads() throws {

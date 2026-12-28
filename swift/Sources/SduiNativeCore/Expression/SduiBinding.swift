@@ -5,7 +5,7 @@ import Foundation
 /// - 文字列全体が 1 つの `${}` なら、式の値の型をそのまま保つ（`"${state.quantity}"` は数値）。
 /// - 文字や複数の `${}` と混ざっていれば文字列。`null` は空文字、数値は最短表現で埋め込む。
 /// - `$${` は `${` という文字そのもの（エスケープ）。
-public struct SduiTemplate: Sendable, Hashable {
+@_spi(Renderer) public struct SduiTemplate: Sendable, Hashable {
     enum Part: Sendable, Hashable {
         case text(String)
         case expression(SduiExpression?)
@@ -265,7 +265,7 @@ final class SduiTemplateMemo: @unchecked Sendable {
 }
 
 /// `${}` を含みうる JSON の値を、あらかじめ構文解析しておいたもの。描画のたびに文字列を解析し直さないために使います。
-public indirect enum SduiBinding: Sendable, Hashable {
+@_spi(Renderer) public indirect enum SduiBinding: Sendable, Hashable {
     case constant(JsonValue)
     case template(SduiTemplate, location: String)
     case array([SduiBinding])

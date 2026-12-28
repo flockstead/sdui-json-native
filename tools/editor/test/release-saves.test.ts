@@ -51,3 +51,9 @@ test("見本の画面・束に見つけるものは無い", () => {
   const hits = files.flatMap((file) => found(JSON.parse(readFileSync(file, "utf8"))).map((path) => `${file}${path}`));
   assert.deepEqual(hits, []);
 });
+
+test("value で値を映す入力には、bind でなく表示が変わらないことを伝える", () => {
+  const issue = (props: object) => checkSaves({ version: 1, body: { type: "toggle", props, onChange: save } } as unknown as Json)[0]?.message ?? "";
+  assert.match(issue({ value: "${data.a.value}" }), /2 回目の操作は捨てられ/);
+  assert.match(issue({ bind: "on", value: "${data.a.value}" }), /bind は変わるのに/);
+});

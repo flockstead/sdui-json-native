@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// 画面ドキュメントの `navigation`（仕様 1.4 節）を、iOS の標準のナビゲーションバーに出す。
@@ -9,7 +9,8 @@ import SwiftUI
 /// `SduiNavigationBarState` で外に渡す（両方とも、評価した `SduiNavigationBar` を描く）。
 ///
 /// - iOS だけ（macOS などでは何も付けない）。
-/// - `navigation` の無い画面には何も付けない（アプリが付けたタイトル・ボタンはそのまま）。
+/// - `navigation` の無い画面にはタイトルもボタンも付けない（アプリが付けたものはそのまま）。標準のホストの画面
+///   （``SduiNavigationHost``・``SduiTabHost``）では、バーの場所だけをいつも空ける（``KeepsBarSpace``）。
 /// - `navigation` のある画面はタイトルを持つ（`title` が無いときは空のタイトル。式の値でタイトルの有無が変わっても、
 ///   画面の中身を作り直さないように同じ形で付ける）。
 /// - `barStyle` はバーの背景の出し方（`standard` はいつも出す・`transparent` はいつも透かす・`scrollEdge` は中のスクロールが
@@ -32,6 +33,8 @@ struct SduiNavigationBarModifier: ViewModifier {
     @Environment(\.sduiNavigationBarContentColors) private var colors
     @Environment(\.sduiImageProvider) private var imageProvider
     @Environment(\.sduiNavigationClose) private var close
+    @Environment(\.sduiNavigationLeave) private var leave
+    @Environment(\.sduiNestedScreen) private var nested
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -61,6 +64,8 @@ struct SduiNavigationBarModifier: ViewModifier {
                 .environment(\.sduiExtendsBackgroundToTop, bar.paintsStatusBarBand)
                 .navigationTitle(Text(verbatim: bar.title ?? ""))
                 .modifier(HiddenParts(bar: bar.bar == .hidden, back: bar.back == .hidden))
+                .modifier(LeaveConfirmation(writes: bar.writesConfirmLeave, confirm: bar.confirmLeave, hidesBack: bar.back == .hidden, leave: leave))
+                .modifier(SduiSwipeBack(enabled: leave?.back != nil && bar.bar == .hidden && bar.back != .hidden && bar.confirmLeave == nil))
                 .modifier(BarBackground(style: bar.barStyle, largeTitle: bar.titleDisplay == .large))
                 .modifier(TitleDisplay(display: bar.titleDisplay))
                 .modifier(SearchField(search: bar.bar == .hidden ? nil : bar.search, actions: search))
@@ -71,6 +76,8 @@ struct SduiNavigationBarModifier: ViewModifier {
                     // 左のボタンは、OS の戻るボタンの後ろに並べる（SwiftUI は戻るボタンを残して並べる）。閉じるボタン（×）は、ホストの
                     // `toolbar` との並び順を SwiftUI が決めていないので、左のボタンのある画面ではここで先頭に描く（``SduiNavigationPage``）。
                     ToolbarItemGroup(placement: .topBarLeading) {
+                        // 離れる前に確かめる間は、OS の戻るボタンの代わりに描く（``LeaveConfirmation``）。
+                        if let back = leave?.back, bar.back != .hidden, bar.confirmLeave != nil { SduiBackButton(action: back) }
                         if let close, bar.back != .hidden, !bar.leadingItems.isEmpty { SduiCloseButton(action: close) }
                         ForEach(bar.leadingItems, id: \.id) { button($0) }
                     }
@@ -80,7 +87,8 @@ struct SduiNavigationBarModifier: ViewModifier {
                 }
         } else {
             // navigation の無い画面・入れ子の画面は、ルートの背景を広げない（スクロールの切り方は外の画面のものを受け継ぐ）。
-            content.environment(\.sduiExtendsBackgroundToTop, false)
+            content.environment(\.sduiExtendsBackgroundToTop, false).modifier(KeepsBarSpace())
+                .onAppear { if !nested { leave?.report(nil) } }
         }
     }
 
@@ -382,6 +390,27 @@ struct SduiTitleImage: View {
     }
 }
 
+/// `navigation` の無い画面のバーの場所を、いつも空ける（仕様 1.4 節）。
+///
+/// 何も掛けないと、SwiftUI は最初の画面の空のバーの場所を詰め、積んだ画面（戻るボタンがある）から戻った後は空けたままにすることが
+/// あり、中身が下へずれる。Android のホストと同じく、題が無くても空ける。掛けるのは標準のホストの画面だけ（アプリが自分の
+/// `NavigationStack` に置いた画面のバーは、アプリが決める）。入れ子の画面では何もしない。アプリが `SduiView` の外で
+/// `toolbar(.hidden, for: .navigationBar)` を掛けた画面は、外の指定が勝って隠れる。
+private struct KeepsBarSpace: ViewModifier {
+    @Environment(\.sduiNavigationPage) private var page
+    @Environment(\.sduiNestedScreen) private var nested
+
+    // 標準のホストの画面か・入れ子かは、画面を出している間に変わらないので、条件で付けても中身は作り直さない。
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if page != nil, !nested {
+            content.toolbar(.visible, for: .navigationBar)
+        } else {
+            content
+        }
+    }
+}
+
 /// タイトルの出し方（仕様 1.4 節の `titleDisplay`）。`titleDisplay` は式を書けず、ドキュメントの中で変わらないので、
 /// 条件で付けても中身は作り直さない。
 private struct TitleDisplay: ViewModifier {
@@ -392,6 +421,39 @@ private struct TitleDisplay: ViewModifier {
         switch display {
         case .inline: content.navigationBarTitleDisplayMode(.inline)
         case .large: content.navigationBarTitleDisplayMode(.large)
+        }
+    }
+}
+
+/// 離れる前の確認（仕様 1.4 節の `confirmLeave`）をホストに伝え、要る間は OS の戻るボタンを隠す。
+///
+/// OS の戻るボタンと端から払う戻るは、SwiftUI が確かめる前に閉じてしまう。戻るボタンを隠すと端から払う戻るも止まるので、確認の要る
+/// 間だけ隠し、同じ所に自前の戻るボタンを描く。書いてあるかはドキュメントの中で変わらないので、条件で付けても中身は作り直さない。
+/// 標準のホストの外（アプリが自分の `NavigationStack` に置いた画面）では何もしない。
+private struct LeaveConfirmation: ViewModifier {
+    let writes: Bool
+    let confirm: SduiNavigationBar.ConfirmLeave?
+    let hidesBack: Bool
+    let leave: SduiLeaveLink?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let leave {
+            // 書いていない画面も「無い」を伝える（同じ項目の中で、書いた画面から替わったときに前の確認を残さない）。
+            hiding(content)
+                .onAppear { leave.report(confirm) }
+                .onChange(of: confirm) { leave.report($0) }
+        } else {
+            content
+        }
+    }
+
+    @ViewBuilder
+    private func hiding(_ content: Content) -> some View {
+        if writes {
+            content.navigationBarBackButtonHidden(hidesBack || (confirm != nil && leave?.back != nil))
+        } else {
+            content
         }
     }
 }

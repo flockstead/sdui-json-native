@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Json, JsonObject } from "../src/json.ts";
-import { componentName, componentNames, expandForPreview, makeComponent, MAX_COMPONENT_DEPTH, readsCallerLocals, setComponentArgs, uniqueComponentName } from "../src/components.ts";
+import { expandForPreview, layoutShape, makeComponent, MAX_COMPONENT_DEPTH, setComponentArgs, uniqueComponentName } from "../src/components.ts";
+import { componentName } from "../src/component-type.ts";
 import { callerLocals, rewriteTemplate, type CallerLocal } from "../src/caller-locals.ts";
 import { resolve } from "../src/sample.ts";
-import { createValidator } from "../src/validate.ts";
-import type { Path } from "../src/tree.ts";
+import { partsText, SAMPLE_ITEM, sampleParts } from "../src/sample-data.ts";
+import { dependsOnPendingData } from "../src/pending-visible.ts";
 import { componentView, writeBackComponent } from "../src/component-edit.ts";
 import { outerArgReads } from "../src/caller-locals.ts";
+import { at } from "./node-paths.ts";
+import { validate } from "./schema.ts";
 
-const validate = createValidator(JSON.parse(readFileSync(new URL("../../../schema/sdui.schema.json", import.meta.url), "utf8")) as Json);
-const at = (...indices: number[]): Path => indices.map((index) => ({ slot: "children", index }));
 const t = (text: string): JsonObject => ({ type: "text", props: { text } });
 
 test("名前は @component/ の後ろ（空・絵文字・結合文字もそのまま）", () => {
@@ -73,7 +73,6 @@ test("名前を重ならないようにする", () => {
   assert.equal(uniqueComponentName(document, "row"), "row3");
   assert.equal(uniqueComponentName(document, "card"), "card");
   assert.equal(uniqueComponentName(document, ""), "component");
-  assert.deepEqual(componentNames({ components: { "😀": {}, "\uFFFD": {}, b: {}, a: {} } }), ["a", "b", "😀", "\uFFFD"]);
 });
 
 test("引数を書く: 宣言に無いキーは書かない、空なら args を消す", () => {
@@ -102,11 +101,11 @@ test("引数を書く: 部品の束の部品でも書け、使う所に前から
 });
 
 test("使う側の item・index を読むかを見る", () => {
-  assert.equal(readsCallerLocals(t("${item.name}")), true);
-  assert.equal(readsCallerLocals(t("${ index + 1 }")), true);
-  assert.equal(readsCallerLocals(t("${state.item}")), false);
-  assert.equal(readsCallerLocals(t("${args.items}")), false);
-  assert.equal(readsCallerLocals(t("item")), false);
+  assert.equal(callerLocals(t("${item.name}")).length, 1);
+  assert.equal(callerLocals(t("${ index + 1 }")).length, 1);
+  assert.equal(callerLocals(t("${state.item}")).length, 0);
+  assert.equal(callerLocals(t("${args.items}")).length, 0);
+  assert.equal(callerLocals(t("item")).length, 0);
 });
 
 test("式の item・index だけを args に書き換える（メンバー名・文字列・ほかの名前・$${ は除く）", () => {
@@ -255,4 +254,33 @@ test("外の args の読み取り: 文字列リテラル・メンバー名・関
   assert.deepEqual(outerArgReads(t("${args.title} と ${args . note}、${'args.x'}・${state.args.y}・${args(1)}")), ["title", "note"]);
   assert.deepEqual(outerArgReads({ type: "list", props: { items: "${state.rows}" }, template: t("${args.が}${args.price}") }), null);
   assert.deepEqual(outerArgReads({ type: "list", props: { items: "${state.rows}" }, template: t("${args.price} $${args}") }), ["price"]);
+});
+
+test("一覧の 1 件をコンポーネントにしても、まだ無い値の目印と出し分けは、一覧に直に書いたときと同じ", () => {
+  const scope = { item: null, index: 0, [SAMPLE_ITEM]: true };
+  const inside = (args: JsonObject) => {
+    const table: JsonObject = { row: { args: Object.fromEntries(Object.keys(args).map((key) => [key, null])), body: t("a") } };
+    return expandForPreview(table, { type: "@component/row", args }, scope, [])?.scope ?? {};
+  };
+  const text = (value: string, args: JsonObject): string => partsText(sampleParts(value, inside(args)));
+  assert.equal(text("${args.item.price}円", { item: "${item}" }), "‹price›円");
+  assert.equal(text("${args.product.price}", { product: "${item}" }), "‹price›");
+  assert.equal(text("${args.item.sale ? args.item.price : ''}", { item: "${item}" }), "‹price›");
+  assert.equal(text("${args.price}", { price: "${item.price ?? '未定'}" }), "‹price›");
+  assert.equal(text("${args.title}", { title: "が❤️" }), "が❤️");
+  assert.equal(text("'args.item.price' ${args.n}", { item: "${item}", n: 3 }), "'args.item.price' 3");
+  // 出し分けは、1 件を丸ごと受け取ったときだけ「分からない」とみなす。
+  assert.equal(dependsOnPendingData("${args.item.soldOut}", inside({ item: "${item}" })), true);
+  assert.equal(dependsOnPendingData("${args.product.soldOut}", inside({ product: "${item}" })), false);
+  // 値の入った 1 件なら、その値のまま。
+  const real = expandForPreview({ row: { args: { item: null }, body: t("a") } }, { type: "@component/row", args: { item: "${item}" } }, { item: { price: 100 }, index: 0 }, []);
+  assert.equal(partsText(sampleParts("${args.item.price}", real?.scope ?? {})), "100");
+});
+
+test("読み込んだ後の中身がコンポーネントでも、枠を持たない async の大きさは中身で決まる", () => {
+  const library: JsonObject = { page: { body: { type: "column", props: { height: "fill" }, children: [] } } };
+  const shape = layoutShape({ type: "async", source: "a", content: { type: "@component/page" } }, {}, library, {}) as JsonObject;
+  assert.deepEqual(shape.content, { type: "column", props: { height: "fill" }, children: [] });
+  const plain: JsonObject = { type: "async", source: "a", content: t("a") };
+  assert.deepEqual(layoutShape(plain, {}, library, {}), plain);
 });

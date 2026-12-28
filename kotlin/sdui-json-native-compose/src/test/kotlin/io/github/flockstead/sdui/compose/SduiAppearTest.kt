@@ -3,6 +3,7 @@ package io.github.flockstead.sdui.compose
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -11,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import io.github.flockstead.sdui.core.JsonValue
@@ -59,6 +61,26 @@ class SduiAppearTest {
         rule.waitUntil(2_000) { "inside" in model.appeared }
         rule.waitForIdle()
         assertFalse("below" in model.appeared)
+    }
+
+    /** 傾けた枠の中でも、見えたら始める（囲む四角で測る。左上の点と元の大きさで測ると、窓の外とみなして消えたままになる）。 */
+    @Test
+    fun aNodeInsideATurnedParentIsMarked() {
+        lateinit var model: SduiScreenModel
+        val turns = listOf(90f, 180f, -90f)
+        rule.setContent {
+            val scope = rememberCoroutineScope()
+            model = remember { SduiScreenModel(document, JsonValue.Object(emptyMap()), scope) }
+            // 描く木の根を画面の大きさにする（根の外は切り取られて見えないため）。
+            Box(Modifier.fillMaxSize()) {
+                for (degrees in turns) {
+                    Box(Modifier.offset(x = 100.dp, y = 100.dp).rotate(degrees).size(100.dp, 20.dp)) {
+                        Box(Modifier.size(100.dp, 20.dp).then(sduiAppear(document.body.appear, "$degrees", model)))
+                    }
+                }
+            }
+        }
+        rule.waitUntil(2_000) { turns.all { "$it" in model.appeared } }
     }
 
     /** スクロールに切り取られて見えない間は、窓の中でも覚えない（タブのバーの裏にいる間に動き始めない）。 */

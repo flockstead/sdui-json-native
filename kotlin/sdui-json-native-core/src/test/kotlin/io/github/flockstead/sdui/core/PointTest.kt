@@ -11,8 +11,7 @@ import kotlin.test.fail
 class PointTest {
     @Test
     fun pointTable() {
-        val file = Samples.files("points").firstOrNull { it.name == "points.json" } ?: fail("points.json is missing")
-        val cases = Samples.load(file)["cases"]?.arrayValue ?: fail("cases are missing")
+        val cases = Samples.rows("points/points.json")
         assertEquals(18, cases.size)
         for (c in cases) {
             val name = c["name"]?.stringValue

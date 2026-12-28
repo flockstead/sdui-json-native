@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 取り消しを握りつぶして `notHandled` を返すアプリの処理。取り消しのテストに使う。
 struct SwallowingHandler: SduiActionHandler {

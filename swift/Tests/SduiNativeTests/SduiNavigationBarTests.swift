@@ -1,8 +1,9 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import Foundation
 import SwiftUI
 import XCTest
-@testable import SduiNative
+@_spi(Renderer) @testable import SduiNative
 
 /// 画面の `navigation`（仕様 1.4 節）のバーのボタンを、画面のモデルで実行すること。
 /// 評価の結果は共有の表（`schema/samples/navigation/`）で確かめるので、ここではつなぎ方を見る（Kotlin の `SduiNavigationBarStateTest`）。
@@ -81,17 +82,6 @@ final class SduiNavigationBarTests: XCTestCase {
         let restored = try SduiDocument.parse(json)
         XCTAssertNotNil(ImageRenderer(content: NavigationStack { SduiView(document: document) }.frame(width: 100, height: 100)).cgImage)
         XCTAssertNotNil(ImageRenderer(content: SduiView(document: restored, restorationID: "nav").frame(width: 100, height: 100)).cgImage)
-    }
-
-    private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(2)
-        while !condition() {
-            if ContinuousClock.now > deadline {
-                XCTFail("timed out")
-                return
-            }
-            try await Task.sleep(for: .milliseconds(10))
-        }
     }
 }
 #endif

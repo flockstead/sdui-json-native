@@ -1535,6 +1535,102 @@
                         ]
                       }
                     ]
+                  },
+                  {
+                    "type": "row",
+                    "props": {
+                      "width": "fill"
+                    },
+                    "children": [
+                      {
+                        "type": "column",
+                        "props": {
+                          "spacing": 4,
+                          "alignment": "center",
+                          "width": "fill"
+                        },
+                        "children": [
+                          {
+                            "type": "icon",
+                            "props": {
+                              "name": "circle",
+                              "size": 24,
+                              "color": "@color/text"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "circle",
+                              "fontSize": 10,
+                              "color": "@color/textSecondary",
+                              "maxLines": 1
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "column",
+                        "props": {
+                          "spacing": 4,
+                          "alignment": "center",
+                          "width": "fill"
+                        },
+                        "children": [
+                          {
+                            "type": "icon",
+                            "props": {
+                              "name": "radioSelected",
+                              "size": 24,
+                              "color": "@color/text"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "radioSelected",
+                              "fontSize": 10,
+                              "color": "@color/textSecondary",
+                              "maxLines": 1
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "column",
+                        "props": {
+                          "spacing": 4,
+                          "alignment": "center",
+                          "width": "fill"
+                        },
+                        "children": [
+                          {
+                            "type": "icon",
+                            "props": {
+                              "name": "circle.fill",
+                              "size": 24,
+                              "color": "@color/text"
+                            }
+                          },
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "circle.fill",
+                              "fontSize": 10,
+                              "color": "@color/textSecondary",
+                              "maxLines": 1
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "column",
+                        "props": {
+                          "width": "fill"
+                        },
+                        "children": []
+                      }
+                    ]
                   }
                 ]
               },

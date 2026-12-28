@@ -3,58 +3,64 @@
 // 枠の木の変換（tools/editor/src/layout-convert.ts）と警告をそのまま使う。出力は手で書いた JSON と同じ形。
 // 書き出せないもの（動画・iframe・フォーム・CSS の動きなど）は黙って落とさず、警告に出す。React にも DOM にも触れない。
 
-import { shadowOf } from "./html-shadow.ts";
 import { convert, literal, type ConvertWarning } from "./layout-convert.ts";
 import type { FigmaNode, FigmaSizing } from "./layout-tree.ts";
 import type { JsonObject } from "./json.ts";
-import { backgroundPhoto, colorBox, photoBox } from "./html-background.ts";
-import { fail } from "./result.ts";
-import { background, border, clipsText, cssGap, grows, hasBox, innerHeight, innerWidth, opacityOf, parseColor, paints, parseGradient, present, px, textAlign } from "./html-style.ts";
+import { colorBox, photoBox } from "./html-background.ts";
+import { hasBox, innerHeight, innerWidth, lineOf, opacityOf, parseColor, paints, present, px, textAlign } from "./html-style.ts";
 import { iconBox } from "./html-pseudo-icon.ts";
 import { CJK, CJK_ITALIC, CONTENT_TYPES, DATA_IMAGE, DATA_LIMIT, FIGMA_ONLY, KEYBOARDS, NOT_TEXT, OPENABLE, SVG, svgDataUrl, UNSUPPORTED } from "./html-tables.ts";
 import { countdown, replaceText } from "./html-countdown.ts";
 import { findSlides, findStrip, findTicker, fixStripItems, isDots, toMarquee, toPager, withoutLoopClones } from "./html-carousel.ts";
-import { gridAlign, hugsInGrid, isGrid, overflowingGrid, packedGrid, packedInset } from "./html-grid.ts";
-import { alignedColumns, bottomBarInset, bounds, clips, columnsOf, crossAlign, drawnExtent, extent, fixColumns, GAP_TOLERANCE, gapFrame, gapOf, gridCells, hugsText, naturalWidths, snugTextNode, inlineAlign, invisible, justified, mainAlign, outside, settleFills, sortBy, splitRows, isRelativeUrl, verticalGaps, wrapLineAlign, type RowLayout, rotated } from "./html-geometry.ts";
+import { isGrid, overflowingGrid } from "./html-grid.ts";
+import { bottomBarInset, bounds, clips, drawnExtent, extent, gapOf, invisible, outside, splitRows, rotated } from "./html-geometry.ts";
+import { drawnInOneLine, drawnLines, hugsText, mixedSizes, naturalWidths, snugTextNode, rowsOf } from "./html-text-fit.ts";
+import { isRelativeUrl } from "./html-url.ts";
 
 export { parseColor, px } from "./html-style.ts";
-export { alignedColumns, bottomBarInset, crossAlign, gapOf, splitRows } from "./html-geometry.ts";
 export { svgDataUrl } from "./html-tables.ts";
 export { mergeWarnings, SNAPSHOT_STYLES, type HtmlImportResult, type HtmlImportWarning, type SnapshotBox, type SnapshotRun, type SnapshotStyle } from "./html-snapshot-types.ts";
-import { toWrapRow, wrapsAsRow, wrapsRows } from "./html-wrap.ts";
+import { wrapsRows } from "./html-wrap.ts";
 import { padIntoScroll } from "./html-scroll-pad.ts";
-import { edgeLinesOf, ruleLine, wrapWithEdgeLines } from "./html-edges.ts";
-import { fitsOneLine, flexTextAlign, heldByMin, placesText } from "./html-min-size.ts";
-import { fitsContent } from "./html-fit-content.ts";
+import { ruleLine, wrapWithEdgeLines } from "./html-edges.ts";
+import { evenInline, fitsOneLine, flexTextAlign, heldByMin, packedLeft, padToHeight, placesText, textMinHeight } from "./html-min-size.ts";
 import { hoistAbsolutes } from "./html-hoist.ts";
 import { startAtVisibleSlide } from "./html-slide-start.ts";
 import { dropFadedSlides } from "./html-fade.ts";
 import { cancelShifts } from "./html-cancel-shift.ts";
 import { nameImage, nameLink } from "./html-a11y.ts";
 import { applyScales } from "./html-scale.ts";
+import { undoOverlapScales } from "./html-unscale.ts";
 import { stackOverlapRows } from "./html-overlap-row.ts";
 import { flattenSolidLayers } from "./html-solid-layers.ts";
 import { flowAbsoluteRows } from "./html-absolute-row.ts";
 import { overlayPaddedContent } from "./html-pad-ratio.ts";
 import { untabStrips } from "./html-tab-strip.ts";
 import { stackGridCells } from "./html-grid-stack.ts";
-import { growZeroBoxes } from "./html-zero-box.ts";
+import { settleRow } from "./html-snug-row.ts";
+import { sizeSideLines, splitSideLines } from "./html-side-lines.ts";
+import { turnIcons } from "./html-turn.ts";
+import { growIconBoxes, growInlineBoxes, growZeroBoxes } from "./html-zero-box.ts";
 import { iconGlyph, toIcon } from "./html-icons.ts";
 import { unsupportedOf } from "./html-unsupported.ts";
 import { checkboxNode, labelCheckboxes, shownCheckbox } from "./html-checkbox.ts";
 import { spansOf } from "./html-spans.ts";
-import { FIT_SCALE, fitProps } from "./html-fit.ts";
-import { becomeField, fieldFrame, fieldLook } from "./html-field.ts";
+import { brokenByHand, FIT_SCALE, fitProps } from "./html-fit.ts";
+import { becomeField, fieldFrame, fieldLook, fieldName } from "./html-field.ts";
 import { fontFamilyOf } from "./html-fonts.ts";
+import { openInlineSpaces } from "./html-inline-space.ts";
 import { hangs, inlineRun, keepRunWidth } from "./html-inline-run.ts";
-import { applyLimits, centerHeld, limitedCross, toLines } from "./html-limits.ts";
+import { lowerChildren } from "./html-lowered.ts";
+import { flowBesideFloats } from "./html-float.ts";
+import { offsetOf, undoNudges } from "./html-nudge.ts";
+import { applyLimits, isRow } from "./html-limits.ts";
 import { shrunkBoxes } from "./html-shrink.ts";
 import { absorbNegativeMargins, marginInsets, readsMargins } from "./html-margins.ts";
-import { type Rect } from "./html-mapper-base.ts";
-import { OverlayMapper } from "./html-overlay-mapper.ts";
-import { insetGutter, insetSides, insetMarginText } from "./html-margin-text.ts";
 import { liftOverhangs } from "./html-overflow-layer.ts";
-import { dropFilledGaps, marginGaps } from "./html-row-margins.ts";
+import { dropFilledGaps } from "./html-row-margins.ts";
+import { padLines, tidy } from "./html-tidy.ts";
+import { propWorks } from "./app-fields.ts";
+import { ArrangeMapper, type Placed } from "./html-arrange-mapper.ts";
 import { mergeWarnings, type HtmlImportResult, type HtmlImportWarning, type SnapshotBox } from "./html-snapshot-types.ts";
 
 
@@ -66,15 +72,42 @@ export function isHtmlFile(file: { name: string; type: string }): boolean {
   return /\.html?$/i.test(file.name) || file.type === "text/html";
 }
 
+/** 読んだ箱の木を、写す前に直す処理（上から順に当てる。何をするかはそれぞれの関数の説明）。 */
+const PREPARE: ReadonlyArray<(root: SnapshotBox) => SnapshotBox> = [
+  openInlineSpaces,
+  undoOverlapScales,
+  undoNudges,
+  flowBesideFloats,
+  turnIcons,
+  growInlineBoxes,
+  growIconBoxes,
+  splitSideLines,
+  labelCheckboxes,
+  applyScales,
+  stackOverlapRows,
+  flattenSolidLayers,
+  untabStrips,
+  overlayPaddedContent,
+  cancelShifts,
+  flowAbsoluteRows,
+  dropFadedSlides,
+  startAtVisibleSlide,
+  stackGridCells,
+  growZeroBoxes,
+  hoistAbsolutes, // absolute の要素は、CSS の包含ブロック（近い position 付きの祖先）に重ねる（html-hoist.ts）
+  liftOverhangs,
+  absorbNegativeMargins, // 負の margin の行と余白の列のように、差し引き 0 のはみ出しを親の中身へ収める（html-margins.ts）
+];
+
 /**
  * 描いた HTML の箱の木を画面ドキュメントにする。`baseUrl` は相対の URL を解く元（無ければ読み取りが残したページの URL）。
  * `fonts` はアプリが登録している書体の名前（CSS の font-family の名前）。並びの先頭がこの名前の文字は fontFamily を `@font/名前` にする。
+ * `library` は届けるアプリの一番古いライブラリの版。その版が読めない書き方（列に並べる row の minColumnWidth・行の高さの lineHeightMode）は、読める形に直す。無ければ新しい書き方のまま。
  */
-export function htmlToDocument(root: SnapshotBox, options: { baseUrl?: string; fonts?: readonly string[] } = {}): HtmlImportResult {
+export function htmlToDocument(root: SnapshotBox, options: { baseUrl?: string; fonts?: readonly string[]; library?: string } = {}): HtmlImportResult {
   const mapper = new Mapper(options.baseUrl ?? root.baseUrl, options.fonts);
-  // absolute の要素は、CSS の包含ブロック（近い position 付きの祖先）に重ねる（html-hoist.ts）。
-  // そのあと、負の margin の行と余白の列のように、差し引き 0 のはみ出しを親の中身へ収める（html-margins.ts）。
-  const figma = mapper.root(absorbNegativeMargins(liftOverhangs(hoistAbsolutes(growZeroBoxes(stackGridCells(startAtVisibleSlide(dropFadedSlides(flowAbsoluteRows(cancelShifts(overlayPaddedContent(untabStrips(flattenSolidLayers(stackOverlapRows(applyScales(labelCheckboxes(root))))))))))))))));
+  mapper.limits.columns = propWorks(options.library, "row", "minColumnWidth", 160);
+  const figma = mapper.root(PREPARE.reduce((box, step) => step(box), root));
   dropFilledGaps(figma, mapper.marginGaps); // 隣の子が残りを取るなら margin のすき間は要らない（html-row-margins.ts）
   applyLimits(figma, mapper.limits); // 大きさの上下限・折り返しを、幅が変わっても同じ並びになる形に写す（html-limits.ts）
   for (const { path } of mapper.photos.values()) mapper.warnings.push({ path: path.join(" / "), message: "この要素の背景の画像は取り込めないので飛ばした（画像の部品で書く）" });
@@ -90,15 +123,17 @@ export function htmlToDocument(root: SnapshotBox, options: { baseUrl?: string; f
   // 端末がダークだと、入力欄の文字・プレースホルダーが白い地の上で白っぽくなって読めないので、画面の見た目をライトに決める。
   const navigation: JsonObject = { appearance: "light" };
   // 開閉（details）の状態は画面の state に置く。
-  const document: JsonObject = { version: version ?? 1, navigation, ...(Object.keys(mapper.state).length > 0 ? { state: mapper.state } : {}), body: body ?? null };
+  const shown = tidy(body ?? null);
+  const document: JsonObject = { version: version ?? 1, navigation, ...(Object.keys(mapper.state).length > 0 ? { state: mapper.state } : {}), body: propWorks(options.library, "text", "lineHeightMode", "box") ? shown : padLines(shown) };
   const transitions: HtmlImportWarning[] =
     mapper.transitions === 0 ? [] : [{ path: root.name, message: `CSS の transition は取り込めないので飛ばした（${mapper.transitions} か所。出入りの動きは transition の props で書く）` }];
   return { document, warnings: mergeWarnings([...mapper.warnings, ...converted, ...transitions, ...mapper.relativeWarning(root.name)]) };
 }
 
-class Mapper extends OverlayMapper {
-  /** 横並びの子の margin を書いた空の枠（html-row-margins.ts）。 */
-  readonly marginGaps = new Set<FigmaNode>();
+/** 流れから外して重ねる子（absolute はその枠に、fixed は画面に重ねる）。 */
+type Layered = Placed & { path: string[]; first?: boolean; quiet?: boolean };
+
+class Mapper extends ArrangeMapper {
   root(box: SnapshotBox): FigmaNode {
     this.shrunk = shrunkBoxes(box);
     this.marginsRead = readsMargins(box);
@@ -170,6 +205,7 @@ class Mapper extends OverlayMapper {
       node = ruleLine(box, (color) => paints(color, [], null, "")); // 横線（html-edges.ts）
       this.size(node, box, parent, "FILL");
     } else node = this.container(box, path, parent);
+    if (node !== null) sizeSideLines(node, box, parent); // 縦の線は並びの高さに合わせる（html-side-lines.ts）
     const edges = node === null ? undefined : this.edges.get(node);
     if (node !== null && edges !== undefined) {
       // 上・下の辺だけの線は、枠を包んで上下に divider を置く（html-edges.ts）。
@@ -184,6 +220,11 @@ class Mapper extends OverlayMapper {
       node = wrapWithEdgeLines(node, edges, (color) => paints(color, path, this, "線"));
     }
     if (node !== null) this.sources.set(node, box);
+    // relative で動かした分は、並びを変えない offset で書く（html-nudge.ts）。
+    const offset = box.nudge === undefined ? undefined : offsetOf(box.nudge);
+    // 回した分（html-snapshot-tilt.ts）も、並びを変えない rotation で書く。順は CSS と同じで、offset で動かした後の枠の真ん中で回す。
+    const moved: JsonObject = { ...(offset === undefined ? {} : { offset }), ...(box.rotation === undefined ? {} : { rotation: box.rotation }) };
+    if (node !== null && Object.keys(moved).length > 0) this.later(node, (out) => (out.props = { ...(out.props as JsonObject | undefined), ...moved }));
     if (node !== null && box.href !== undefined && box.kind !== "#text") {
       const href = this.resolve(box.href, "links");
       if (OPENABLE.test(href)) this.later(node, (out) => nameLink(Object.assign(out, { onTap: { type: "openURL", url: literal(href) } }), box.label));
@@ -241,6 +282,9 @@ class Mapper extends OverlayMapper {
       fills: [],
     };
     if (box.textWidth !== undefined && box.textWidth > 0) naturalWidths.set(text, box.textWidth);
+    const rows = rowsOf(box);
+    if (rows !== undefined) drawnLines.set(text, rows);
+    if (box.runs?.some((run) => run.fontSize !== undefined && run.fontSize !== style["font-size"])) mixedSizes.add(text);
     // 文字の塗りは -webkit-text-fill-color が color より優先。透明な文字は、切り抜いた背景（自分か祖先）の色で塗る。
     const own = this.clipFillOf(box, path);
     const ink = style["-webkit-text-fill-color"] ?? style.color;
@@ -257,7 +301,10 @@ class Mapper extends OverlayMapper {
       if (CJK.test(box.text ?? "")) this.warn(path, CJK_ITALIC);
     }
     const lineHeight = px(style["line-height"]);
-    if (lineHeight !== undefined && lineHeight > 0 && lineHeight <= 1000) extra.lineHeight = lineHeight;
+    if (lineHeight !== undefined && lineHeight > 0 && lineHeight <= 1000) {
+      extra.lineHeight = lineHeight;
+      extra.lineHeightMode = "box"; // CSS の line-height は、1 行だけの文字の高さも決める
+    }
     const font = fontFamilyOf(style["font-family"], this.fonts, this.registered);
     if (font.named !== undefined && this.registered.has(font.named)) extra.fontFamily = `@font/${font.named}`;
     else if (font.family !== undefined) extra.fontFamily = font.family;
@@ -271,6 +318,8 @@ class Mapper extends OverlayMapper {
         if (spans.links) this.later(text, (out) => (out.onLink = { type: "openURL", url: "${link}" }));
       }
     }
+    const least = hasBox(style) ? undefined : textMinHeight(box, parent);
+    if (least !== undefined) extra.minHeight = least;
     if (Object.keys(extra).length > 0) this.addTextProps(text, extra);
     const clamp = Number.parseInt(style["-webkit-line-clamp"] ?? "", 10);
     if (Number.isInteger(clamp) && clamp > 0) text.maxLines = clamp;
@@ -289,6 +338,7 @@ class Mapper extends OverlayMapper {
       frame.layoutMode = "VERTICAL";
       // flex の箱は中の文字を justify-content・align-items で置く（先頭に置くときは text-align に任せる）。
       const place = flexTextAlign(style);
+      if (packedLeft(box)) text.textAlignHorizontal = "LEFT";
       frame.counterAxisAlignItems = place !== undefined && place.x !== "MIN" ? place.x : text.textAlignHorizontal === "CENTER" ? "CENTER" : text.textAlignHorizontal === "RIGHT" ? "MAX" : "MIN";
       text.layoutSizingHorizontal = "HUG";
       text.layoutSizingVertical = "HUG";
@@ -316,7 +366,7 @@ class Mapper extends OverlayMapper {
       // 何行にも折れて描いた余白付きの文字（max-width で幅を絞った帯の文・段落）も、裸の文字と同じく描いた幅に決める。
       // 中身なりにすると、真ん中に寄せる列の中で窓の幅まで伸び、ブラウザと違う所で折れる。
       // 描いた高さが何行分でも、中身の幅の 1.5 倍に収まる見込みの短い文字（高さを決めたボタン）は除く（決めた幅で字幅の広い書体だと折れる）。
-      if (frame.layoutSizingHorizontal === "HUG" && text.maxLines !== 1 && innerHeight(box) >= lineOf(style) * 1.5 && !fitsOneLine(text.characters ?? "", style, innerWidth(box) * 1.5)) {
+      if (frame.layoutSizingHorizontal === "HUG" && text.maxLines !== 1 && innerHeight(box) >= lineOf(style) * 1.5 && !fitsOneLine(text.characters ?? "", style, innerWidth(box) * 1.5) && !drawnInOneLine(text)) {
         frame.layoutSizingHorizontal = "FIXED";
         frame.width = box.width;
         text.layoutSizingHorizontal = "FILL";
@@ -327,7 +377,8 @@ class Mapper extends OverlayMapper {
         if (place !== undefined) frame.primaryAxisAlignItems = place.y;
       }
       const photo = this.photoLayers(frame, box, path, parent, false);
-      if (Array.isArray(photo)) this.overlay(frame, box, photo, { height: box.height });
+      if (Array.isArray(photo)) this.overlayOn(frame, box, photo);
+      else padToHeight(frame, text, box); // 高さを決めたボタン・帯（html-min-size.ts）
       if (ellipsis && frame.layoutSizingHorizontal !== "FILL") {
         frame.layoutSizingHorizontal = "FIXED";
         text.layoutSizingHorizontal = "FILL";
@@ -338,9 +389,13 @@ class Mapper extends OverlayMapper {
     if (opacity !== undefined) text.opacity = opacity;
     this.size(text, box, parent, "HUG");
     if (ellipsis && text.layoutSizingHorizontal === "HUG") text.layoutSizingHorizontal = "FIXED";
+    // 横並びの中で、字よりずっと広く決めた幅の真ん中・右に置いた文字（幅を決めたタブ）は、中身なりにすると左へ寄るので描いた幅に決める。
+    if (text.layoutSizingHorizontal === "HUG" && text.textAlignHorizontal !== undefined && text.textAlignHorizontal !== "LEFT" && box.textWidth !== undefined && innerWidth(box) > box.textWidth * 1.1 + 8 && isRow(parent)) text.layoutSizingHorizontal = "FIXED";
+    if (text.layoutSizingHorizontal === "HUG" && box.written?.width === "fixed" && box.textWidth !== undefined && innerWidth(box) > box.textWidth + 2 && isRow(parent)) text.layoutSizingHorizontal = "FIXED"; // 幅を決めた日付・項目名（width: 90px）
+    if (text.layoutSizingHorizontal === "HUG" && evenInline(box, parent)) text.layoutSizingHorizontal = "FIXED"; // 同じ幅に決めて並べたタブ（html-min-size.ts）
     // 親より狭く何行にも折れて描いた文字（max-width・左右の margin で幅を絞った段落）は、描いた幅に決める。中身なりにすると、
-    // 中身なりの列では 1 行に伸び（「You pick the amount…」が 388 幅の 1 行に）、中身なりの層の中では幅が決まらず細く折れる。
-    if (text.layoutSizingHorizontal === "HUG" && box.height >= lineOf(style) * 1.5) text.layoutSizingHorizontal = "FIXED";
+    // 中身なりの列では 1 行に伸び（「You pick the amount…」が 388 幅の 1 行に）、中身なりの層の中では幅が決まらず細く折れる。br でだけ改行した文字は伸びないので除く。
+    if (text.layoutSizingHorizontal === "HUG" && box.height >= lineOf(style) * 1.5 && (isRow(parent) || !brokenByHand(box))) text.layoutSizingHorizontal = "FIXED";
     return text;
   }
 
@@ -362,7 +417,7 @@ class Mapper extends OverlayMapper {
     // 知らない type・空の type は、ブラウザと同じく文字の欄として読む。
     const keyboard = KEYBOARDS.get(type) ?? "text";
     const bind = this.formBind(field.name, "field");
-    const props: JsonObject = { bind };
+    const props: JsonObject = { bind, ...fieldName(field) };
     if (field.value !== undefined && field.value !== "") {
       // 初めから入っていた文字は、画面の state の初めの値にする（bind は form.<名前>）。
       const form = (this.state.form ??= {}) as JsonObject;
@@ -418,7 +473,7 @@ class Mapper extends OverlayMapper {
       const form = (this.state.form ??= {}) as JsonObject;
       form[bind.slice("form.".length)] = field.value;
     }
-    const props: JsonObject = { bind, options };
+    const props: JsonObject = { bind, options, ...fieldName(field) };
     if (field.disabled !== undefined) props.disabled = true;
     const node = fieldFrame(box, path, this);
     this.round(node, box);
@@ -573,6 +628,13 @@ class Mapper extends OverlayMapper {
     this.size(frame, box, parent, "HUG");
     frame.layoutSizingVertical = "FIXED";
     frame.height = box.height;
+    // ページが枠の左右から離れて描かれていれば（包む枠の margin・余白で、前後のページをのぞかせる形）、その空きを余白に残す。
+    const shown = pages.find((page) => page.x >= box.x - EPSILON && page.x < box.x + box.width / 2);
+    if (shown !== undefined) {
+      const [before, after] = [shown.x - box.x, box.x + box.width - shown.x - shown.width];
+      if (before > EPSILON) frame.paddingLeft = Math.round(before);
+      if (after > EPSILON) frame.paddingRight = Math.round(after);
+    }
     if (dots) this.carousels.add(box);
     const height = Math.max(...pages.map((s) => s.height));
     this.later(frame, (out) => {
@@ -586,6 +648,29 @@ class Mapper extends OverlayMapper {
     const carousel = parent === null ? null : this.moving(box, path, parent);
     if (carousel !== null) return carousel;
     const frame = this.frameOf(box, path);
+    // 開閉の番号は文書の順（外の details が先）にする。
+    const detailsKey = box.details !== undefined && box.children[0]?.tag === "summary" ? `details${++this.detailsCount}` : undefined;
+    if (detailsKey !== undefined) this.state[detailsKey] = box.details === "open";
+    const { kids: read, overlays } = this.children(box, path, parent);
+    const photo = parent === null ? null : this.photoLayers(frame, box, path, parent, read.length === 0 && overlays.length === 0);
+    if (photo !== null && !Array.isArray(photo)) return photo;
+    if (photo !== null) overlays.unshift(...photo);
+    const layers = this.overlayPhoto(read.map((k) => k.node), overlays);
+    if (layers.length > 0) this.overlayOn(frame, box, layers);
+    if (detailsKey !== undefined && read[0]?.box.tag === "summary") this.fold(detailsKey, read[0], read[1], path);
+    // 切り取る枠では、窓に少しでも入る子だけを残す。
+    const cut = parent !== null && this.overflowing(frame, box, read, path) && clips(box);
+    const shown = cut ? read.filter((k) => k.box.x < box.x + box.width - EPSILON && k.box.x + k.box.width > box.x + EPSILON) : read;
+    const kids = this.arrange(frame, box, parent, shown, path);
+    if (kids.length > 0) this.pad(frame, box, kids);
+    settleRow(frame, this.rowLayout(box, parent)); // 横並びの中の、中身に合わせる幅の子の中の「幅いっぱい」を直す（子はもう大きさが決まっている）。
+    if (frame.layoutMode === "HORIZONTAL" && frame.layoutWrap !== "WRAP") lowerChildren(frame, kids, box, (wrapper, own) => this.sources.set(wrapper, own)); // 高さの違う子（html-lowered.ts）
+    if (parent !== null) this.frameSize(frame, box, parent, kids);
+    return frame;
+  }
+
+  /** 枠の子を変換する。流れの子と、流れから外して重ねる子に分ける。画面・切り取る窓の外で見えていない子は飛ばす。 */
+  private children(box: SnapshotBox, path: string[], parent: SnapshotBox | null): { kids: Placed[]; overlays: Layered[] } {
     const outerClip = this.clipFill;
     this.clipFill = this.clipFillOf(box, path) ?? outerClip;
     // 上下を切り取る枠（縦に送るお知らせの帯など）では、上下の窓の外にある子孫は描かれていない。scroll・auto は送れば見えるので切らない。
@@ -598,12 +683,9 @@ class Mapper extends OverlayMapper {
     this.anchoredInClip = ownClipY !== null ? placed : this.clipY !== null && (outerAnchored || placed);
     /** 左右の窓の外へ追い出したので飛ばした文字の数（ボタンの中で text-indent で左へ追い出した読み上げ用の文字など）。 */
     let hiddenX = 0;
-    // 開閉の番号は文書の順（外の details が先）にする。
-    const detailsKey = box.details !== undefined && box.children[0]?.tag === "summary" ? `details${++this.detailsCount}` : undefined;
-    if (detailsKey !== undefined) this.state[detailsKey] = box.details === "open";
-    let kids: Array<{ box: SnapshotBox; node: FigmaNode }> = [];
+    let kids: Placed[] = [];
     /** 流れから外して重ねる子（absolute はこの枠に、fixed は画面に重ねる）。 */
-    const overlays: Array<{ box: SnapshotBox; node: FigmaNode; path: string[]; first?: boolean; quiet?: boolean }> = [];
+    const overlays: Layered[] = [];
     // 輪のように回すカルーセルの写しのスライドは取り込まない（写しを除いた札だけを並べる）。
     const children = withoutLoopClones(box.children);
     if (children.length < box.children.length) this.warn(path, "カルーセルが輪のように回すための写しのスライドは取り込まなかった");
@@ -656,231 +738,69 @@ class Mapper extends OverlayMapper {
     this.anchoredInClip = outerAnchored;
     if (hiddenX > 0) this.warn(path, "枠の左右からはみ出して隠れている文字は取り込まなかった");
     if (ownClipY !== null && ownClipY.hidden > 0) this.warn(path, "枠の上下からはみ出して隠れている子は取り込まなかった（縦に送るお知らせの帯などの動きは取り込めない）");
-    const photo = parent === null ? null : this.photoLayers(frame, box, path, parent, kids.length === 0 && overlays.length === 0);
-    if (photo !== null && !Array.isArray(photo)) return photo;
-    if (photo !== null) overlays.unshift(...photo);
-    if (overlays.length > 0) this.overlay(frame, box, overlays, { height: box.height });
-    if (detailsKey !== undefined && kids[0]?.box.tag === "summary") {
-      // 開閉: 見出しを押すと state の値を反転し、中身は値が真のときだけ出す。
-      const key = detailsKey;
-      const summary = kids[0];
-      if (summary.box.href !== undefined) this.warn([...path, summary.box.name], "開閉の見出しのリンクは、押すと開閉するので開かない");
-      // ブラウザの開閉の印（▶・▼）を、見出しの頭に state で切り替える文字として足す（list-style: none の見出しには足さない）。
-      // list-style-type が none（既定の値として読まない）なら、印は描かれていない。
-      const marker = summary.box.style.display === "list-item" && summary.box.style["list-style-type"] !== undefined ? `\${state.${key} ? '▼' : '▶'} ` : null;
-      this.later(summary.node, (out) => {
-        out.onTap = { type: "setState", path: key, value: `\${!state.${key}}` };
-        if (marker === null) return;
-        const props = out.props as JsonObject | undefined;
-        if (out.type === "text" && props !== undefined && Array.isArray(props.spans)) props.spans = [{ text: marker }, ...props.spans];
-        else if (out.type === "text" && props !== undefined && typeof props.text === "string") props.text = `${marker}${props.text}`;
-        else this.warnings.push({ path: [...path, summary.box.name].join(" / "), message: "開閉の印（▶・▼）は、枠の付いた見出しには足せないので飛ばした" });
-      });
-      const content = kids[1];
-      if (content !== undefined) this.later(content.node, (out) => (out.visible = `\${state.${key}}`));
-    }
-    if (parent !== null && this.overflowing(frame, box, kids, path) && clips(box)) {
-      // 切り取る枠では、窓に少しでも入る子だけを残す。
-      kids = kids.filter((k) => k.box.x < box.x + box.width - EPSILON && k.box.x + k.box.width > box.x + EPSILON);
-    }
-    const flex = box.style.display === "flex" || box.style.display === "inline-flex";
-    const direction = box.style["flex-direction"] ?? "row";
-    // 横並びは描いた順（左から）に並べる。order・row-reverse で、文書の順と見える順が違うことがある（右に置いたサムネイルなど）。
-    // 縦並びは、逆向き（column-reverse）か order のある子がいるときだけ、上から描いた順にする（負の margin で重ねた子の順を変えない）。
-    if (flex && direction.startsWith("row")) kids = sortBy(kids, "x");
-    else if (flex && (direction.endsWith("reverse") || kids.some((k) => (k.box.style.order ?? "0") !== "0"))) kids = sortBy(kids, "y");
-    let rows: Array<Array<{ box: SnapshotBox; node: FigmaNode }>>;
-    if (flex && box.style["flex-wrap"] !== "wrap" && box.style["flex-wrap"] !== "wrap-reverse") {
-      // 折り返さない横並びの子は 1 行に並ぶので、上下に重なる。描いた位置で上下に分かれる子（負の margin・relative で
-      // 動かした見出しなど）は、横に並べると端末で隣の部品の幅を押し縮めるので、描いた位置のとおりに積む。
-      rows = direction.startsWith("row") ? (splitRows(kids).length > 1 ? splitRows(kids) : [kids]) : kids.map((k) => [k]);
-    } else {
-      rows = splitRows(kids);
-    }
-    if (direction.endsWith("reverse") && flex) {
-      this.warn(path, "逆向きの並び（*-reverse）は、見えている順に並べ直した");
-    }
-    if (wrapsAsRow(box, rows)) {
-      // 折り返す横並び: 子を 1 つの折り返す row に流す（行は端末が決め直す）。
-      toWrapRow(frame, box, rows);
-      toLines(frame, mainAlign(box.style["justify-content"]), frame.counterAxisSpacing ?? 0);
-    } else if (rows.length <= 1 && kids.length > 1) {
-      // 1 行に横に並ぶ。
-      frame.layoutMode = "HORIZONTAL";
-      // 左右に重なる子（グリッドで同じ列に縦に積んだもの）は、縦に積む枠にまとめる。
-      const columns = flex ? kids.map((k) => [k]) : columnsOf(kids);
-      const cells = columns.map((column) => (column.length === 1 ? column[0]! : this.column(column, box)));
-      frame.children = cells.map((k) => k.node);
-      frame.itemSpacing = gapOf(cells.map((k) => k.box), "x");
-      // 1 つの子にだけ付いた margin のすき間は、残りを取る空の枠で書く（html-row-margins.ts）。
-      const extras = flex ? marginGaps(cells, frame.itemSpacing) : [];
-      if (extras.some((extra) => extra > 0)) {
-        const last = cells[cells.length - 1]!.box;
-        const reachesEnd = Math.abs(last.x + last.width - (box.x + box.width - (px(box.style["padding-right"]) ?? 0) - border(box.style, "right"))) <= 1.5;
-        frame.children = frame.children.flatMap((child, i) => {
-          const extra = extras[i - 1] ?? 0;
-          if (extra === 0) return [child];
-          // 子が中身の右の端まで届いていれば、残りを取る空きにする（auto の margin は読み取りでは使った px なので指定の px と見分けられない。
-          // 描いた幅では同じで、文字の幅が違う端末でも並びが端からはみ出さない）。届いていなければ幅の決まった空き。
-          const gap: FigmaNode = { ...gapFrame(0), width: Math.max(0, extra - (frame.itemSpacing ?? 0)), layoutSizingHorizontal: reachesEnd ? "FILL" : "FIXED" };
-          this.later(gap, (out) => delete (out.props as JsonObject | undefined)?.height);
-          this.marginGaps.add(gap);
-          return [gap, child];
-        });
-      }
-      // 横の scroll（はみ出す grid）は、セルを描いた幅に決めてあるのでそのまま。
-      if (isGrid(box) && frame.overflowDirection !== "HORIZONTAL") this.gridRow(cells, box, parent);
-      frame.counterAxisAlignItems = crossAlign(kids.map((k) => k.box), box, "y");
-      const justify = flex ? mainAlign(box.style["justify-content"], direction.endsWith("reverse")) : isGrid(box) ? gridAlign(cells.map((k) => k.box), box) : inlineAlign(cells.map((k) => k.box), box);
-      // 伸びる子があるか、空きが無いなら、揃えは位置を変えないので先頭に寄せる（両端揃えのまま書くと子の間の間隔が消える）。
-      frame.primaryAxisAlignItems = justify !== "MIN" && (grows(box) || !justified(cells.map((k) => k.box), innerWidth(box), cssGap(box))) ? "MIN" : justify;
-      // 真ん中寄せでも、描いた子が末尾に寄っていれば末尾に寄せる（読み取りに入らない見えない子が左の空きを取っている、カードの「＋ ADD」）。
-      if (frame.primaryAxisAlignItems === "CENTER" && crossAlign([bounds(cells.map((k) => k.box))], box, "x") === "MAX") frame.primaryAxisAlignItems = "MAX";
-    } else if (rows.every((row) => row.length === 1)) {
-      frame.layoutMode = "VERTICAL";
-      // 左右に margin を取った何行もの文字は、余白を持つ枠で包む（真ん中に置く枠の中で中身なりになって折れ方が変わらないように）。
-      // 左だけ・左右に margin を取った block（余白）も包む。子みなに共通の分は下で枠の余白にする（marginInsets）ので、その残りだけ。
-      const shared = marginInsets(box, kids.map((k) => k.box), this.marginsRead);
-      const cross = limitedCross(kids.map((k) => k.box), box, crossAlign(kids.map((k) => k.box), box, "x"));
-      frame.children = rows.map((row) => centerHeld(row[0]!.box, row[0]!.node, box, cross !== "CENTER") ?? insetSides(row[0]!.box, insetGutter(row[0]!.box, insetMarginText(row[0]!.box, row[0]!.node, box), box, shared.left), box, shared));
-      frame.itemSpacing = gapOf(rows.map((row) => row[0]!.box), "y");
-      const gaps = verticalGaps(rows.map((row) => row[0]!.box));
-      if (gaps.length > 0 && Math.max(...gaps) - Math.min(...gaps) > GAP_TOLERANCE) {
-        // すき間がそろわない（見出しの margin と、くっついて並ぶ開閉など）なら、間隔を 0 にし、すき間を高さの決まった空の枠で書く。
-        // いちばん多いすき間で全部を空けると、くっついていた所が離れる。
-        frame.itemSpacing = 0;
-        frame.children = frame.children.flatMap((child, i) => {
-          if (i === 0 || gaps[i - 1]! === 0) return [child];
-          const gap = gapFrame(gaps[i - 1]!);
-          // 幅は書かない（中身の無い枠なので 0 になる）。
-          this.later(gap, (out) => delete (out.props as JsonObject | undefined)?.width);
-          return [gap, child];
-        });
-      }
-      frame.counterAxisAlignItems = cross;
-      frame.primaryAxisAlignItems = flex && direction.startsWith("column") ? mainAlign(box.style["justify-content"], direction.endsWith("reverse")) : "MIN";
-      // 表の行（tr）のように、横に並ぶ行を縦に積んで列がそろうなら、列の幅をそろえる。
-      const lines = frame.children.map((child) => (child.layoutMode === "HORIZONTAL" ? (child.children ?? []) : []));
-      const cells = lines.map((line) => line.map((cell) => this.sources.get(cell)));
-      if (cells.every((line) => line.every((c) => c !== undefined)) && alignedColumns(cells as SnapshotBox[][])) {
-        for (const line of lines) fixColumns(line);
-      }
-    } else {
-      // グリッド・表・折り返す横並び: 行ごとに横の枠を作って縦に積む。
-      frame.layoutMode = "VERTICAL";
-      frame.itemSpacing = gapOf(rows.map((row) => bounds(row.map((k) => k.box))), "y");
-      frame.counterAxisAlignItems = "MIN";
-      // 行の中で左右に重なる子（grid の名前の領域で、隣の列が何行にもまたがるので 1 行にまとまった、同じ列に縦に積んだ子）は、縦に積む枠にまとめる。
-      const lines = flex ? rows : rows.map((row) => columnsOf(row).map((column) => (column.length === 1 ? column[0]! : this.column(column, box))));
-      const columns = alignedColumns(lines.map((row) => sortBy(row, "x").map((k) => k.box)));
-      const widest = Math.max(...lines.map((row) => bounds(row.map((k) => k.box)).width));
-      const grid = isGrid(box);
-      // 横の scroll にした枠（列が枠の右へはみ出す grid）は、セルを描いた幅に決めてある（overflowing）ので、行は中身なりに並べる。
-      const sideways = frame.overflowDirection === "HORIZONTAL";
-      frame.children = lines.map((row, i) => {
-        const sorted = sortBy(row, "x");
-        const area = bounds(row.map((k) => k.box));
-        const line: FigmaNode = {
-          type: "FRAME",
-          name: `${box.name} の ${i + 1} 行目`,
-          width: area.width,
-          height: area.height,
-          layoutMode: "HORIZONTAL",
-          itemSpacing: gapOf(sorted.map((k) => k.box), "x"),
-          counterAxisAlignItems: "MIN",
-          layoutSizingHorizontal: sideways ? "HUG" : "FILL",
-          layoutSizingVertical: "HUG",
-          children: sorted.map((k) => k.node),
-        };
-        if (sideways) return line;
-        // 行の中で同じ幅に分けたセル（グリッドの 1fr）は、等分に伸ばす。いちばん広い行より短い行（グリッドの最後の行の残り）は、
-        // 等分に伸ばすと 1 つのセルが何列分にも広がるので、伸ばさずに左から並べる（中の幅いっぱいは下の settleFills が描いた幅に決める）。
-        const short = area.width < widest - EPSILON;
-        if (grid) {
-          this.gridRow(sorted, box, parent, { short });
-        } else if (!short && sorted.length > 1 && sorted.every((k) => Math.abs(k.box.width - sorted[0]!.box.width) < EPSILON)) {
-          for (const k of sorted) k.node.layoutSizingHorizontal = "FILL";
-        } else if (columns && !short) {
-          fixColumns(sorted.map((k) => k.node));
-        }
-        settleFills(line, this.rowLayout(box));
-        line.primaryAxisAlignItems = wrapLineAlign(sorted.map((k) => k.box), box);
-        return line;
-      });
-      // 寄せた grid（justify-content: center・end）は、行を左から並べ、列の組の左の端までの空きを余白にする（html-grid.ts）。
-      frame.paddingLeft = (frame.paddingLeft ?? 0) + packedInset(box);
-    }
-    if (kids.length > 0) {
-      // 上下の空きは描いた位置から決める（子の margin・高さを決めたヒーロー部分の空きも、余白として残す）。
-      const area = bounds(kids.map((k) => k.box));
-      // 上・下の辺だけの線は枠の外の divider にするので、その太さは空きに数えない（html-edges.ts）。
-      const edge = this.edges.get(frame);
-      frame.paddingTop = Math.max(frame.paddingTop ?? 0, Math.round(area.y - box.y - (edge?.top?.width ?? 0)));
-      const own = frame.paddingBottom ?? 0;
-      frame.paddingBottom = Math.max(own, Math.round(box.y + box.height - (area.y + area.height) - (edge?.bottom?.width ?? 0)));
-      // 左右も、子の margin の空き（真ん中に寄せた幅の決まった入れ物など）を余白に足す（html-margins.ts）。
-      const inset = frame.layoutMode === "VERTICAL" ? marginInsets(box, kids.map((k) => k.box), this.marginsRead) : { left: 0, right: 0 };
-      frame.paddingLeft = (frame.paddingLeft ?? 0) + inset.left;
-      frame.paddingRight = (frame.paddingRight ?? 0) + inset.right;
-      padIntoScroll(frame, box, kids); // 横を切る枠の左右の余白は、中の横に送る帯の中身の余白に（html-scroll-pad.ts）
-      const content = box.details !== undefined ? kids[1] : undefined;
-      if (content !== undefined && content.box.tag === "div" && frame.paddingBottom > own) {
-        // 開閉の中身の下の空き（中の margin）は中身の側に持たせ、閉じたときに空きが残らないようにする。
-        content.node.paddingBottom = (content.node.paddingBottom ?? 0) + frame.paddingBottom - own;
-        frame.paddingBottom = own;
-      }
-    }
-    settleFills(frame, this.rowLayout(box, parent)); // 横並びの中の、中身に合わせる幅の子の中の「幅いっぱい」を直す（子はもう大きさが決まっている）。
-    if (parent !== null) {
-      this.size(frame, box, parent, "HUG");
-      // 横の scroll は、中身に合わせて伸びる幅では回らないので、描いた幅に決める。
-      if (frame.overflowDirection === "HORIZONTAL" && frame.layoutSizingHorizontal === "HUG") frame.layoutSizingHorizontal = "FIXED";
-      // 中身の無い枠（色の帯・余白）は、描いた高さを残す。
-      if (kids.length === 0 && box.height > 0) frame.layoutSizingVertical = "FIXED";
-      // 幅も描いた幅を残す（進み具合の棒・色の帯は中身が無いので、中身に合わせると幅 0 で消える）。
-      if (kids.length === 0 && box.width > 0 && frame.layoutSizingHorizontal === "HUG") frame.layoutSizingHorizontal = "FIXED";
-      // 中身より広く描いた枠（CSS の width・min-width・flex-basis で幅を決めた箱、真ん中に置いたアイコンの台など）も描いた幅を残す。
-      // 中身に合わせると、台が中身の幅まで縮み、横に並ぶ隣が左へずれる。
-      if (kids.length > 0 && frame.layoutSizingHorizontal === "HUG" && innerWidth(box) - bounds(kids.map((k) => k.box)).width > EPSILON) frame.layoutSizingHorizontal = "FIXED";
-      // 両端・等間隔に配る横並び（子の間に空きを配った形）も、中身に合わせると空きが消えて子が寄るので描いた幅を残す。残りを取る子（縮められた子）を持つ横並びも、幅が無いと子が縮まない。
-      if (frame.layoutMode === "HORIZONTAL" && frame.layoutSizingHorizontal === "HUG" && ((frame.primaryAxisAlignItems ?? "MIN").startsWith("SPACE_") || kids.some((k) => this.shrunk.has(k.box)))) frame.layoutSizingHorizontal = "FIXED";
-    }
-    return frame;
+    return { kids, overlays };
   }
 
-  /**
-   * grid の 1 行だけの並び（2 つに分けたボタンの組など）のセルの幅。右の端まで届く同じ幅のセル（1fr 1fr）は等分に伸ばし、
-   * ほかは列の幅に固めて右の端まで届くセルだけ残りを取る（何行もある grid と同じ）。中身なりにすると、セルが文字の幅まで縮む。
-   */
-  private gridRow(all: ReadonlyArray<{ box: SnapshotBox; node: FigmaNode }>, box: SnapshotBox, parent: SnapshotBox | null, rows?: { short: boolean }): void {
-    // 列いっぱいに伸びないセル（中身なりの列・justify-self で寄せた札）は、中身に合わせたまま（html-grid.ts）。
-    const cells = all.filter((k) => !hugsInGrid(k.box, box, parent, rows === undefined));
-    if (cells.length === 0) return;
-    const right = box.x + box.width - (px(box.style["padding-right"]) ?? 0) - border(box.style, "right");
-    const last = cells[cells.length - 1]!;
-    // 何行もある grid（rows）の行は、そろった幅のセルが 2 つ以上なら等分に伸ばす（最後の短い行は除く）。1 行だけの grid は右の端まで届くときだけ。
-    // 寄せた grid の列は伸びない（列の組が中身の幅に届かない）ので等分に伸ばさない。
-    const even = !packedGrid(box) && cells.length === all.length && cells.every((k) => Math.abs(k.box.width - cells[0]!.box.width) < EPSILON);
-    if (even && (rows === undefined ? last.box.x + last.box.width >= right - EPSILON : !rows.short && cells.length > 1)) {
-      for (const k of cells) k.node.layoutSizingHorizontal = "FILL";
-    } else {
-      gridCells(cells, right);
+  /** 開閉（details）: 見出しを押すと state の値を反転し、中身は値が真のときだけ出す。 */
+  private fold(key: string, summary: Placed, content: Placed | undefined, path: string[]): void {
+    if (summary.box.href !== undefined) this.warn([...path, summary.box.name], "開閉の見出しのリンクは、押すと開閉するので開かない");
+    // ブラウザの開閉の印（▶・▼）を、見出しの頭に state で切り替える文字として足す（list-style: none の見出しには足さない）。
+    // list-style-type が none（既定の値として読まない）なら、印は描かれていない。
+    const marker = summary.box.style.display === "list-item" && summary.box.style["list-style-type"] !== undefined ? `\${state.${key} ? '▼' : '▶'} ` : null;
+    this.later(summary.node, (out) => {
+      out.onTap = { type: "setState", path: key, value: `\${!state.${key}}` };
+      if (marker === null) return;
+      const props = out.props as JsonObject | undefined;
+      if (out.type === "text" && props !== undefined && Array.isArray(props.spans)) props.spans = [{ text: marker }, ...props.spans];
+      else if (out.type === "text" && props !== undefined && typeof props.text === "string") props.text = `${marker}${props.text}`;
+      else this.warnings.push({ path: [...path, summary.box.name].join(" / "), message: "開閉の印（▶・▼）は、枠の付いた見出しには足せないので飛ばした" });
+    });
+    if (content !== undefined) this.later(content.node, (out) => (out.visible = `\${state.${key}}`));
+  }
+
+  /** 枠の余白を、描いた位置から決める。 */
+  private pad(frame: FigmaNode, box: SnapshotBox, kids: Placed[]): void {
+    // 上下の空きは描いた位置から決める（子の margin・高さを決めたヒーロー部分の空きも、余白として残す）。
+    const area = bounds(kids.map((k) => k.box));
+    // 上・下の辺だけの線は枠の外の divider にするので、その太さは空きに数えない（html-edges.ts）。
+    const edge = this.edges.get(frame);
+    frame.paddingTop = Math.max(frame.paddingTop ?? 0, Math.round(area.y - box.y - (edge?.top?.width ?? 0)));
+    const own = frame.paddingBottom ?? 0;
+    frame.paddingBottom = Math.max(own, Math.round(box.y + box.height - (area.y + area.height) - (edge?.bottom?.width ?? 0)));
+    // 左右も、子の margin の空き（真ん中に寄せた幅の決まった入れ物など）を余白に足す（html-margins.ts）。
+    const inset = frame.layoutMode === "VERTICAL" ? marginInsets(box, kids.map((k) => k.box), this.marginsRead) : { left: 0, right: 0 };
+    frame.paddingLeft = (frame.paddingLeft ?? 0) + inset.left;
+    frame.paddingRight = (frame.paddingRight ?? 0) + inset.right;
+    padIntoScroll(frame, box, kids); // 横を切る枠の左右の余白は、中の横に送る帯の中身の余白に（html-scroll-pad.ts）
+    const content = box.details !== undefined ? kids[1] : undefined;
+    if (content !== undefined && content.box.tag === "div" && frame.paddingBottom > own) {
+      // 開閉の中身の下の空き（中の margin）は中身の側に持たせ、閉じたときに空きが残らないようにする。
+      content.node.paddingBottom = (content.node.paddingBottom ?? 0) + frame.paddingBottom - own;
+      frame.paddingBottom = own;
     }
   }
 
-  /** 同じ列に縦に積んだ子を、中身に合わせる縦の枠にまとめる（`columnsOf`）。 */
-  private column(items: ReadonlyArray<{ box: SnapshotBox; node: FigmaNode }>, parent: SnapshotBox): { box: SnapshotBox; node: FigmaNode } {
-    const area = bounds(items.map((k) => k.box));
-    const node: FigmaNode = { type: "FRAME", name: `${parent.name} の列`, width: area.width, height: area.height, layoutMode: "VERTICAL", itemSpacing: gapOf(items.map((k) => k.box), "y"), counterAxisAlignItems: "MIN", layoutSizingHorizontal: "HUG", layoutSizingVertical: "HUG", children: items.map((k) => k.node) };
-    this.drawn.set(node, area);
-    return { box: { ...parent, ...area, name: node.name, children: items.map((k) => k.box) }, node };
+  /** 枠の大きさを決める。中身に合わせると消える・縮む枠は、描いた大きさを残す。 */
+  private frameSize(frame: FigmaNode, box: SnapshotBox, parent: SnapshotBox, kids: Placed[]): void {
+    this.size(frame, box, parent, "HUG");
+    // 横の scroll は、中身に合わせて伸びる幅では回らないので、描いた幅に決める。
+    if (frame.overflowDirection === "HORIZONTAL" && frame.layoutSizingHorizontal === "HUG") frame.layoutSizingHorizontal = "FIXED";
+    // 中身の無い枠（色の帯・余白）は、描いた高さを残す。
+    if (kids.length === 0 && box.height > 0) frame.layoutSizingVertical = "FIXED";
+    // 幅も描いた幅を残す（進み具合の棒・色の帯は中身が無いので、中身に合わせると幅 0 で消える）。
+    if (kids.length === 0 && box.width > 0 && frame.layoutSizingHorizontal === "HUG") frame.layoutSizingHorizontal = "FIXED";
+    // 中身より広く描いた枠（CSS の width・min-width・flex-basis で幅を決めた箱、真ん中に置いたアイコンの台など）も描いた幅を残す。
+    // 中身に合わせると、台が中身の幅まで縮み、横に並ぶ隣が左へずれる。
+    if (kids.length > 0 && frame.layoutSizingHorizontal === "HUG" && innerWidth(box) - bounds(kids.map((k) => k.box)).width > EPSILON) frame.layoutSizingHorizontal = "FIXED";
+    // 両端・等間隔に配る横並び（子の間に空きを配った形）も、中身に合わせると空きが消えて子が寄るので描いた幅を残す。残りを取る子（縮められた子）を持つ横並びも、幅が無いと子が縮まない。
+    if (frame.layoutMode === "HORIZONTAL" && frame.layoutSizingHorizontal === "HUG" && ((frame.primaryAxisAlignItems ?? "MIN").startsWith("SPACE_") || kids.some((k) => this.shrunk.has(k.box)))) frame.layoutSizingHorizontal = "FIXED";
   }
 
   /**
    * 子が枠の右からはみ出すか（カルーセル・横に流れる帯・横に回すメニュー）。はみ出すなら、子を縮めずに描いた幅に決めて横の scroll にする
    * （縮めると文字が 1 字ずつ縦に並ぶ）。枠が切り取る（overflow-x: hidden・clip）なら、見えている子だけを残す（呼ぶ側）。
    */
-  private overflowing(frame: FigmaNode, box: SnapshotBox, kids: ReadonlyArray<{ box: SnapshotBox; node: FigmaNode }>, path: string[]): boolean {
+  private overflowing(frame: FigmaNode, box: SnapshotBox, kids: readonly Placed[], path: string[]): boolean {
     const end = box.x + box.width;
     const scrolls = box.style["overflow-x"] === "auto" || box.style["overflow-x"] === "scroll";
     const flex = (box.style.display === "flex" || box.style.display === "inline-flex") && !(box.style["flex-direction"] ?? "row").startsWith("column");
@@ -888,7 +808,7 @@ class Mapper extends OverlayMapper {
     const oneRow = kids.length > 1 && (flex || !(box.style.display ?? "").endsWith("flex")) && (flex ? box.style["flex-wrap"] !== "wrap" && box.style["flex-wrap"] !== "wrap-reverse" : splitRows(kids).length === 1);
     // 回した札（transform で 45° 回した矢印のアイコン。拡大は除く）は、外接の箱が元の箱より少し広がるだけなので、自分の幅の 1/4 までのはみ出しは数えない
     // （行末の矢印が 1〜2px 出ただけで、アコーディオンの見出しが横の scroll になっていた）。
-    const turned = (k: { box: SnapshotBox }): boolean => !scrolls && !clips(box) && rotated(k.box.style.transform) && k.box.x + k.box.width <= end + EPSILON + k.box.width / 4;
+    const turned = (k: { box: SnapshotBox }): boolean => !scrolls && !clips(box) && (k.box.rotation !== undefined || rotated(k.box.style.transform)) && k.box.x + k.box.width <= end + EPSILON + k.box.width / 4;
     const over = kids.filter((k) => k.box.x + k.box.width > end + EPSILON && !turned(k));
     if (over.length === 0 || (!scrolls && !clips(box) && hangs(kids, end))) return false;
     // 縦に積む枠では、左から始まって右へ大きくはみ出す横並びの子（カルーセルの帯。何行もある grid も、列は描いた幅のまま右へはみ出す）があるときだけ。動いて左へずれた流れる帯
@@ -911,14 +831,6 @@ class Mapper extends OverlayMapper {
     return true;
   }
 
-  /** 横並びの枠 `box` を描いたときの形（中身の幅・子の描いた箱）。 */
-  private rowLayout(box: SnapshotBox, parent: SnapshotBox | null = null): RowLayout {
-    const distributes = (box.style["justify-content"] ?? "").includes("space-");
-    const growing = (n: FigmaNode): boolean => (Number.parseFloat(this.sources.get(n)?.style["flex-grow"] ?? "0") || 0) > 0;
-    const row = (box.style.display ?? "").endsWith("flex") && !(box.style["flex-direction"] ?? "row").startsWith("column");
-    return { inner: innerWidth(box), boxOf: (n) => this.sources.get(n) ?? this.drawn.get(n), grows: growing, row, wraps: (box.style.display ?? "").startsWith("inline-") || fitsContent(box, parent), inline: (n) => (this.sources.get(n)?.style.display ?? "").startsWith("inline-"), ...(distributes ? { distribute: { grows: grows(box), gap: cssGap(box) } } : {}) };
-  }
-
   /** 親の中の大きさの決め方。親の中身の幅いっぱいなら FILL、そうでなければ `otherwise`。 */
   private size(node: FigmaNode, box: SnapshotBox, parent: SnapshotBox, otherwise: FigmaSizing): void {
     const inner = innerWidth(parent);
@@ -926,10 +838,4 @@ class Mapper extends OverlayMapper {
     node.layoutSizingHorizontal = box.width >= inner - EPSILON || this.shrunk.has(box) ? "FILL" : otherwise;
     node.layoutSizingVertical = otherwise === "FIXED" ? "FIXED" : "HUG";
   }
-}
-
-/** 文字の 1 行の高さ（line-height、無ければ字の大きさの 1.2 倍）。 */
-function lineOf(style: SnapshotBox["style"]): number {
-  const size = px(style["font-size"]) ?? 16;
-  return Math.max(px(style["line-height"]) ?? 0, size * 1.2);
 }

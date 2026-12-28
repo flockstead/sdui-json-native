@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `setState` が書いた後の `state` の上限（仕様 9 節）。上限の境界は共有の表 `schema/samples/actions/run.json` にあり、
 /// ここでは表に書けない「初めからすでに上限を超えた state」を確かめる（100 万字を超える文字列を表に置かないため）。
@@ -70,5 +70,31 @@ final class StateLimitsTests: XCTestCase {
         XCTAssertEqual(replaced.1, [])
         XCTAssertEqual(store.value(at: JsonPath(["state", "s"])), [1, 2, 3])
         XCTAssertTrue(SduiStateLimits.allowsShrinking(to: [1, 2, 3], from: .string(String(repeating: "a", count: 1_000_001))))
+    }
+
+    /// `setData` の値にも同じ上限を付ける（深さ 512 は書き、513 は書かずに列を止める）。
+    @MainActor
+    func testSetDataHasTheSameLimit() async {
+        for (depth, over) in [(511, false), (512, false), (513, true)] {
+            var deep: JsonValue = 1
+            for _ in 0..<depth { deep = .array([deep]) }
+            let store = SduiStore(state: ["v": deep])
+            var parseIssues: [SduiIssue] = []
+            let steps: JsonValue = [["type": "setData", "source": "s", "value": "${state.v}"], ["type": "haptic", "style": "light"]]
+            let list = SduiActionList.parse(steps, location: "run", issues: &parseIssues)
+            let collector = IssueCollector()
+            var written: [JsonValue] = []
+            let runner = SduiActionRunner(
+                store: store, report: collector.report,
+                setData: { _, value in
+                    written.append(value)
+                    return .handled(value)
+                }
+            )
+            let outcome = await withTimeout { await runner.run(list, at: "run") }
+            XCTAssertEqual(outcome, over ? .failed : .completed, "\(depth)")
+            XCTAssertEqual(collector.issues.map(\.key), over ? ["actionFailed@run.0"] : ["actionNotHandled@run.1"], "\(depth)")
+            XCTAssertEqual(written, over ? [] : [deep], "\(depth)")
+        }
     }
 }

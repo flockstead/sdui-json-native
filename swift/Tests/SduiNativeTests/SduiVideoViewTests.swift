@@ -2,8 +2,8 @@
 import Foundation
 import SwiftUI
 import XCTest
-@testable import SduiNative
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `video` のビューとアプリの動画のプロバイダのつなぎ（仕様 13 節。Compose の `SduiVideoViewTest` と同じ項目）。
 /// 偽のプロバイダが受け取る ``SduiVideoState`` を見る。
@@ -24,6 +24,8 @@ final class SduiVideoViewTests: XCTestCase {
         var states: [String: SduiVideoState] = [:]
         /// 今プロバイダのビューが出ている動画。
         var drawn: Set<String> = []
+        /// プロバイダのビューが現れた回数（同じ動画を作り直すと増える）。
+        var appeared: [String: Int] = [:]
         var issues: [SduiIssue] = []
 
         /// 今描いている動画ごとの shouldPlay。
@@ -36,6 +38,8 @@ final class SduiVideoViewTests: XCTestCase {
     private final class Harness: ObservableObject {
         @Published var showA = true
         @Published var phase: ScenePhase = .active
+        @Published var name = "x"
+        @Published var autoplay = true
     }
 
     private struct Host: View {
@@ -43,7 +47,9 @@ final class SduiVideoViewTests: XCTestCase {
         @ObservedObject var harness: Harness
 
         var body: some View {
-            SduiView(document: document, env: .object(["showA": .bool(harness.showA)]))
+            SduiView(document: document, env: .object([
+                "showA": .bool(harness.showA), "name": .string(harness.name), "autoplay": .bool(harness.autoplay),
+            ]))
                 .environment(\.scenePhase, harness.phase)
         }
     }
@@ -57,23 +63,22 @@ final class SduiVideoViewTests: XCTestCase {
         window = nil
     }
 
-    private func show() throws {
-        let document = try SduiDocument.parse(json)
+    private func show(_ shown: String? = nil) throws {
+        let document = try SduiDocument.parse(shown ?? json)
         let recorder = recorder
         let root = Host(document: document, harness: harness)
             .sduiVideoProvider { state in
                 let name = String(state.video.url?.split(separator: "/").last ?? "")
                 recorder.states[name] = state
                 return AnyView(Color.clear
-                    .onAppear { recorder.drawn.insert(name) }
+                    .onAppear {
+                        recorder.drawn.insert(name)
+                        recorder.appeared[name, default: 0] += 1
+                    }
                     .onDisappear { recorder.drawn.remove(name) })
             }
             .sduiIssueReporter { recorder.issues.append($0) }
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
-        // close() で窓を解放させない（ARC が持つ窓を二重に解放して落ちる）。
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: root)
-        window.orderFront(nil)
+        let window = openWindow(NSHostingView(rootView: root))
         self.window = window
     }
 
@@ -142,6 +147,46 @@ final class SduiVideoViewTests: XCTestCase {
         #endif
     }
 
+    /// 失敗・見終わった後に `url` が替わったら、替わった動画を再生する。`autoplay` が変わったら、枠が動かなくても従う。
+    func testANewUrlAfterAFailurePlaysAndAChangedAutoplayIsFollowed() async throws {
+        #if os(macOS)
+        try show(#"""
+        {"body":{"type":"video","props":{"url":"https://example.com/${env.name}.mp4","autoplay":"${env.autoplay}","width":200,"height":100}}}
+        """#)
+        try await waitUntil("x を再生する") { recorder.states["x.mp4"]?.shouldPlay == true }
+        recorder.states["x.mp4"]?.didFail("404")
+        try await waitUntil("失敗した x を手放す") { recorder.states["x.mp4"]?.shouldPrepare == false }
+        harness.name = "y"
+        try await waitUntil("替わった y を再生する") { recorder.states["y.mp4"]?.shouldPlay == true }
+        recorder.states["y.mp4"]?.didEnd()
+        try await waitUntil("見終わった y を止める") { recorder.states["y.mp4"]?.shouldPlay == false }
+        // autoplay を消して別の動画に替えると、自動では再生しない。autoplay が付いたら再生する。
+        harness.autoplay = false
+        harness.name = "z"
+        try await waitUntil("z を読み込む") { recorder.states["z.mp4"]?.shouldPrepare == true }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(recorder.states["z.mp4"]?.shouldPlay, false)
+        harness.autoplay = true
+        try await waitUntil("autoplay の付いた z を再生する") { recorder.states["z.mp4"]?.shouldPlay == true }
+        #endif
+    }
+
+    /// 裏にいる間に失敗した動画は、表に戻るとプロバイダを作り直してやり直す（`shouldPrepare` の偽が届かないまま真に戻っても）。
+    func testFailingInTheBackgroundTriesAgainOnComingBack() async throws {
+        #if os(macOS)
+        try show()
+        try await waitUntil("a を再生する") { recorder.states["a.mp4"]?.shouldPlay == true }
+        harness.phase = .background
+        try await waitUntil("裏では止める") { recorder.states["a.mp4"]?.shouldPlay == false }
+        let before = recorder.appeared["a.mp4"] ?? 0
+        recorder.states["a.mp4"]?.didFail("connection lost")
+        harness.phase = .active
+        try await waitUntil("作り直した a を再生する") {
+            (recorder.appeared["a.mp4"] ?? 0) > before && recorder.states["a.mp4"]?.shouldPlay == true
+        }
+        #endif
+    }
+
     func testDidFailReportsAndPicksAnotherAutoplayVideo() async throws {
         #if os(macOS)
         try show()
@@ -151,7 +196,7 @@ final class SduiVideoViewTests: XCTestCase {
             recorder.states["b.mp4"]?.shouldPlay == true && recorder.states["a.mp4"]?.shouldPlay == false
         }
         XCTAssertEqual(recorder.issues.map { "\($0.code.rawValue) \($0.location)" }, ["mediaFailed body.children.0.props.url"])
-        // 失敗した a は、描かなくなるまで再生しない。描き直すと失敗の印が消えるので、b が失敗したら a を再生する
+        // 失敗した a は、見えている間は再生しない。描き直すと失敗の印が消えるので、b が失敗したら a を再生する
         // （b が見えている間は b を替えない）。
         harness.showA = false
         try await waitUntil("a を描かない") { !recorder.drawn.contains("a.mp4") && recorder.states["b.mp4"]?.shouldPlay == true }

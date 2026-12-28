@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import Foundation
 import SwiftUI
 
@@ -16,7 +17,9 @@ extension SduiNodeView {
 
     @ViewBuilder
     private func textView(_ text: SduiComponent.Text, style textStyle: SduiTextStyle) -> some View {
-        if let spans = text.spans {
+        if text.spans?.allSatisfy(\.text.isEmpty) ?? text.text.isEmpty {
+            sduiText("").accessibilityHidden(true).sduiTextStyle(textStyle, paintsGradient: true, shrinks: true)
+        } else if let spans = text.spans {
             SduiSpanText(
                 spans: spans, style: textStyle, linkColor: text.linkColor,
                 onLink: (node.events["onLink"]?.isEmpty ?? true) ? nil : { link in fire("onLink", extra: ["link": link]) }
@@ -65,11 +68,15 @@ extension SduiNodeView {
     @ViewBuilder
     func buttonContent(_ button: SduiComponent.Button, component: SduiComponent, style: SduiStyle, props: [String: JsonValue], propsLocation: String) -> some View {
         let textStyle = SduiTextStyle.resolve(props, location: propsLocation, theme: context.theme, report: context.report)
+        let switches = SduiStyleSwitches(props: node.propsBinding, theme: context.theme)
         // 押せる範囲は枠全体（padding・背景を含む）。title の色は文字の既定と同じ。押せないときは全体を 0.4（仕様 13 節）。
-        let label = SwiftUI.Text(verbatim: button.title)
+        let label = sduiText(button.title)
             .sduiTextStyle(textStyle, paintsGradient: true, shrinks: true)
             // 広い枠の中で、title を textAlign の向きに寄せる（仕様 12 節）。
-            .sduiStyle(style, alignment: Alignment(horizontal: (textStyle.textAlign ?? .start).horizontal, vertical: .top), limits: SduiStyle.writesLimits(props))
+            .sduiStyle(
+                style, alignment: Alignment(horizontal: (textStyle.textAlign ?? .start).horizontal, vertical: .top),
+                limits: SduiStyle.writesLimits(props) || switches.contains(.limits), switches: switches
+            )
             .contentShape(Rectangle())
         Group {
             if node.menu.isEmpty {

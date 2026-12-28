@@ -21,7 +21,6 @@ enum MeasureMode {
     private static var contentMs: Double?
     private static var started = false
     private static var probe: FrameProbe?
-    static var probeMoved: CGFloat = 0
     private static var libraryMs: Double?
     private static var parseMs: Double?
 
@@ -57,29 +56,28 @@ enum MeasureMode {
 
     private static func scroll() {
         guard let view = largestVerticalScrollView() else {
-            report(frames: 0, late: 0, dropped: 0, hitch: 0, mainCPU: 0, wall: 0, note: "no-scroll-view")
+            report(FrameStats(), note: "no-scroll-view")
             return
         }
-        let probe = FrameProbe(view: view) { frames, late, dropped, hitch, cpu, wall in
-            let note = "\(type(of: view)) h=\(Int(view.contentSize.height)) moved=\(Int(probeMoved))"
-            report(frames: frames, late: late, dropped: dropped, hitch: hitch, mainCPU: cpu, wall: wall, note: note)
+        let probe = FrameProbe(view: view) { stats in
+            report(stats, note: "\(type(of: view)) h=\(Int(view.contentSize.height)) moved=\(Int(stats.moved))")
         }
         self.probe = probe
         probe.start()
     }
 
-    private static func report(frames: Int, late: Int, dropped: Int, hitch: Double, mainCPU: Double, wall: Double, note: String?) {
+    private static func report(_ stats: FrameStats, note: String?) {
         var fields = [
             "\"firstFrameMs\":\(Int(firstFrameMs ?? -1))",
             "\"contentMs\":\(Int(contentMs ?? -1))",
             "\"libraryMs\":\(Int(libraryMs ?? -1))",
             "\"parseMs\":\(Int(parseMs ?? -1))",
-            "\"frames\":\(frames)",
-            "\"late\":\(late)",
-            "\"dropped\":\(dropped)",
-            "\"hitchMs\":\(Int(hitch * 1000))",
-            "\"mainCpuMs\":\(Int(mainCPU * 1000))",
-            "\"wallMs\":\(Int(wall * 1000))",
+            "\"frames\":\(stats.frames)",
+            "\"late\":\(stats.late)",
+            "\"dropped\":\(stats.dropped)",
+            "\"hitchMs\":\(Int(stats.hitch * 1000))",
+            "\"mainCpuMs\":\(Int(stats.mainCPU * 1000))",
+            "\"wallMs\":\(Int(stats.wall * 1000))",
         ]
         if let note { fields.append("\"note\":\"\(note)\"") }
         print("SDUI_MEASURE {\(fields.joined(separator: ","))}")
@@ -139,99 +137,5 @@ private final class OneShot: NSObject {
         link = nil
         body()
         keep = nil
-    }
-}
-
-/// スクロールを表示のリンクで動かし、フレームの間隔とメインスレッドの CPU 時間を測る。
-/// 1 回の払いは、画面の高さの 1.2 倍を 0.6 秒で（減速しながら）動かし、0.25 秒止める。端に着いたら向きを変える。
-@MainActor
-private final class FrameProbe: NSObject {
-    private weak var view: UIScrollView?
-    private let done: @MainActor (Int, Int, Int, Double, Double, Double) -> Void
-    private var link: CADisplayLink?
-    private var last: CFTimeInterval = 0
-    private var frames = 0
-    private var late = 0
-    private var dropped = 0
-    private var hitch: CFTimeInterval = 0
-    private var startTime: CFTimeInterval = 0
-    private var startCPU: Double = 0
-    private var flick = 0
-    private var flickStart: CFTimeInterval = 0
-    private var from: CGFloat = 0
-    private var direction: CGFloat = 1
-    private let flicks = 10
-    private let duration: CFTimeInterval = 0.6
-    private let pause: CFTimeInterval = 0.25
-
-    init(view: UIScrollView, done: @escaping @MainActor (Int, Int, Int, Double, Double, Double) -> Void) {
-        self.view = view
-        self.done = done
-    }
-
-    func start() {
-        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
-        link.add(to: .main, forMode: .common)
-        self.link = link
-        startCPU = Self.mainThreadCPU()
-    }
-
-    @objc private func tick(_ link: CADisplayLink) {
-        guard let view else { finish(); return }
-        let now = link.timestamp
-        if startTime == 0 {
-            startTime = now
-            flickStart = now
-            from = view.contentOffset.y
-            last = now
-            return
-        }
-        let expected = link.duration > 0 ? link.duration : 1.0 / 60
-        frames += 1
-        let gap = now - last
-        if gap > expected * 1.5 {
-            late += 1
-            dropped += Int((gap / expected).rounded()) - 1
-            hitch += gap - expected
-        }
-        last = now
-        let t = now - flickStart
-        let maxY = max(0, view.contentSize.height - view.bounds.height + view.adjustedContentInset.bottom)
-        let minY = -view.adjustedContentInset.top
-        if t <= duration {
-            let p = 1 - pow(1 - t / duration, 3)
-            let y = min(max(from + direction * view.bounds.height * 1.2 * p, minY), maxY)
-            MeasureMode.probeMoved += abs(y - view.contentOffset.y)
-            view.setContentOffset(CGPoint(x: view.contentOffset.x, y: y), animated: false)
-        } else if t > duration + pause {
-            flick += 1
-            if flick >= flicks { finish(); return }
-            flickStart = now
-            from = view.contentOffset.y
-            if from >= maxY - 1 { direction = -1 } else if from <= minY + 1 { direction = 1 }
-        }
-    }
-
-    private func finish() {
-        let wall = startTime > 0 ? CACurrentMediaTime() - startTime : 0
-        link?.invalidate()
-        link = nil
-        done(frames, late, dropped, hitch, Self.mainThreadCPU() - startCPU, wall)
-    }
-
-    /// メインスレッドが使った CPU 時間（秒。ユーザーとシステムの和）。メインスレッドから呼ぶ。
-    private static func mainThreadCPU() -> Double {
-        let thread = mach_thread_self()
-        defer { mach_port_deallocate(mach_task_self_, thread) }
-        var info = thread_basic_info()
-        var count = mach_msg_type_number_t(MemoryLayout<thread_basic_info>.size / MemoryLayout<integer_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                thread_info(thread, thread_flavor_t(THREAD_BASIC_INFO), $0, &count)
-            }
-        }
-        guard result == KERN_SUCCESS else { return 0 }
-        return Double(info.user_time.seconds + info.system_time.seconds)
-            + Double(info.user_time.microseconds + info.system_time.microseconds) / 1_000_000
     }
 }

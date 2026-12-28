@@ -30,7 +30,7 @@ extension SduiBinding {
 }
 
 private func collectReadPaths(_ node: ExpressionNode, into out: inout Set<String>) {
-    if let path = readPath(node) {
+    if let path = Evaluator.pathText(node) {
         out.insert(path)
         // 添字の中の式も読む。
         collectIndexes(node, into: &out)
@@ -61,19 +61,6 @@ private func collectIndexes(_ node: ExpressionNode, into out: inout Set<String>)
         collectIndexes(base, into: &out)
         if case .literal = index {} else { collectReadPaths(index, into: &out) }
     default: break
-    }
-}
-
-private func readPath(_ node: ExpressionNode) -> String? {
-    switch node {
-    case let .identifier(name): return name
-    case let .member(base, name): return readPath(base).map { "\($0).\(name)" }
-    case let .index(base, index):
-        guard let b = readPath(base) else { return nil }
-        guard case let .literal(key) = index else { return "\(b)[…]" }
-        if case let .string(k) = key { return "\(b).\(k)" }
-        return "\(b)[\(key.canonicalJSON)]"
-    default: return nil
     }
 }
 

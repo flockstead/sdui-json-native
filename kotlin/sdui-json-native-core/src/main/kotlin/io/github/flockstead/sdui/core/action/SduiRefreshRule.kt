@@ -1,5 +1,6 @@
 package io.github.flockstead.sdui.core.action
 
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.component.SduiAxis
 import io.github.flockstead.sdui.core.document.SduiActionList
 
@@ -7,6 +8,7 @@ import io.github.flockstead.sdui.core.document.SduiActionList
  * 引っ張って更新（`onRefresh`。仕様 14.1 節）を受けるかの判定。レンダラは縦にスクロールするもの（`list`・`grid`・`scroll`）で、
  * そのスクロールの向きを渡して使う。
  */
+@SduiRendererApi
 public enum class SduiRefreshRule {
     /** 引っ張れない（`onRefresh` が無い・空の列）。報告しない。 */
     NONE,

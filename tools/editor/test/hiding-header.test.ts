@@ -3,12 +3,13 @@ import { test } from "node:test";
 import { screenTitle } from "../src/component-labels.ts";
 import { isObject, type Json, type JsonObject } from "../src/json.ts";
 import { removeUnit } from "../src/margin-box.ts";
+import { templateInfo } from "../src/part-names.ts";
 import { addTarget, placeNew } from "../src/placing.ts";
 import { nodeAt, type Drop } from "../src/tree.ts";
-import { blankScreen } from "../src/workspace.ts";
+import { headedScreen } from "./headed-screen.ts";
 
 const HEADER = "template:scrollHeader";
-const body = (title: string): Json => (blankScreen(title) as JsonObject).body as Json;
+const body = (title: string): Json => (headedScreen(title) as JsonObject).body as Json;
 const place = (root: Json, type: string, path = [] as Parameters<typeof addTarget>[1]) => placeNew(root, addTarget(root, path) as NonNullable<Drop>, type, []);
 const scrolls = (value: Json, depth = 0): number => {
   if (Array.isArray(value)) return Math.max(0, ...value.map((child) => scrolls(child, depth)));
@@ -86,4 +87,15 @@ test("人が作った、スクロールに部品を重ねた画面は、消し�
   const removed = removeUnit(own, [{ slot: "children", index: 1 }])?.root;
   assert.equal(removed?.type, "stack");
   assert.deepEqual(removed?.props, { background: "#FFF7EE" });
+});
+
+test("置いたヘッダーは、部品の一覧で選んだ名前で呼び、題や中の行を変えても変わらない。本文の枠は呼ばない", () => {
+  const placed = place(body("初売り"), HEADER);
+  const label = "スクロールで隠れるヘッダー";
+  const root = placed?.root as JsonObject;
+  const [page, header] = root.children as [JsonObject, JsonObject];
+  assert.equal(templateInfo(header)?.label, label);
+  assert.equal(templateInfo({ ...header, children: [(header.children as Json[])[0] as Json] })?.label, label);
+  assert.notEqual(templateInfo(page)?.label, label);
+  assert.notEqual(templateInfo((page.children as Json[])[0] as Json)?.label, label);
 });

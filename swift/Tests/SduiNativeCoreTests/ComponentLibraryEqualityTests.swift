@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 部品の束の厳密な比べ方（``SduiComponentLibrary/strictlyEquals(_:)``）。
 final class ComponentLibraryEqualityTests: XCTestCase {

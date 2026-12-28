@@ -6,9 +6,9 @@ import type { FigmaNode } from "../src/layout-tree.ts";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import { stretchedRow } from "../src/html-stretch.ts";
 import type { JsonObject } from "../src/json.ts";
+import { body, box } from "./html-page.ts";
+import { objects, props } from "./node-paths.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
 const button = (t: string, x: number, width: number): SnapshotBox =>
   box({ kind: "text", tag: "a", name: "a.button", text: t, x, y: 470, width, height: 33, style: { display: "flex", "justify-content": "center", "text-align": "center", "padding-left": "16px", "padding-right": "16px", "font-size": "13px", "border-top-width": "1px", "border-top-style": "solid", "border-top-color": "rgb(255, 255, 255)" } });
 const row = (x: number, width: number, kids: SnapshotBox[]): SnapshotBox =>
@@ -17,21 +17,6 @@ const card = (overlay: SnapshotBox): SnapshotBox =>
   box({ name: "div.card", x: 10, y: 0, width: 370, height: 513, style: { display: "block", position: "relative", "background-color": "rgb(40, 40, 40)" }, children: [overlay] });
 const hug = (): FigmaNode => ({ type: "FRAME", name: "row", width: 0, height: 0, layoutMode: "HORIZONTAL", layoutSizingHorizontal: "HUG", layoutSizingVertical: "HUG", children: [] });
 const area = { x: 10, y: 0, width: 370, height: 513 };
-
-function find(document: unknown, pred: (n: JsonObject) => boolean): JsonObject | undefined {
-  let found: JsonObject | undefined;
-  const walk = (n: unknown): void => {
-    if (found !== undefined) return;
-    if (Array.isArray(n)) n.forEach(walk);
-    else if (n !== null && typeof n === "object") {
-      if (pred(n as JsonObject)) found = n as JsonObject;
-      else Object.values(n as JsonObject).forEach(walk);
-    }
-  };
-  walk(document);
-  return found;
-}
-const props = (n: JsonObject | undefined): JsonObject => (n?.props as JsonObject | undefined) ?? {};
 
 test("左右の空きがそろい、子が端から端まで並ぶ横並びは、左右に張った行（空きを返す）", () => {
   assert.equal(stretchedRow(row(20, 350, [button("SHOP MEN", 20, 170), button("SHOP WOMEN", 200, 170)]), hug(), area), 10);
@@ -59,11 +44,11 @@ test("真ん中に置いた中身なりの札・子が 1 つ・子が端まで�
 
 test("写真の下に左右に張った 2 つのボタンは、層いっぱいに広げて左右の空きを余白にし、ボタンを等分にする", () => {
   const { document } = htmlToDocument(body([card(row(20, 350, [button("SHOP MEN", 20, 170), button("SHOP WOMEN", 200, 170)]))]));
-  const layer = find(document, (n) => n.type === "stack" && find(n, (d) => props(d).text === "SHOP MEN") !== undefined && (props(n).alignment === "bottom" || props(n).alignment === "bottomStart"));
+  const layer = objects(document).find((n) => n.type === "stack" && objects(n).find((d) => props(d).text === "SHOP MEN") !== undefined && props(n).padding !== undefined);
   assert.ok(layer !== undefined, JSON.stringify(document));
   assert.equal((props(layer).padding as JsonObject | undefined)?.start, 10, JSON.stringify(layer));
   assert.equal((props(layer).padding as JsonObject | undefined)?.end, 10, JSON.stringify(layer));
-  const line = find(layer, (n) => n.type === "row");
+  const line = objects(layer).find((n) => n.type === "row");
   assert.equal(props(line).width, "fill", JSON.stringify(line));
   const cells = (line?.children as JsonObject[] | undefined) ?? [];
   assert.equal(cells.length, 2);

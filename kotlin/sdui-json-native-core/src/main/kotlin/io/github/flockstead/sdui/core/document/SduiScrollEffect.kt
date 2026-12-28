@@ -2,6 +2,7 @@ package io.github.flockstead.sdui.core.document
 
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
+import io.github.flockstead.sdui.core.SduiRendererApi
 
 /**
  * スクロールの位置に合わせて、子の見た目を毎フレーム変える効果（ノードの `scrollEffect`。仕様 13.9 節）。
@@ -9,6 +10,7 @@ import io.github.flockstead.sdui.core.SduiIssue
  * 効くのは、自分でスクロールする縦の `scroll` のすぐ中の子だけで、ほかの所では書いても何もしない（`sticky` と同じ）。
  * 位置は `state` に書かず、レンダラの中で毎フレーム [transform] で見た目に変える（`state` を通さないので、画面は描き直さない）。
  */
+@SduiRendererApi
 @ConsistentCopyVisibility
 public data class SduiScrollEffect internal constructor(
     /** 先頭より手前へ引っ張った分だけ、下の辺を保って大きくするか（引き伸ばし）。効くのは見えている子のうち最初の子だけ（`onRefresh` のある `scroll` では効かない）。 */

@@ -1,5 +1,6 @@
+@_spi(Renderer) import SduiNativeCore
 import Foundation
-import SduiNative
+@_spi(Renderer) import SduiNative
 @testable import SduiExample
 
 /// スクショのテストが描く、見本の画面（`tools/editor/samples`）の読み込み（Android の `SampleScreens` と同じ）。
@@ -17,6 +18,11 @@ enum SampleScreens {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
     static let samples = repository.appendingPathComponent("tools/editor/samples")
+
+    /// 両 OS のテストが読む表（`schema/samples` の中の [path]）。
+    static func table(_ path: String) throws -> JsonValue {
+        try JsonValue.parse(Data(contentsOf: repository.appendingPathComponent("schema/samples").appendingPathComponent(path)))
+    }
 
     /// 見本のアプリの名前（`samples/` の下のフォルダ。並びはテストの順を決まったものにするため）。
     static func apps() throws -> [String] {

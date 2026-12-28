@@ -2,8 +2,8 @@
 import Foundation
 import SwiftUI
 import XCTest
-@testable import SduiNative
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `marquee` が流れている間、中身を並べ直さないことを確かめる。
 ///
@@ -54,12 +54,7 @@ final class SduiMarqueePlacementTests: XCTestCase {
         let ticker = TimelineView(.animation) { timeline in
             Color.clear.onChange(of: timeline.date) { _ in counter.ticks += 1 }
         }
-        let hosting = NSHostingView(rootView: ZStack { ticker; SduiView(document: document).sduiComponents(components) })
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
-        // close() で窓を解放させない（ARC が持つ窓を二重に解放して落ちる）。
-        window.isReleasedWhenClosed = false
-        window.contentView = hosting
-        window.orderFront(nil)
+        let window = openWindow(NSHostingView(rootView: ZStack { ticker; SduiView(document: document).sduiComponents(components) }), height: 200)
         defer { window.close() }
 
         // 出て、帯の幅を測り終え、流れ始めるのを待つ（2 秒で時間切れ）。

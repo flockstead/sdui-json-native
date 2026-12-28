@@ -5,11 +5,13 @@ import io.github.flockstead.sdui.core.JsonPath
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.document.SduiNode
 import io.github.flockstead.sdui.core.style.PropReader
 import io.github.flockstead.sdui.core.valueAt
 
 /** `list` / `grid` の 1 項目。テンプレート（スロット `template`）を、ローカルの `item`・`index` で評価して描く。 */
+@SduiRendererApi
 public data class SduiListEntry @JvmOverloads constructor(
     /** `items` の中の添字（0 から）。ローカルの `index`。 */
     val index: Int,
@@ -39,6 +41,7 @@ public data class SduiListEntry @JvmOverloads constructor(
  *
  * [SduiScrollSection] と違い、見出しの項目も [rows] に入る（見出しは項目の値で描く別の行で、項目そのものではないため）。
  */
+@SduiRendererApi
 @ConsistentCopyVisibility
 public data class SduiListSection internal constructor(
     /** 見出しを描く項目の番号（`entries` の添字。かたまりの先頭の項目）。区切りの値が無い（`null`）かたまりでは `null`（見出しを描かない）。 */
@@ -80,7 +83,7 @@ internal fun PropReader.entries(readsSection: Boolean, limit: Int = SduiComponen
     }
 }
 
-/** `row`・`column` が繰り返す項目（仕様 13 節「並びの繰り返し」）。`items` を書いていなければ、`key` も見ずに空。 */
+/** `row`・`column`・`stack` が繰り返す項目（仕様 13 節「並びの繰り返し」）。`items` を書いていなければ、`key` も見ずに空。 */
 internal fun PropReader.repeatedEntries(): List<SduiListEntry> =
     if ("items" in props) entries(readsSection = false, limit = SduiComponent.Row.MAX_ITEMS) else emptyList()
 
@@ -142,6 +145,7 @@ private fun PropReader.buildEntries(readsSection: Boolean, limit: Int): List<Sdu
  *
  * 不変条件: 1 つの表は 1 つのスレッド（Compose のコンポーズを走らせるメインスレッド）からだけ使う。中は同期しない。
  */
+@SduiRendererApi
 public class SduiListEntryCache {
     /** 使い回す場所。 */
     public class Slot internal constructor(internal val cache: SduiListEntryCache, internal val name: String)
@@ -168,7 +172,7 @@ public class SduiListEntryCache {
     public fun slot(type: String, location: String, itemKeys: kotlin.collections.List<String>): Slot? =
         if (type == "list" || type == "grid" || type == "pager" || type == "swipeCards") slot(slotName(location, itemKeys)) else null
 
-    /** [node] の場所。[slot] の種類に加えて、`template` を書いた `row`・`column`（項目の数だけ繰り返す並び）にも作る。 */
+    /** [node] の場所。[slot] の種類に加えて、`template` を書いた `row`・`column`・`stack`（項目の数だけ繰り返す並び）にも作る。 */
     public fun slot(node: SduiNode, location: String, itemKeys: kotlin.collections.List<String>): Slot? =
         if (node.repeatsTemplate) slot(slotName(location, itemKeys)) else slot(node.type, location, itemKeys)
 

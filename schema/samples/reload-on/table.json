@@ -1,0 +1,172 @@
+{
+  "description": "データソースの reloadOn（仕様 11 節）が、1 つのアクション列の中の途中の値を数えないこと（#1907）。source を 1 つ持つ画面を state で始め、最初の取得の request を requests と比べる。steps は順に、set（[パス, 値] の並び。間を空けずに続けて書く＝1 つの列の中の setState）の後に始まった取得の request（requests。無ければ取得しない）を比べる。then があれば、set の後に間を空けずに、画面が消える（stop）・表示される（start）・reload アクション（reload）・setData アクション（write。値は \"written\"）のどれかを起こす。取得はすぐ成功する（fail が true の手順の間は失敗する）",
+  "cases": [
+    {
+      "name": "a change undone in the same run does not fetch",
+      "source": {"request": "${state.a}", "reloadOn": ["state.a"]},
+      "state": {"a": "が"},
+      "requests": ["が"],
+      "steps": [
+        {"set": [["state.a", "❤️"], ["state.a", "が"]], "requests": []},
+        {"set": [["state.a", "❤️"]], "requests": ["❤️"]}
+      ]
+    },
+    {
+      "name": "two changes of one path in a run fetch once, with the last value",
+      "source": {"request": "${state.a}", "reloadOn": ["state.a"]},
+      "state": {"a": "が"},
+      "requests": ["が"],
+      "steps": [
+        {"set": [["state.a", "a"], ["state.a", "b"]], "requests": ["b"]},
+        {"set": [["state.a", "c"], ["state.a", "d"], ["state.a", "e"]], "requests": ["e"]}
+      ]
+    },
+    {
+      "name": "two watched paths changed in a run fetch once",
+      "source": {"request": "${state.a + state.b}", "reloadOn": ["state.a", "state.b"]},
+      "state": {"a": "あ", "b": "い"},
+      "requests": ["あい"],
+      "steps": [
+        {"set": [["state.a", "1"], ["state.b", "❤️"], ["state.b", "-1"]], "requests": ["1-1"]},
+        {"set": [["state.b", "2"], ["state.a", "x"]], "requests": ["x2"]}
+      ]
+    },
+    {
+      "name": "one path undone and another changed fetch once",
+      "source": {"request": "${state.a + state.b}", "reloadOn": ["state.a", "state.b"]},
+      "state": {"a": "あ", "b": "い"},
+      "requests": ["あい"],
+      "steps": [
+        {"set": [["state.a", "z"], ["state.a", "あ"], ["state.b", "う"]], "requests": ["あう"]},
+        {"set": [["state.a", "z"], ["state.b", "y"], ["state.a", "あ"], ["state.b", "う"]], "requests": []}
+      ]
+    },
+    {
+      "name": "writing the same value does not fetch",
+      "source": {"request": "${state.a}", "reloadOn": ["state.a"]},
+      "state": {"a": "が"},
+      "requests": ["が"],
+      "steps": [
+        {"set": [["state.a", "が"]], "requests": []},
+        {"set": [["state.a", null]], "requests": [null]},
+        {"set": [["state.a", null]], "requests": []},
+        {"set": [["state.a", 0]], "requests": [0]},
+        {"set": [["state.a", false]], "requests": [false]}
+      ]
+    },
+    {
+      "name": "a path that is read but not watched does not fetch; the next fetch reads its new value",
+      "source": {"request": "${state.a + state.b}", "reloadOn": ["state.a"]},
+      "state": {"a": "あ", "b": "い"},
+      "requests": ["あい"],
+      "steps": [
+        {"set": [["state.b", "う"]], "requests": []},
+        {"set": [["state.a", "え"]], "requests": ["えう"]}
+      ]
+    },
+    {
+      "name": "a change inside a watched object fetches; undoing it does not",
+      "source": {"request": "${state.a.id}", "reloadOn": ["state.a"]},
+      "state": {"a": {"id": 1, "tags": ["赤"]}},
+      "requests": [1],
+      "steps": [
+        {"set": [["state.a.id", 2], ["state.a.id", 1]], "requests": []},
+        {"set": [["state.a.id", 2], ["state.a.tags", []]], "requests": [2]},
+        {"set": [["state.a.tags", ["青"]]], "requests": [2]}
+      ]
+    },
+    {
+      "name": "a change just before the screen goes away fetches when it comes back",
+      "source": {"request": "${state.a}", "reloadOn": ["state.a"]},
+      "state": {"a": 1},
+      "requests": [1],
+      "steps": [
+        {"set": [["state.a", 2]], "then": "stop", "requests": []},
+        {"set": [], "then": "start", "requests": [2]}
+      ]
+    },
+    {
+      "name": "a value reloaded while away is not fetched again when the screen comes back",
+      "source": {"request": "${state.a}", "reloadOn": ["state.a"]},
+      "state": {"a": 1},
+      "requests": [1],
+      "steps": [
+        {"set": [], "then": "stop", "requests": []},
+        {"set": [["state.a", 2]], "then": "reload", "requests": [2]},
+        {"set": [], "then": "start", "requests": []}
+      ]
+    },
+    {
+      "name": "a change after a reload while away fetches when the screen comes back, even if it is the value it left with",
+      "source": {"request": "${state.a}", "reloadOn": ["state.a"]},
+      "state": {"a": 1},
+      "requests": [1],
+      "steps": [
+        {"set": [], "then": "stop", "requests": []},
+        {"set": [["state.a", 2]], "then": "reload", "requests": [2]},
+        {"set": [["state.a", 1]], "requests": []},
+        {"set": [], "then": "start", "requests": [1]}
+      ]
+    },
+    {
+      "name": "a failed reload while away fetches again when the screen comes back",
+      "source": {"request": "${state.a}", "reloadOn": ["state.a"]},
+      "state": {"a": 1},
+      "requests": [1],
+      "steps": [
+        {"set": [], "then": "stop", "requests": []},
+        {"set": [["state.a", 2]], "then": "reload", "fail": true, "requests": [2]},
+        {"set": [], "then": "start", "requests": [2]},
+        {"set": [], "then": "stop", "requests": []},
+        {"set": [], "then": "start", "requests": []}
+      ]
+    },
+    {
+      "name": "setData over a value of old conditions fetches again after a failed fetch",
+      "source": {"request": "${state.a}", "reloadOn": ["state.a"]},
+      "state": {"a": 1},
+      "requests": [1],
+      "steps": [
+        {"set": [], "then": "write", "requests": []},
+        {"set": [["state.a", 2]], "fail": true, "requests": [2]},
+        {"set": [], "then": "write", "requests": [2]},
+        {"set": [], "then": "reload", "fail": true, "requests": [2]},
+        {"set": [], "then": "write", "requests": []}
+      ]
+    },
+    {
+      "name": "setData while away waits for the next start to fetch again",
+      "source": {"request": "${state.a}", "reloadOn": ["state.a"]},
+      "state": {"a": 1},
+      "requests": [1],
+      "steps": [
+        {"set": [["state.a", 2]], "fail": true, "requests": [2]},
+        {"set": [], "then": "stop", "fail": true, "requests": []},
+        {"set": [], "then": "write", "requests": []},
+        {"set": [], "then": "start", "requests": [2]}
+      ]
+    },
+    {
+      "name": "setData keeps the value when the conditions are back to those of the value",
+      "source": {"request": "${state.a}", "reloadOn": ["state.a"]},
+      "state": {"a": 1},
+      "requests": [1],
+      "steps": [
+        {"set": [["state.a", 2]], "fail": true, "requests": [2]},
+        {"set": [["state.a", 1]], "fail": true, "requests": [1]},
+        {"set": [], "then": "write", "requests": []}
+      ]
+    },
+    {
+      "name": "setData before the first fetch of a manual source starts from its conditions",
+      "source": {"request": "${state.a}", "reloadOn": ["state.a"], "load": "manual"},
+      "state": {"a": 1, "x": 0},
+      "requests": [],
+      "steps": [
+        {"set": [], "then": "write", "requests": []},
+        {"set": [["state.a", 2]], "fail": true, "requests": [2]},
+        {"set": [], "then": "write", "requests": [2]}
+      ]
+    }
+  ]
+}

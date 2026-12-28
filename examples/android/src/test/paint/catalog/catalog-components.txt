@@ -1,5 +1,5 @@
 body scroll @0,64 360x656 w=fill h=fill bg=#FAF7F2 fill=#FAF6F1 tl=#FAF7F2
-body.children.0 column @0,64 360x1278 pad=12,16,32,16 w=fill
+body.children.0 column @0,64 360x1568 pad=12,16,32,16 w=fill
 body.children.0.children.0 text @16,76 326x83 | font=14 color=#8A7E72
 body.children.0.children.1 column @16,183 328x302 w=fill
 body.children.0.children.1.children.0 text @16,183 139x19 | font=13 weight=600 color=#8A7E72
@@ -54,18 +54,37 @@ body.children.0.children.4.children.1.children.0.children.2 spacer @250,1164 33x
 body.children.0.children.4.children.1.children.0.children.3 toggle @268,1148 60x32
 body.children.0.children.4.children.2 text @16,1204 328x62 pad=8,10,8,10 w=fill bg=#F3ECE3 r=8 | font=12 family=monospace color=#8A7E72
 body.children.0.children.4.children.3 text @16,1274 324x36 | font=12 color=#8A7E72
+body.children.0.children.5 column @16,1334 328x266 w=fill
+body.children.0.children.5.children.0 text @16,1334 127x19 | font=13 weight=600 color=#8A7E72
+body.children.0.children.5.children.1 column @16,1361 328x141 pad=16,16,16,16 w=fill bg=#FFFFFF r=12
+body.children.0.children.5.children.1.children.0 row @32,1377 296x41 w=fill
+body.children.0.children.5.children.1.children.0.children.0 text @32,1379 100x37 w=fill | font=14 color=#3A3A3A
+body.children.0.children.5.children.1.children.0.children.1 button #let-less @140,1377 90x41 pad=10,24,10,24 bg=#6750A4 r=20 | font=14 weight=500 color=#FFFFFF align=center
+body.children.0.children.5.children.1.children.0.children.2 button #let-more @238,1377 90x41 pad=10,24,10,24 bg=#6750A4 r=20 | font=14 weight=500 color=#FFFFFF align=center
+body.children.0.children.5.children.1.children.1 text #let-total @32,1429 97x24 | font=16 weight=600 color=#3A3A3A
+body.children.0.children.5.children.1.children.2 text #let-note @32,1465 126x21 | font=14 color=#8A7E72
+body.children.0.children.5.children.2 text @16,1510 328x46 pad=8,10,8,10 w=fill bg=#F3ECE3 r=8 | font=12 family=monospace color=#8A7E72
+body.children.0.children.5.children.3 text @16,1564 326x36 | font=12 color=#8A7E72
 text "" @0,0 0x0 size=17 color=#000000 align=Left lines=1
 text "\"body\": { \"type\": \"button\", \"props\": { \"…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#8A7E72 align=Left lines=4
+text "\"let\": { \"total\": \"${state.count * 540}\"…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#8A7E72 align=Left lines=2
 text "args は使う側（item が見える所）で評価します。部品の中から見えるのは …" @0,0 0x0 size=12 color=#8A7E72 align=Left lines=2
+text "let に書いた式を、その部品の中のどこからでも let.<名前> で読めます。…" @0,0 0x0 size=12 color=#8A7E72 align=Left lines=2
 text "onTap は部品の中に書きます。使う所に書けるのは type・args・id・…" @0,0 0x0 size=12 color=#8A7E72 align=Left lines=2
 text "visible は使う側に書き、使う側の値で決めます（部品の中身のルートには書け…" @0,0 0x0 size=12 color=#8A7E72 align=Left lines=2
 text "{ \"type\": \"@component/badge\", \"visible\":…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#8A7E72 align=Left lines=3
+text "あと少しで送料無料" @0,0 0x0 size=14 color=#8A7E72 align=Left lines=1
+text "ほうじ茶ラテ × 3" @0,0 0x0 size=14 color=#3A3A3A align=Left lines=2
 text "アイス 🧊" @0,0 0x0 size=14 weight=500 color=#FFFFFF align=Center lines=1
 text "ホット" @0,0 0x0 size=14 weight=500 color=#FFFFFF align=Center lines=1
 text "出す・隠すは使う側で" @0,0 0x0 size=13 weight=600 color=#8A7E72 align=Left lines=1
+text "合計 1,620 円" @0,0 0x0 size=16 weight=600 color=#3A3A3A align=Left lines=1
+text "同じ式に名前を付ける" @0,0 0x0 size=13 weight=600 color=#8A7E72 align=Left lines=1
+text "増やす" @0,0 0x0 size=14 weight=500 color=#FFFFFF align=Center lines=1
 text "季節のおすすめ" @0,0 0x0 size=16 color=#3A3A3A align=Left lines=1
 text "押したときの動きも部品の中に" @0,0 0x0 size=13 weight=600 color=#8A7E72 align=Left lines=1
 text "期間限定 🌸" @0,0 0x0 size=12 weight=600 color=#FFFFFF align=Left lines=1
+text "減らす" @0,0 0x0 size=14 weight=500 color=#FFFFFF align=Center lines=1
 text "選んだもの: まだ" @0,0 0x0 size=14 color=#3A3A3A align=Left lines=1
 text "部品の使い回し" @56,15 154x33 size=22 weight=400 family=FontFamily.SansSerif color=#1D1B20 lh=28 ls=0 lines=1
 text "画面の components に部品を書き、type に \"@component…" @16,76 328x83 size=14 color=#8A7E72 align=Left lines=4

@@ -6,10 +6,9 @@ import io.github.flockstead.sdui.core.SduiIssueReporter
 import io.github.flockstead.sdui.core.expression.SduiBinding
 import io.github.flockstead.sdui.core.expression.SduiScope
 import io.github.flockstead.sdui.core.expression.SduiTemplate
+import io.github.flockstead.sdui.core.nonEmptyString
 import io.github.flockstead.sdui.core.style.SduiAppearance
 import io.github.flockstead.sdui.core.style.SduiColor
-import io.github.flockstead.sdui.core.style.SduiColorScheme
-import io.github.flockstead.sdui.core.style.SduiTheme
 import io.github.flockstead.sdui.core.style.SduiToken
 
 /**
@@ -144,7 +143,8 @@ public data class SduiAppDocument internal constructor(
             val issues = mutableListOf<SduiIssue>()
             for (key in root.keys.sorted()) if (key !in ROOT_KEYS) issues += invalidApp(key, "unknown key '$key'")
             // 報告はキーの順（version → tabs → … → tabTransition）に並ぶ。
-            val version = parseVersion(root["version"], issues)
+            // 骨格の `version` は `null` を無いのと同じに読む（画面と部品の束は報告する）。
+            val version = parseVersion(root["version"]?.takeIf { it != JsonValue.Null }, SUPPORTED_VERSION, issues)
             val tabs = parseTabs(root["tabs"], issues)
             val initial = parseInitialTab(root["initialTab"], tabs, issues)
             val appearance = parseAppearance(root["appearance"], issues)
@@ -163,24 +163,6 @@ public data class SduiAppDocument internal constructor(
             location: String,
             message: String,
         ): SduiIssue = SduiIssue(SduiIssue.Code.INVALID_APP, location, message)
-
-        /** `version`。無い・`null` なら読める版。1〜1,000,000 の整数でなければ報告して読める版。読める版より新しければ報告する。 */
-        private fun parseVersion(
-            value: JsonValue?,
-            issues: MutableList<SduiIssue>,
-        ): Int {
-            if (value == null || value == JsonValue.Null) return SUPPORTED_VERSION
-            val n = value.numberValue
-            if (n == null || n % 1.0 != 0.0 || n < 1 || n > 1_000_000) {
-                issues += SduiIssue(SduiIssue.Code.INVALID_VERSION, "version", "version must be a positive integer")
-                return SUPPORTED_VERSION
-            }
-            val version = n.toInt()
-            if (version > SUPPORTED_VERSION) {
-                issues += SduiIssue(SduiIssue.Code.UNSUPPORTED_VERSION, "version", "version $version is newer than $SUPPORTED_VERSION")
-            }
-            return version
-        }
 
         /** `tabs`。読めないタブと、[MAX_TABS] を超えた分は報告して読み飛ばす。 */
         private fun parseTabs(
@@ -408,7 +390,7 @@ public data class SduiAppDocument internal constructor(
             }
             val selected = f["selectedUrl"]
             if (selected == null || selected == JsonValue.Null) return SduiAppIconImage(url)
-            val selectedUrl = selected.stringValue?.takeIf { it.isNotEmpty() }
+            val selectedUrl = selected.nonEmptyString
             if (selectedUrl == null) invalid("$location.selectedUrl", "selectedUrl must be a non-empty string")
             return SduiAppIconImage(url, selectedUrl)
         }
@@ -427,100 +409,6 @@ public data class SduiAppDocument internal constructor(
     }
 }
 
-/**
- * [SduiAppDocument] のタブの式を評価した、描く値。Swift の `SduiAppTab` と同じ。
- *
- * 項目が増えてもバイナリの互換を保てるよう、作るのはコアだけにする（構築子と `copy` は internal）。
- */
-@ConsistentCopyVisibility
-public data class SduiAppTab internal constructor(
-    /** アプリの中で一意の名前。 */
-    val id: String,
-    /** タブの名前。アイコンで描くときも読み上げに使う。 */
-    val label: String,
-    /** アイコンの名前。`null` なら文字だけ。 */
-    val icon: String?,
-    /** 選んでいるときのアイコンの名前（書いていなければ `null`）。 */
-    val selectedIcon: String?,
-    /** タブの最初の画面の `route`。 */
-    val route: String,
-    /** 最初の画面の `params`。 */
-    val params: JsonValue,
-    /** バッジ。`null` は出さない、空文字は印（点）だけ、それ以外はその文字。 */
-    val badge: String?,
-    /** 骨格の中の場所（`tabs.<元の添字>`）。画像を取れなかったときの報告に使う。 */
-    val location: String,
-    /** アイコンの画像（書いていなければ `null`）。 */
-    val iconImage: SduiAppIconImage?,
-) {
-    /**
-     * 描く画像の URL（仕様 18 節）。選んでいるときは `selectedUrl`、無い・まだ読めていないなら `url`。選んでいないときは `url`。
-     * 読めている画像が無ければ `null`（[iconName] の絵で描く）。[loaded] は、その URL の画像を読めているか。
-     */
-    public fun iconImageUrl(
-        selected: Boolean,
-        loaded: (String) -> Boolean,
-    ): String? {
-        val image = iconImage ?: return null
-        val selectedUrl = image.selectedUrl
-        if (selected && selectedUrl != null && loaded(selectedUrl)) return selectedUrl
-        return image.url.takeIf(loaded)
-    }
-
-    /**
-     * 描くアイコンの名前（仕様 18 節）。選んでいるときは [selectedIcon]、無ければ [icon] + `.fill`（[exists] がその絵を
-     * 持つと言えば）、無ければ [icon]。選んでいないときは [icon]。`null` なら文字だけ。
-     * [exists] は、アプリが登録した絵か組み込みにその名前があるか。
-     */
-    public fun iconName(
-        selected: Boolean,
-        exists: (String) -> Boolean,
-    ): String? {
-        if (!selected) return icon
-        if (selectedIcon != null) return selectedIcon
-        val base = icon ?: return null
-        val filled = "$base.fill"
-        return if (exists(filled)) filled else base
-    }
-}
-
-/**
- * 下のタブのアイコンの画像（仕様 18 節の `iconImage`）。絵の形だけを使い、名前のアイコンと同じ色で塗る。
- * Swift の `SduiAppIconImage` と同じ。
- */
-public class SduiAppIconImage(
-    /** 画像の URL。 */
-    public val url: String,
-    /** 選んでいるときの画像の URL。`null` なら [url]。 */
-    public val selectedUrl: String? = null,
-) {
-    /** 取る画像の URL（同じものは 1 つにまとめる）。 */
-    public val urls: List<String> get() = listOfNotNull(url, selectedUrl).distinct()
-
-    override fun equals(other: Any?): Boolean = other is SduiAppIconImage && url == other.url && selectedUrl == other.selectedUrl
-
-    override fun hashCode(): Int = 31 * url.hashCode() + selectedUrl.hashCode()
-
-    override fun toString(): String = "SduiAppIconImage(url=$url, selectedUrl=$selectedUrl)"
-}
-
-/**
- * タブを切り替えるときの動き（仕様 18 節）。Swift の `SduiAppTabTransition` と同じ。
- */
-public enum class SduiAppTabTransition(
-    /** JSON での書き方。 */
-    public val rawValue: String,
-) {
-    /**
-     * その OS の標準（既定）。Android は Material の「フェードスルー」（前の画面が薄れて消えてから、次の画面が少し小さい所から
-     * 浮かび上がる）。iOS は `TabView` の標準どおり、すぐ切り替える。
-     */
-    STANDARD("standard"),
-
-    /** 動かさず、すぐ切り替える。 */
-    NONE("none"),
-}
-
 /** [SduiAppDocument.parse] の失敗。 */
 public sealed class SduiAppDocumentException(
     message: String,
@@ -534,76 +422,4 @@ public sealed class SduiAppDocumentException(
     public class NoTabs(
         public val issues: List<SduiIssue>,
     ) : SduiAppDocumentException("noTabs")
-}
-
-/**
- * 下のタブのバーの色（仕様 18 節）。どちらも `null` なら OS の既定（iOS の `TabView`、Android の Material 3 の `NavigationBar`）。
- * 色はテーマの `@color/<名前>` でも書ける。そのときは名前を [tintToken]・[backgroundToken] に残し、描くときに [resolved] でテーマから引く。
- * Swift の `SduiAppTabBar` と同じ。
- */
-public data class SduiAppTabBar(
-    /** 選んでいるタブのアイコンと文字の色。 */
-    val tint: SduiColor?,
-    /** バーの背景の色。 */
-    val background: SduiColor?,
-    /** `tint` を `@color/<名前>` で書いたときの名前（そのとき [tint] は `null`）。 */
-    val tintToken: String? = null,
-    /** `background` を `@color/<名前>` で書いたときの名前（そのとき [background] は `null`）。 */
-    val backgroundToken: String? = null,
-) {
-    /**
-     * テーマの色を引いた、描く色（トークンは無くなる）。[theme] の [scheme] の見た目の色（ダークなら `darkColors` が勝つ。仕様 15.3 節）で引く。
-     * テーマが無い・その名前の色が無ければ、その色は `null`（OS の既定）にして、`invalidApp@tabBar.<キー>` を [report] に流す。
-     */
-    public fun resolved(theme: SduiTheme?, scheme: SduiColorScheme, report: SduiIssueReporter? = null): SduiAppTabBar {
-        if (tintToken == null && backgroundToken == null) return this
-        val colors = theme?.resolved(scheme)?.colors.orEmpty()
-        fun look(token: String?, literal: SduiColor?, key: String): SduiColor? {
-            if (token == null) return literal
-            return colors[token]
-                ?: null.also { report?.invoke(SduiIssue(SduiIssue.Code.INVALID_APP, "tabBar.$key", "@color/$token is not in the theme")) }
-        }
-        return SduiAppTabBar(look(tintToken, tint, "tint"), look(backgroundToken, background, "background"))
-    }
-}
-
-/**
- * 上のバー（画面のタイトルのバー。iOS の `NavigationStack` のバー、Android の Material 3 の `TopAppBar`）の色（仕様 18 節）。
- * `null` なら OS の既定。色はテーマの `@color/<名前>` でも書ける。そのときは名前を [backgroundToken]・[tintToken]・[titleToken] に残し、
- * 描くときに [resolved] でテーマから引く。[tint] はバーのボタン（戻る・閉じる・`actions`）の色、[title] は題の文字の色で、書かなければ
- * 見た目の向き（ライト・ダーク）に合った OS の色。iOS は `tint` をバーにだけ掛け、画面の中のボタンには伝えない。
- * Swift の `SduiAppNavigationBar` と同じ。
- */
-public data class SduiAppNavigationBar(
-    /** バーの背景の色。 */
-    val background: SduiColor?,
-    /** `background` を `@color/<名前>` で書いたときの名前（そのとき [background] は `null`）。 */
-    val backgroundToken: String? = null,
-    /** バーのボタン（戻る・閉じる・`actions`）の色。 */
-    val tint: SduiColor? = null,
-    /** `tint` を `@color/<名前>` で書いたときの名前（そのとき [tint] は `null`）。 */
-    val tintToken: String? = null,
-    /** 題の文字の色。 */
-    val title: SduiColor? = null,
-    /** `title` を `@color/<名前>` で書いたときの名前（そのとき [title] は `null`）。 */
-    val titleToken: String? = null,
-) {
-    /**
-     * テーマの色を引いた、描く色（トークンは無くなる）。引き方は [SduiAppTabBar.resolved] と同じ。
-     * その名前の色が無ければその色は `null`（OS の既定）にして、`invalidApp@navigationBar.<キー>` を [report] に流す。
-     */
-    public fun resolved(theme: SduiTheme?, scheme: SduiColorScheme, report: SduiIssueReporter? = null): SduiAppNavigationBar {
-        if (backgroundToken == null && tintToken == null && titleToken == null) return this
-        val colors = theme?.resolved(scheme)?.colors.orEmpty()
-        fun look(token: String?, literal: SduiColor?, key: String): SduiColor? {
-            if (token == null) return literal
-            return colors[token]
-                ?: null.also { report?.invoke(SduiIssue(SduiIssue.Code.INVALID_APP, "navigationBar.$key", "@color/$token is not in the theme")) }
-        }
-        return SduiAppNavigationBar(
-            background = look(backgroundToken, background, "background"),
-            tint = look(tintToken, tint, "tint"),
-            title = look(titleToken, title, "title"),
-        )
-    }
 }

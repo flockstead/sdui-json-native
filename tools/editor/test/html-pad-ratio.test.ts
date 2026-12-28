@@ -4,9 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import { overlayPaddedContent, paddingSized } from "../src/html-pad-ratio.ts";
-
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
+import { plainBody as body, plainBox as box } from "./html-page.ts";
 
 function frame(): SnapshotBox {
   const img = box({ tag: "img", name: "img", x: 0, y: 100, width: 230, height: 288, src: "https://example.com/a.png", style: { display: "block" } });
@@ -30,7 +28,7 @@ test("その枠の流れの子は描いた位置に重ね、枠は位置指定�
   assert.equal(link.children[0]!.children[0]!.style.position, "absolute");
 });
 
-test("取り込みで、画像の下に padding の空きが付かない（padding の枠は描いた高さに決まり、画像はその上に重なる）", () => {
+test("取り込みで、画像の下に padding の空きが付かない（描いた高さの画像だけになる）", () => {
   const nodes: any[] = [];
   const walk = (n: any): void => {
     if (n === null || typeof n !== "object") return;
@@ -38,11 +36,9 @@ test("取り込みで、画像の下に padding の空きが付かない（paddi
     for (const c of n.children ?? []) walk(c);
   };
   walk((htmlToDocument(body([frame()])).document as any).body);
-  const padded = nodes.filter((n) => n.props?.padding?.bottom === 286);
-  assert.ok(padded.length > 0);
-  for (const n of padded) assert.equal(n.props.height, 286, JSON.stringify(n));
-  // 画像は padding の枠の中に積まれない（padding の枠の子に画像が無い）。
-  for (const n of padded) assert.ok(!JSON.stringify(n.children ?? []).includes('"image"'));
+  // 高さを空けるだけの padding の枠は、画像が同じ高さなので残らない。
+  assert.ok(nodes.every((n) => n.props?.padding?.bottom !== 286));
+  assert.ok(nodes.some((n) => n.type === "image" && n.props.height === 286), JSON.stringify(nodes[0]));
 });
 
 // 高さ 0 のリンクが画像を包み、画像（390）が縦横比の枠（307）の padding の上へはみ出す形（ヒーローのスライド）。

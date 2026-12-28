@@ -6,15 +6,10 @@
 import type { FigmaNode } from "./layout-tree.ts";
 import { paints } from "./html-bleed-scroll.ts";
 import type { SnapshotBox } from "./html-snapshot-types.ts";
+import { clipsX } from "./html-style.ts";
 
 /** 描いた位置の比べの許し（px）。 */
 const SLACK = 1.5;
-
-/** 横を切る枠か（overflow-x が visible 以外）。 */
-function clipsX(box: SnapshotBox): boolean {
-  const value = box.style["overflow-x"];
-  return value === "hidden" || value === "clip" || value === "auto" || value === "scroll";
-}
 
 /** 枠 `frame`（`box`）がただ 1 つの子として横の scroll を持ち、横を切る枠なら、枠の左右の余白を scroll の中身の余白に移す。 */
 export function padIntoScroll(frame: FigmaNode, box: SnapshotBox, kids: ReadonlyArray<{ box: SnapshotBox; node: FigmaNode }>): void {

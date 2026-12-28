@@ -1,6 +1,7 @@
 package io.github.flockstead.sdui.core.component
 
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.PropReader
 import io.github.flockstead.sdui.core.style.SduiColor
 import kotlin.math.PI
@@ -11,6 +12,7 @@ import kotlin.math.floor
 import kotlin.math.sin
 
 /** 紙吹雪をどこから出すか。 */
+@SduiRendererApi
 public enum class SduiConfettiOrigin(
     /** JSON での書き方。 */
     public val rawValue: String,
@@ -23,6 +25,7 @@ public enum class SduiConfettiOrigin(
 }
 
 /** 紙吹雪の片の形。 */
+@SduiRendererApi
 public enum class SduiConfettiShape(
     /** 名前（共有の表での書き方）。 */
     public val rawValue: String,
@@ -38,6 +41,7 @@ public enum class SduiConfettiShape(
 }
 
 /** ある時刻の紙吹雪の 1 片（[SduiComponent.Confetti.pieces]。Swift の `SduiConfettiPiece` と同じ）。 */
+@SduiRendererApi
 public class SduiConfettiPiece(
     /** 何番目の片か。 */
     public val index: Int,
@@ -220,7 +224,7 @@ internal fun PropReader.confetti(): SduiComponent.Confetti {
         }
     val colors = read("colors", "1 to ${c.MAX_COLORS} colors") { v ->
         val items = v.arrayValue?.takeIf { it.isNotEmpty() && it.size <= c.MAX_COLORS } ?: return@read null
-        val parsed = items.mapNotNull { if (it.isNull) null else colorValue(it) }
+        val parsed = items.mapNotNull { if (it.isNull) null else colorOrToken(it) }
         parsed.takeIf { it.size == items.size }
     }
     return SduiComponent.Confetti(

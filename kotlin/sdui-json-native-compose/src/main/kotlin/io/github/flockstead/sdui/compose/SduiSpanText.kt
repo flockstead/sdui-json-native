@@ -47,7 +47,7 @@ internal fun SduiSpanText(
     // 無視してシェーダで塗るため。測る前は最初の色）。
     val fill = rememberSduiTextGradient(style.colorGradient)
     val brush = fill?.brush
-    val base = style.compose(defaultColor, layoutDirection, fonts)
+    val base = style.compose(defaultColor, layoutDirection, fonts, boxes = true)
     // 縮める（minimumScaleFactor）なら、部分の字の大きさを全体に対する割合にして一緒に縮める。
     val autoSize = style.autoSize(base)
     val relative = autoSize != null

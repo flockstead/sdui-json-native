@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 private enum ValueAction: SduiAppAction, Equatable {
     case pay(amount: Decimal)

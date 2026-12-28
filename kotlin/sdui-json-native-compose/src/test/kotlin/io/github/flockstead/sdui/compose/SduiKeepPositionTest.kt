@@ -64,32 +64,28 @@ class SduiKeepPositionTest {
         rule.waitForIdle()
     }
 
-    private fun top(text: String): Float = rule.onNodeWithText(text).getUnclippedBoundsInRoot().top.value
-
-    private fun shown(text: String): Boolean = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
-
     @Test
     fun prependingWhileTheFirstItemsShowKeepsThem() {
         render("top")
         // 先頭の項目が見えて onStartReached が前に 10 項目を足したが、項目 0 は list の上端のまま。
-        assertTrue(shown("読んだ"))
-        assertFalse(shown("項目 -1"))
-        assertEquals(0f, top("項目 0"), 1f)
+        assertTrue(rule.shown("読んだ"))
+        assertFalse(rule.shown("項目 -1"))
+        assertEquals(0f, rule.top("項目 0"), 1f)
         assertTrue(issues.isEmpty())
     }
 
     @Test
     fun prependingAfterScrollingUpInABottomAnchoredListKeepsThePosition() {
         render("bottom")
-        assertFalse(shown("項目 0"))
-        assertTrue(shown("まだ"))
+        assertFalse(rule.shown("項目 0"))
+        assertTrue(rule.shown("まだ"))
         rule.onNodeWithText("先頭へ").performClick()
         rule.waitForIdle()
         // 先頭へ動いて onStartReached が前に足した。見ていた項目 0 は上端のまま、足した項目は上の枠の外。
-        assertTrue(shown("読んだ"))
-        assertTrue(shown("項目 0"))
-        assertFalse(shown("項目 -1"))
-        assertEquals(0f, top("項目 0"), 1f)
+        assertTrue(rule.shown("読んだ"))
+        assertTrue(rule.shown("項目 0"))
+        assertFalse(rule.shown("項目 -1"))
+        assertEquals(0f, rule.top("項目 0"), 1f)
         assertTrue(issues.isEmpty())
     }
 
@@ -97,23 +93,23 @@ class SduiKeepPositionTest {
     fun prependingWhileTheHeaderShowsKeepsTheItemBelowIt() {
         render("top", header = true)
         // 頭と項目 0 が見えて、前に 10 項目を足した。項目 0 は頭の下の位置（40）のまま、頭と足した項目は上へ押し出される。
-        assertTrue(shown("読んだ"))
-        assertEquals(40f, top("項目 0"), 1f)
-        assertTrue(top("項目 -1") < 0f)
-        assertFalse(shown("頭"))
+        assertTrue(rule.shown("読んだ"))
+        assertEquals(40f, rule.top("項目 0"), 1f)
+        assertTrue(rule.top("項目 -1") < 0f)
+        assertFalse(rule.shown("頭"))
         assertTrue(issues.isEmpty())
     }
 
     @Test
     fun prependingAfterScrollingUpToTheHeaderInABottomAnchoredListKeepsThePosition() {
         render("bottom", header = true)
-        assertTrue(shown("まだ"))
+        assertTrue(rule.shown("まだ"))
         rule.onNodeWithText("先頭へ").performClick()
         rule.waitForIdle()
         // 先頭（頭）へ動いて、前に足した。見ていた項目 0 は頭の下の位置のまま。
-        assertTrue(shown("読んだ"))
-        assertEquals(40f, top("項目 0"), 1f)
-        assertFalse(shown("頭"))
+        assertTrue(rule.shown("読んだ"))
+        assertEquals(40f, rule.top("項目 0"), 1f)
+        assertFalse(rule.shown("頭"))
         assertTrue(issues.isEmpty())
     }
 
@@ -123,10 +119,10 @@ class SduiKeepPositionTest {
         // 頭が無いので SduiKeepUnderHead は呼ばれない。Compose の Lazy grid 自身がキーで保つ振る舞いと列の割り付けを固定する。
         // 3 列の grid の前に 10 項目を足した（列の数の倍数でない）。項目 0 の行は上端のまま、項目 0 は 2 列目に移り、
         // 同じ行の 1 列目に足した項目 -1 が並ぶ（SwiftUI の LazyVGrid と同じ割り付け）。
-        assertTrue(shown("読んだ"))
-        assertEquals(0f, top("項目 0"), 1f)
-        assertEquals(top("項目 0"), top("項目 -1"), 1f)
-        assertFalse(shown("項目 -2"))
+        assertTrue(rule.shown("読んだ"))
+        assertEquals(0f, rule.top("項目 0"), 1f)
+        assertEquals(rule.top("項目 0"), rule.top("項目 -1"), 1f)
+        assertFalse(rule.shown("項目 -2"))
         assertTrue(issues.isEmpty())
     }
 
@@ -134,11 +130,11 @@ class SduiKeepPositionTest {
     fun prependingWhileTheGridHeaderShowsKeepsTheItemBelowIt() {
         render("top", header = true, columns = 3)
         // 頭と項目 0 の行が見えて、前に 10 項目を足した。項目 0 は頭の下の位置（40）のまま、頭は上へ押し出される。
-        assertTrue(shown("読んだ"))
-        assertEquals(40f, top("項目 0"), 1f)
-        assertEquals(top("項目 0"), top("項目 -1"), 1f)
-        assertTrue(top("項目 -2") < 40f)
-        assertFalse(shown("頭"))
+        assertTrue(rule.shown("読んだ"))
+        assertEquals(40f, rule.top("項目 0"), 1f)
+        assertEquals(rule.top("項目 0"), rule.top("項目 -1"), 1f)
+        assertTrue(rule.top("項目 -2") < 40f)
+        assertFalse(rule.shown("頭"))
         assertTrue(issues.isEmpty())
     }
 }

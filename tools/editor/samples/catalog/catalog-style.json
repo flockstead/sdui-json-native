@@ -183,6 +183,176 @@
               {
                 "type": "text",
                 "props": {
+                  "text": "傾き",
+                  "fontSize": 13,
+                  "fontWeight": "semibold",
+                  "color": "@color/textSecondary",
+                  "accessibilityHeading": true
+                }
+              },
+              {
+                "type": "column",
+                "props": {
+                  "spacing": 12,
+                  "padding": 16,
+                  "background": "@color/surface",
+                  "cornerRadius": 12,
+                  "width": "fill"
+                },
+                "children": [
+                  {
+                    "type": "row",
+                    "props": {
+                      "spacing": 16,
+                      "width": "fill",
+                      "alignment": "center",
+                      "padding": {
+                        "vertical": 12
+                      }
+                    },
+                    "children": [
+                      {
+                        "type": "stack",
+                        "props": {
+                          "width": 88,
+                          "height": 64,
+                          "alignment": "center",
+                          "background": "#2F6FED",
+                          "cornerRadius": 8,
+                          "border": {
+                            "width": 3,
+                            "color": "#FFFFFF"
+                          },
+                          "shadow": {
+                            "color": "#00000033",
+                            "blur": 8,
+                            "y": 3
+                          },
+                          "rotation": -8
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "左へ 8",
+                              "fontSize": 13,
+                              "fontWeight": "semibold",
+                              "color": "#FFFFFF"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "width": 88,
+                          "height": 64,
+                          "alignment": "center",
+                          "background": "#9B51E0",
+                          "cornerRadius": 8,
+                          "border": {
+                            "width": 3,
+                            "color": "#FFFFFF"
+                          },
+                          "shadow": {
+                            "color": "#00000033",
+                            "blur": 8,
+                            "y": 3
+                          },
+                          "rotation": 5
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "右へ 5",
+                              "fontSize": 13,
+                              "fontWeight": "semibold",
+                              "color": "#FFFFFF"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "stack",
+                    "props": {
+                      "width": "fill",
+                      "height": 128,
+                      "alignment": "end",
+                      "background": "#C8873A33",
+                      "cornerRadius": 12
+                    },
+                    "children": [
+                      {
+                        "type": "stack",
+                        "props": {
+                          "width": 32,
+                          "height": 128,
+                          "alignment": "center"
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "端に付けた縦の札",
+                              "fontSize": 13,
+                              "fontWeight": "bold",
+                              "color": "#FFFFFF",
+                              "background": "@color/brand",
+                              "height": 32,
+                              "width": 128,
+                              "textAlign": "center",
+                              "padding": {
+                                "top": 7
+                              },
+                              "maxLines": 1,
+                              "rotation": 90
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "\"rotation\": -8",
+                  "fontFamily": "monospace",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary",
+                  "padding": {
+                    "horizontal": 10,
+                    "vertical": 8
+                  },
+                  "background": "@color/surfaceVariant",
+                  "cornerRadius": 8,
+                  "width": "fill"
+                }
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "rotation は枠の真ん中を中心に時計回りに回します（度）。並びの大きさは傾ける前のままなので、縦の札は、立てた大きさの stack に center で入れて回します。押せる所・読み上げの枠も一緒に回ります。",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary"
+                }
+              }
+            ]
+          },
+          {
+            "type": "column",
+            "props": {
+              "spacing": 8,
+              "width": "fill"
+            },
+            "children": [
+              {
+                "type": "text",
+                "props": {
                   "text": "背景・角丸・枠",
                   "fontSize": 13,
                   "fontWeight": "semibold",

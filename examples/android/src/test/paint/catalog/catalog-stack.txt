@@ -1,5 +1,5 @@
 body scroll @0,64 360x656 w=fill h=fill bg=#FAF7F2 fill=#FAF7F2 tl=#FAF7F2
-body.children.0 column @0,64 360x534 pad=12,16,32,16 w=fill
+body.children.0 column @0,64 360x1205 pad=12,16,32,16 w=fill
 body.children.0.children.0 column @16,76 328x319 w=fill
 body.children.0.children.0.children.0 text @16,76 114x19 | font=13 weight=600 color=#8A7E72
 body.children.0.children.0.children.1 column @16,103 328x192 pad=16,16,16,16 w=fill bg=#FFFFFF r=12 fill=#FFFFFF tl=#FAF7F2
@@ -26,6 +26,38 @@ body.children.0.children.1.children.1.children.1 row @32,537 296x13 w=fill
 body.children.0.children.1.children.1.children.1.children.0 text @32,537 93x13 w=fill | font=11 color=#8A7E72 align=center maxLines=1 minScale=0.5
 body.children.0.children.1.children.1.children.1.children.1 text @133,537 93x13 w=fill | font=11 color=#8A7E72 align=center maxLines=1 minScale=0.5
 body.children.0.children.1.children.1.children.1.children.2 text @235,537 93x13 w=fill | font=11 color=#8A7E72 align=center maxLines=1 minScale=0.5
+body.children.0.children.2 column @16,590 328x295 w=fill
+body.children.0.children.2.children.0 text @16,590 267x19 | font=13 weight=600 color=#8A7E72
+body.children.0.children.2.children.1 column @16,617 328x172 pad=16,16,16,16 w=fill bg=#FFFFFF r=12 fill=#FFFFFF tl=#FAF7F2
+body.children.0.children.2.children.1.children.0 stack @32,633 296x140 pad=10,10,10,10 w=fill h=140 bg=#C8873A33 r=12 fill=#F3E6D8 tl=#FFFFFF
+body.children.0.children.2.children.1.children.0.children.0 text @136,691 88x24 | font=16 color=#3A3A3A
+body.children.0.children.2.children.1.children.0.children.1 text @42,643 59x22 pad=4,8,4,8 bg=#6B4A2F r=6 | font=12 weight=700 color=#FFFFFF fill=#6B4A2F tl=#F4E7D8
+body.children.0.children.2.children.1.children.0.children.2 text @276,643 42x22 pad=4,8,4,8 bg=#D64545 r=6 | font=12 weight=700 color=#FFFFFF fill=#D64545 tl=#F4E7D8
+body.children.0.children.2.children.1.children.0.children.3 text @42,741 43x22 pad=4,8,4,8 bg=#6B4A2F r=6 | font=12 weight=700 color=#FFFFFF fill=#F2E5D4 tl=#C8873A
+body.children.0.children.2.children.1.children.0.children.4 text @242,737 76x26 pad=4,8,4,8 bg=#6B4A2F r=6 | font=12 weight=700 color=#FFFFFF fill=#FAF7F2 tl=#FAF7F2
+body.children.0.children.2.children.2 text @16,797 328x44 pad=8,10,8,10 w=fill bg=#F3ECE3 r=8 | font=12 family=monospace color=#8A7E72
+body.children.0.children.2.children.3 text @16,849 307x36 | font=12 color=#8A7E72
+body.children.0.children.3 column @16,909 328x329 w=fill
+body.children.0.children.3.children.0 text @16,909 312x19 | font=13 weight=600 color=#8A7E72
+body.children.0.children.3.children.1 column @16,935 328x192 pad=16,16,16,16 w=fill bg=#FFFFFF r=12
+body.children.0.children.3.children.1.children.0 stack @32,951 296x160 w=fill h=160 r=12
+body.children.0.children.3.children.1.children.0.children.0 image @32,951 296x160 w=fill h=fill
+body.children.0.children.3.children.1.children.0.children.1 stack @32,951 296x160 w=fill h=fill
+body.children.0.children.3.children.1.children.0.children.1.template[i:0] text @80,989 23x22 pad=4,8,4,8 bg=#FFFFFF r=12 | font=12 weight=700 color=#1C1C1E align=center
+body.children.0.children.3.children.1.children.0.children.1.template[i:1] text @169,1021 23x22 pad=4,8,4,8 bg=#FFFFFF r=12 | font=12 weight=700 color=#1C1C1E align=center
+body.children.0.children.3.children.1.children.0.children.1.template[i:2] text @257,1061 23x22 pad=4,8,4,8 bg=#FFFFFF r=12 | font=12 weight=700 color=#1C1C1E align=center
+body.children.0.children.3.children.2 text @16,1135 328x58 pad=8,10,8,10 w=fill bg=#F3ECE3 r=8 | font=12 family=monospace color=#8A7E72
+body.children.0.children.3.children.3 text @16,1201 328x36 | font=12 color=#8A7E72
+text "1" @0,0 0x0 size=12 weight=700 color=#1C1C1E align=Center lines=1
+text "2" @0,0 0x0 size=12 weight=700 color=#1C1C1E align=Center lines=1
+text "3" @0,0 0x0 size=12 weight=700 color=#1C1C1E align=Center lines=1
+text "stack のすぐ中の子に書きます。書かない子（まん中の名前）は、stack の…" @0,0 0x0 size=12 color=#8A7E72 align=Left lines=2
+text "{ \"type\": \"text\", \"props\": { \"text\": \"1\"…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#8A7E72 align=Left lines=3
+text "{ \"type\": \"text\", \"props\": { \"text\": \"NE…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#8A7E72 align=Left lines=2
+text "¥580" @0,0 0x0 size=12 weight=700 color=#FFFFFF align=Left lines=1
+text "写真の中の場所に印を置く（stackAlignment の x・y）" @0,0 0x0 size=13 weight=600 color=#8A7E72 align=Left lines=1
+text "印の真ん中が、写真の幅の 0.2・高さの 0.3 の所に来ます。印の数は、sta…" @0,0 0x0 size=12 color=#8A7E72 align=Left lines=2
+text "残りわずか" @0,0 0x0 size=12 weight=700 color=#FFFFFF align=Left lines=1
 text "重ねる" @56,15 66x33 size=22 weight=400 family=FontFamily.SansSerif color=#1D1B20 lh=28 ls=0 lines=1
 text "写真に文字を重ねる" @16,76 114x19 size=13 weight=600 color=#8A7E72 align=Left lines=1
 text "NEW" @282,134 26x14 size=12 weight=700 color=#FFFFFF align=Left lines=1
@@ -37,6 +69,10 @@ text "置き場所（alignment）" @16,419 133x19 size=13 weight=600 color=#8A7E
 text "topStart" @59,537 39x13 size=11 color=#8A7E72 align=Center lines=1
 text "center" @166,537 29x13 size=11 color=#8A7E72 align=Center lines=1
 text "bottomEnd" @255,537 52x13 size=11 color=#8A7E72 align=Center lines=1
+text "子ごとに置き場所を決める（stackAlignment）" @16,590 267x19 size=13 weight=600 color=#8A7E72 align=Left lines=1
+text "10%OFF" @50,647 43x14 size=12 weight=700 color=#FFFFFF align=Left lines=1
+text "NEW" @284,647 26x14 size=12 weight=700 color=#FFFFFF align=Left lines=1
+text "栗のラテ ☕️" @136,691 88x24 size=16 color=#3A3A3A align=Left lines=1
 text "表示" @29,767 26x19 size=12 weight=500 family=FontFamily.SansSerif color=#C8873A lh=16 ls=0.5 lines=1
 text "並べ方" @115,767 39x19 size=12 weight=500 family=FontFamily.SansSerif color=#49454F lh=16 ls=0.5 lines=1
 text "入力" @213,767 26x19 size=12 weight=500 family=FontFamily.SansSerif color=#49454F lh=16 ls=0.5 lines=1

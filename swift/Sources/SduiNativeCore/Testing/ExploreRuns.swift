@@ -16,11 +16,15 @@ struct Operation {
     var free = false
     /// `menu` の項目・`swipeActions` のボタンを押す手なら、その番号と（`swipeActions` なら）`leading`・`trailing`。
     var pick: Int? = nil
+    /// 地図のピン・表の行を押す手なら、その番号。
+    var element: JsonValue? = nil
     var side: String? = nil
     /// swipeCards を払う手なら、その報告と `bind` の有無（`bind` に `value` を書いてから `list` を実行する）。
     var deck: DeckSwipe? = nil
     /// `list` の行を並べ替える手（1 行目を 2 行目の後ろへ）か。`bind` に `value` を書いてから `list` を実行する。
     var reorders = false
+    /// `entry` までの `let`（`bind` に書いた後の列で評価し直す）。
+    var lets = ScreenTestLet()
 
     /// 手の場所（ノード・バーのボタン・検索欄は場所、データの応答は `data.<名前>`）。
     var at: String { entry?.location ?? place ?? "data.\(source ?? "")" }

@@ -72,23 +72,8 @@ public class SduiComponentLibrary private constructor(
                     issues += SduiIssue(SduiIssue.Code.INVALID_NODE, key, "unknown key '$key' in a component library")
                 }
             }
-            var version = SUPPORTED_VERSION
             // 画面の version と同じに読む（null も読めない値として報告する）。
-            root["version"]?.let { v ->
-                val n = v.numberValue
-                if (n != null && n % 1.0 == 0.0 && n >= 1 && n <= 1_000_000) {
-                    version = n.toInt()
-                    if (version > SUPPORTED_VERSION) {
-                        issues += SduiIssue(
-                            SduiIssue.Code.UNSUPPORTED_VERSION,
-                            "version",
-                            "version $version is newer than $SUPPORTED_VERSION",
-                        )
-                    }
-                } else {
-                    issues += SduiIssue(SduiIssue.Code.INVALID_VERSION, "version", "version must be a positive integer")
-                }
-            }
+            val version = parseVersion(root["version"], SUPPORTED_VERSION, issues)
             // 画面の `components` と同じに読み、中身を 1 回だけ確かめる（束の中の部品どうしで使える）。
             val table = SduiComponentTable.parse(root["components"], issues)
             val definitions = table.definitions.mapValues { (_, d) ->

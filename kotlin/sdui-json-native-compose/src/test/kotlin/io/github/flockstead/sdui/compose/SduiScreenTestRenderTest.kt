@@ -38,7 +38,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
  * 画面のテストの実行器（`SduiScreenTest`）は描かずに答えを出すので、レンダラと食い違っても自分では気づけない。共有の表
@@ -62,8 +61,7 @@ class SduiScreenTestRenderTest {
 
     @Test
     fun theRunnerAnswersLikeTheRenderer() {
-        val dir = checkNotNull(System.getProperty("sdui.samplesDir")) { "sdui.samplesDir is not set" }
-        val cases = JsonValue.parse(File(dir, "screen-tests/basic.json").readText())["cases"]?.arrayValue.orEmpty()
+        val cases = listOf("basic", "unusable").flatMap { sampleTable("screen-tests/$it.json")["cases"]?.arrayValue.orEmpty() }
         var stage by mutableStateOf<ScreenTestStage?>(null)
         rule.setContent { stage?.let { key(it) { it.Content() } } }
         for (case in cases) {
@@ -232,7 +230,7 @@ class SduiScreenTestRenderTest {
         for ((id, want) in value["text"]?.objectValue.orEmpty()) {
             val text = want.stringValue
             val frame = stage.find(id)
-            if (text == null || frame == null || failure(SduiScreenTestFailure.Check.TEXT, id) != null) continue
+            if (text.isNullOrEmpty() || frame == null || failure(SduiScreenTestFailure.Check.TEXT, id) != null) continue
             compared++
             val drawn = rule.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().any { frame.bounds.covers(it) }
             if (!drawn) differ("$id の文字「$text」が描かれていない（${frame.text}）")
@@ -281,7 +279,7 @@ class SduiScreenTestRenderTest {
          */
         val UNMIMICKED = sortedSetOf(
             "input button", "input calendar", "input datePicker", "input navigation.search", "input pager", "input picker", "input slider",
-            "menu", "onBlur", "onChange", "onDismiss", "onRefresh", "onReorder", "reorder", "swipeAction", "大きさの無い image",
+            "menu", "onBlur", "onChange", "onDismiss", "onPinTap", "onRefresh", "onReorder", "reorder", "swipeAction", "大きさの無い image",
         )
         const val SWIPE_MOVES = 10
         const val SETTLE_ROUNDS = 3

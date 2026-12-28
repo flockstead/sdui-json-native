@@ -1,7 +1,7 @@
 // 部品を「縦に並べる」「横に並べる」で包む・並べる枠を外す（Figma の Auto layout の追加・削除にならう）。
 // React に触れない（Node のテストで確かめる）。
 
-import { copyObject, isObject, put, type Json, type JsonObject } from "./json.ts";
+import { childrenOf, copyObject, isObject, type Json, type JsonObject, propsOf, put } from "./json.ts";
 import { isHorizontal, isInside, isNode, nodeAt, removeAt, samePath, updateAt, type Path } from "./tree.ts";
 
 /** 包む枠の種類。 */
@@ -14,15 +14,6 @@ type Step = Path[number];
 
 function lastStep(path: Path): Step | undefined {
   return path[path.length - 1];
-}
-
-/**
- * 選んだ部品をまとめて包めるか。包めるのは次のどちらか。
- * - 1 つ（根・`template` などノード 1 つの置き場所も含む）
- * - 同じ親の `children` に並ぶ 2 つ以上（間が空いていてもよい。包んだ枠は先頭の位置に置き、中は元の順）
- */
-export function canWrap(root: Json, paths: readonly Path[]): boolean {
-  return plan(root, paths) !== null;
 }
 
 function unique(paths: readonly Path[]): Path[] {
@@ -80,7 +71,7 @@ export function wrapNodes(root: Json, paths: readonly Path[], type: GroupType): 
   const { parent, indices } = how;
   const at = indices[0] as number;
   const next = updateAt(root, parent, (holder) => {
-    const list = Array.isArray(holder.children) ? holder.children : [];
+    const list = childrenOf(holder);
     const picked = indices.map((i) => list[i] as JsonObject);
     const rest = list.filter((_, i) => !indices.includes(i));
     rest.splice(at, 0, container(type, picked));
@@ -167,7 +158,7 @@ export function removeNodes(root: Json, paths: readonly Path[]): JsonObject | nu
 }
 
 /** 画面いっぱいの塗りと、画面の端に接する指定を、包んだ外の scroll に移すキー（中の枠は中身の高さになり、下が空くため）。 */
-const SCREEN_FILL_KEYS = ["background", "material", "ignoresSafeArea", "backgroundIgnoresSafeArea"] as const;
+export const SCREEN_FILL_KEYS = ["background", "material", "ignoresSafeArea", "backgroundIgnoresSafeArea"] as const;
 
 /** 根を `wrapRootInScroll` で包めるか（縦の `scroll`・自分でスクロールする一覧でない部品）。 */
 export function canWrapRootInScroll(root: Json): boolean {
@@ -190,7 +181,7 @@ const SELF_SCROLLING: ReadonlySet<string> = new Set(["list", "grid", "pager"]);
  */
 export function wrapRootInScroll(root: Json): JsonObject | null {
   if (!isNode(root) || !canWrapRootInScroll(root)) return null;
-  const props = isObject(root.props) ? root.props : {};
+  const props = propsOf(root);
   const inner = copyObject(root);
   const innerProps = copyObject(props);
   const outerProps: JsonObject = { width: "fill", height: "fill" };

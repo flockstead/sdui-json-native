@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createHostingClient, documentHash, type HostingProblem, SCREEN_NAME, type Fetch, statusWords } from "../src/hosting-client.ts";
+import { createHostingClient, documentHash, SCREEN_NAME, type Fetch, statusWords } from "../src/hosting-client.ts";
 
 function recorder(respond: (path: string, init?: RequestInit) => Response | Promise<Response>) {
   const calls: Array<{ path: string; init?: RequestInit }> = [];
@@ -38,6 +38,9 @@ test("失敗はサーバの message と problems を返す。JSON でない応�
   const html = recorder(() => new Response("<html>", { status: 502 }));
   assert.deepEqual(await html.client.me(), { ok: false, status: 502, message: "サーバが混み合っているか、調子が悪いようです（502）", problems: [] });
 
+  // ログインの画面などが 200 で返ってきても、うまくいったことにしない（済んだかは、使う側が読み直して確かめる）。
+  for (const body of ["<html>", "", "null", "[]"]) assert.deepEqual(await recorder(() => new Response(body, { status: 200 })).client.publish("home", "x"), { ok: false, status: 502, message: "サーバの返事を読めませんでした", problems: [] });
+
   const down = recorder(() => {
     throw new TypeError("Failed to fetch");
   });
@@ -57,6 +60,13 @@ test("理由の文が無い失敗は、状態コードごとの言葉にする",
   assert.equal(statusWords(499), "うまくいきませんでした（499）");
 });
 
+test("ログイン切れ・権限・大きすぎる保存は、サーバの短い文でなく次にすることを言う", async () => {
+  for (const [status, message] of [[401, "ログインが要る"], [403, "別のサイトからの書き込みは受けない"], [413, "画面ドキュメントが 1000000 バイトを超えている"]] as const) {
+    const result = await recorder(() => json(status, { error: "x", message })).client.list();
+    assert.ok(!result.ok && result.message === statusWords(status), String(status));
+  }
+});
+
 test("documentHash はサーバと同じく、空白を除いた JSON の sha256（日本語・絵文字もそのまま）", async () => {
   assert.equal(await documentHash({}), "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a");
   const hash = await documentHash({ body: { type: "text", props: { text: "が❤️" } } });
@@ -69,23 +79,6 @@ test("画面名の決まり: 64 文字まで、英数字で始まる", () => {
   assert.ok(!SCREEN_NAME.test(""));
   assert.ok(!SCREEN_NAME.test("-a"));
   assert.ok(!SCREEN_NAME.test("ホーム"));
-});
-
-test("saveGuard: 送る If-Match は編集の元にした版。サーバの今の下書きではない", async () => {
-  const { saveGuard } = await import("../src/hosting-client.ts");
-  const detail = { name: "home", draftHash: "server-latest", publishedHash: null, updatedAt: "", draft: null, history: [] };
-  const loaded = { kind: "loaded" as const, name: "home", detail };
-  // 開いた版が X で、その後に別の人が保存して読み直しても、送るのは X（サーバが 412 で断る）。
-  assert.deepEqual(saveGuard("home", loaded, { name: "home", hash: "X" }), { allowed: true, ifMatch: "X" });
-  // 開かずに既にある画面へ保存しようとしたら止める（初期の文書で home を上書きしない）。
-  assert.equal(saveGuard("home", loaded, null).allowed, false);
-  assert.equal(saveGuard("home", loaded, { name: "cart", hash: "X" }).allowed, false);
-  // まだ無いと確かめた画面だけ、If-Match なしで保存できる。
-  assert.deepEqual(saveGuard("new", { kind: "absent", name: "new" }, null), { allowed: true, ifMatch: undefined });
-  // 読み込み中・取れなかったとき・別の名前の状態のままのときは保存させない。
-  assert.equal(saveGuard("home", { kind: "unknown", name: "home" }, { name: "home", hash: "X" }).allowed, false);
-  assert.equal(saveGuard("home", { kind: "absent", name: "other" }, null).allowed, false);
-  assert.equal(saveGuard("other", loaded, { name: "home", hash: "X" }).allowed, false);
 });
 
 test("枠の位置は /v1/admin/board から読み、/v1/admin/board/positions へ PUT する", { timeout: 5000 }, async () => {
@@ -141,6 +134,9 @@ test("公開はリリース（#719）。画面・テーマは札 1 つのリリ�
   await client.rollbackRelease("r/1");
   assert.equal(calls[4]?.path, "/v1/admin/releases/r%2F1/rollback");
 
+  await client.createRelease("", [{ kind: "screen", name: "home", hash: "f", fresh: { document: {}, from: { draft: "d", published: "p" } } }]);
+  assert.equal(calls[5]?.init?.body, '{"note":"","entries":[{"kind":"screen","name":"home","hash":"f","document":{},"from":{"draft":"d","published":"p"}}]}');
+
   const conflict = recorder(() => json(409, { error: "conflict", message: "何も公開していない", conflicts: [{ kind: "screen", name: "detail" }] }));
   assert.deepEqual(await conflict.client.createRelease("", [{ kind: "screen", name: "detail", hash: "x" }]), {
     ok: false, status: 409, message: "何も公開していない", problems: [], conflicts: [{ kind: "screen", name: "detail" }],
@@ -153,6 +149,7 @@ test("公開中の版は、画面・部品の束・アプリ・テーマのそ�
   await client.getPublished("components", "store");
   await client.getPublished("app", "main");
   await client.getPublished("theme", null);
-  assert.deepEqual(calls.map((call) => call.path), ["/v1/admin/screens/home?published=1", "/v1/admin/components/store?published=1", "/v1/admin/apps/main?published=1", "/v1/admin/theme?published=1"]);
+  await client.getPublished("screen", "home", "ab12");
+  assert.deepEqual(calls.map((call) => call.path), ["/v1/admin/screens/home?published=1", "/v1/admin/components/store?published=1", "/v1/admin/apps/main?published=1", "/v1/admin/theme?published=1", "/v1/admin/screens/home?published=ab12"]);
 });
 

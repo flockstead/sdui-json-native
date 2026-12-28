@@ -6,7 +6,7 @@
 /// - 進めるのは画面が見えていて、アプリが前面にいる間だけ（レンダラが決める）。
 ///
 /// 時計を読むのはレンダラ。ここの関数は今の時刻を引数で受け取る（Kotlin の `SduiNowClock` と同じ）。
-public enum SduiNowClock {
+@_spi(Renderer) public enum SduiNowClock {
     /// `env` のキー。
     public static let key = "now"
     /// 進める間隔（ミリ秒）。
@@ -34,13 +34,13 @@ public enum SduiNowClock {
         if SduiExpiry.watches(node) || readsNow(node.propsBinding) || node.visible.map(readsNow) == true || node.sticky.map(readsNow) == true
             || node.menu.contains(where: { readsNow($0.label) }) || node.fields.values.contains(where: containsReader)
             || swipeButtons.contains(where: { readsNow($0.label) })
-            || node.componentArgs.map({ readsNow($0.binding) }) == true {
+            || node.componentArgs.map({ readsNow($0.binding) }) == true || node.letBinding.map(readsNow) == true {
             return true
         }
         let placedReads = { (child: SduiNode) in child.visible.map(readsNow) == true || child.sticky.map(readsNow) == true }
         // 空の並びは empty の主軸の大きさで残りを分け合うかを決めるので、empty の props・部品の args も見る（仕様 14.1 節）。
         let emptyReads = node.slots["empty"].map { empty in
-            readsNow(empty.propsBinding) || empty.componentArgs.map({ readsNow($0.binding) }) == true
+            readsNow(empty.propsBinding) || empty.componentArgs.map({ readsNow($0.binding) }) == true || empty.letBinding.map(readsNow) == true
         } ?? false
         return emptyReads || node.children.contains(where: placedReads) || node.slots.values.contains(where: placedReads)
     }
@@ -101,7 +101,7 @@ public enum SduiNowClock {
     /// 今の時刻で読み直したいなら `env.now` と書く）。ほかのパスはそのまま。
     public static func watched(_ value: JsonValue, at path: JsonPath) -> JsonValue {
         guard path.segments == [SduiStore.envScope], case var .object(fields) = value, let i = fields.index(forKey: key),
-              fields[i].key.unicodeScalars.elementsEqual(key.unicodeScalars)
+              sameText(fields[i].key, key)
         else { return value }
         fields.remove(at: i)
         return .object(fields)
@@ -129,9 +129,9 @@ extension ExpressionNode {
         switch self {
         case .literal: false
         case let .identifier(name): name == "env"
-        case let .member(.identifier("env"), name): name.unicodeScalars.elementsEqual(key.unicodeScalars)
+        case let .member(.identifier("env"), name): sameText(name, key)
         case let .member(base, _): base.readsEnv(key)
-        case let .index(.identifier("env"), .literal(.string(name))): name.unicodeScalars.elementsEqual(key.unicodeScalars)
+        case let .index(.identifier("env"), .literal(.string(name))): sameText(name, key)
         case let .index(base, index): base.readsEnv(key) || index.readsEnv(key)
         case let .call(_, args): args.contains { $0.readsEnv(key) }
         case let .unary(_, x): x.readsEnv(key)

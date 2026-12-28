@@ -1,9 +1,9 @@
 // 画面のテストの input の値が、描画の部品に入るか（docs/spec/screen-tests.md の「入らない値」）。React に触れない。
 // 両実装の ScreenTestInput（描画と同じコアの TextField.edit・Picker.select・Slider.snap などを通す）と同じ判定。
-import { canonicalJson } from "./canonical-json.ts";
+import { canonicalJson, strictlyEqual } from "./canonical-json.ts";
 import { maxLength, pickerOptionValues } from "./explore-inputs.ts";
 import type { Json, JsonObject } from "./json.ts";
-import { embedText } from "./sample.ts";
+import { embedText } from "./embedded-text.ts";
 import { unselectableDate } from "./screen-test-dates.ts";
 import { submitsOnReturn } from "./screen-test-events.ts";
 import { sliderPosition, sliderRange, sliderSnap, sliderTrack } from "./slider-stops.ts";
@@ -14,7 +14,6 @@ export type ScreenTestInput = "write" | "unchanged" | { readonly refused: string
 /** 並びの項目の上限（コアの List.MAX_ITEMS）。 */
 const MAX_ITEMS = 10_000;
 
-const same = (a: Json, b: Json) => canonicalJson(a) === canonicalJson(b);
 const codePoints = (s: string) => [...s].length;
 
 /** type の部品（評価した props、bind の今の値 current）に value を入れたときの結果。入力部品でなければ、いつも write。 */
@@ -37,15 +36,15 @@ export function screenTestInput(type: string, props: JsonObject, value: Json, cu
       if (typeof value !== "boolean") return { refused: `${canonicalJson(value)} は true / false でない` };
       return value === (current === true) ? "unchanged" : "write";
     case "picker":
-      if (!pickerOptionValues(props).some((v) => same(v, value))) return { refused: `${canonicalJson(value)} は選択肢に無い` };
-      return same(value, current) ? "unchanged" : "write";
+      if (!pickerOptionValues(props).some((v) => strictlyEqual(v, value))) return { refused: `${canonicalJson(value)} は選択肢に無い` };
+      return strictlyEqual(value, current) ? "unchanged" : "write";
     case "slider":
       return slider(props, value, current);
     case "pager":
       return pager(props, value, current);
     case "datePicker":
     case "calendar":
-      return same(value, current) ? "unchanged" : "write";
+      return strictlyEqual(value, current) ? "unchanged" : "write";
     default:
       return "write";
   }

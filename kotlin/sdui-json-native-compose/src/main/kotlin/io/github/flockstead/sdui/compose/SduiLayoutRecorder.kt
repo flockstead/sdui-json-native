@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.SduiColor
 import io.github.flockstead.sdui.core.style.SduiStyle
 import io.github.flockstead.sdui.core.style.SduiTextStyle
@@ -16,6 +17,7 @@ import io.github.flockstead.sdui.core.style.SduiTextStyle
  * テストのためのもので、アプリの描画には使わない（記録係が無ければ何も測らない）。SwiftUI は同じ名前の `SduiLayoutRecorder`
  * （文字の切れを `truncated` で持つ）。
  */
+@SduiRendererApi
 public class SduiLayoutRecorder {
     /**
      * 1 つのノードの配置。座標は根の px。
@@ -83,6 +85,7 @@ public class SduiLayoutRecorder {
 }
 
 /** [content] の中で描いた [SduiView] のノードの配置を [recorder] に集める。 */
+@SduiRendererApi
 @Composable
 public fun SduiLayoutRecording(recorder: SduiLayoutRecorder, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalSduiLayoutRecorder provides recorder, content = content)

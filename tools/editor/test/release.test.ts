@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { HostingRelease, HostingScreen } from "../src/hosting-client.ts";
-import { canRollback, changedText, chosenFirst, conflictText, entryChange, entryKey, entryLabel, frontChoice, initialChoice, issuesForChosen, keptChoice, leftOutBases, leftOutLibraries, missingComponents, unreleasedComponents, publishedText, releaseCandidates, rollbackText, rolledBackText, usedComponents, withLocales } from "../src/release.ts";
+import { changedText, chosenFirst, conflictText, debutChoice, draftsToReturn, entryChange, entryKey, entryLabel, frontChoice, initialChoice, issuesForChosen, keptChoice, namesText, leftOutBases, leftOutLibraries, missingComponents, movedSince, unreleasedComponents, publishedText, releaseCandidates, releaseChanges, returnWay, resumedChoice, rollbackText, rolledBackText, translationsAt, usedComponents, withLocales } from "../src/release.ts";
 import { checkRelease, type CheckIssue } from "../src/release-check.ts";
 
 const s = (name: string, draftHash: string | null, publishedHash: string | null): HostingScreen => ({ name, draftHash, publishedHash, updatedAt: "" });
@@ -24,6 +24,7 @@ test("まとめて公開の候補は、公開中と違う下書きのある札�
   const screen = { name: "home", draftHash: "d".repeat(64), publishedHash: null, updatedAt: "" };
   assert.deepEqual(releaseCandidates([screen], null, [], [library]).map((c) => [c.kind, c.name]), [["components", "shop"], ["screen", "home"]]);
   assert.equal(entryLabel({ kind: "components", name: "shop" }), "店の共通のコンポーネント「shop」");
+  assert.equal(entryLabel({ kind: "components", name: "store" }), "店の共通のコンポーネント");
   assert.equal(entryKey({ kind: "components", name: "shop" }), "components:shop");
   // 名前付きのテーマは既定のテーマの後、骨格の前（骨格が指すテーマを先に公開する）。
   const named = { name: "shop", draftHash: "e".repeat(64), publishedHash: null, updatedAt: "" };
@@ -47,6 +48,7 @@ test("札の名前と鍵：同じ名前の画面とアプリは別の札。日�
   assert.equal(entryLabel({ kind: "tests", name: "home" }, title), "画面「ホーム」のテスト");
   assert.equal(entryLabel({ kind: "locale", name: "home@en" }, title), "画面「ホーム」の英語（en）の版");
   assert.equal(entryLabel({ kind: "app", name: "home" }, title), "アプリ全体の設定「home」");
+  assert.equal(entryLabel({ kind: "app", name: "main" }, title), "アプリ全体の設定");
   assert.equal(entryLabel({ kind: "theme", name: null }), "テーマ");
   assert.equal(entryLabel({ kind: "app", name: "ひとこと📱" }), "アプリ全体の設定「ひとこと📱」");
   assert.notEqual(entryKey({ kind: "screen", name: "x" }), entryKey({ kind: "app", name: "x" }));
@@ -59,11 +61,34 @@ test("札の動き・戻せるか・合わなかった札の文", () => {
   assert.equal(entryChange({ kind: "screen", name: "a", hash: "b", previousHash: "b" }), "変わらず");
   assert.equal(entryChange({ kind: "screen", name: "a", hash: null, previousHash: "b" }), "公開をやめた");
   const release: HostingRelease = { id: "r", kind: "publish", note: "", reverts: null, revertedBy: null, actor: "", at: "", entries: [] };
-  assert.equal(canRollback(release), true);
-  assert.equal(canRollback({ ...release, revertedBy: "r2" }), false);
-  assert.equal(conflictText(undefined), null);
-  assert.equal(conflictText([]), null);
-  assert.equal(conflictText([{ kind: "screen", name: "detail" }, { kind: "theme", name: null }]), "合わなかったもの: 画面「detail」、テーマ");
+  const entries = [{ kind: "screen", name: "a", hash: "new", previousHash: "old" }, { kind: "theme", name: null, hash: "t", previousHash: null }] as const;
+  const moved = (live: ReadonlyArray<readonly [string, string | null]>) => movedSince({ ...release, entries: [...entries] }, new Map(live)).map((entry) => entry.kind);
+  const key = entryKey(entries[0]);
+  assert.deepEqual(moved([[key, "new"], ["theme", "t"]]), []);
+  assert.deepEqual(moved([[key, "old"], ["theme", "t"]]), ["screen"], "画面の履歴から戻した");
+  assert.deepEqual(moved([["theme", null]]), ["screen", "theme"], "消した・公開をやめた");
+  assert.match(returnWay([{ kind: "screen" }]), /「履歴」/);
+  assert.doesNotMatch(returnWay(entries), /「履歴」/, "テーマには履歴の欄が無い");
+  assert.equal(conflictText("publish", undefined), null);
+  assert.equal(conflictText("publish", []), null);
+  const both = [{ kind: "screen", name: "detail" }, { kind: "theme", name: null }] as const;
+  assert.equal(conflictText("publish", both, () => "商品"), "画面「商品」、テーマは、この窓を開いた後に、ほかの人（か、ほかのタブ）が変えました（まだ何も公開していません）。今の中身を読み直したので、確かめてから、もう一度公開してください");
+  assert.match(conflictText("revert", both) ?? "", /^画面「detail」、テーマは、この公開の後にもう一度公開されたか、消されました/);
+});
+
+test("公開の履歴は動きごとにまとめ、変わらなかった札を並べない。名前は 4 つまで、5 つからは 3 つと残りの数", () => {
+  const entry = (name: string, hash: string | null, previousHash: string | null) => ({ kind: "screen" as const, name, hash, previousHash });
+  const nameOf = (e: { name: string | null }) => e.name ?? "";
+  assert.deepEqual(releaseChanges([entry("冬❤️", "b", "a"), entry("同じ", "a", "a"), entry("新", "a", null), entry("終", null, "a")], nameOf), [
+    { text: "新しく公開：新", rest: [] },
+    { text: "更新：冬❤️", rest: [] },
+    { text: "公開をやめた：終", rest: [] },
+  ]);
+  const fresh = (count: number) => releaseChanges([..."あいうえお"].slice(0, count).map((name) => entry(name, "a", null)), nameOf);
+  assert.deepEqual(fresh(4), [{ text: "新しく公開：あ、い、う、え", rest: [] }]);
+  assert.deepEqual(fresh(5), [{ text: "新しく公開：あ、い、う ほか 2 件", rest: ["え", "お"] }]);
+  assert.deepEqual(releaseChanges([entry("同じ", "a", "a")], nameOf), [{ text: "変わった所はありません", rest: [] }]);
+  assert.equal(namesText([]), "");
 });
 
 test("公開の窓で初めに選ぶのは、開いている画面とその言語の版・テストだけ。ほかの画面・アプリ全体の設定は選ばない", () => {
@@ -95,6 +120,21 @@ test("公開の窓で初めに選ぶのは、開いている画面とその言�
   // 翻訳からは、選ばなかった言語の版も隠さない。
   assert.deepEqual([...frontChoice(candidates, { kind: "translation" }, new Set())], candidates.filter((c) => c.kind === "locale").map(entryKey));
   assert.deepEqual([...initialChoice([], { kind: "screen", name: "home" })], []);
+});
+
+test("アプリの初めての公開では全部を選び、1 つでも公開中ならいつもの選び方にする", () => {
+  const screens = [s("home", "h1", null), s("cart", "c1", null), s("old", "o1", null)];
+  const candidates = releaseCandidates(screens, s("_theme", "t1", null), [s("main", "m1", null)], [], [], [s("old", "x1", null)], [s("old@en", "l1", null), s("home@en", "l2", null)]);
+  const keys = debutChoice(candidates, screens, new Set(["old"]), []);
+  // アーカイブした画面は、言語の版・テストも一緒に除く。
+  assert.deepEqual([...(keys ?? [])].sort(), ["app:main", "locale:home@en", "screen:cart", "screen:home", "theme"]);
+  assert.deepEqual([...initialChoice(candidates, { kind: "debut", keys: keys ?? [] })], keys);
+  assert.equal(debutChoice(candidates, [...screens, s("sale", "s1", "s1")], new Set(), []), null);
+  // 公開して戻した後は、公開中の画面が無くても初めてではない。
+  assert.equal(debutChoice(candidates, screens, new Set(), [{}]), null);
+  // 1 枚だけのアプリ・画面の無いアプリは、選び分ける相手が無い。
+  assert.equal(debutChoice(candidates, [s("home", "h1", null)], new Set(), []), null);
+  assert.equal(debutChoice([], [], new Set(), []), null);
 });
 
 test("公開・破棄の後に取り直しても、選んでいなかった札・新しく増えた札は選ばない", () => {
@@ -153,6 +193,12 @@ test("検査の知らせは、選んだ画面のもの・画面に結び付か�
   for (const entry of [{ kind: "tests", name: "b" }, { kind: "locale", name: "b@en" }] as const) assert.deepEqual(issuesForChosen(issues, [entry, { kind: "theme", name: null }], new Set()), issuesForChosen(issues, [entry]));
 });
 
+test("アプリ全体の設定の知らせは、画面だけを公開するときは出さず、設定を選んだら出す", () => {
+  const tab = { screen: null, app: "main", kind: "route" as const, message: "タブの画面 cart が公開する画面の中に無い" };
+  assert.deepEqual(issuesForChosen([tab], [{ kind: "screen", name: "a" }]), []);
+  assert.deepEqual(issuesForChosen([tab], [{ kind: "screen", name: "a" }, { kind: "app", name: "main" }]), [tab]);
+});
+
 test("画面の間の食い違いの見分けが、公開の前の検査の実際の文と合う", () => {
   const go = { type: "button", title: "開く", onTap: [{ type: "navigate", route: "detail", onResult: [{ type: "back" }] }] };
   const screens = [{ name: "list", document: { version: 1, body: go } }, { name: "detail", document: { version: 1, body: { type: "text", text: "${env.route.id}" } } }] as never;
@@ -165,7 +211,7 @@ test("公開し終えたら、何が出たかを名前で言う。3 つからは
   assert.equal(publishedText([]), "公開しました");
   assert.equal(publishedText(["画面「夏 🌻」"]), "画面「夏 🌻」を公開しました。アプリに出ています");
   assert.equal(publishedText(["a", "b"]), "a、bを公開しました。アプリに出ています");
-  assert.equal(publishedText(["a", "b", "c"]), "a、b ほか 1 件を公開しました。アプリに出ています");
+  assert.equal(publishedText(["a", "b", "c"]), "3 件（a、b ほか）を公開しました。アプリに出ています");
 });
 
 test("戻す前に、アプリから消えるものを名前で言う。消えるものが無ければ言わない", () => {
@@ -176,7 +222,11 @@ test("戻す前に、アプリから消えるものを名前で言う。消え�
   assert.equal(rollbackText(release("rollback", "b", null), nameOf), "戻す前の見た目に、もう一度します。画面「夏」は、アプリから消えます。エディタの下書きは変わりません。");
   const one = release("publish", "b", null);
   assert.equal(rollbackText({ ...one, entries: [...one.entries, { kind: "screen", name: "冬", hash: "c", previousHash: null }] }, nameOf), "この公開の前の見た目に戻します。画面「夏」、画面「冬」は、アプリから消えます。エディタの下書きは変わりません。");
-  assert.match(rollbackText({ ...one, entries: [{ kind: "components", name: "shop", hash: "c", previousHash: "b" }] }, nameOf), /ほかの画面があれば、その所が空になります/);
+  const five = [..."あいうえお"].map((name) => ({ kind: "screen" as const, name, hash: "c", previousHash: null }));
+  assert.match(rollbackText({ ...one, entries: five }, nameOf), /画面「あ」、画面「い」、画面「う」 ほか 2 件は、アプリから消えます/);
+  // 試しているのが終わるのは、戻す画面だけ（変わらない画面のものは続く）。
+  assert.equal(rollbackText(release("publish", "b", "a"), nameOf, new Set(["夏", "冬"])), "この公開の前の見た目に戻します。画面「夏」を一部のお客さんに試しているのも終わります。エディタの下書きは変わりません。");
+  assert.doesNotMatch(rollbackText(release("publish", "b", "b"), nameOf, new Set(["夏"])), /試している/);
   assert.equal(rollbackText(release("rollback", null, "a"), nameOf), "戻す前の見た目に、もう一度します。エディタの下書きは変わりません。");
 });
 
@@ -206,9 +256,58 @@ test("changedText: 最後に変えた日時を店の時間で短く言う", () =
   assert.equal(text(""), null);
 });
 
-test("戻した後は、前の版があるときだけ「変更を破棄」を案内する", () => {
-  const release = (kind: string, previousHash: string | null) => ({ kind, entries: [{ kind: "screen", name: "home", hash: "b", previousHash }] }) as unknown as Parameters<typeof rolledBackText>[0];
-  assert.match(rolledBackText(release("release", "a")), /「変更を破棄」/);
-  assert.doesNotMatch(rolledBackText(release("release", null)), /変更を破棄/);
+test("戻した後に下書きもまとめて戻せるのは、公開したままの中身で、前の版があるものだけ", () => {
+  type Release = Parameters<typeof draftsToReturn>[0];
+  const release = (kind: string, previousHash: string | null, hash: string | null = "b", entry = "screen") => ({ kind, entries: [{ kind: entry, name: "home", hash, previousHash }] }) as unknown as Release;
+  assert.equal(rolledBackText(release("publish", "a")), "戻しました");
   assert.equal(rolledBackText(release("rollback", "a")), "戻したのを取り消しました");
+  const now = (draft: string, published: string | null) => releaseCandidates([s("home", draft, published)], null, [], [], [], [], [], []);
+  assert.deepEqual(draftsToReturn(release("publish", "a"), now("b", "a")), { remains: true, clean: [{ kind: "screen", name: "home", hash: "b" }], others: 0 });
+  // 公開した後に直した下書きは、まとめて戻さない。
+  assert.deepEqual(draftsToReturn(release("publish", "a"), now("c", "a")), { remains: true, clean: [], others: 1 });
+  // 店の共通のコンポーネントは、戻すとほかの画面の下書きに空きができることがあるので、自分で見て破棄してもらう。
+  const shared = releaseCandidates([], null, [], [s("home", "b", "a")], [], [], [], []);
+  assert.deepEqual(draftsToReturn(release("publish", "a", "b", "components"), shared), { remains: true, clean: [], others: 1 });
+  // 初めて出したもの（下書きは残るが、戻る先が無い）。
+  assert.deepEqual(draftsToReturn(release("publish", null), now("b", null)), { remains: true, clean: [], others: 0 });
+  // もう下書きが公開中と同じもの・戻したのを取り消したとき・公開をやめたもの。
+  const none = { remains: false, clean: [], others: 0 };
+  assert.deepEqual(draftsToReturn(release("publish", "a"), now("a", "a")), none);
+  assert.deepEqual(draftsToReturn(release("rollback", "a"), now("b", "a")), none);
+  assert.deepEqual(draftsToReturn(release("publish", "a", null), now("b", "a")), none);
+  // 言語の版は、元の画面から作り直されるので戻さない。
+  const locale = { kind: "publish", entries: [{ kind: "locale", name: "home@en", hash: "b", previousHash: "a" }] } as unknown as Release;
+  assert.deepEqual(draftsToReturn(locale, releaseCandidates([], null, [], [], [], [], [s("home@en", "b", "a")], [])).clean, []);
+});
+
+test("公開の窓では、開いた画面から開く、自分が作ったばかりの画面も初めから選ぶ（公開済み・変更の無いものは選ばない）", () => {
+  const candidates = releaseCandidates([s("home", "h2", "h1"), s("sale", "s1", null), s("old", "o2", "o1"), s("other", "x1", null)], null, [], [], [], [s("sale", "t1", null), s("other", "t2", null)], [s("sale@en", "l1", null)]);
+  const focus = { kind: "screen", name: "home", together: ["sale", "old", "gone"] } as const;
+  const picked = initialChoice(candidates, focus);
+  assert.deepEqual([...picked].sort(), ["locale:sale@en", "screen:home", "screen:sale", "tests:sale"]);
+  assert.ok(frontChoice(candidates, focus, new Set()).has("screen:sale"), "チェックを外しても前に残る");
+  assert.deepEqual([...initialChoice(candidates, { kind: "screen", name: "home", together: [] })], ["screen:home"]);
+});
+
+test("訳の残り: 言語の版が候補に並ばなければ、前の訳のまま出る分を元の札の行で言う", () => {
+  const screens = [s("home", "h2", "h1"), s("sale", "s1", null)];
+  const left = new Map([["home@en", { stale: 1 }], ["home@ko", { stale: 0 }], ["sale@en", { stale: 2 }], ["_app.main@en", { stale: 1 }]]);
+  const at = (locales: HostingScreen[]) => releaseCandidates(screens, null, [], [], [], [], locales).map((entry) => [entryKey(entry), translationsAt(entry, releaseCandidates(screens, null, [], [], [], [], locales), left)]);
+  // 公開中と同じ中身の言語の版（home@en）は候補に並ばない。
+  assert.deepEqual(at([s("home@en", "e1", "e1")]), [["screen:home", ["home@en"]], ["screen:sale", ["sale@en"]]]);
+  assert.deepEqual(at([s("home@en", "e2", "e1")]), [["screen:home", []], ["screen:sale", ["sale@en"]], ["locale:home@en", ["home@en"]]]);
+});
+
+test("訳して戻ったら、前の選びを続ける: 外したものは選び直さず、増えた言語の版は元の札を選んでいたときだけ足す", () => {
+  const list = (...locales: string[]) => releaseCandidates([s("home", "h2", "h1"), s("sale", "s2", "s1")], null, [], [], [], [], locales.map((name) => s(name, "l2", "l1")));
+  const before = list("home@ko");
+  const known = new Set(before.map(entryKey));
+  const home = entryKey({ kind: "screen", name: "home" });
+  assert.deepEqual([...resumedChoice(list("home@en", "home@ko", "sale@en"), { chosen: new Set([home]), known })], [home, entryKey({ kind: "locale", name: "home@en" })]);
+  assert.deepEqual([...resumedChoice(list("home@en"), { chosen: new Set(), known })], []);
+});
+
+test("一部のお客さんに試している画面は、公開の窓で分かるように印を付ける", () => {
+  const listed = (name: string, rollout?: boolean) => ({ name, draftHash: "h2", publishedHash: "h1", updatedAt: "2026-12-25T00:00:00.000Z", ...(rollout === undefined ? {} : { rollout }) });
+  assert.deepEqual(releaseCandidates([listed("home", true), listed("sale"), listed("item", false)], null, []).map(({ name, trying }) => [name, trying]), [["home", true], ["item", undefined], ["sale", undefined]]);
 });

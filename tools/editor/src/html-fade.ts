@@ -3,14 +3,13 @@
 // 取り込みは札を描いた順に横へ並べるので、そのままだと見えない札と見えている札が窓の幅を分け合い、どちらも半分の幅に縮む。
 // 見えている兄弟の札と左上・幅が重なる opacity: 0 の札は、ブラウザでも見えないので落とす。
 import type { SnapshotBox } from "./html-snapshot-types.ts";
+import { shown } from "./html-style.ts";
+import { MAX_DEPTH } from "./html-walk.ts";
 
 /** 描いた位置の比べの許し（px）。 */
 const SLACK = 1.5;
-/** 木をたどる深さの上限（深すぎる木で止まらないように）。 */
-const MAX_DEPTH = 512;
 
 const transparent = (box: SnapshotBox): boolean => Number.parseFloat(box.style.opacity ?? "1") === 0;
-const shown = (box: SnapshotBox): boolean => box.style.display !== "none" && box.style.visibility !== "hidden" && box.width > 0 && box.height > 0;
 // 札の高さを中身なりにする部品では、見えない札の中身が長いと札が見えている札より高い（左上と幅は同じ）。高さの違う組は、同じ名前（タグとクラス）の
 // 札どうしのときだけ重なりとみなす（カードを覆う透明なリンクは、上の文字と左上・幅が同じでも札ではない）。
 const same = (a: SnapshotBox, b: SnapshotBox): boolean =>

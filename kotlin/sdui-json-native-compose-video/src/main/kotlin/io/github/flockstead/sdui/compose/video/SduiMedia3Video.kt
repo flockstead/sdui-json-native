@@ -1,7 +1,11 @@
 package io.github.flockstead.sdui.compose.video
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Color
 import android.net.Uri
+import android.os.SystemClock
 import android.view.LayoutInflater
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +16,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -38,7 +44,7 @@ import io.github.flockstead.sdui.core.component.SduiContentMode
  * [mediaSourceFactory] を渡す（例: `DefaultMediaSourceFactory(CacheDataSource.Factory()…)`。最初に描いたときのものを使う）。
  * 再生の操作は Media3 の標準（`controls`）。最初のコマを描けるまでは透明で（操作も出さない）、下の `poster` が見える。
  * 音は `muted` に従う。アプリが裏に回ったらすぐ止め、描かなくなったらプレーヤーを放す。`shouldPrepare` が偽の間（画面の外）は
- * 読み込まず、読み込んだものは止めて手放す（`poster` が見える）。
+ * 読み込まず、読み込んだものは止めて手放す（`poster` が見える）。端末の回転などで Activity を作り直したときは、見ていた所から続ける。
  *
  * ```kotlin
  * SduiConfiguration(videoProvider = { state -> SduiMedia3Video(state) }) { SduiView(document) }
@@ -53,6 +59,7 @@ public fun SduiMedia3Video(state: SduiVideoState, modifier: Modifier = Modifier,
         ExoPlayer.Builder(context).apply { if (mediaSourceFactory != null) setMediaSourceFactory(mediaSourceFactory) }.build()
     }
     val control = remember(player) { Control() }
+    val resume = rememberResume(context, player)
     var ready by remember { mutableStateOf(false) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -124,7 +131,7 @@ public fun SduiMedia3Video(state: SduiVideoState, modifier: Modifier = Modifier,
                 fail(player, control, current, "not an http(s) URL: $url")
             }
             else -> {
-                player.setMediaItem(MediaItem.fromUri(url))
+                player.setMediaItem(MediaItem.fromUri(url), resume.take(url))
                 player.prepare()
             }
         }
@@ -160,13 +167,65 @@ public fun SduiMedia3Video(state: SduiVideoState, modifier: Modifier = Modifier,
     )
 }
 
-/** 失敗を 1 度だけ知らせ、止める（失敗した動画は描かなくなるまで再生しない）。 */
+/** 失敗を 1 度だけ知らせ、止める（失敗した動画は、ライブラリがやり直すと決めるまで再生しない）。 */
 private fun fail(player: Player, control: Control, state: SduiVideoState, message: String) {
     if (control.failed) return
     control.failed = true
     control.intended = false
     player.playWhenReady = false
     state.didFail(message)
+}
+
+/**
+ * 作り直しの前に見ていた動画と位置（ミリ秒）と、保存した時刻（[SystemClock.elapsedRealtime]）。初めの読み込みで 1 度だけ使う。
+ * 一覧（LazyColumn）の外に出た項目の保存した値はずっと残るので、作り直しのすぐ後でなければ使わない（初めから再生する）。
+ */
+private class Resume(private var url: String? = null, private val position: Long = 0, private val savedAt: Long = 0) {
+    fun take(next: String): Long {
+        val fresh = SystemClock.elapsedRealtime() - savedAt in 0..RESUME_MILLIS
+        return (if (next == url && fresh) position else 0L).also { url = null }
+    }
+
+    /** まだ使っていない値を、そのまま保存し直す形（使った後なら `null`）。 */
+    fun unused(): ArrayList<Any>? = url?.let { arrayListOf(it, position, savedAt) }
+}
+
+/** 作り直しの前の位置を使う長さ（ミリ秒）。作り直した画面を描くまでには十分で、一覧を送って戻ってきた動画には使わない長さ。 */
+private const val RESUME_MILLIS = 5_000L
+
+/**
+ * Activity を作り直すときだけ、見ている位置を保存して読み戻す（iOS は回転でプレーヤーを作り直さない）。別の画面・一覧の外から
+ * 戻ったときは、両 OS とも初めから再生するので保存しない。
+ */
+@Composable
+private fun rememberResume(context: Context, player: Player): Resume {
+    val saver = remember(context, player) {
+        val activity = context.findActivity()
+        Saver<Resume, ArrayList<Any>>(
+            save = { resume ->
+                val url = player.currentMediaItem?.localConfiguration?.uri?.toString()
+                when {
+                    activity?.isChangingConfigurations != true -> null
+                    url == null -> resume.unused()
+                    else -> {
+                        // 最後まで見た動画は、次に再生すると初めからなので、初めに戻しておく。
+                        val position = if (player.playbackState == Player.STATE_ENDED) 0L else player.currentPosition
+                        arrayListOf(url, position, SystemClock.elapsedRealtime())
+                    }
+                }
+            },
+            restore = { saved ->
+                Resume(saved.getOrNull(0) as? String, saved.getOrNull(1) as? Long ?: 0L, saved.getOrNull(2) as? Long ?: 0L)
+            },
+        )
+    }
+    return rememberSaveable(saver = saver) { Resume() }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 /** 1 本のプレーヤーの、ライブラリが決めた向きと失敗の印（リスナーと効果の間で共有する。メインスレッドだけで触る）。 */

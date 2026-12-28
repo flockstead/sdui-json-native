@@ -37,11 +37,11 @@ class SduiComponentUseTest {
             """.trimIndent(),
         )
         rule.setContent { SduiView(document) }
-        rule.waitUntil(2_000) { shown("が❤️") && shown("ＡＢＣ") }
+        rule.waitUntil(2_000) { rule.shown("が❤️") && rule.shown("ＡＢＣ") }
         // 使う側の item は部品の中から見えない（空文字になる）。
         rule.waitUntil(2_000) { rule.onAllNodes(hasText("item=;")).fetchSemanticsNodes().size == 2 }
         rule.onNodeWithText("が❤️").performClick()
-        rule.waitUntil(2_000) { shown("picked=が❤️") }
+        rule.waitUntil(2_000) { rule.shown("picked=が❤️") }
     }
 
     @Test
@@ -56,9 +56,9 @@ class SduiComponentUseTest {
             """.trimIndent(),
         )
         rule.setContent { SduiView(document) }
-        rule.waitUntil(2_000) { shown("value=1") }
+        rule.waitUntil(2_000) { rule.shown("value=1") }
         rule.onNodeWithText("増やす").performClick()
-        rule.waitUntil(2_000) { shown("value=2") }
+        rule.waitUntil(2_000) { rule.shown("value=2") }
     }
 
     @Test
@@ -95,15 +95,13 @@ class SduiComponentUseTest {
      */
     private fun waitFor(text: String) {
         val deadline = System.nanoTime() + 2_000_000_000L
-        while (!shown(text)) {
+        while (!rule.shown(text)) {
             if (System.nanoTime() > deadline) throw AssertionError("not shown: $text")
             rule.mainClock.advanceTimeByFrame()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAME_MILLIS))
             rule.waitForIdle()
         }
     }
-
-    private fun shown(text: String): Boolean = rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
 
     private companion object {
         const val FRAME_MILLIS = 16L

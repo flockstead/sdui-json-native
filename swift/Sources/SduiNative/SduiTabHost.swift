@@ -1,6 +1,6 @@
 #if canImport(SwiftUI)
 import Foundation
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// アプリの骨格（仕様 18 節）の下のタブ。iOS の標準の `TabView` でタブを並べ、タブごとに ``SduiNavigationHost`` と同じ
@@ -120,6 +120,7 @@ private struct SduiTabHostContent<Screen: View>: View {
     @Environment(\.sduiIssueReporter) private var report
     @Environment(\.sduiIcons) private var icons
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.sduiTabSelected) private var outerSelected
 
     init(
         app: SduiAppDocument,
@@ -160,7 +161,8 @@ private struct SduiTabHostContent<Screen: View>: View {
                     AnyView(screen($0, SduiNavigator(model: tab)).modifier(SduiNavigationBarColors(navigationBar: navigationBar)))
                 }
                     .environment(\.sduiActionHandler, tab)
-                    .environment(\.sduiTabSelected, index == model.selected)
+                    // 入れ子なら、外側のタブも選ばれていること。
+                    .environment(\.sduiTabSelected, outerSelected && index == model.selected)
                     // 上のバーのボタンの色（仕様 18 節の navigationBar.tint）。NavigationStack に掛け、戻るボタンとバーのボタンに効かせる
                     // （画面の中身には SduiNavigationBarModifier がアプリの既定の色を戻す）。タブのバーの色より内側に掛けて勝たせる。
                     .modifier(SduiNavigationBarTint(tint: navigationBar?.tint?.swiftUI))
@@ -225,13 +227,13 @@ private struct SduiNavigationBarColors: ViewModifier {
 }
 
 /// 上のバーのボタンの色（仕様 18 節の `navigationBar.tint`）。`NavigationStack` に掛ける。色が無ければ何も掛けない。
-private struct SduiNavigationBarTint: ViewModifier {
+struct SduiNavigationBarTint: ViewModifier {
     let tint: Color?
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if let tint {
-            content.tint(tint)
+            content.tint(tint).environment(\.sduiNavigationBarTint, tint)
         } else {
             content
         }
@@ -322,6 +324,8 @@ final class SduiTabModel: ObservableObject {
 
     /// 下のタブを押した（同じタブならその最初の画面に戻る）。
     func select(_ index: Int) {
+        // 選んでいるタブの押し直しは積んだ画面を全部閉じるので、書きかけなら確かめる。
+        if index == selected, tabs.indices.contains(index), tabs[index].asksToReturn() { return }
         apply { $0.select(index) }
     }
 

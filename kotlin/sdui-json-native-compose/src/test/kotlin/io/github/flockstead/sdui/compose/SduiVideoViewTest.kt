@@ -29,6 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import java.time.Duration
 import kotlin.coroutines.CoroutineContext
 
@@ -58,7 +59,11 @@ class SduiVideoViewTest {
 
     /** 今プロバイダが描いている動画（URL の末尾）。 */
     private val drawn = mutableSetOf<String>()
+
+    /** 作ったプロバイダ（同じ動画を作り直すと増える）。 */
+    private val made = mutableListOf<String>()
     private var showA by mutableStateOf(true)
+    private var env: () -> JsonValue = { JsonValue.Object(mapOf("showA" to JsonValue.Bool(showA))) }
     private var screen by mutableStateOf(SduiScreenVisibility.SHOWN)
     private var controller: ActivityController<ComponentActivity>? = null
     private var view: View? = null
@@ -108,10 +113,21 @@ class SduiVideoViewTest {
         """.trimIndent(),
     )
 
-    private fun show(shown: SduiDocument = document) {
+    private fun show(shown: SduiDocument = document, env: (() -> JsonValue)? = null) {
+        env?.let { this.env = it }
         val built = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         controller = built
-        val view = ComposeView(built.get()).apply {
+        place(built.get(), shown)
+    }
+
+    /** 回転と同じに Activity を作り直し、画面を置き直す（画面のモデルは残る）。 */
+    private fun recreate(shown: SduiDocument = document) {
+        controller?.recreate()
+        controller?.get()?.let { place(it, shown) }
+    }
+
+    private fun place(activity: ComponentActivity, shown: SduiDocument) {
+        val view = ComposeView(activity).apply {
             setContent {
                 SduiConfiguration(
                     videoProvider = { state ->
@@ -119,18 +135,19 @@ class SduiVideoViewTest {
                         states[name] = state
                         DisposableEffect(name) {
                             drawn += name
+                            made += name
                             onDispose { drawn -= name }
                         }
                     },
                     issueReporter = { issues += it },
                 ) {
                     CompositionLocalProvider(LocalSduiScreenVisibility provides screen) {
-                        SduiView(shown, env = JsonValue.Object(mapOf("showA" to JsonValue.Bool(showA))))
+                        SduiView(shown, env = env())
                     }
                 }
             }
         }
-        built.get().setContentView(view)
+        activity.setContentView(view)
         this.view = view
     }
 
@@ -147,11 +164,19 @@ class SduiVideoViewTest {
             if (condition()) return
             Snapshot.sendApplyNotifications()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
-            view?.takeIf { it.width > 0 && it.height > 0 }?.let { v ->
+            // パネルは別の窓（Dialog）なので、開いていればその窓も描く。
+            val dialog = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView
+            listOfNotNull(view, dialog).filter { it.width > 0 && it.height > 0 }.forEach { v ->
                 v.draw(Canvas(Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)))
             }
         }
         if (!condition()) fail("時間切れ（$what）: ${playing()} prepare=${states.mapValues { it.value.shouldPrepare }} drawn=$drawn")
+    }
+
+    /** 後から変わらないことを見るために、数コマ進める。 */
+    private fun idle() {
+        var left = 10
+        awaitUntil("数コマ") { left-- == 0 }
     }
 
     @Test
@@ -168,6 +193,77 @@ class SduiVideoViewTest {
         awaitUntil("裏では止める") { playing().values.none { it } }
         controller?.restart()?.resume()
         awaitUntil("前に戻ったら a をまた再生する") { states["a.mp4"]?.shouldPlay == true && states["b.mp4"]?.shouldPlay == false }
+    }
+
+    /** 回転で作り直しても、利用者が再生した動画は続け、止めた動画は止めたまま（iOS は回転でビューを作り直さない）。 */
+    @Test
+    fun recreatingKeepsWhatTheUserPlayedAndPaused() {
+        show()
+        awaitUntil("a を再生する") { states["a.mp4"]?.shouldPlay == true }
+        states.getValue("c.mp4").userDidPlay()
+        awaitUntil("c を再生する") { states["c.mp4"]?.shouldPlay == true }
+        states.clear()
+        recreate()
+        awaitUntil("作り直した後も描く") { playing().size == 3 }
+        idle()
+        assertEquals(mapOf("a.mp4" to false, "b.mp4" to false, "c.mp4" to true), playing())
+
+        states.getValue("c.mp4").userDidPause()
+        idle()
+        states.getValue("a.mp4").userDidPlay()
+        awaitUntil("a を再生する") { states["a.mp4"]?.shouldPlay == true }
+        states.getValue("a.mp4").userDidPause()
+        awaitUntil("a を止めた") { states["a.mp4"]?.shouldPlay == false }
+        states.clear()
+        recreate()
+        awaitUntil("作り直した後も描く") { playing().size == 3 }
+        idle()
+        assertEquals(mapOf("a.mp4" to false, "b.mp4" to false, "c.mp4" to false), playing())
+    }
+
+    /** 開いたパネルの中の動画も同じ（パネルの開く動きをやり直すと、動画が一度見えなくなって判定を失う）。 */
+    @Test
+    fun recreatingKeepsTheVideoInAnOpenPanel() {
+        val panel = SduiDocument.parse(
+            """
+            {"state":{"open":true},"body":{"type":"column","children":[{"type":"panel","props":{"bind":"open"},"children":[
+              {"type":"video","props":{"url":"https://example.com/p.mp4","autoplay":true,"width":200,"height":100}},
+              {"type":"video","props":{"url":"https://example.com/q.mp4","width":200,"height":100}}
+            ]}]}}
+            """.trimIndent(),
+        )
+        show(panel)
+        awaitUntil("p を再生する") { states["p.mp4"]?.shouldPlay == true }
+        states.getValue("q.mp4").userDidPlay()
+        awaitUntil("q を再生する") { states["q.mp4"]?.shouldPlay == true }
+        states.clear()
+        recreate(panel)
+        awaitUntil("作り直した後も描く") { playing().size == 2 }
+        idle()
+        assertEquals(mapOf("p.mp4" to false, "q.mp4" to true), playing())
+    }
+
+    /** 作り直した画面に別の画面が乗っていれば止める。 */
+    @Test
+    fun recreatingUnderAnotherScreenStops() {
+        show()
+        awaitUntil("a を再生する") { states["a.mp4"]?.shouldPlay == true }
+        states.clear()
+        screen = SduiScreenVisibility.OVERLAID
+        recreate()
+        awaitUntil("作り直した後も描く") { playing().size == 3 }
+        idle()
+        assertEquals(emptyList<String>(), playing().filterValues { it }.keys.toList())
+    }
+
+    /** 作り直した後に出直さなかった動画は、外れたことにする（ほかの動画を再生できる）。 */
+    @Test
+    fun aVideoThatDoesNotComeBackAfterRecreationIsRemoved() {
+        show()
+        awaitUntil("a を再生する") { states["a.mp4"]?.shouldPlay == true }
+        showA = false
+        recreate()
+        awaitUntil("b を再生する") { "a.mp4" !in drawn && states["b.mp4"]?.shouldPlay == true }
     }
 
     @Test
@@ -200,7 +296,7 @@ class SduiVideoViewTest {
         states.getValue("a.mp4").didFail("decode error")
         awaitUntil("失敗した a の次に、b を再生する") { states["b.mp4"]?.shouldPlay == true && states["a.mp4"]?.shouldPlay == false }
         assertEquals(listOf(SduiIssue.Code.MEDIA_FAILED to "body.children.0.props.url"), issues.map { it.code to it.location })
-        // 失敗した a は、描かなくなるまで再生しない。描き直すと失敗の印が消えるので、b が失敗したら a を再生する
+        // 失敗した a は、見えている間は再生しない。描き直すと失敗の印が消えるので、b が失敗したら a を再生する
         // （b が見えている間は b を替えない）。
         showA = false
         awaitUntil("a を描かない") { "a.mp4" !in drawn && states["b.mp4"]?.shouldPlay == true }
@@ -208,6 +304,59 @@ class SduiVideoViewTest {
         awaitUntil("描き直した a を受け取る") { "a.mp4" in drawn && states["a.mp4"]?.shouldPlay == false && states["b.mp4"]?.shouldPlay == true }
         states.getValue("b.mp4").didFail("decode error")
         awaitUntil("描き直した a を再生する") { states["a.mp4"]?.shouldPlay == true && states["b.mp4"]?.shouldPlay == false }
+    }
+
+    @Test
+    fun aNewUrlAfterAFailurePlaysAndAChangedAutoplayIsFollowed() {
+        var screenState by mutableStateOf(mapOf("name" to "x", "autoplay" to "true"))
+        val shown = SduiDocument.parse(
+            """{"body":{"type":"video","props":{"url":"https://example.com/${'$'}{env.name}.mp4","autoplay":"${'$'}{env.autoplay == 'true'}",
+                "width":200,"height":100}}}""",
+        )
+        show(shown) { JsonValue.Object(screenState.mapValues { JsonValue.Str(it.value) }) }
+        awaitUntil("x を再生する") { states["x.mp4"]?.shouldPlay == true }
+        states.getValue("x.mp4").didFail("404")
+        awaitUntil("失敗した x を手放す") { states["x.mp4"]?.shouldPrepare == false }
+        screenState = screenState + ("name" to "y")
+        awaitUntil("替わった y を再生する") { states["y.mp4"]?.shouldPlay == true }
+        states.getValue("y.mp4").didEnd()
+        awaitUntil("見終わった y を止める") { states["y.mp4"]?.shouldPlay == false }
+        // autoplay を消して別の動画に替えると、自動では再生しない。autoplay が付いたら再生する。
+        screenState = mapOf("name" to "z", "autoplay" to "false")
+        awaitUntil("z を読み込む") { states["z.mp4"]?.shouldPrepare == true }
+        idle()
+        assertEquals(false, states["z.mp4"]?.shouldPlay)
+        screenState = screenState + ("autoplay" to "true")
+        awaitUntil("autoplay の付いた z を再生する") { states["z.mp4"]?.shouldPlay == true }
+    }
+
+    @Test
+    fun failingInTheBackgroundTriesAgainOnComingBack() {
+        show()
+        awaitUntil("a を再生する") { states["a.mp4"]?.shouldPlay == true }
+        val activity = controller ?: return fail("画面が無い")
+        activity.pause().stop()
+        states.getValue("a.mp4").didFail("connection lost")
+        activity.restart().start().resume()
+        awaitUntil("作り直した a を再生する") { made.count { it == "a.mp4" } == 2 && states["a.mp4"]?.shouldPlay == true }
+    }
+
+    @Test
+    fun aNewUrlTogetherWithRecreationForgetsTheEndOfTheOldVideo() {
+        var name by mutableStateOf("x")
+        val shown = SduiDocument.parse(
+            """{"body":{"type":"video","props":{"url":"https://example.com/${'$'}{env.name}.mp4","autoplay":true,"width":200,"height":100}}}""",
+        )
+        show(shown) { JsonValue.Object(mapOf("name" to JsonValue.Str(name))) }
+        awaitUntil("x を再生する") { states["x.mp4"]?.shouldPlay == true }
+        states.getValue("x.mp4").didEnd()
+        awaitUntil("見終わった x を止める") { states["x.mp4"]?.shouldPlay == false }
+        recreate(shown)
+        idle()
+        assertEquals("作り直しただけなら止めたまま", false, states["x.mp4"]?.shouldPlay)
+        name = "y"
+        recreate(shown)
+        awaitUntil("替わった y を再生する") { states["y.mp4"]?.shouldPlay == true }
     }
 
     @Test

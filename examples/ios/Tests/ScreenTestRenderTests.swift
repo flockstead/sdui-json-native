@@ -1,4 +1,5 @@
-import SduiNative
+@_spi(Renderer) import SduiNativeCore
+@_spi(Renderer) import SduiNative
 import SwiftUI
 import UIKit
 import XCTest
@@ -9,16 +10,17 @@ import XCTest
 /// （Android は `SduiScreenTestRenderTest`）。
 @MainActor
 final class ScreenTestRenderTests: XCTestCase {
-    /// 比べる所の数の下限（まねる所を減らして、何も比べずに緑になるのを防ぐ）。
-    private static let minimumCompared = 300
+    /// 比べる所の数の下限（まねる所を減らして、何も比べずに緑になるのを防ぐ）。重ねて進めても 1 つずつでも 705（2026-12-24）。
+    private static let minimumCompared = 690
 
     /// 読み上げの操作と文字でまねる手順。
     private static let mimicked: Set<String> = ["tap", "onTap", "onSubmit", "swipe", "input textField", "input toggle"]
 
     /// まねない手順。最初に出た所でその事例を止める。選ぶ・動かす入力は、値が入るかを描画と同じコアの関数で決めるので、ここでは比べない。
+    /// 長押しは、テストから指の長押しを渡せない（読み上げの操作としては届かない）。
     private static let unmimickedKinds: Set<String> = [
         "input button", "input calendar", "input datePicker", "input navigation.search", "input pager", "input picker", "input slider",
-        "menu", "onBlur", "onChange", "onDismiss", "onRefresh", "onReorder", "reorder", "swipeAction", "大きさの無い image",
+        "menu", "onBlur", "onChange", "onDismiss", "onLongPress", "onPinTap", "onRefresh", "onReorder", "reorder", "swipeAction", "大きさの無い image",
         "input 改行（1 行の欄）",
     ]
 
@@ -36,15 +38,17 @@ final class ScreenTestRenderTests: XCTestCase {
     private var differences: [String] = []
     private var unmimicked: Set<String> = []
     private var compared = 0
+    /// 重ねて進める事例の残り。
+    private var waiting: ArraySlice<JsonValue> = []
+    /// 今開いている、事例の窓。
+    private var openWindows: [UIWindow] = []
 
     override func setUp() async throws {
         try await super.setUp()
-        let original = try AccessibilitySwitch.isEnabled()
-        try AccessibilitySwitch.setEnabled(true)
+        try turnOnAccessibility()
         UIView.setAnimationsEnabled(false)
         addTeardownBlock { @MainActor in
             UIView.setAnimationsEnabled(true)
-            try AccessibilitySwitch.setEnabled(original)
         }
     }
 
@@ -52,36 +56,63 @@ final class ScreenTestRenderTests: XCTestCase {
         // 事例が多いので、古い iOS 向けの分岐の回（scripts/ci-ios-device.sh）では回さない。
         try XCTSkipIf(ProcessInfo.processInfo.environment["SDUI_OLD_OS_PATHS"] == "1", "スクショの回で 1 度だけ比べる")
         try XCTSkipIf(ScreenshotFile.recording, "撮り直しの回では比べない")
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first, "窓の場面が無い")
-        let table = SampleScreens.repository.appendingPathComponent("schema/samples/screen-tests/basic.json")
-        let cases = try XCTUnwrap(JsonValue.parse(Data(contentsOf: table))["cases"]?.arrayValue)
-        for item in cases {
-            let name = item["name"]?.stringValue ?? ""
-            if Self.notDrawn.contains(where: name.hasPrefix) { continue }
-            let screen = try XCTUnwrap(item["screen"], name)
-            let test = try XCTUnwrap(item["test"], name)
-            let document = try SduiDocument.parse(Data(screen.canonicalJSON.utf8))
-            let result = await SduiScreenTest.run(document, test: test)
-            // 書き方の誤りで走らせないテストは比べない。
-            if result.failures.contains(where: { $0.step < 0 }) { continue }
-
-            let stage = try ScreenTestStage(screen: screen, given: test["given"])
-            let window = UIWindow(windowScene: scene)
-            // 全部のノードが窓に入る大きさにする（Android の窓と同じ）。
-            window.frame = CGRect(x: 0, y: 0, width: 900, height: 3000)
-            window.rootViewController = UIHostingController(rootView: stage.view)
-            window.makeKeyAndVisible()
-            await settle(stage, name)
-            let steps = test["steps"]?.arrayValue ?? []
-            let states = await play(Played(name: name, stage: stage, window: window), steps, result.failures)
-            window.endEditing(true)
-            window.isHidden = true
-            window.rootViewController = nil
-            await compareStates(name, document, test, steps, states)
+        let scene = try Self.windowScene()
+        let cases = try ["basic", "unusable"].flatMap { name in
+            try XCTUnwrap(SampleScreens.table("screen-tests/\(name).json")["cases"]?.arrayValue, name)
         }
+        // 時間の大半は「動かなくなるまで」の待ちなので、文字を打たない事例は窓を重ねて同時に進め、待ちを重ねる（待つ長さは変えない）。
+        // 入力の相手（first responder）とキーボードは画面に 1 つなので、入力欄のある事例は後で 1 つずつ行う。
+        let typing = cases.filter { Self.hasField($0) }
+        waiting = cases.filter { !Self.hasField($0) }[...]
+        let lanes = (0 ..< Self.overlap).map { _ in
+            Task { @MainActor in
+                while let item = self.waiting.popFirst() { try await self.check(item, scene) }
+            }
+        }
+        for lane in lanes { try await lane.value }
+        for item in typing { try await check(item, scene) }
         XCTAssertEqual(differences, [], differences.joined(separator: "\n"))
         XCTAssertEqual(unmimicked.sorted(), Self.unmimickedKinds.sorted(), "まねない手順の種類が変わった")
         XCTAssertGreaterThanOrEqual(compared, Self.minimumCompared, "比べた所が少ない")
+    }
+
+    /// 同時に進める事例の数。
+    private static let overlap = 4
+
+    /// 文字を打つ所（入力欄・ナビゲーションのバーの検索）のある画面か。
+    private static func hasField(_ item: JsonValue) -> Bool {
+        let screen = item["screen"]?.canonicalJSON ?? ""
+        return screen.contains("\"textField\"") || screen.contains("\"search\"")
+    }
+
+    /// 1 つの事例を実行器と描画の両方で行い、違いを `differences` に足す。
+    private func check(_ item: JsonValue, _ scene: UIWindowScene) async throws {
+        let name = item["name"]?.stringValue ?? ""
+        if Self.notDrawn.contains(where: name.hasPrefix) { return }
+        let screen = try XCTUnwrap(item["screen"], name)
+        let test = try XCTUnwrap(item["test"], name)
+        let document = try SduiDocument.parse(Data(screen.canonicalJSON.utf8))
+        let result = await SduiScreenTest.run(document, test: test)
+        // 書き方の誤りで走らせないテストは比べない。
+        if result.failures.contains(where: { $0.step < 0 }) { return }
+
+        let stage = try ScreenTestStage(screen: screen, given: test["given"])
+        let window = UIWindow(windowScene: scene)
+        // 全部のノードが窓に入る大きさにする（Android の窓と同じ）。
+        window.frame = CGRect(x: 0, y: 0, width: 900, height: 3000)
+        window.rootViewController = UIHostingController(rootView: stage.view)
+        window.makeKeyAndVisible()
+        openWindows.append(window)
+        await settle(stage, name)
+        let steps = test["steps"]?.arrayValue ?? []
+        let states = await play(Played(name: name, stage: stage, window: window), steps, result.failures)
+        window.endEditing(true)
+        window.isHidden = true
+        window.rootViewController = nil
+        // onAppear の「見えたか」は鍵の窓の大きさで決まるので、鍵が見本のアプリの小さい窓へ移ったままにしない。
+        openWindows.removeAll { $0 === window }
+        if !openWindows.contains(where: { $0.isKeyWindow }) { openWindows.last?.makeKey() }
+        await compareStates(name, document, test, steps, states)
     }
 
     /// 描いている 1 つの事例。
@@ -196,10 +227,12 @@ final class ScreenTestRenderTests: XCTestCase {
         default:
             guard case let .bool(on)? = value["value"] else { return .noPlace }
             let switches = Self.views(in: played.window).compactMap { $0 as? UISwitch }
-            guard let view = switches.first(where: { frame.bounds.insetBy(dx: -1, dy: -1).contains(Self.center($0)) }) else { return .noPlace }
-            // 今と同じ値は、押さないのと同じ。
-            if view.isOn == on { return .yes }
             guard let element = await waited({ self.element(at: frame.bounds, in: played.window) }) else { return .noPlace }
+            let view = switches.first { frame.bounds.insetBy(dx: -1, dy: -1).contains(Self.center($0)) }
+            // checkbox は OS の部品でないので、読み上げの選択中の印で今の値を見る。
+            guard view != nil || frame.props["variant"] == "checkbox" else { return .noPlace }
+            // 今と同じ値は、押さないのと同じ。
+            if view?.isOn ?? element.accessibilityTraits.contains(.selected) == on { return .yes }
             _ = element.accessibilityActivate()
             return .yes
         }
@@ -207,7 +240,7 @@ final class ScreenTestRenderTests: XCTestCase {
 
     /// 枠の真ん中にある、いちばん小さい読み上げの要素（指で押したときにいちばん内側へ届くのと同じ）。真ん中に無ければ、枠の中の最初のもの。
     private func element(at bounds: CGRect, in window: UIWindow) -> NSObject? {
-        let all = Self.elements(in: window)
+        let all = AccessibilityTree.elements(in: window)
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
         func area(_ element: NSObject) -> CGFloat { element.accessibilityFrame.width * element.accessibilityFrame.height }
         return all.filter { $0.accessibilityFrame.contains(center) }.min { area($0) < area($1) }
@@ -222,7 +255,7 @@ final class ScreenTestRenderTests: XCTestCase {
         let label = left ? cards.leftLabel : cards.rightLabel
         // 隣の山の操作を拾わないよう、真ん中が枠の中にある要素だけを見る。
         let found = await waited {
-            Self.elements(in: window).filter { Self.isInside($0, frame.bounds) }
+            AccessibilityTree.elements(in: window).filter { Self.isInside($0, frame.bounds) }
                 .flatMap { $0.accessibilityCustomActions ?? [] }.first { $0.name == label }
         }
         guard let action = found else { return false }
@@ -241,8 +274,11 @@ final class ScreenTestRenderTests: XCTestCase {
         while head < min(new.length, shown.length), new.character(at: head) == shown.character(at: head) { head += 1 }
         // サロゲートの組の途中で切らない。
         if head > 0, UTF16.isLeadSurrogate(new.character(at: head - 1)) { head -= 1 }
+        // 伏せた欄は、選び直して 1 文字目を打つと OS が前の文字を消す。丸ごと入れ替える。
+        let secure = (field as? UITextField)?.isSecureTextEntry == true
+        if secure { head = 0 }
         var tail = 0
-        while tail < min(new.length, shown.length) - head,
+        while !secure, tail < min(new.length, shown.length) - head,
               new.character(at: new.length - 1 - tail) == shown.character(at: shown.length - 1 - tail) { tail += 1 }
         if tail > 0, UTF16.isTrailSurrogate(new.character(at: new.length - tail)) { tail -= 1 }
         let range = NSRange(location: head, length: shown.length - head - tail)
@@ -338,7 +374,7 @@ final class ScreenTestRenderTests: XCTestCase {
         if let field = self.field(in: bounds, window) {
             return ((field as? UITextField)?.text ?? (field as? UITextView)?.text) == text
         }
-        return Self.elements(in: window).contains { element in
+        return AccessibilityTree.elements(in: window).contains { element in
             guard Self.isInside(element, bounds) else { return false }
             return [element.accessibilityLabel, element.accessibilityValue].compactMap { $0 }.contains {
                 $0 == text || $0.components(separatedBy: ", ").contains(text) || $0.components(separatedBy: "\n").contains(text)
@@ -397,27 +433,5 @@ final class ScreenTestRenderTests: XCTestCase {
 
     private static func views(in root: UIView) -> [UIView] {
         [root] + root.subviews.flatMap { views(in: $0) }
-    }
-
-    /// 窓の中の読み上げの要素（たどり方は `AccessibilityFrameTests` と同じ）。
-    private static func elements(in root: NSObject) -> [NSObject] {
-        var found: [NSObject] = []
-        var seen: Set<ObjectIdentifier> = []
-        var stack: [NSObject] = [root]
-        while let node = stack.popLast(), seen.count < 10_000 {
-            guard seen.insert(ObjectIdentifier(node)).inserted else { continue }
-            if node.isAccessibilityElement { found.append(node) }
-            if let children = node.accessibilityElements as? [NSObject], !children.isEmpty {
-                stack.append(contentsOf: children)
-                continue
-            }
-            let count = node.accessibilityElementCount()
-            if count != NSNotFound, count > 0 {
-                stack.append(contentsOf: (0 ..< count).compactMap { node.accessibilityElement(at: $0) as? NSObject })
-            } else if let view = node as? UIView {
-                stack.append(contentsOf: view.subviews)
-            }
-        }
-        return found
     }
 }

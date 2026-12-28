@@ -1,0 +1,25 @@
+{
+  "description": "続けてかけた画面の操作（仕様 1.1・9 節）。start を 1 つずつ落ち着くまで待ってかけた後、ops を待たずに（か、動きの途中で）続けてかける。push・modal・sheet・root は新しい画面を開く navigate、back・dismiss は SduiNavigator の同じ名前の操作。落ち着いたら、履歴のいちばん上の画面がいちばん手前に出ていて、どの画面も onAppear と onDisappear の数の差が、出ていれば 1（いちばん上と、モーダル・シートの下。描く前に覆われた画面は 0 でもよい）、出ていなければ 0。閉じた画面の列は続きを走らせない（仕様 9 節）。",
+  "cases": [
+    {"start": [], "ops": ["push", "push"]},
+    {"start": [], "ops": ["push", "modal"]},
+    {"start": [], "ops": ["modal", "modal"]},
+    {"start": [], "ops": ["modal", "back"]},
+    {"start": [], "ops": ["sheet", "push"]},
+    {"start": [], "ops": ["root", "push"]},
+    {"start": ["modal"], "ops": ["back", "push"]},
+    {"start": ["modal"], "ops": ["back", "modal"]},
+    {"start": ["modal"], "ops": ["back", "sheet"]},
+    {"start": ["modal"], "ops": ["root", "modal"]},
+    {"start": ["sheet"], "ops": ["back", "push"]},
+    {"start": ["sheet"], "ops": ["back", "sheet"]},
+    {"start": ["sheet"], "ops": ["back", "modal"]},
+    {"start": ["sheet"], "ops": ["root", "push"]},
+    {"start": ["push"], "ops": ["back", "push"]},
+    {"start": ["push"], "ops": ["back", "modal"]},
+    {"start": ["push", "modal"], "ops": ["back", "back"]},
+    {"start": ["push", "modal"], "ops": ["dismiss", "push"]},
+    {"start": ["modal", "push"], "ops": ["dismiss", "push"]},
+    {"start": ["modal", "push"], "ops": ["back", "dismiss", "sheet"]}
+  ]
+}

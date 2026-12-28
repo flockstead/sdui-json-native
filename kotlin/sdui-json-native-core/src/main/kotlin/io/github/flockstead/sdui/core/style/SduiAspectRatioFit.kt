@@ -1,5 +1,7 @@
 package io.github.flockstead.sdui.core.style
 
+import io.github.flockstead.sdui.core.SduiRendererApi
+
 /**
  * `aspectRatio` の枠の大きさ（仕様 12 節）を決める、純粋な関数。両方のレンダラがこれで枠の大きさを決める。
  *
@@ -8,6 +10,7 @@ package io.github.flockstead.sdui.core.style
  * 高さいっぱいにする）。とても細い・平たい比でも、比で決まる長さが上限を越えない（Compose の制約で表せない大きさで落ちない）。
  * 表は `schema/samples/layout/aspect-fit.json`。Swift の `SduiAspectRatioFit` と同じ。
  */
+@SduiRendererApi
 public object SduiAspectRatioFit {
     /** 比で決まる長さの上限（pt / dp。固定の長さの上限と同じ）。 */
     public const val LIMIT: Double = 10_000.0

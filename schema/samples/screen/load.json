@@ -1,5 +1,25 @@
 {
-  "description": "画面のドキュメントの取得の状態の移り変わり（SduiScreenLoadState。docs/spec/screen-loading.md）。maxAge・fallback は作るときの設定。steps の event を順に与え、出る指示（readCache・fetch N・cancel N・writeCache。writeCache が書くのは直前の succeeded の document）と、そのあとの状態（published: phase・source・document・refreshing・error）を比べる。event は start・stop・refresh・{cacheLoaded: {document, age} か null}・{succeeded: N, document}・{failed: N, message, data}。取得の番号は 1 から",
+  "description": "画面のドキュメントの取得の状態の移り変わり（SduiScreenLoadState。docs/spec/screen-loading.md）。maxAge・fallback は作るときの設定。steps の event を順に与え、出る指示（readCache・fetch N・cancel N・writeCache。writeCache が書くのは直前の succeeded の document）と、そのあとの状態（published: phase・source・document・refreshing・error）を比べる。event は start・stop・refresh・touched（利用者が画面を触った）・fingerDown（画面に指が触れた）・{cacheLoaded: {document, age} か null}・{succeeded: N, document}・{failed: N, message, data}。取得の番号は 1 から。userEvents は、その名前のイベントが走ったら画面を触ったことにするか（isUserEvent）",
+  "userEvents": {
+    "onAppear": false,
+    "onDisappear": false,
+    "onExpire": false,
+    "onEndReached": false,
+    "onStartReached": false,
+    "onTap": true,
+    "onLongPress": true,
+    "onChange": true,
+    "onSubmit": true,
+    "onRefresh": true,
+    "onReorder": true,
+    "onDismiss": true,
+    "onSwipeLeft": true,
+    "onSwipeRight": true,
+    "onLink": true,
+    "onBlur": true,
+    "onRowTap": true,
+    "onPinTap": true
+  },
   "cases": [
     {
       "name": "no cache: fetch, show the result and write it to the cache",
@@ -2663,6 +2683,2394 @@
             "document": {
               "version": 1,
               "壊れ": "が❤️"
+            },
+            "refreshing": false,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a touched screen is kept when the revalidation brings another document; the cache gets the new one",
+      "maxAge": null,
+      "fallback": null,
+      "initial": {
+        "phase": "idle",
+        "source": null,
+        "document": null,
+        "refreshing": false,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "readCache"
+          ],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "cacheLoaded": {
+              "document": {
+                "version": 1,
+                "body": {
+                  "type": "text",
+                  "props": {
+                    "text": "控えの画面🍎"
+                  }
+                }
+              },
+              "age": 10
+            }
+          },
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "touched",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 1,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a touched screen is still kept after it was hidden and shown again",
+      "maxAge": null,
+      "fallback": null,
+      "initial": {
+        "phase": "idle",
+        "source": null,
+        "document": null,
+        "refreshing": false,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "readCache"
+          ],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "cacheLoaded": {
+              "document": {
+                "version": 1,
+                "body": {
+                  "type": "text",
+                  "props": {
+                    "text": "控えの画面🍎"
+                  }
+                }
+              },
+              "age": 10
+            }
+          },
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "touched",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [
+            "cancel 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [
+            "fetch 2"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 2,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "refresh replaces a touched screen",
+      "maxAge": null,
+      "fallback": null,
+      "initial": {
+        "phase": "idle",
+        "source": null,
+        "document": null,
+        "refreshing": false,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "readCache"
+          ],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "cacheLoaded": {
+              "document": {
+                "version": 1,
+                "body": {
+                  "type": "text",
+                  "props": {
+                    "text": "控えの画面🍎"
+                  }
+                }
+              },
+              "age": 10
+            }
+          },
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "touched",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "refresh",
+          "effects": [
+            "cancel 1",
+            "fetch 2"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 2,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "network",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a refresh that was stopped and started again still replaces a touched screen",
+      "maxAge": null,
+      "fallback": null,
+      "initial": {
+        "phase": "idle",
+        "source": null,
+        "document": null,
+        "refreshing": false,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "readCache"
+          ],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "cacheLoaded": {
+              "document": {
+                "version": 1,
+                "body": {
+                  "type": "text",
+                  "props": {
+                    "text": "控えの画面🍎"
+                  }
+                }
+              },
+              "age": 10
+            }
+          },
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "touched",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "refresh",
+          "effects": [
+            "cancel 1",
+            "fetch 2"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [
+            "cancel 2"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [
+            "fetch 3"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 3,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "network",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "the same document is taken as usual after a touch",
+      "maxAge": null,
+      "fallback": null,
+      "initial": {
+        "phase": "idle",
+        "source": null,
+        "document": null,
+        "refreshing": false,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "readCache"
+          ],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "cacheLoaded": {
+              "document": {
+                "version": 1,
+                "body": {
+                  "type": "text",
+                  "props": {
+                    "text": "控えの画面🍎"
+                  }
+                }
+              },
+              "age": 10
+            }
+          },
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "touched",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 1,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "network",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a touch before anything is shown does not count",
+      "maxAge": null,
+      "fallback": null,
+      "initial": {
+        "phase": "idle",
+        "source": null,
+        "document": null,
+        "refreshing": false,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "readCache"
+          ],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "touched",
+          "effects": [],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "cacheLoaded": {
+              "document": {
+                "version": 1,
+                "body": {
+                  "type": "text",
+                  "props": {
+                    "text": "控えの画面🍎"
+                  }
+                }
+              },
+              "age": 10
+            }
+          },
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 1,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "network",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a touched screen stays through failures",
+      "maxAge": null,
+      "fallback": null,
+      "initial": {
+        "phase": "idle",
+        "source": null,
+        "document": null,
+        "refreshing": false,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "readCache"
+          ],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "cacheLoaded": {
+              "document": {
+                "version": 1,
+                "body": {
+                  "type": "text",
+                  "props": {
+                    "text": "控えの画面🍎"
+                  }
+                }
+              },
+              "age": 10
+            }
+          },
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "touched",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "failed": 1,
+            "message": "圏外です",
+            "data": null
+          },
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": {
+              "message": "圏外です",
+              "data": null
+            }
+          }
+        },
+        {
+          "event": "refresh",
+          "effects": [
+            "fetch 2"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": {
+              "message": "圏外です",
+              "data": null
+            }
+          }
+        },
+        {
+          "event": {
+            "failed": 2,
+            "message": "圏外です",
+            "data": null
+          },
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": {
+              "message": "圏外です",
+              "data": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a screen under a finger waits for the next start, then takes the new document",
+      "maxAge": null,
+      "fallback": null,
+      "initial": {
+        "phase": "idle",
+        "source": null,
+        "document": null,
+        "refreshing": false,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "readCache"
+          ],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "cacheLoaded": {
+              "document": {
+                "version": 1,
+                "body": {
+                  "type": "text",
+                  "props": {
+                    "text": "控えの画面🍎"
+                  }
+                }
+              },
+              "age": 10
+            }
+          },
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "fingerDown",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 1,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [
+            "fetch 2"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 2,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "network",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a screen that kept its document tries again after a failure",
+      "maxAge": null,
+      "fallback": null,
+      "initial": {
+        "phase": "idle",
+        "source": null,
+        "document": null,
+        "refreshing": false,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "readCache"
+          ],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "cacheLoaded": {
+              "document": {
+                "version": 1,
+                "body": {
+                  "type": "text",
+                  "props": {
+                    "text": "控えの画面🍎"
+                  }
+                }
+              },
+              "age": 10
+            }
+          },
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "fingerDown",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 1,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [
+            "fetch 2"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "failed": 2,
+            "message": "圏外です",
+            "data": {
+              "code": -1009
+            }
+          },
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": {
+              "message": "圏外です",
+              "data": {
+                "code": -1009
+              }
+            }
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": {
+              "message": "圏外です",
+              "data": {
+                "code": -1009
+              }
+            }
+          }
+        },
+        {
+          "event": "start",
+          "effects": [
+            "fetch 3"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": {
+              "message": "圏外です",
+              "data": {
+                "code": -1009
+              }
+            }
+          }
+        },
+        {
+          "event": {
+            "succeeded": 3,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "network",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a finger after the next start makes it wait again",
+      "maxAge": null,
+      "fallback": null,
+      "initial": {
+        "phase": "idle",
+        "source": null,
+        "document": null,
+        "refreshing": false,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "readCache"
+          ],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "cacheLoaded": {
+              "document": {
+                "version": 1,
+                "body": {
+                  "type": "text",
+                  "props": {
+                    "text": "控えの画面🍎"
+                  }
+                }
+              },
+              "age": 10
+            }
+          },
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "fingerDown",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 1,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [
+            "fetch 2"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "fingerDown",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 2,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [
+            "fetch 3"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a finger before the screen was hidden does not hold the resumed fetch",
+      "maxAge": null,
+      "fallback": null,
+      "initial": {
+        "phase": "idle",
+        "source": null,
+        "document": null,
+        "refreshing": false,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "readCache"
+          ],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "cacheLoaded": {
+              "document": {
+                "version": 1,
+                "body": {
+                  "type": "text",
+                  "props": {
+                    "text": "控えの画面🍎"
+                  }
+                }
+              },
+              "age": 10
+            }
+          },
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "fingerDown",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [
+            "cancel 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [
+            "fetch 2"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 2,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "network",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a touch wins over a finger and does not fetch again",
+      "maxAge": null,
+      "fallback": null,
+      "initial": {
+        "phase": "idle",
+        "source": null,
+        "document": null,
+        "refreshing": false,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "readCache"
+          ],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "cacheLoaded": {
+              "document": {
+                "version": 1,
+                "body": {
+                  "type": "text",
+                  "props": {
+                    "text": "控えの画面🍎"
+                  }
+                }
+              },
+              "age": 10
+            }
+          },
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "fingerDown",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "touched",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 1,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "refresh replaces a screen under a finger",
+      "maxAge": null,
+      "fallback": null,
+      "initial": {
+        "phase": "idle",
+        "source": null,
+        "document": null,
+        "refreshing": false,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "readCache"
+          ],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "cacheLoaded": {
+              "document": {
+                "version": 1,
+                "body": {
+                  "type": "text",
+                  "props": {
+                    "text": "控えの画面🍎"
+                  }
+                }
+              },
+              "age": 10
+            }
+          },
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "fingerDown",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "refresh",
+          "effects": [
+            "cancel 1",
+            "fetch 2"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 2,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "network",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "the same document under a finger is taken as usual",
+      "maxAge": null,
+      "fallback": null,
+      "initial": {
+        "phase": "idle",
+        "source": null,
+        "document": null,
+        "refreshing": false,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "readCache"
+          ],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "cacheLoaded": {
+              "document": {
+                "version": 1,
+                "body": {
+                  "type": "text",
+                  "props": {
+                    "text": "控えの画面🍎"
+                  }
+                }
+              },
+              "age": 10
+            }
+          },
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": "fingerDown",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 1,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "network",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "network",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [],
+          "published": {
+            "phase": "ready",
+            "source": "network",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": false,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a finger before anything is shown does not count",
+      "maxAge": null,
+      "fallback": null,
+      "initial": {
+        "phase": "idle",
+        "source": null,
+        "document": null,
+        "refreshing": false,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "readCache"
+          ],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": "fingerDown",
+          "effects": [],
+          "published": {
+            "phase": "loading",
+            "source": null,
+            "document": null,
+            "refreshing": false,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "cacheLoaded": {
+              "document": {
+                "version": 1,
+                "body": {
+                  "type": "text",
+                  "props": {
+                    "text": "控えの画面🍎"
+                  }
+                }
+              },
+              "age": 10
+            }
+          },
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "cache",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "控えの画面🍎"
+                }
+              }
+            },
+            "refreshing": true,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 1,
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
+            }
+          },
+          "effects": [
+            "writeCache"
+          ],
+          "published": {
+            "phase": "ready",
+            "source": "network",
+            "document": {
+              "version": 1,
+              "body": {
+                "type": "text",
+                "props": {
+                  "text": "新しい画面が❤️"
+                }
+              }
             },
             "refreshing": false,
             "error": null

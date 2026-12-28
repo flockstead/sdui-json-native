@@ -2,18 +2,23 @@ package io.github.flockstead.sdui.compose
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import io.github.flockstead.sdui.core.JsonPath
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.component.SduiComponent
+import io.github.flockstead.sdui.core.component.SduiEnteredValue
 import io.github.flockstead.sdui.core.component.SduiTableSort
 import io.github.flockstead.sdui.core.component.sorted
 import io.github.flockstead.sdui.core.document.SduiAction
 import io.github.flockstead.sdui.core.document.SduiActionList
 import io.github.flockstead.sdui.core.document.SduiNode
+import kotlinx.coroutines.launch
 
 /*
  * 入力系（textField・toggle・datePicker・slider・picker）を描く。どれも `SduiNodeView` の一部として描き直す
@@ -34,15 +39,91 @@ internal fun write(
     path ?: return
     context.model.commitInput(
         value, path, node.events["onChange"], location, gateKey(location, itemKeys, "onChange"),
-        propsLocation, locals, context.runner, context.report,
+        propsLocation, { context.starting(locals) }, context.runner, context.report,
     )
 }
+
+/** 入力が読む値と、入れたときの書き方。`bind` なら Store を読み書きし、`value` なら入れた値を `onChange` に渡す（仕様 13.1 節）。 */
+internal class SduiInputValue(
+    /** いま出す値。 */
+    val current: JsonValue,
+    /** 値の報告の場所（`<ノード>.props.bind`・`.value`）。 */
+    val at: String,
+    /** 描き直しを待たずに読む今の値。 */
+    val latest: () -> JsonValue,
+    /** 値を入れて `onChange` を実行する。 */
+    val commit: (JsonValue) -> Unit,
+    /** slider を指で動かしている間の値（`onChange` は実行しない）。 */
+    val move: (JsonValue) -> Unit = {},
+    /** slider を元の値に戻して離した。 */
+    val release: () -> Unit = {},
+)
+
+/**
+ * `value` を映す入力（仕様 13.1 節「サーバの値を映す」）の値。[given] は評価した `value`。入れた値は `onChange` の列が終わるまで
+ * 見せ、終わったら式の値に戻す（判定はコアの [SduiEnteredValue]）。終わりは引っ張って更新と同じく、ゲートが空くのを待つ。
+ */
+@Composable
+private fun rememberShownValue(
+    given: JsonValue,
+    node: SduiNode,
+    location: String,
+    propsLocation: String,
+    itemKeys: List<String>,
+    locals: Map<String, JsonValue>,
+    context: SduiRenderContext,
+): SduiInputValue {
+    val entered = remember { mutableStateOf(SduiEnteredValue()) }
+    val currentGiven = rememberUpdatedState(given)
+    val scope = rememberCoroutineScope()
+    val key = gateKey(location, itemKeys, "onChange")
+    return SduiInputValue(
+        current = entered.value.shown ?: given,
+        at = "$propsLocation.value",
+        latest = { entered.value.shown ?: currentGiven.value },
+        commit = commit@{ value ->
+            val list = node.events["onChange"]?.takeIf { !it.isEmpty } ?: return@commit
+            val accepted = context.model.events.triggerAccepted(list, "$location.onChange", key, context.starting(locals) + (SduiEnteredValue.SCOPE to value), context.runner)
+            entered.value = entered.value.entered(value, accepted)
+            if (accepted) {
+                scope.launch {
+                    context.model.events.awaitRefresh(key)
+                    entered.value = entered.value.settled()
+                }
+            }
+        },
+        move = { entered.value = entered.value.moved(it) },
+        release = { entered.value = entered.value.released() },
+    )
+}
+
+/** `bind` か `value`（[showsValue]）の入力の値。 */
+@Composable
+private fun rememberInputValue(
+    bind: JsonPath?,
+    showsValue: Boolean,
+    given: JsonValue?,
+    node: SduiNode,
+    location: String,
+    propsLocation: String,
+    itemKeys: List<String>,
+    locals: Map<String, JsonValue>,
+    context: SduiRenderContext,
+): SduiInputValue {
+    if (showsValue) return rememberShownValue(given ?: JsonValue.Null, node, location, propsLocation, itemKeys, locals, context)
+    val read = { bind?.let { context.model.store.value(it) } ?: JsonValue.Null }
+    return SduiInputValue(read(), "$propsLocation.bind", read, commit = { write(node, it, bind, location, propsLocation, itemKeys, locals, context) })
+}
+
+/** `value` を映すだけ（`onChange` が無い）の入力か。押せない見た目で出す。 */
+private fun SduiNode.onlyShows(showsValue: Boolean): Boolean = showsValue && events["onChange"]?.isEmpty != false
 
 /** 文字を打つ欄。 */
 @Composable
 @NonRestartableComposable
 internal fun TextFieldNode(
     component: SduiComponent.TextField,
+    props: Map<String, JsonValue>,
     node: SduiNode,
     location: String,
     propsLocation: String,
@@ -57,6 +138,7 @@ internal fun TextFieldNode(
     val bind = component.bind
     val value = bind?.let { store.value(it) } ?: JsonValue.Null
     SduiTextFieldView(
+        name = props.inputName(node.type),
         field = component,
         current = SduiComponent.TextField.text(value, "$propsLocation.bind", context.report),
         // 報告は描画の方で出すので、ここでは出さない。
@@ -64,7 +146,7 @@ internal fun TextFieldNode(
         textStyle = textStyle(),
         modifier = modifier,
         // template の中の欄は、どの項目も同じ id なので id では選ばない（外すときだけ見る。仕様 9 節）。
-        focus = SduiFocusSlot(if (itemKeys.isEmpty()) node.id else null, context.model.focusTargets),
+        focus = SduiFocusSlot(node.id.takeIf { itemKeys.isEmpty() }, node.scopedId, context.model.focusTargets),
         commit = { write(node, JsonValue.Str(it), bind, location, propsLocation, itemKeys, locals, context) },
         submit = { fire("onSubmit") },
         blur = { fire("onBlur") },
@@ -78,6 +160,7 @@ internal fun TextFieldNode(
 @NonRestartableComposable
 internal fun ToggleNode(
     component: SduiComponent.Toggle,
+    props: Map<String, JsonValue>,
     node: SduiNode,
     location: String,
     propsLocation: String,
@@ -85,18 +168,19 @@ internal fun ToggleNode(
     locals: Map<String, JsonValue>,
     context: SduiRenderContext,
     textStyle: @Composable () -> TextStyle,
+    hugs: Boolean,
     modifier: Modifier,
 ) {
-    val store = context.model.store
-    val bind = component.bind
-    val value = bind?.let { store.value(it) } ?: JsonValue.Null
+    val input = rememberInputValue(component.bind, component.showsValue, props["value"], node, location, propsLocation, itemKeys, locals, context)
     SduiToggleView(
-        toggle = component,
-        isOn = SduiComponent.Toggle.isOn(value, "$propsLocation.bind", context.report),
-        latest = { SduiComponent.Toggle.isOn(bind?.let { store.value(it) } ?: JsonValue.Null, "", null) },
+        name = props.inputName(node.type),
+        toggle = if (node.onlyShows(component.showsValue)) component.copy(disabled = true) else component,
+        isOn = SduiComponent.Toggle.isOn(input.current, input.at, context.report),
+        latest = { SduiComponent.Toggle.isOn(input.latest(), "", null) },
         textStyle = textStyle(),
+        hugs = hugs,
         modifier = modifier,
-        commit = { write(node, JsonValue.Bool(it), bind, location, propsLocation, itemKeys, locals, context) },
+        commit = { input.commit(JsonValue.Bool(it)) },
     )
 }
 
@@ -105,6 +189,7 @@ internal fun ToggleNode(
 @NonRestartableComposable
 internal fun DatePickerNode(
     component: SduiComponent.DatePicker,
+    props: Map<String, JsonValue>,
     node: SduiNode,
     location: String,
     propsLocation: String,
@@ -112,20 +197,21 @@ internal fun DatePickerNode(
     locals: Map<String, JsonValue>,
     context: SduiRenderContext,
     textStyle: @Composable () -> TextStyle,
+    hugs: Boolean,
     modifier: Modifier,
 ) {
-    val store = context.model.store
-    val bind = component.bind
-    val value = bind?.let { store.value(it) } ?: JsonValue.Null
+    val input = rememberInputValue(component.bind, component.showsValue, props["value"], node, location, propsLocation, itemKeys, locals, context)
     SduiDatePickerView(
-        picker = component,
-        date = SduiComponent.DatePicker.date(value, "$propsLocation.bind", context.report),
-        latest = { bind?.let { store.value(it) } ?: JsonValue.Null },
+        name = props.inputName(node.type),
+        picker = if (node.onlyShows(component.showsValue)) component.copy(disabled = true) else component,
+        date = SduiComponent.DatePicker.date(input.current, input.at, context.report),
+        latest = input.latest,
         textStyle = textStyle(),
+        hugs = hugs,
         modifier = modifier,
         report = context.report,
         location = location,
-        commit = { write(node, JsonValue.Str(it), bind, location, propsLocation, itemKeys, locals, context) },
+        commit = { input.commit(JsonValue.Str(it)) },
     )
 }
 
@@ -207,25 +293,33 @@ internal fun TableNode(
 @NonRestartableComposable
 internal fun SliderNode(
     component: SduiComponent.Slider,
+    props: Map<String, JsonValue>,
+    node: SduiNode,
     location: String,
     propsLocation: String,
+    itemKeys: List<String>,
     locals: Map<String, JsonValue>,
     context: SduiRenderContext,
     modifier: Modifier,
     fire: (String) -> Unit,
 ) {
-    val store = context.model.store
     val bind = component.bind
-    val value = bind?.let { store.value(it) } ?: JsonValue.Null
-    val at = "$propsLocation.bind"
+    val input = rememberInputValue(bind, component.showsValue, props["value"], node, location, propsLocation, itemKeys, locals, context)
+    val value = input.current
+    val at = input.at
     SduiSliderView(
+        name = props.inputName(node.type),
         slider = component,
         shown = if (component.isRange) component.bounds(value, at, context.report) else component.min..component.value(value, at, context.report),
-        latest = { bind?.let { store.value(it) } ?: JsonValue.Null },
+        enabled = !node.onlyShows(component.showsValue),
+        latest = input.latest,
         modifier = modifier,
         // 動かしている間は書くだけで、onChange は指を離したときに実行する（仕様 13.1 節）。
-        write = { bind?.let { path -> context.model.commitInput(it, path, null, location, "", propsLocation, locals, context.runner, context.report) } },
-        finish = { fire("onChange") },
+        write = {
+            if (bind == null) input.move(it) else context.model.commitInput(it, bind, null, location, "", propsLocation, { locals }, context.runner, context.report)
+        },
+        finish = { if (component.showsValue) input.commit(input.latest()) else fire("onChange") },
+        release = input.release,
     )
 }
 
@@ -234,6 +328,7 @@ internal fun SliderNode(
 @NonRestartableComposable
 internal fun PickerNode(
     component: SduiComponent.Picker,
+    props: Map<String, JsonValue>,
     node: SduiNode,
     location: String,
     propsLocation: String,
@@ -241,30 +336,31 @@ internal fun PickerNode(
     locals: Map<String, JsonValue>,
     context: SduiRenderContext,
     textStyle: @Composable () -> TextStyle,
+    hugs: Boolean,
     modifier: Modifier,
 ) {
-    val store = context.model.store
-    val bind = component.bind
-    val value = bind?.let { store.value(it) } ?: JsonValue.Null
+    val input = rememberInputValue(component.bind, component.showsValue, props["value"], node, location, propsLocation, itemKeys, locals, context)
     SduiPickerView(
-        picker = component,
-        selected = SduiComponent.Picker.selectedIndex(value, component.options, "$propsLocation.bind", context.report),
-        latest = { bind?.let { store.value(it) } ?: JsonValue.Null },
+        name = props.inputName(node.type),
+        picker = if (node.onlyShows(component.showsValue)) component.copy(disabled = true) else component,
+        selected = SduiComponent.Picker.selectedIndex(input.current, component.options, input.at, context.report),
+        latest = input.latest,
         textStyle = textStyle(),
+        hugs = hugs,
         modifier = modifier,
-        commit = { write(node, it, bind, location, propsLocation, itemKeys, locals, context) },
+        commit = input.commit,
     )
 }
 
 /**
- * 列が、ほかの欄へフォーカスを移す `focus`（`id` が `null` でないもの）を持つか。`if` の枝・`request` と `custom` の
+ * 列が、ほかの欄へフォーカスを移す `focus`（`target` が `null` でないもの）を持つか。`if` の枝・`request` と `custom` の
  * `onSuccess`・`onFailure`・`finally` の中も見る（確定キーでキーボードを下げずに移すかを決める。仕様 13.1 節）。
  * 後で人が押す `alert` のボタン・戻ってきたときの `onResult` は見ない。
  */
 internal fun SduiActionList.movesFocus(): Boolean = (steps + finally).any { it.movesFocus() }
 
 private fun SduiAction.movesFocus(): Boolean = when (this) {
-    is SduiAction.Focus -> id != JsonValue.Null
+    is SduiAction.Focus -> target != JsonValue.Null
     is SduiAction.If -> then.movesFocus() || otherwise.movesFocus()
     is SduiAction.Request -> onSuccess.movesFocus() || onFailure.movesFocus()
     is SduiAction.Custom -> onSuccess.movesFocus() || onFailure.movesFocus()

@@ -10,8 +10,15 @@
 //
 // 式の中の `data.x.status` は文字の並びで探す（`data['x'].status` のような書き方は見ない＝書いていないとみなして知らせる）。
 
-import { isObject, type Json } from "./json.ts";
-import { scopeReads, segments } from "./sample.ts";
+import { readPaths } from "./expression-reads.ts";
+import { escapeToken, isObject, type Json, type JsonObject } from "./json.ts";
+import { letNames, OUTER_KEYS, throughLets } from "./let-names.ts";
+import { expressionsIn } from "./embedded-text.ts";
+import { scopeReads } from "./expression.ts";
+import { componentName } from "./component-type.ts";
+
+/** その場所から見える、式に付けた名前（外側から順）。 */
+type Lets = ReadonlyArray<{ readonly names: JsonObject }>;
 
 export interface StateIssue {
   /** 場所（JSON Pointer）。 */
@@ -23,15 +30,12 @@ export interface StateIssue {
 /** 木をたどる深さの上限（壊れた入力でも止まる）。 */
 const MAX_DEPTH = 256;
 
-const pointerKey = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");
-
 /** 文字の値の `${}` の中の式が読むデータソースの名前。 */
 function dataReads(value: string): string[] {
   if (!value.includes("${")) return [];
   const out: string[] = [];
-  for (const part of segments(value)) {
-    if (part.kind !== "expression") continue;
-    for (const read of scopeReads(part.source)) if (read.scope === "data" && read.key !== null) out.push(read.key);
+  for (const source of expressionsIn(value)) {
+    for (const read of scopeReads(source)) if (read.scope === "data" && read.key !== null) out.push(read.key);
   }
   return out;
 }
@@ -44,6 +48,49 @@ function statusReads(value: string): string[] {
   return out;
 }
 
+/** 式に付けた名前（`let`）を通して読むデータソース。`items` に `let.v.items`、`let` に `"v": "${data.list.value}"` と書いた形。 */
+function letSources(value: string, lets: Lets): string[] {
+  if (lets.length === 0 || !value.includes("${")) return [];
+  return throughLets(readPaths(value), lets).flatMap((path) => /^data\.([^.[]+)/.exec(path)?.[1] ?? []);
+}
+
+/** `let.<名前>.status`・`.error` を読むとき、その名前がデータソースそのもの（`"feed": "${data.feed}"`）なら、そのデータソースの名前。 */
+function letStatuses(value: string, lets: Lets): string[] {
+  if (lets.length === 0 || !value.includes("${")) return [];
+  return readPaths(value).flatMap((path) => {
+    const name = /^let\.([^.[]+)\.(?:status|error)(?:$|[.[])/.exec(path)?.[1];
+    return name === undefined ? [] : throughLets([`let.${name}`], lets).flatMap((read) => /^data\.([^.[]+)$/.exec(read)?.[1] ?? []);
+  });
+}
+
+const isVertical = (node: JsonObject): boolean => (isObject(node.props) ? node.props.axis : undefined) !== "horizontal";
+const SCROLLERS: ReadonlySet<string> = new Set(["scroll", "list", "grid"]);
+
+/** 使う所がどれも縦のスクロールの中にある、画面のコンポーネントの名前。使っていないものは入れない。 */
+function scrolledComponents(document: Json): ReadonlySet<string> {
+  if (!isObject(document) || !isObject(document.components)) return new Set();
+  const table = document.components;
+  const inside = new Set<string>();
+  const outside = new Set<string>();
+  const visit = (value: Json, depth: number, inScroll: boolean): void => {
+    if (depth > MAX_DEPTH || typeof value !== "object" || value === null) return;
+    if (Array.isArray(value)) return value.forEach((item) => visit(item, depth + 1, inScroll));
+    const { type } = value;
+    const name = componentName(type);
+    if (name !== null) {
+      const seen = inScroll ? inside : outside;
+      if (!seen.has(name)) {
+        seen.add(name);
+        if (Object.hasOwn(table, name)) visit(table[name] as Json, 0, inScroll);
+      }
+    }
+    const scrolls = inScroll || (typeof type === "string" && SCROLLERS.has(type) && isVertical(value));
+    for (const child of Object.values(value)) visit(child as Json, depth + 1, scrolls);
+  };
+  for (const [key, value] of Object.entries(document)) if (key !== "components") visit(value as Json, 0, false);
+  return new Set([...inside].filter((name) => !outside.has(name)));
+}
+
 /** 画面ドキュメントの、読み込み中・失敗・空の表示の書き忘れ。 */
 export function checkStates(document: Json): StateIssue[] {
   /** 書いたデータソースの名前と、最初に書いた場所。 */
@@ -53,28 +100,31 @@ export function checkStates(document: Json): StateIssue[] {
   const issues: StateIssue[] = [];
   const declare = (sources: Json | undefined, path: string): void => {
     if (!isObject(sources)) return;
-    for (const name of Object.keys(sources)) if (!declared.has(name)) declared.set(name, `${path}/data/${pointerKey(name)}`);
+    for (const name of Object.keys(sources)) if (!declared.has(name)) declared.set(name, `${path}/data/${escapeToken(name)}`);
   };
   if (isObject(document)) declare(document.data, "");
-  const visit = (value: Json, path: string, depth: number, inScroll: boolean): void => {
+  const scrolled = scrolledComponents(document);
+  const visit = (value: Json, path: string, depth: number, inScroll: boolean, lets: Lets): void => {
     if (depth > MAX_DEPTH) return;
     if (typeof value === "string") {
-      for (const name of dataReads(value)) read.add(name);
-      for (const name of statusReads(value)) shown.add(name);
+      // 出し分け（visible）だけで読むものは、読み込み中・失敗の間その部品が出ないだけで、見せる中身を待たせていない。
+      if (!path.endsWith("/visible")) for (const name of dataReads(value)) read.add(name);
+      for (const name of [...statusReads(value), ...letStatuses(value, lets)]) shown.add(name);
       return;
     }
     if (Array.isArray(value)) {
-      value.forEach((item, i) => visit(item, `${path}/${i}`, depth + 1, inScroll));
+      value.forEach((item, i) => visit(item, `${path}/${i}`, depth + 1, inScroll, lets));
       return;
     }
     if (!isObject(value)) return;
     const type = value.type;
+    const inner = letNames(value).length > 0 ? [...lets, { names: value.let as JsonObject }] : lets;
     if (typeof type === "string" && path !== "") declare(value.data, path);
     if (type === "async" && typeof value.source === "string") shown.add(value.source);
-    const vertical = (isObject(value.props) ? value.props.axis : undefined) !== "horizontal";
+    const vertical = isVertical(value);
     if ((type === "list" || type === "grid") && vertical && !inScroll) {
       const items = isObject(value.props) ? value.props.items : undefined;
-      const sources = typeof items === "string" ? [...new Set(dataReads(items))] : [];
+      const sources = typeof items === "string" ? [...new Set([...dataReads(items), ...letSources(items, inner)])] : [];
       if (sources.length > 0 && (value.empty === undefined || value.empty === null)) {
         issues.push({
           path,
@@ -83,10 +133,11 @@ export function checkStates(document: Json): StateIssue[] {
         });
       }
     }
-    const scrolls = inScroll || (vertical && (type === "scroll" || type === "list" || type === "grid"));
-    for (const [key, child] of Object.entries(value)) visit(child as Json, `${path}/${pointerKey(key)}`, depth + 1, scrolls);
+    const scrolls = inScroll || (vertical && typeof type === "string" && SCROLLERS.has(type));
+    // コンポーネントの中身は、使う所がどれもスクロールの中なら、その中にあるものとして見る（まとめただけで知らせが増えないように）。
+    for (const [key, child] of Object.entries(value)) visit(child as Json, `${path}/${escapeToken(key)}`, depth + 1, scrolls || (path === "/components" && scrolled.has(key)), typeof type === "string" && OUTER_KEYS.has(key) ? lets : inner);
   };
-  visit(document, "", 0, false);
+  visit(document, "", 0, false, []);
   for (const [name, path] of declared) {
     if (!read.has(name) || shown.has(name)) continue;
     issues.push({

@@ -2,7 +2,6 @@ package io.github.flockstead.sdui.core
 
 import io.github.flockstead.sdui.core.component.QRCodeCache
 import io.github.flockstead.sdui.core.component.SduiQRCode
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -30,16 +29,14 @@ class QRCodeTest {
 
     @Test
     fun matricesMatchTheSharedTable() {
-        val table = JsonValue.parse(File(Samples.root, "qr/codes.json").readBytes())
-        val cases = table["cases"]?.arrayValue ?: fail("cases are missing")
+        val cases = Samples.rows("qr/codes.json")
         assertTrue(cases.size >= 8)
         check(cases, "qr/codes.json")
     }
 
     @Test
     fun capacityMatchesTheSharedTable() {
-        val table = JsonValue.parse(File(Samples.root, "qr/codes.json").readBytes())
-        val rows = table["capacity"]?.arrayValue ?: fail("capacity is missing")
+        val rows = Samples.rows("qr/codes.json", "capacity")
         assertTrue(rows.size >= 8)
         for (c in rows) {
             val name = c["name"]?.stringValue ?: "?"
@@ -56,7 +53,7 @@ class QRCodeTest {
     /** 型番ごとの容量（その数は入り、1 つ多いと次の型番。型番 40 の次は入らない）。表の写し間違いをここで見つける。 */
     @Test
     fun capacityByVersionMatchesTheSharedTable() {
-        val table = JsonValue.parse(File(Samples.root, "qr/codes.json").readBytes())
+        val table = Samples.table("qr/codes.json")
         val byLevel = table["capacityByVersion"]?.objectValue ?: fail("capacityByVersion is missing")
         assertEquals(4, byLevel.size)
         for ((raw, list) in byLevel) {
@@ -74,8 +71,7 @@ class QRCodeTest {
 
     @Test
     fun layoutMatchesTheSharedTable() {
-        val table = JsonValue.parse(File(Samples.root, "qr/codes.json").readBytes())
-        val rows = table["layout"]?.arrayValue ?: fail("layout is missing")
+        val rows = Samples.rows("qr/codes.json", "layout")
         assertTrue(rows.size >= 8)
         for (c in rows) {
             val name = c["name"]?.stringValue ?: "?"

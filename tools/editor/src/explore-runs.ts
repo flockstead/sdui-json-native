@@ -1,6 +1,7 @@
 // 画面の状態をたどる検査（explore.ts）の手とアプリへの返事の選び方。両実装の ExploreRuns（Operation・Choice・Chooser・Trace）と
 // 同じ決まり（docs/spec/screen-explore.md）。React に触れない。
 
+import type { LetTrail } from "./let-trail.ts";
 import type { Json } from "./json.ts";
 import type { ActionList } from "./action-parse.ts";
 import type { ScreenNode } from "./screen-doc.ts";
@@ -50,10 +51,14 @@ export interface Operation {
   /** 文字・数・日付の入力（とその確定）の手か。 */
   readonly free?: boolean;
   readonly pick?: number;
+  /** 地図のピン・表の行を押す手なら、その番号。 */
+  readonly element?: Json | undefined;
   readonly side?: string;
   readonly deck?: DeckSwipe;
   /** list の行を並べ替える手（1 行目を 2 行目の後ろへ）か。bind に value を書いてから list を実行する。 */
   readonly reorders?: boolean;
+  /** entry までの let（bind に書いた後の列で評価し直す）。 */
+  lets?: LetTrail;
 }
 
 /** 手の場所（ノード・バーは場所、データの応答は `data.<名前>`）。 */

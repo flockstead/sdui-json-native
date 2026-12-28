@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blankComponents, blankOptions, blankTexts } from "../src/blank-component.ts";
+import { blankComponents, blankHeading, blankTexts } from "../src/blank-component.ts";
 import type { Json, JsonObject } from "../src/json.ts";
 
 const note: JsonObject = {
@@ -29,8 +29,11 @@ test("画面の中の空のコンポーネントを数える（コンポーネ�
   assert.deepEqual(blankComponents(null, () => note), []);
 });
 
-test("文字の無い項目が残っている選択肢を数える", () => {
-  const picker = (...labels: Json[]): Json => ({ type: "picker", props: { options: labels.map((label, i) => ({ value: `${i}`, label })) } });
-  assert.deepEqual(blankOptions({ body: { type: "column", children: [picker("赤", ""), picker("赤", "🔵"), picker(" "), picker("${data.a}")] } }), ["/body/children/0", "/body/children/2"]);
-  for (const document of [null, {}, { body: { type: "picker", props: { options: "x" } } }] as Array<Json | null>) assert.deepEqual(blankOptions(document), []);
+
+test("見出しだけが空なら、欄の呼び名を返す。見出しでない文字・書いてある見出しは返さない", () => {
+  const heading: JsonObject = { text: "${args.title}", accessibilityHeading: true };
+  for (const title of ["", " "]) assert.equal(blankHeading(heading, { title }), "見出し");
+  for (const args of [{ title: "🎍" } as JsonObject, { title: null }, {}, null, undefined]) assert.equal(blankHeading(heading, args), null);
+  assert.equal(blankHeading({ text: "${args.title}" }, { title: "" }), null);
+  assert.equal(blankHeading({ ...heading, text: "${args.title}!" }, { title: "" }), null);
 });

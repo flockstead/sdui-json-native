@@ -1,12 +1,16 @@
 // 遷移（navigate のアクション）を JSON の上で足す・変える・外す。キャンバスの矢印と、編集面の「タップしたときの遷移」の欄が使う。
 // React に触れない（Node のテストで確かめる）。触っていない所のキーの順・値はそのまま残す。
 
-import { itemRouteName, presentationOf, routeArgsOf, scanNavigations, type Navigation, type Presentation } from "./board.ts";
-import { isAppComponent, partInfo } from "./catalog.ts";
-import { componentLabel } from "./component-labels.ts";
-import { copyObject, isObject, put, type Json, type JsonObject } from "./json.ts";
-import { firstWords } from "./layer-words.ts";
+import { infoOf } from "./box.ts";
+import { itemRouteName, presentationOf, routeArgsOf, scanNavigations, type Navigation, type Presentation } from "./screen-links.ts";
+import { usedComponents } from "./release.ts";
+import { readableText } from "./expression-words.ts";
+import { isAppComponent } from "./catalog.ts";
+import { componentLabel, componentWords } from "./component-labels.ts";
+import { copyObject, isObject, type Json, type JsonObject, objectOf, put } from "./json.ts";
+import { idWords, nameWords } from "./layer-words.ts";
 import { extraOf, nodeAt, rootOf, treeRows, updateAt, withRoot, type Path, type TreeRow } from "./tree.ts";
+import { componentName } from "./component-type.ts";
 
 /** JSON Pointer（RFC 6901）を区切りに分ける。`""` は全体。読めなければ null。 */
 export function parsePointer(pointer: string): string[] | null {
@@ -118,7 +122,7 @@ export function setPresentation(document: Json, pointers: readonly string[], pre
 
 /**
  * pointer がコンポーネントの使う所の引数（`…/args/名前`）なら、使う所の pointer と引数の名前。
- * 行き先を引数で受けるコンポーネント（入口のバナーなど）の遷移は、この引数を書き換えて付け替える（board.ts の scanNavigations）。
+ * 行き先を引数で受けるコンポーネント（入口のバナーなど）の遷移は、この引数を書き換えて付け替える（screen-links.ts の scanNavigations）。
  */
 export function argRoutePointer(document: Json, pointer: string): { use: string; arg: string } | null {
   const tokens = parsePointer(pointer);
@@ -126,7 +130,7 @@ export function argRoutePointer(document: Json, pointer: string): { use: string;
   const arg = tokens[tokens.length - 1] as string;
   const use = pointer.slice(0, pointer.lastIndexOf("/args/"));
   const node = valueAtPointer(document, use);
-  if (!isObject(node) || typeof node.type !== "string" || !node.type.startsWith("@component/")) return null;
+  if (!isObject(node) || componentName(node.type) === null) return null;
   const value = isObject(node.args) && Object.hasOwn(node.args, arg) ? node.args[arg] : undefined;
   return value === undefined || typeof value === "string" ? { use, arg } : null;
 }
@@ -145,7 +149,7 @@ function isItemRoute(document: Json, pointer: string): boolean {
     if (Array.isArray(value)) return value.some((child) => passes(child, depth + 1));
     if (!isObject(value)) return false;
     if (value.type === "navigate" && itemRouteName(value.route) === key) return true;
-    if (typeof value.type === "string" && value.type.startsWith("@component/") && isObject(value.args) && Object.values(value.args).some((arg) => itemRouteName(arg) === key)) return true;
+    if (componentName(value.type) !== null && isObject(value.args) && Object.values(value.args).some((arg) => itemRouteName(arg) === key)) return true;
     return Object.values(value).some((child) => passes(child as Json, depth + 1));
   };
   return passes(owner.template, 0);
@@ -251,30 +255,29 @@ const EVENT_NAMES: Readonly<Record<string, string>> = {
   onExpire: "締め切りのとき",
 };
 
-function argsLabel(node: JsonObject): string {
-  const args = isObject(node.args) ? node.args : {};
-  for (const key of ["title", "label", "text", "heading", "name"]) {
-    const value = args[key];
-    if (typeof value === "string" && value.length > 0 && !value.includes("${")) return value;
-  }
-  return "";
-}
+/** 木の行の呼び名 [label] から、開発する人が付けた名前（#coupon-tile など）を除いたもの。運営の人には何のことか分からない。 */
+const wordsOf = (node: JsonObject | null, label: string): string => (typeof node?.id === "string" && label === `#${node.id}` ? "" : label);
 
 /**
  * 部品（components の定義）の中の遷移：画面でその部品を使っている所を指す（押すと使っている所を選ぶ）。
  * 部品の中を直すと、その部品を使う所すべての行き先が変わる。
  */
 function componentOrigin(document: Json, rows: readonly TreeRow[], pointer: string, name: string): NavigationOrigin {
-  const use = rows.find((row) => row.type === `@component/${name}`);
-  const definition = valueAtPointer(document, `/components/${name.replaceAll("~", "~0").replaceAll("/", "~1")}`);
-  const body = isObject(definition) ? definition.body : undefined;
+  const components = objectOf(objectOf(document).components);
+  // 置いているコンポーネントの中の、また中で使っていれば（棚の中の商品のカード）、画面に置いているほうを指す。
+  const direct = rows.find((row) => componentName(row.type) === name);
+  const use = direct ?? rows.find((row) => componentName(row.type) !== null && usedComponents([{ type: row.type }], components).has(name));
+  const base = `/components/${name.replaceAll("~", "~0").replaceAll("/", "~1")}/body`;
+  const body = valueAtPointer(document, base);
   const inner = body === undefined ? [] : treeRows(body as Json);
   const tokens = parsePointer(pointer) ?? [];
   const key = tokens.find((token) => EVENT_NAMES[token] !== undefined) ?? "";
   const node = use === undefined ? null : nodeAt(rootOf(document)?.node ?? null, use.path);
-  // 使っている所の引数の文字（タイトルなど）を先に、無ければ中身の式でない文字。
-  const holder = (node === null ? "" : argsLabel(node)) || inner.map((row) => row.label).find((text) => text !== "" && !text.includes("${"));
-  const label = `◆ ${name}${holder === undefined || holder === "" ? "" : `「${holder}」`}${use === undefined ? "（この画面では使っていない）" : ""}`;
+  // 使っている所の引数の文字（タイトルなど）を先に、無ければ中のタップする部品の式でない文字（ほかの部品の「売り切れ」「読み込めませんでした」などは、入口の名前にならない）。
+  const tapped = inner.filter((row) => pointer.startsWith(`${base}${row.path.map(({ slot, index }) => `/${slot}${index === undefined ? "" : `/${index}`}`).join("")}/`)).at(-1);
+  const words = componentWords(node) ?? (tapped === undefined || (use !== undefined && direct === undefined) ? null : nameWords(nodeAt(body as Json, tapped.path)) ?? wordsOf(nodeAt(body as Json, tapped.path), tapped.label));
+  const holder = words === null || /\$\{|‹/u.test(words) ? "" : words;
+  const label = `◆ ${componentLabel((use === undefined ? null : componentName(use.type)) ?? name)}${holder === "" ? "" : `「${holder}」`}${use === undefined ? "（この画面では使っていない）" : ""}`;
   return { pointer, path: use?.path ?? null, label, event: EVENT_NAMES[key] ?? "" };
 }
 
@@ -290,13 +293,15 @@ export function navigationOrigins(document: Json, pointers: readonly string[]): 
     if (owner === undefined) {
       const tokens = parsePointer(pointer) ?? [];
       if (tokens[0] === "components" && tokens[1] !== undefined) return componentOrigin(document, rows.map(({ row }) => row), pointer, tokens[1]);
-      const label = tokens[0] === "actions" && tokens[1] !== undefined ? `アクション ${tokens[1]}` : "画面の設定";
+      const label =
+        tokens[0] === "actions" && tokens[1] !== undefined ? `アクション ${tokens[1]}` : tokens[0] !== "navigation" ? "画面の設定" : tokens[1] === "search" ? "上の帯の検索の欄" : "上の帯のボタン";
       return { pointer, path: null, label, event: "" };
     }
     const node = found === null ? null : nodeAt(found.node, owner.row.path);
-    const kind = owner.row.type.startsWith("@component/") ? `◆ ${componentLabel(owner.row.type.slice("@component/".length))}` : (partInfo(owner.row.type)?.label ?? owner.row.type);
+    const used = componentName(owner.row.type);
+    const kind = used !== null ? `◆ ${componentLabel(used)}` : (infoOf(node, owner.row.type)?.label ?? owner.row.type);
     // 「横に並べる」だけでは、どの部品か分からない。文字の無いまとまりには、中のはじめの文字を添える。
-    const text = owner.row.label || (node === null ? "" : argsLabel(node) || (firstWords(node) ?? ""));
+    const text = readableText(wordsOf(node, owner.row.label)) || (componentWords(node) ?? idWords(node) ?? "");
     const key = (parsePointer(pointer.slice(owner.pointer.length)) ?? [])[0] ?? "";
     return { pointer, path: owner.row.path, label: text === "" ? kind : `${kind}「${text}」`, event: key === "args" || key === "props" ? "" : (EVENT_NAMES[key] ?? key) };
   });
@@ -351,7 +356,7 @@ export function navigateAction(route: string, presentation: Presentation): JsonO
  */
 export function addNavigationToNode(node: JsonObject, route: string, presentation: Presentation): JsonObject | null {
   // 部品の使い方（@component/…）には onTap を書けない（仕様 1.6 節）。
-  if (typeof node.type === "string" && node.type.startsWith("@component/")) return null;
+  if (componentName(node.type) !== null) return null;
   const action = navigateAction(route, presentation);
   const current = node.onTap;
   let onTap: Json;

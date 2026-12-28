@@ -4,16 +4,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findSlides, isDots } from "../src/html-carousel.ts";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
-import type { Json, JsonObject } from "../src/json.ts";
-import { createValidator } from "../src/validate.ts";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import type { JsonObject } from "../src/json.ts";
+import { plainBody as body, plainBox as box } from "./html-page.ts";
+import { nodes, texts } from "./node-paths.ts";
+import { validate } from "./schema.ts";
 
-const validate = createValidator(JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", "schema", "sdui.schema.json"), "utf8")) as Json);
-
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
 const text = (t: string, x: number, y: number): SnapshotBox => box({ kind: "text", tag: "span", name: "span", text: t, x, y, width: 200, height: 20, style: { "font-size": "16px" } });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
 
 /** 幅 390 の枠に、`count` 枚のスライド（幅 `width`、隙間 `gap`）を並べた帯を `offset` だけ左へ送ったところ。 */
 function carousel(options: { count?: number; width?: number; gap?: number; offset?: number; overflow?: string; titles?: string[]; dots?: boolean } = {}): SnapshotBox {
@@ -30,19 +26,8 @@ function carousel(options: { count?: number; width?: number; gap?: number; offse
 }
 
 function find(doc: unknown, type: string): JsonObject[] {
-  const out: JsonObject[] = [];
-  const walk = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v !== null && typeof v === "object") {
-      const o = v as JsonObject;
-      if (o.type === type) out.push(o);
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk(doc);
-  return out;
+  return nodes(doc).filter((o) => o.type === type);
 }
-const texts = (doc: unknown): string[] => [...JSON.stringify(doc).matchAll(/"text":"([^"]*)"/g)].map((m) => m[1]!);
 
 test("帯で送るスライドを pager にし、ページ送りの点は取り込まない", () => {
   const { document, warnings } = htmlToDocument(body([carousel(), text("本文", 16, 400)]));
@@ -61,6 +46,22 @@ test("帯で送るスライドを pager にし、ページ送りの点は取り�
   // 点の列（黒い丸）は残っていない。
   assert.ok(!JSON.stringify(document).includes('"background":"#000000"'), JSON.stringify(document));
   assert.ok(pages.every((p) => (p.props as JsonObject).width === "fill"));
+});
+
+test("前後の矢印だけを持つ高さ 0 の枠が帯の隣にあっても、pager にする", () => {
+  const slider = carousel();
+  const list = slider.children[0]!;
+  const arrow = box({ tag: "button", name: "button", x: 10, y: 180, width: 30, height: 30, style: { position: "absolute", "background-color": "rgb(255, 255, 255)" } });
+  const arrows = box({ name: "div.arrows", y: 100, width: 390, height: 0, children: [arrow] });
+  const wrapped = { ...slider, children: [{ ...list, children: [arrows, ...list.children] }, slider.children[1]!] };
+  assert.equal(find(htmlToDocument(body([wrapped])).document, "pager").length, 1);
+});
+
+test("左右を空けて前後のページをのぞかせるスライドは、空きをページの余白に残す", () => {
+  const { document } = htmlToDocument(body([carousel({ width: 360, gap: 0, offset: 345 })]));
+  const [pager] = find(document, "pager");
+  assert.ok(pager !== undefined, JSON.stringify(document));
+  assert.match(JSON.stringify(document), /"padding":\{"horizontal":15\}/);
 });
 
 test("無限に回すために前後に足した同じ中身のスライドは 1 枚にまとめる", () => {
@@ -118,7 +119,7 @@ test("1 行ずつ縦に送るお知らせの帯は、点の無い pager にす�
   const [pager] = find(document, "pager");
   assert.ok(pager !== undefined, JSON.stringify(document));
   assert.deepEqual((pager.props as JsonObject).items, [0, 1, 2]);
-  assert.equal((pager.props as JsonObject).showsIndicator, false);
+  assert.equal((pager.props as JsonObject).showsIndicators, false);
   assert.equal((pager.props as JsonObject).height, 40);
   // 1 行ぶん上へ送ったところを描いたので、窓に見えていた「新作入荷」から始め、上の外の行は後ろへ回す。
   assert.deepEqual(texts(document), ["新作入荷", "会員割引", "送料無料"]);

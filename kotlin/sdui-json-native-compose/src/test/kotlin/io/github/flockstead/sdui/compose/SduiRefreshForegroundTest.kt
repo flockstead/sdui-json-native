@@ -53,11 +53,11 @@ class SduiRefreshForegroundTest {
         }
     }
 
-    /** 端末の時計を [seconds] 秒進める。 */
-    private fun advance(seconds: Long) {
+    /** 端末の時計を [seconds] 秒進める。裏にいる間はコマが来ず、`waitForIdle` が毎回 2 秒待つだけになるので、[inFront] を偽にする。 */
+    private fun advance(seconds: Long, inFront: Boolean = true) {
         repeat(seconds.toInt()) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
-            rule.waitForIdle()
+            if (inFront) rule.waitForIdle()
         }
     }
 
@@ -79,18 +79,28 @@ class SduiRefreshForegroundTest {
         rule.waitForIdle()
     }
 
-    /** 前面では取得し直し、裏では取得し直さず、戻るとまた取得し直す。 */
-    private fun assertRefreshesOnlyInFront(fetcher: Counter) {
+    /**
+     * 前面では取得し直し、裏では取得し直さず、戻るとまた取得し直す。[timeIsUp] なら、裏にいる間に時が来るまで本物の時計で待ち、
+     * 戻ったらすぐ取得し直すことも見る（待つ長さの判定はどのテストでも同じなので、待つのは 1 件だけでよい）。
+     */
+    private fun assertRefreshesOnlyInFront(fetcher: Counter, timeIsUp: Boolean = false) {
         val first = fetcher.counts.toMap()
         advance(12)
         assertTrue("前面にいるのに取得し直さない: ${fetcher.counts}", first.all { (name, count) -> fetcher.counts.getValue(name) > count })
 
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         val left = fetcher.counts.toMap()
-        advance(30)
+        advance(30, inFront = false)
+        // 時が来ていたかは本物の時計（`System.nanoTime`）で決まる。Robolectric の時計は進めても動かさないので、間隔の分だけ待つ。
+        if (timeIsUp) Thread.sleep(5_100)
         assertEquals("裏にいる間に取得し直した", left, fetcher.counts.toMap())
 
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        if (!timeIsUp) {
+            advance(6)
+            assertTrue("戻っても取得し直さない: ${fetcher.counts}", left.all { (name, count) -> fetcher.counts.getValue(name) > count })
+            return
+        }
         advance(1)
         assertEquals("時が来ていたので、戻ったらすぐ 1 回だけ取得し直す", left.mapValues { it.value + 1 }, fetcher.counts.toMap())
         advance(5)
@@ -102,7 +112,7 @@ class SduiRefreshForegroundTest {
         val fetcher = Counter()
         show { SduiConfiguration(dataFetcher = fetcher) { SduiView(document) } }
         assertEquals(setOf("screen", "node"), fetcher.counts.keys)
-        assertRefreshesOnlyInFront(fetcher)
+        assertRefreshesOnlyInFront(fetcher, timeIsUp = true)
     }
 
     /** 作り直した Activity でも、裏では止まり、戻ると続ける。 */

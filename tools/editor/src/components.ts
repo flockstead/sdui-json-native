@@ -3,15 +3,21 @@
 // - 部品にする: 選んだノードを `components.<名前>.body` に移し、元の場所を部品の使い方に置き換える（Figma の「コンポーネントを作成」）。
 // 書き出す JSON は手で書いたものと同じ（パースのときに両実装が展開する）。
 
-import { copyObject, isObject, put, type Json, type JsonObject } from "./json.ts";
+import { copyObject, isObject, type Json, type JsonObject, objectOf, put } from "./json.ts";
 import { isNode, nodeAt, rootOf, updateAt, type Path } from "./tree.ts";
-import { UNKNOWN_ENV } from "./pending-visible.ts";
+import { dependsOnPendingData, UNKNOWN_ENV } from "./pending-visible.ts";
 import { withSampledShape } from "./preview-props.ts";
-import { resolve, type Scope } from "./sample.ts";
+import { type Scope } from "./evaluate.ts";
+import { resolve } from "./sample.ts";
+import { PENDING_ARGS, PENDING_LET, pendingGiven, pendingValue } from "./sample-data.ts";
 import { liftChangeable } from "./component-args.ts";
-import { CALLER_LOCALS, callerLocals, outerArgReads, rewriteLocals, type CallerLocal } from "./caller-locals.ts";
+import { readsOuterLet } from "./let-names.ts";
+import { letBudget, settleLet } from "./let-order.ts";
+import { LET_NAME } from "./screen-doc.ts";
+import { CALLER_LOCALS, outerArgReads, rewriteLocals, type CallerLocal } from "./caller-locals.ts";
+import { COMPONENT_PREFIX, componentName } from "./component-type.ts";
 
-export const COMPONENT_PREFIX = "@component/";
+const ASYNC_SLOTS = ["content", "loading", "error"] as const;
 
 /** 部品の中で部品を使う入れ子の深さの上限（両実装の SduiComponentLimits と同じ）。 */
 export const MAX_COMPONENT_DEPTH = 8;
@@ -25,24 +31,27 @@ const USE_KEYS = ["id", "visible", "sticky", "transition", "swipeActions"] as co
 /** 部品の中から見える、画面のスコープ（使う側の item・index などは見えない）。 */
 const SCREEN_SCOPE_KEYS = ["state", "data", "env"] as const;
 
-/** `@component/名前` なら名前、そうでなければ null（空の名前もそのまま返す）。 */
-export function componentName(type: unknown): string | null {
-  return typeof type === "string" && type.startsWith(COMPONENT_PREFIX) ? type.slice(COMPONENT_PREFIX.length) : null;
-}
-
 /** ドキュメントの `components`（オブジェクトでなければ空）。 */
 export function componentsOf(document: Json): JsonObject {
-  return isObject(document) && isObject(document.components) ? document.components : {};
-}
-
-/** 部品の名前の一覧（UTF-16 の順。両実装が報告する順と同じ）。 */
-export function componentNames(document: Json): string[] {
-  return Object.keys(componentsOf(document)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return objectOf(objectOf(document).components);
 }
 
 /** 部品の宣言した引数と既定値。 */
 export function declaredArgs(definition: Json | undefined): JsonObject {
-  return isObject(definition) && isObject(definition.args) ? definition.args : {};
+  return objectOf(objectOf(definition).args);
+}
+
+/**
+ * 部品の宣言した引数のうち、中身のどこかで使うもの。中の文字や写真を消すと、宣言だけが残って、渡しても何も変わらない。
+ * `args.名前` でない書き方（`args[…]` など）があれば、どれを読むか分からないので全部使うとみなす。
+ */
+export function usedArgs(definition: Json | undefined): JsonObject {
+  const declared = declaredArgs(definition);
+  if (!isObject(definition)) return declared;
+  // 中のコンポーネントに渡す所のキー "args" は、読む式ではない。
+  const inside = JSON.stringify({ ...definition, args: null, argTypes: null }).replace(/"args":/g, "");
+  const read = new Set([...inside.matchAll(/\bargs\b(?:\s*\??\.\s*([\p{L}_$][\p{L}\p{N}_$]*))?/gu)].map((match) => match[1]));
+  return read.has(undefined) ? declared : Object.fromEntries(Object.entries(declared).filter(([key]) => read.has(key)));
 }
 
 /** 値の中の `${式}` を、深くたどって見本の値で埋める（配列・オブジェクトの中も）。 */
@@ -77,15 +86,19 @@ export function expandForPreview(components: JsonObject, use: JsonObject, scope:
   const body = isObject(definition) ? definition.body : undefined;
   if (!isNode(body) || componentName(body.type) !== null) return null;
   const declared = declaredArgs(definition);
-  const given = isObject(use.args) ? use.args : {};
+  const given = objectOf(use.args);
   const args: JsonObject = {};
+  const pending: JsonObject = {};
   for (const key of Object.keys(given)) {
-    if (Object.hasOwn(declared, key)) put(args, key, resolveDeep(given[key] ?? null, scope));
+    if (!Object.hasOwn(declared, key)) continue;
+    put(args, key, resolveDeep(given[key] ?? null, scope));
+    const label = pendingGiven(given[key], scope);
+    if (label !== null) put(pending, key, label);
   }
   for (const [key, value] of Object.entries(declared)) {
     if (!Object.hasOwn(args, key)) put(args, key, value);
   }
-  const inner: Record<string, Json> = { args };
+  const inner: Record<string, Json> = { args, ...(Object.keys(pending).length > 0 ? { [PENDING_ARGS]: pending } : {}) };
   // env が端末でないと分からない印（pending-visible.ts）は、env と一緒に渡す。
   for (const key of [...SCREEN_SCOPE_KEYS, UNKNOWN_ENV]) {
     const value = scope[key];
@@ -96,6 +109,44 @@ export function expandForPreview(components: JsonObject, use: JsonObject, scope:
   delete shown.visible;
   delete shown.sticky;
   return { name, body: shown, scope: inner };
+}
+
+/** ノードの `let`（式に付けた名前。仕様 1.1 節）を [scope] で評価して足した範囲。無ければそのまま。 */
+export function withLetNames(scope: Scope, written: Json | undefined): Scope {
+  if (!isObject(written)) return scope;
+  const names: JsonObject = {};
+  if (isObject(scope.let)) for (const [name, value] of Object.entries(scope.let)) put(names, name, value ?? null);
+  // まだ無い取得したデータで決まる名前は、読む側が目印にできるように覚える（値は null になっていて、見分けられない）。
+  const pending: JsonObject = isObject(scope[PENDING_LET]) ? { ...scope[PENDING_LET] } : {};
+  const own = Object.fromEntries(Object.entries(written).filter(([name]) => LET_NAME.test(name))) as JsonObject;
+  // 値と、まだ無いデータで決まるときの目印（無ければ null）。
+  type Named = { value: Json; label: string | null };
+  const fits = letBudget();
+  const settled = settleLet<Named>(own, { value: null, label: null }, (_, value, seen, bounded) => {
+    let inside = scope;
+    if (seen !== null) {
+      // 目印は並べた方のものに替える（決まっている値で隠した名前は、外側の目印を消す）。
+      const waiting: JsonObject = isObject(scope[PENDING_LET]) ? { ...scope[PENDING_LET] } : {};
+      for (const [name, { label }] of seen) {
+        if (label === null) delete waiting[name];
+        else put(waiting, name, label);
+      }
+      inside = {
+        ...scope,
+        let: { ...objectOf(scope.let), ...Object.fromEntries([...seen].map(([name, named]) => [name, named.value])) },
+        [PENDING_LET]: waiting,
+      };
+    }
+    const found = resolveDeep(value, inside);
+    return { value: !bounded || fits(found) ? found : null, label: pendingValue(value, inside) ?? (dependsOnPendingData(value, inside) ? "" : null) };
+  });
+  for (const [name, { value, label }] of settled) {
+    put(names, name, value);
+    if (label === null) delete pending[name];
+    else put(pending, name, label);
+  }
+  if (Object.keys(names).length === 0) return scope;
+  return { ...scope, let: names, [PENDING_LET]: pending };
 }
 
 /**
@@ -115,7 +166,13 @@ export function componentTable(table: JsonObject, library: JsonObject, name: str
 export function layoutShape(child: Json, table: JsonObject, library: JsonObject, scope: Scope): Json {
   if (!isObject(child)) return child;
   const expanded = expandForPreview(componentTable(table, library, componentName(child.type)), child, scope, []);
-  return expanded === null ? withSampledShape(child, scope) : withSampledShape(expanded.body, expanded.scope);
+  const { value, base } = expanded === null ? { value: child, base: scope } : { value: expanded.body, base: expanded.scope };
+  const inside = withLetNames(base, value.let);
+  const shape = withSampledShape(value, inside);
+  if (!isObject(shape) || shape.type !== "async") return shape;
+  // 枠を持たない async は中身の大きさで場所を決めるので、中身がコンポーネントなら開いて見る。
+  const slots = ASYNC_SLOTS.filter((slot) => isObject(value[slot]) && componentName((value[slot] as JsonObject).type) !== null);
+  return slots.length === 0 ? shape : { ...shape, ...Object.fromEntries(slots.map((slot) => [slot, layoutShape(value[slot] as Json, table, library, inside)])) };
 }
 
 /** [document] にも店の共通のもの [library] にも無い部品の名前（[base]、使われていれば base2, base3 …）。 */
@@ -159,6 +216,8 @@ export function makeComponent(
       delete moved[key];
     }
   }
+  // 外側で付けた名前（let）は、部品の中から見えない。
+  if (readsOuterLet(moved)) return null;
   // 外側の部品の args を読む式は、書き換えずに同じ名前の引数で渡す（中は args.<名前> のまま読める）。
   const outer = options.outerArgs === true ? outerArgReads(moved) : [];
   if (outer === null) return null;
@@ -211,7 +270,7 @@ export function setComponentArgs(document: Json, path: Path, args: JsonObject, l
   const name = node === null ? null : componentName(node.type);
   if (node === null || name === null) return null;
   const declared = declaredArgs(componentsOf(document)[name] ?? (Object.hasOwn(library, name) ? library[name] : undefined));
-  const before = isObject(node.args) ? node.args : {};
+  const before = objectOf(node.args);
   const kept: JsonObject = {};
   for (const [key, value] of Object.entries(args)) if (Object.hasOwn(declared, key) || Object.hasOwn(before, key)) put(kept, key, value);
   const root = updateAt(found.node, path, (current) => {
@@ -224,14 +283,6 @@ export function setComponentArgs(document: Json, path: Path, args: JsonObject, l
   const next = copyObject(document);
   put(next, "body", root);
   return next;
-}
-
-/**
- * ノードの中の式が、使う側の一時スコープ（list などの `item`・`index`）を読むか。部品にすると、同じ名前の引数で渡す
- * （makeComponent）。中の `list` などの項目の置き場所の中は数えない。
- */
-export function readsCallerLocals(value: Json | undefined): boolean {
-  return callerLocals(value).length > 0;
 }
 
 /** 部品の使い方の印の色（Figma のインスタンスと同じ紫）。 */

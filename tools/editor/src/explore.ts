@@ -1,35 +1,35 @@
 // 画面の状態をたどる検査（仕様 docs/spec/screen-explore.md）。両実装の SduiScreenExplorer と同じ決まりで、共有の表
 // schema/samples/screen-explore で一致を確かめる。画面の state・data・env を、押す・入れる・データの応答・アプリの返事の組で幅優先に
 // たどり、黙って崩れる所（報告・無いキーの読み・型の合わない演算・行き止まり・出し分けの重なり・押せないノード）を集める。
-// 描かずに、アクションの実行器（action-run.ts）と式の評価（sample.ts）だけを使う。公開の窓が裏で回す。React に触れない。
+// 描かずに、アクションの実行器（action-run.ts）と式の評価（evaluate.ts）だけを使う。公開の窓が裏で回す。React に触れない。
 
 import { valueAt } from "./array-functions.ts";
-import { canonicalJson } from "./canonical-json.ts";
-import { isObject, type Json, type JsonObject } from "./json.ts";
-import { existingKey } from "./json-keys.ts";
-import type { ActionList } from "./action-parse.ts";
+import { canonicalJson, strictlyEqual } from "./canonical-json.ts";
+import { byUtf16, isObject, type Json, type JsonObject, keysOfBoth, objectOf, put } from "./json.ts";
+import { mergeState } from "./json-keys.ts";
+import { type ActionList } from "./action-parse.ts";
 import { ActionRunner, FetchError, onResultOf, setting, type ActionResult, type AppAction } from "./action-run.ts";
-import { resolveReporting, type EvaluationNote, type Scope } from "./sample.ts";
+import { type Scope, truthy } from "./evaluate.ts";
+import { type EvaluationNote } from "./expression-functions.ts";
+import { resolveReporting } from "./sample.ts";
 import { isSwitch, readPaths } from "./expression-reads.ts";
-import { parseStatePath, type ScreenDocument, type ScreenNode } from "./screen-doc.ts";
+import { throughLets } from "./let-names.ts";
+import { LetTrail } from "./let-trail.ts";
+import { innerLocals, parseStatePath, type ScreenDocument, type ScreenNode } from "./screen-doc.ts";
 import {
   INPUT_TYPES,
   MAX_COMPARED,
   MAX_COMPARED_LENGTH,
   SkippedInputs,
-  firstPage,
   inputOf,
-  morePages,
   requestErrors,
   requestSamples,
   stateWrites,
-  texts,
   type SkippedInput,
 } from "./explore-inputs.ts";
-import { eventRuns, isSilentEvent } from "./screen-test-events.ts";
-import { screenTestInput, searchInput } from "./screen-test-inputs.ts";
-import { screenTestReorder } from "./screen-test-reorder.ts";
-import { asyncPhase, collect, dataVisibleAt, idleData, setData } from "./explore-nodes.ts";
+import { eventRuns } from "./screen-test-events.ts";
+import { FREE_INPUT_TYPES, INPUT, SEARCH, SWIPE_EVENTS, barOperations, dataOperations, eventOperations, inputOperations, reorderOperation, type Snapshot } from "./explore-hands.ts";
+import { asyncPhase, collect, dataVisibleAt, idleData, setData, writtenData } from "./explore-nodes.ts";
 import {
   Chooser,
   DEFAULT_FAILURE,
@@ -41,7 +41,6 @@ import {
   traceStep,
   yieldToBrowser,
   type Choice,
-  type DeckSwipe,
   type ExploreNode,
   type ExploreStep,
   type Operation,
@@ -107,29 +106,12 @@ export { ExploreAborted };
 /** back が返した値の数の上限。 */
 export const MAX_RETURNS = 8;
 
-const byUtf16 = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-const strictlyEqual = (a: Json, b: Json) => canonicalJson(a) === canonicalJson(b);
-const truthy = (v: Json) => v !== null && v !== false;
-const define = (o: JsonObject, key: string, value: Json) => Object.defineProperty(o, key, { value, enumerable: true, writable: true, configurable: true });
 
 const USER_EVENTS = ["onTap", "onLongPress", "onSubmit"];
-const FREE_INPUT_TYPES = new Set(["textField", "slider", "datePicker", "calendar"]);
 const OTHER_USER_EVENTS = ["onSwipeLeft", "onSwipeRight", "onPinTap", "onRowTap"];
-const SWIPE_EVENTS = ["onSwipeLeft", "onSwipeRight"];
-const INPUT = "input";
-const DATA = "data";
 const INDEX_SUFFIX = /\[(0|[1-9][0-9]*)\]$/;
 const MAX_RESULTS_PER_STEP = 16;
-const SEARCH = "navigation.search";
 const LIMIT_NAMES = ["maxDepth", "maxStates", "maxRuns"];
-
-/** 探索の状態（Store の値と、bind の無い swipeCards の払った数）。 */
-interface Snapshot {
-  readonly state: Json;
-  readonly data: JsonObject;
-  readonly env: Json;
-  readonly decks: Readonly<Record<string, number>>;
-}
 
 const snapshotKey = (s: Snapshot): string =>
   canonicalJson(Object.keys(s.decks).length === 0 ? { state: s.state, data: s.data, env: s.env } : { state: s.state, data: s.data, env: s.env, decks: s.decks as JsonObject });
@@ -218,10 +200,10 @@ class Exploration {
     // undefined を明示した上限は既定値を消さない。
     const given = Object.fromEntries(Object.entries(options.limits ?? {}).filter(([, v]) => v !== undefined));
     this.limits = { ...DEFAULT_LIMITS, ...given };
-    this.given = isObject(options.given) ? options.given : {};
+    this.given = objectOf(options.given);
     this.requests = options.requests ?? [];
     this.results = options.results ?? new Map();
-    const provided = Object.keys(isObject(this.given.data) ? this.given.data : {}).filter((name) => !doc.data.some(([n]) => n === name));
+    const provided = Object.keys(objectOf(this.given.data)).filter((name) => !doc.data.some(([n]) => n === name));
     this.nodes = collect(doc.body, new Set(provided));
 
     // 押す手順で指せるノードの場所 → テストに書く名前。
@@ -242,7 +224,7 @@ class Exploration {
       this.testIds.set(e.location, indexed);
     }
 
-    const givenData = isObject(this.given.data) ? this.given.data : {};
+    const givenData = objectOf(this.given.data);
     for (const [name, declared] of doc.data) {
       const failures = requestErrors(this.requests, declared.request);
       this.dataFailures.set(name, failures.length > 0 ? failures : [DEFAULT_FAILURE]);
@@ -298,11 +280,11 @@ class Exploration {
 
   private props(entry: { node: ScreenNode }, location: string, pass: Pass, locals: Readonly<Record<string, Json>>, report: Report = null): JsonObject {
     const v = this.evaluate(entry.node.props, pass, locals, `${location}.props`, report);
-    return isObject(v) ? v : {};
+    return objectOf(v);
   }
 
   /** 出ていれば一時スコープ（部品の args・項目の item・index）を、どこかの visible が偽・項目が 0 件なら null。 */
-  private locals(entry: ExploreNode, pass: Pass, report: Report = null, ownArgs = true, upTo = entry.path.length): Record<string, Json> | null {
+  private locals(entry: ExploreNode, pass: Pass, report: Report = null, ownArgs = true, upTo = entry.path.length, lets?: LetTrail): Record<string, Json> | null {
     let locals: Record<string, Json> = {};
     for (let i = 0; i < upTo; i++) {
       const n = entry.path[i] as ScreenNode;
@@ -324,11 +306,10 @@ class Exploration {
       const data = dataVisibleAt(entry, i, pass.scope.data);
       if (data !== null) locals = { ...locals, data };
       if (n.visible !== undefined && !truthy(this.evaluate(n.visible, pass, locals, `${at}.visible`, report))) return null;
-      if (n.componentArgs !== null && (ownArgs || i < entry.path.length - 1)) {
-        const given = this.evaluate(n.componentArgs.given, pass, locals, `${at}.args`, report);
-        const args: JsonObject = isObject(given) ? { ...given } : {};
-        for (const [k, v] of Object.entries(n.componentArgs.defaults)) if (!Object.hasOwn(args, k)) define(args, k, v as Json);
-        locals = data === null ? { args } : { args, data };
+      if (ownArgs || i < entry.path.length - 1) {
+        lets?.enter(n, locals);
+        locals = innerLocals(n, locals, (value, scope, key) => this.evaluate(value, pass, scope, `${at}.${key}`, report), data === null ? {} : { data }, (name) =>
+          report?.({ code: "evaluationStepLimit", location: `${at}.let.${name}` }));
       }
     }
     return locals;
@@ -450,16 +431,7 @@ class Exploration {
 
   /** 画面の state に given.state を重ね、data は読み込む前の値に given.data を重ねた、初めの状態。 */
   private initialSnapshot(): Snapshot {
-    const merge = (base: Json | undefined, over: Json): Json => {
-      if (!isObject(base) || !isObject(over)) return over;
-      const out: JsonObject = { ...base };
-      for (const [key, value] of Object.entries(over)) {
-        const k = existingKey(out, key) ?? key;
-        define(out, k, merge(out[k], value as Json));
-      }
-      return out;
-    };
-    const state = merge(this.doc.state, isObject(this.given.state) ? this.given.state : {});
+    const state = mergeState(this.doc.state, objectOf(this.given.state));
     let data: JsonObject = {};
     for (const [name, declared] of this.doc.data) {
       data = setData(data, name, idleData(declared));
@@ -471,142 +443,44 @@ class Exploration {
   /** その状態で起こせる手（木の順、同じノードはイベントの名前の UTF-16 の順。ノードの後にバー、最後にデータの応答）。 */
   private operable(snapshot: Snapshot): Operation[] {
     const pass: Pass = { scope: this.scopeOf(snapshot) };
-    const out: Operation[] = [];
     this.lastUserOperable = 0;
-    for (const entry of this.nodes) {
-      const locals = this.locals(entry, pass);
-      if (locals === null) continue;
-      const node = entry.node;
-      const props = this.props(entry, entry.location, pass, locals);
-      // 行を払って出すボタンは disabled を見ない。
-      const swipes = this.swipeActions(entry, pass);
-      if (props.disabled === true) {
-        if (swipes.length > 0) this.lastUserOperable++;
-        out.push(...swipes);
-        continue;
-      }
-      this.everOperable.add(entry.location);
-      const first = out.length;
-      const input = inputOf(node.type, props, this.compared);
-      this.skippedInputs.note(node.id, entry.location, node.type, props, input);
-      if (input !== null) {
-        const current = valueAt(snapshot.state, input.bind) ?? null;
-        for (const value of input.values) {
-          // 今の表示と同じ値なら何も起きないので除く（描画と同じ判定）。
-          if (screenTestInput(node.type, props, value, current) !== "write") continue;
-          out.push({ entry, event: INPUT, list: node.events.onChange, locals, value, bind: input.bind, free: FREE_INPUT_TYPES.has(node.type) });
-        }
-      }
-      for (const event of Object.keys(node.events).sort(byUtf16)) {
-        if (INPUT_TYPES.has(node.type) && event === "onChange") continue;
-        // 表の onChange は見出しの並べ替えの後に走る。並べ替えは手にしないので、単独でも起こさない（screen-explore.md）。
-        if (node.type === "table" && event === "onChange") continue;
-        // 並べ替えは、行を動かす手としてだけ起こす（下）。
-        if (node.type === "list" && event === "onReorder") continue;
-        // menu を持つノードを押すとメニューが開き、onTap・onLongPress は走らない。
-        if (node.hasMenu && (event === "onTap" || event === "onLongPress")) continue;
-        // 枠を押せない部品の onTap など、描画では走らないイベントは手にしない（screen-tests.md と同じ）。
-        if (isSilentEvent(event, node.type, props)) continue;
-        if (node.type === "swipeCards" && SWIPE_EVENTS.includes(event)) {
-          const deck = this.deckSwipe(entry, event, props, locals, snapshot);
-          if (deck !== null) out.push(deck);
-          continue;
-        }
-        const free = FREE_INPUT_TYPES.has(node.type) && (event === "onSubmit" || event === "onBlur");
-        out.push({ entry, event, list: node.events[event], locals, free });
-      }
-      // bind のある swipeCards は、払う向きのイベントが無くても払えば番号が進むので、その向きも払う手にする。
-      if (node.type === "swipeCards" && props.bind !== undefined && props.bind !== null) {
-        for (const event of SWIPE_EVENTS) {
-          if (Object.hasOwn(node.events, event)) continue;
-          const deck = this.deckSwipe(entry, event, props, locals, snapshot);
-          if (deck !== null) out.push(deck);
-        }
-      }
-      const reorder = this.reorder(entry, props, locals, snapshot);
-      if (reorder !== null) out.push(reorder);
-      node.menu.forEach((list, i) => out.push({ entry, event: `menu.${i}.onTap`, list, locals, pick: i }));
-      const canMove = out.slice(first).some((o) => o.deck !== undefined || o.reorders === true);
-      if (this.isUserOperable(node, canMove) || swipes.length > 0) this.lastUserOperable++;
-      out.push(...swipes);
-    }
+    const out = this.nodes.flatMap((entry) => this.nodeOperations(entry, pass, snapshot));
     const nav = this.doc.navigation;
     if (nav !== null) {
-      for (const a of nav.actions) {
-        this.lastUserOperable++;
-        out.push({ entry: null, event: "onTap", list: a.onTap, locals: {}, place: a.place, placeId: a.id });
-      }
-      const search = nav.search;
-      if (search !== null) {
-        this.lastUserOperable++;
-        const current = valueAt(snapshot.state, search.bind) ?? null;
-        for (const text of texts(this.compared)) {
-          if (searchInput(text, current) !== "write") continue;
-          out.push({ entry: null, event: INPUT, list: search.onChange, locals: {}, value: text, bind: search.bind, place: SEARCH, free: true });
-        }
-        out.push({ entry: null, event: "onCancel", list: search.onCancel, locals: {}, place: SEARCH });
-        out.push({ entry: null, event: "onSubmit", list: search.onSubmit, locals: {}, place: SEARCH, free: true });
-      }
+      this.lastUserOperable += nav.actions.length + (nav.search === null ? 0 : 1);
+      out.push(...barOperations(nav, snapshot, this.compared));
     }
-    // データソースの応答（読み込み中・失敗・見本の成功）。今と同じ値になるものは除く。
     for (const [source, successes] of this.dataCandidates) {
-      const current = (Object.hasOwn(snapshot.data, source) ? snapshot.data[source] : null) as Json;
-      const base = isObject(current) ? current : {};
-      const value = (base.value ?? null) as Json;
-      const failure: Json = { message: FAILURE, data: null };
       const paging = this.doc.data.find(([n]) => n === source)?.[1].pagingSpec ?? null;
-      const candidates: Json[] = [
-        published(base, "loading", value, null),
-        ...(this.dataFailures.get(source) ?? []).map((f) => published(base, "error", value, f)),
-        ...successes.map((s) => (paging === null ? published(base, "success", s, null) : firstPage(base, s, paging))),
-        ...(paging === null ? [] : morePages(current, successes, paging, failure)),
-      ];
-      for (const candidate of candidates) {
-        if (strictlyEqual(candidate, current)) continue;
-        out.push({ entry: null, event: DATA, list: undefined, locals: {}, value: candidate, source });
-      }
+      out.push(...dataOperations(source, paging, successes, this.dataFailures.get(source) ?? [], snapshot));
     }
     return out;
   }
 
-  /**
-   * list の 1 行目を 2 行目の後ろへ動かす手（画面のテストの reorder と同じ。もう一度起こすと並びは元に戻るので、並びの状態は 2 倍までしか増えない）。
-   * 動かせなければ null。ほかの並びはたどらないので、書く state は neverOperable で確かめられない値とみなす（free）。
-   */
-  private reorder(entry: ExploreNode, props: JsonObject, locals: Readonly<Record<string, Json>>, snapshot: Snapshot): Operation | null {
-    const moved = screenTestReorder(entry.node.type, props, 0, 1, snapshot.state);
-    if (moved === "unchanged" || "refused" in moved) return null;
-    return { entry, event: "onReorder", list: entry.node.events.onReorder, locals: { ...locals, ...moved.locals }, value: moved.value, bind: moved.bind, free: true, reorders: true };
-  }
-
-  /** swipeCards のいちばん上のカードを event の向きに払う手（残りのカードが無ければ null）。 */
-  private deckSwipe(entry: ExploreNode, event: string, props: JsonObject, locals: Readonly<Record<string, Json>>, snapshot: Snapshot): Operation | null {
-    const items = Array.isArray(props.items) ? props.items : [];
-    const bindValue = props.bind === null ? undefined : props.bind;
-    const bindAt = `${entry.location}.props.bind`;
-    const bind = typeof bindValue === "string" ? parseStatePath(bindValue) : null;
-    const issues: DeckSwipe["issues"][number][] = [];
-    // 読めない bind は報告して、無いときと同じく扱う。
-    if (bindValue !== undefined && bind === null) issues.push({ code: "invalidProp", location: bindAt });
-    let top: number;
-    if (bind !== null) {
-      const v = valueAt(snapshot.state, bind) ?? null;
-      if (typeof v === "number" && Number.isInteger(v)) top = Math.min(Math.max(v, 0), items.length);
-      else {
-        if (v !== null) issues.push({ code: "invalidProp", location: bindAt });
-        top = 0;
-      }
-    } else top = snapshot.decks[entry.location] ?? 0;
-    if (top >= items.length) return null;
-    return {
-      entry,
-      event,
-      list: entry.node.events[event],
-      locals: { ...locals, item: items[top] as Json, index: top },
-      value: top + 1,
-      bind,
-      deck: { issues, bound: bind !== null },
-    };
+  /** ノード 1 つで起こせる手。出ていなければ空、disabled なら行を払って出すボタンだけ。 */
+  private nodeOperations(entry: ExploreNode, pass: Pass, snapshot: Snapshot): Operation[] {
+    const lets = new LetTrail();
+    const locals = this.locals(entry, pass, null, true, entry.path.length, lets);
+    if (locals === null) return [];
+    const node = entry.node;
+    const props = this.props(entry, entry.location, pass, locals);
+    // 行を払って出すボタンは disabled を見ない。
+    const swipes = this.swipeActions(entry, pass);
+    if (props.disabled === true) {
+      if (swipes.length > 0) this.lastUserOperable++;
+      return swipes;
+    }
+    this.everOperable.add(entry.location);
+    const input = inputOf(node.type, props, this.compared);
+    this.skippedInputs.note(node.id, entry.location, node.type, props, input);
+    const own = [...(input === null ? [] : inputOperations(entry, input, props, locals, snapshot)), ...eventOperations(entry, props, locals, snapshot)];
+    const reorder = reorderOperation(entry, props, locals, snapshot);
+    if (reorder !== null) own.push(reorder);
+    node.menu.forEach((list, i) => own.push({ entry, event: `menu.${i}.onTap`, list, locals, pick: i }));
+    for (const op of own) op.lets = lets;
+    const canMove = own.some((o) => o.deck !== undefined || o.reorders === true);
+    if (this.isUserOperable(node, canMove) || swipes.length > 0) this.lastUserOperable++;
+    return [...own, ...swipes];
   }
 
   /** 縦の list の行（template のルート）の swipeActions を押す手（先頭側 → 末尾側、書いた順）。 */
@@ -632,9 +506,10 @@ class Exploration {
     let state = snapshot.state;
     let data = snapshot.data;
     const env = snapshot.env;
-    let nodeData = op.locals.data;
-    const issues: Array<{ code: string; location: string }> = [];
-    const testCodes: string[] = [];
+    // data は scope から読む（setData で書いた値が、同じ列の後ろから見えるように）。
+    const { data: overlaid, ...locals } = op.locals;
+    let nodeData = overlaid;
+    const issues: Array<{ code: string; location: string }> = [], testCodes: string[] = [];
     const slots: number[] = [];
     const report = (issue: { code: string; location: string }) => {
       slots.push(testCodes.length);
@@ -701,6 +576,16 @@ class Exploration {
       },
       reload: () => ({ handled: null }),
       loadMore: () => ({ handled: null }),
+      // 画面の data に書く。ノードの data（たどらない）が隠した名前なら、書かずに続ける。
+      setData: (source, value) => {
+        if (nodeData !== undefined && op.entry?.nodeData.at(-1)?.has(source) === true) return { handled: value };
+        // 画面と同じく、どこにも無い名前は書かずに報告する。
+        if (!Object.hasOwn((nodeData ?? data) as JsonObject, source)) return "notHandled";
+        const next = writtenData(nodeData ?? data, source, value);
+        data = setData(data, source, next);
+        if (nodeData !== undefined) nodeData = setData(nodeData as JsonObject, source, next);
+        return { handled: value };
+      },
       scroll: () => {
         rendererOnly();
         return { handled: null };
@@ -715,6 +600,8 @@ class Exploration {
       },
     });
     const at = opAt(op);
+    // bind に書いた後の列は、args・let を今の state で評価し直す（仕様 1.1 節）。
+    const afterWriting = () => op.lets?.refreshed(locals, (value, inner) => this.evaluate(value, { scope: { state, data, env } }, inner, "", null)) ?? locals;
     const write = (bind: string[], value: Json, bindAt: string): boolean => {
       try {
         state = setting(state, bind, value);
@@ -729,11 +616,11 @@ class Exploration {
     else if (op.deck !== undefined) {
       op.deck.issues.forEach(report);
       const written = op.bind === null || op.bind === undefined || write(op.bind, op.value ?? null, `${at}.props.bind`);
-      if (written && op.list !== undefined) await runner.run(op.list, `${at}.${op.event}`, op.locals);
+      if (written && op.list !== undefined) await runner.run(op.list, `${at}.${op.event}`, afterWriting());
     } else if (op.bind !== undefined && op.bind !== null) {
       const written = write(op.bind, op.value ?? null, op.reorders === true ? `${at}.props.reorder.bind` : op.entry !== null ? `${at}.props.bind` : `${at}.bind`);
-      if (written && op.list !== undefined) await runner.run(op.list, `${at}.${op.reorders === true ? op.event : "onChange"}`, op.locals);
-    } else if (op.list !== undefined) await runner.run(op.list, `${at}.${op.event}`, op.locals);
+      if (written && op.list !== undefined) await runner.run(op.list, `${at}.${op.reorders === true ? op.event : "onChange"}`, afterWriting());
+    } else if (op.list !== undefined) await runner.run(op.list, `${at}.${op.event === INPUT ? "onChange" : op.event}`, locals);
     // 開いた画面が返した値で onResult を走らせる（画面のユニットテストの実行器と同じ順・場所・上限）。
     // onResult は画面の data で走る（送ったノードの data は、call の先からも見えない。仕様 1.5 節・11.1 節。jar と同じ）。
     nodeData = undefined;
@@ -803,9 +690,9 @@ class Exploration {
 
   /** before から after で変わった state の 1 段目のキーを、少数の候補でしか試していない値として覚える。 */
   private taint(before: Snapshot, after: Snapshot): void {
-    const old = isObject(before.state) ? before.state : {};
-    const now = isObject(after.state) ? after.state : {};
-    for (const key of new Set([...Object.keys(old), ...Object.keys(now)])) {
+    const old = objectOf(before.state);
+    const now = objectOf(after.state);
+    for (const key of keysOfBoth(old, now)) {
       if (!Object.hasOwn(old, key) || !Object.hasOwn(now, key) || !strictlyEqual(old[key] as Json, now[key] as Json)) this.freeWritten.add(`state.${key}`);
     }
   }
@@ -836,8 +723,7 @@ class Exploration {
     if (panels.some((n) => typeof constantProp(n, "bind") !== "string")) return true;
     const disabled = Object.hasOwn(entry.node.props, "disabled") ? (entry.node.props.disabled as Json) : undefined;
     const paths = [
-      ...entry.path.flatMap((n) => (n.visible === undefined ? [] : readPaths(n.visible))),
-      ...readPaths(disabled),
+      ...throughLets([...entry.path.flatMap((n) => (n.visible === undefined ? [] : readPaths(n.visible))), ...readPaths(disabled)], entry.path),
       ...ancestors.filter((n) => n.type === "async" && n.source !== null).map((n) => `data.${n.source as string}`),
       ...panels.map((n) => `state.${constantProp(n, "bind") as string}`),
     ];
@@ -920,14 +806,15 @@ class Exploration {
       else if (op.pick !== undefined) steps.push({ menu: { id, item: op.pick } });
       else if (op.event === INPUT) steps.push({ input: { id, value: op.value ?? null } });
       else if (op.event === "onTap") steps.push({ tap: id });
-      else steps.push({ event: { id, name: op.event } });
+      // 押したピン・行は、番号（index）で書く。
+      else steps.push({ event: { id, name: op.event, ...(op.element !== undefined ? { item: op.element } : {}) } });
       for (const choice of trace.choices) {
         if (choice.kind === "fetch") fetch.push(fetchAnswer(choice));
         else if (choice.kind === "navigate") navigate.push(choiceAnswer(choice));
         else {
           const answer = choiceAnswer(choice);
           if (Object.hasOwn(actions, choice.key) && !strictlyEqual(actions[choice.key] as Json, answer)) return null;
-          define(actions, choice.key, answer);
+          put(actions, choice.key, answer);
         }
       }
     }
@@ -951,11 +838,6 @@ class Exploration {
     test.steps = steps;
     return test;
   }
-}
-
-/** データソースの値（`data.<名前>` で読める形）。base のほかのキーは残す。 */
-function published(base: JsonObject, status: string, value: Json, error: Json): Json {
-  return { ...base, status, value, error };
 }
 
 /** ノードの visible・アクションの condition（props の中は除く）か、ノードの props.disabled の場所か。 */

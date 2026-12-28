@@ -9,7 +9,8 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { SNAPSHOT_STYLES } from "../src/html-import.ts";
 import { snapshotBody, SNAPSHOT_WIDTH } from "../src/html-snapshot.ts";
-import { readWiderColumns } from "../src/html-snapshot-columns.ts";
+import { straightenTilts } from "../src/html-snapshot-tilt.ts";
+import { readWritten } from "../src/html-snapshot-written.ts";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright") as typeof import("playwright");
@@ -28,7 +29,7 @@ try {
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".html")).sort()) {
     const page = pages.get(file.endsWith(".js.html"))!;
     await page.setContent(readFileSync(join(dir, file), "utf8"), { waitUntil: "load" });
-    const snapshot = await page.evaluate(`(${snapshotBody.toString()})(document, ${JSON.stringify(SNAPSHOT_STYLES)}, ${readWiderColumns.toString()})`);
+    const snapshot = await page.evaluate(`(${snapshotBody.toString()})(document, ${JSON.stringify(SNAPSHOT_STYLES)}, ${readWritten.toString()}, ${straightenTilts.toString()})`);
     writeFileSync(join(dir, file.replace(/(?:\.js)?\.html$/, ".snapshot.json")), `${JSON.stringify(snapshot, null, 1)}\n`);
     console.log(file);
   }

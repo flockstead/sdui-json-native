@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/app/links.json`。Kotlin 側（`DeepLinksTest`）と同じ表・同じ判定。
 final class DeepLinksTests: XCTestCase {
@@ -7,7 +7,7 @@ final class DeepLinksTests: XCTestCase {
         // links-model-random.json は Lean の模型（formal/links）が決めた表。
         var cases: [JsonValue] = []
         for file in ["app/links.json", "app/links-model-random.json"] {
-            cases += try XCTUnwrap(Samples.load(Samples.root.appendingPathComponent(file))["cases"]?.arrayValue, file)
+            cases += try Samples.rows(file)
         }
         XCTAssertGreaterThan(cases.count, 8)
         var rows = 0

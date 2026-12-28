@@ -17,12 +17,13 @@ Lean の標準ライブラリだけで動く（版は `lean-toolchain`）。
 | 定理 | 意味 |
 | --- | --- |
 | `inv_run` | どんな出来事の列のあとでも不変条件 `Inv` が成り立つ（`inv_init` と `inv_step` から） |
-| `Inv` の中身 | 1 ページ目と続きの取得は同時に走らない／`loading` なら取得が走っている／続きの取得は表示中で `success` のときだけ／購読を止めた印は取得が無く `success` のときだけ／取得中は `loading` か `success` |
+| `Inv` の中身 | 1 ページ目と続きの取得は同時に走らない／`loading` なら取得が走っている／続きの取得は `success` のときだけ／途中で止めた印は取得が無く `idle` か `success` のときだけ／取得中は `loading` か `success` |
 | `cancel_only_current` | 取り消しを出すのは今走っている取得だけ |
 | `fetch_fresh` | 新しい取得の番号は、配ったどの番号より大きく、始めた取得として覚える |
 | `inFlight_not_leaked`・`more_not_leaked` | 走っていた取得を黙って手放さない（覚えている・取り消した・その取得が終わった、のどれか） |
 | `stale_ignored` | 今の番号でない結果は何も変えずに捨てる |
 | `loadMore_once`・`start_twice` | `loadMore` が 2 回来ても 1 回だけ読む／`stop` を挟まない 2 回目の `start` は何も読まない |
+| `reload_survives_stop`・`more_survives_stop`・`stopped_loading_resumes` | アクションが待つ `reload` と続きの取得は `stop` で止まらない／止めた読み込みは次の `start` で取得し直す（`manual` も） |
 | `hasMore_before_first_page`・`refresh_waits_quietly`・`backoff_le`・`lastID_mono` | 1 ページ目の前は続き無し／取得し直す待ちは表示中でほかの取得が無いときだけ／待つ秒数は間隔の 8 倍まで／番号は減らない |
 
 足していく規則（`Append.lean`）：
@@ -47,7 +48,7 @@ Swift・Kotlin のデータソースの表のテストがそのまま読む（`r
 値には日本語・絵文字・NFD の「か + U+3099」・異体字セレクタ・肌の色の修飾を入れ、足していく値の切り方も確かめる。
 
 - Kotlin は 5000 件（約 9 万段）で模型と一致した。表だけで、Kotlin をわざと壊した 3 通り（止めた購読の印・
-  値の無い購読の失敗の数・`stop` で続きを取り消さない）がどれも赤になる。
+  値の無い購読の失敗の数・`stop` で続きを取り消すかどうか）がどれも赤になる。
 - 仕様の文のずれ：`received` の行は「次の `start` で購読し直す」と書いていたが、`manual` は購読し直さない
   （`start` の行と既存の表 `watch: a manual source is not subscribed again on start` のとおり。消えている間の `reloadOn` の変化・`refreshInterval` では読み直す）。文を直した。
 - `schema/samples/stream/append-model-random.json`（300 件、種 20261208）は、足し方だけの表（形は `append.json` と同じ）。

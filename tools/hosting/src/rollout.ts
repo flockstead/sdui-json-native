@@ -1,12 +1,14 @@
 // 段階的な公開の判定。公開中の版とは別の「試す版」を 1 つ、条件に合う端末にだけ返す。
-// 判定は純粋な関数に置き、D1 と HTTP の配管（store.ts・api.ts）から剥がす。
+// 判定は純粋な関数に置き、D1 と HTTP の配管（store.ts・public-api.ts）から剥がす。
 //
 // 条件は端末が送る見出しで決める（どれも任意。送らなければ、その条件の付いた試す版は返さない）:
-//   X-JsonUI-Bucket       割り振りの ID。アプリが入れたときに作る乱数（個人を特定できる値を送らない）。画面名と合わせてハッシュし、0〜99 の組に割る
-//   X-JsonUI-App-Version  アプリの版（`1.2.3` の数字の区切り）。古いアプリの版には試す版を返さない（知らない部品を含みうるため）
-//   X-JsonUI-Platform     `ios`・`android`・`web`
+//   X-Sdui-Bucket         割り振りの ID。アプリが入れたときに作る乱数（個人を特定できる値を送らない）。画面名と合わせてハッシュし、0〜99 の組に割る
+//   X-Sdui-App-Version    アプリの版（`1.2.3` の数字の区切り）。古いアプリの版には試す版を返さない（知らない部品を含みうるため）
+//   X-Sdui-Platform       `ios`・`android`・`web`
+// 古い名前（X-JsonUI-…）も読む（client-headers.ts）。
 // 割合が 100 のときは、割り振りの ID が無くても（版と OS の条件に合えば）返す。
 
+import { clientHeader } from "./client-headers.ts";
 import { isObject, sha256Hex } from "./document.ts";
 
 /** 試す版を返してよい OS。 */
@@ -37,9 +39,9 @@ export interface RolloutClient {
 
 /** リクエストの見出しから端末の情報を読む。 */
 export function rolloutClient(headers: Headers): RolloutClient {
-  const bucketId = headers.get("X-JsonUI-Bucket")?.trim() ?? "";
-  const appVersion = headers.get("X-JsonUI-App-Version")?.trim() ?? "";
-  const platform = headers.get("X-JsonUI-Platform")?.trim().toLowerCase() ?? "";
+  const bucketId = clientHeader(headers, "Bucket");
+  const appVersion = clientHeader(headers, "App-Version");
+  const platform = clientHeader(headers, "Platform").toLowerCase();
   return {
     bucketId: BUCKET_ID.test(bucketId) ? bucketId : null,
     appVersion: APP_VERSION.test(appVersion) ? appVersion : null,

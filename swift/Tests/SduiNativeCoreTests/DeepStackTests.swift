@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 上限の内側の深い入れ子を、スタックの小さいスレッド（iOS・macOS のメイン以外の既定、512 KB）で読んでも落ちない。
 ///

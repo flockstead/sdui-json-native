@@ -2,12 +2,10 @@
 // まねた偽物で確かめる（本物の Worker との突き合わせは README の手順で手元の Worker に回す）。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { Json } from "../../editor/src/json.ts";
 import { hostingFromEnv, saveDraft, type HostingConfig } from "../src/hosting.ts";
-import { createServer } from "../src/tools.ts";
+import { connect } from "./connect.ts";
 
 /** 管理 API の下書きの所だけをまねる。送られた見出しも覚える。 */
 function fakeHosting(): { config: HostingConfig; drafts: Map<string, string>; seen: Array<{ method: string; path: string; headers: Record<string, string> }> } {
@@ -81,19 +79,11 @@ test("設定：URL が無ければ道具を出さず、https（手元だけ http
 });
 
 test("道具：設定があるときだけ save_sdui_draft が出て、置いた結果を返す", async () => {
-  const connect = async (hosting?: HostingConfig): Promise<Client> => {
-    const server = createServer({ render: async () => ({ json: "{}", notes: [] }), allowPrivate: false, hosting }, "0.0.0-test");
-    const [a, b] = InMemoryTransport.createLinkedPair();
-    await server.connect(b);
-    const client = new Client({ name: "t", version: "0" });
-    await client.connect(a);
-    return client;
-  };
   const without = await connect();
   assert.ok(!(await without.listTools()).tools.some((t) => t.name === "save_sdui_draft"));
   await without.close();
   const { config } = fakeHosting();
-  const client = await connect(config);
+  const client = await connect({ hosting: config });
   const tool = (await client.listTools()).tools.find((t) => t.name === "save_sdui_draft");
   assert.equal(tool?.annotations?.readOnlyHint, false);
   assert.equal(tool?.annotations?.destructiveHint, false);

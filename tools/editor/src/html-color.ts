@@ -53,6 +53,12 @@ function xyzToLinear(x: number, y: number, z: number): [number, number, number] 
 }
 
 /** OKLab → 線形 sRGB。 */
+/** 彩度と色相（度）から、a と b。 */
+function polar(chroma: number, hue: number): [number, number] {
+  const angle = (hue * Math.PI) / 180;
+  return [chroma * Math.cos(angle), chroma * Math.sin(angle)];
+}
+
 function oklabToLinear(l: number, a: number, b: number): [number, number, number] {
   const l_ = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m_ = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
@@ -86,7 +92,7 @@ function p3ToXyz(r: number, g: number, b: number): [number, number, number] {
   return [
     0.4865709486482162 * r + 0.26566769316909306 * g + 0.1982172852343625 * b,
     0.2289745640697488 * r + 0.6917385218365064 * g + 0.079286914093745 * b,
-    0 * r + 0.04511338185890264 * g + 1.043944368900976 * b,
+    0.04511338185890264 * g + 1.043944368900976 * b,
   ];
 }
 
@@ -121,34 +127,12 @@ export function parseCssColor(value: string | undefined): Rgba | undefined {
     else return undefined;
   } else if (fn === "oklab" || fn === "oklch") {
     if (parts.length !== 3) return undefined;
-    const l = num(parts[0], 1);
-    let a: number;
-    let b: number;
-    if (fn === "oklab") {
-      a = num(parts[1], 0.4);
-      b = num(parts[2], 0.4);
-    } else {
-      const c = num(parts[1], 0.4);
-      const h = (num(parts[2], 1) * Math.PI) / 180;
-      a = c * Math.cos(h);
-      b = c * Math.sin(h);
-    }
-    out = fromLinear(...oklabToLinear(l, a, b), alpha);
+    const [a, b] = fn === "oklab" ? [num(parts[1], 0.4), num(parts[2], 0.4)] : polar(num(parts[1], 0.4), num(parts[2], 1));
+    out = fromLinear(...oklabToLinear(num(parts[0], 1), a, b), alpha);
   } else if (fn === "lab" || fn === "lch") {
     if (parts.length !== 3) return undefined;
-    const l = num(parts[0], 100);
-    let a: number;
-    let b: number;
-    if (fn === "lab") {
-      a = num(parts[1], 125);
-      b = num(parts[2], 125);
-    } else {
-      const c = num(parts[1], 150);
-      const h = (num(parts[2], 1) * Math.PI) / 180;
-      a = c * Math.cos(h);
-      b = c * Math.sin(h);
-    }
-    out = fromLinear(...xyzToLinear(...labToXyzD65(l, a, b)), alpha);
+    const [a, b] = fn === "lab" ? [num(parts[1], 125), num(parts[2], 125)] : polar(num(parts[1], 150), num(parts[2], 1));
+    out = fromLinear(...xyzToLinear(...labToXyzD65(num(parts[0], 100), a, b)), alpha);
   } else {
     return undefined;
   }

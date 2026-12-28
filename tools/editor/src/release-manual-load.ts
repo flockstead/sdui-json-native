@@ -3,9 +3,10 @@
 // `manual` のデータソースは画面が出ても読まず（仕様 11 節の `start`）、`reloadOn` の変化・`refreshInterval` も `idle` の間は
 // 読まない。読み始めるのは `reload` アクションだけなので、画面（と部品の束）のどこにもその名前の `reload` が無いと、
 // いつまでも `idle` のまま（読み込み中・失敗・成功のどれも出ない）。両 OS とも報告しない。
+// `setData` で値を書く名前は、読まずに表示が始まるので見ない（仕様 11.5 節）。
 // 式で書いた名前の `reload` があれば、どれを読むか決められないので見ない。React に触れない。
 
-import { isObject, type Json } from "./json.ts";
+import { escapeToken, isObject, type Json } from "./json.ts";
 import { walkDocument } from "./release-types.ts";
 
 export interface ManualLoadIssue {
@@ -13,14 +14,12 @@ export interface ManualLoadIssue {
   message: string;
 }
 
-const pointerKey = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");
-
-/** 文書の中の reload の source を集める。式の名前があれば dynamic を真にする。 */
+/** 文書の中の reload・setData の source を集める。式の名前があれば dynamic を真にする。 */
 function reloads(document: Json, names: Set<string>): boolean {
   let dynamic = false;
   walkDocument(document, {
     action: (action) => {
-      if (action.type !== "reload") return;
+      if (action.type !== "reload" && action.type !== "setData") return;
       const source = action.source;
       if (typeof source !== "string") return;
       if (source.includes("${")) dynamic = true;
@@ -42,7 +41,7 @@ export function checkManualLoad(document: Json, library: Json | null = null): Ma
     for (const [name, source] of Object.entries(data)) {
       if (!isObject(source) || source.load !== "manual" || names.has(name)) continue;
       issues.push({
-        path: `${at}/${pointerKey(name)}/load`,
+        path: `${at}/${escapeToken(name)}/load`,
         message: `load が manual のデータソース ${name} を読み始める reload が画面に無い（いつまでも読まない）`,
       });
     }

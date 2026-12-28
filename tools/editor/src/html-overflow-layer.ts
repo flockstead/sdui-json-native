@@ -3,14 +3,14 @@
 // CSS では z-index の付いた帯が後ろの兄弟より手前に描かれるので、はみ出した白い丸いヘッダーは写真の上に乗る。取り込みは子を順に積むので、
 // はみ出した部分が後ろの兄弟に隠れていた。
 import type { SnapshotBox } from "./html-snapshot-types.ts";
+import { inFlow } from "./html-style.ts";
 import { zIndexOf as zOf } from "./html-z-order.ts";
+import { MAX_DEPTH } from "./html-walk.ts";
 
 /** はみ出しとみなす長さ（px）。 */
 const OVERHANG = 8;
-const MAX_DEPTH = 512;
 
 const positioned = (box: SnapshotBox): boolean => box.style.position !== undefined && box.style.position !== "static";
-const inFlow = (box: SnapshotBox): boolean => box.style.position !== "absolute" && box.style.position !== "fixed";
 const clips = (box: SnapshotBox): boolean => [box.style["overflow-x"], box.style["overflow-y"]].some((v) => v !== undefined && v !== "visible");
 
 /**

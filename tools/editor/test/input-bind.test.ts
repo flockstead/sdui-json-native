@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isUnusedInput, withOwnBinds } from "../src/input-bind.ts";
+import { isUnusedInput, selfContainedPlaces, withOwnBinds } from "../src/input-bind.ts";
 import type { Json, JsonObject } from "../src/json.ts";
 import { placeNew } from "../src/placing.ts";
 import { duplicateAt, newNode } from "../src/tree.ts";
@@ -70,4 +70,18 @@ test("入れた値を誰も読まない入力", () => {
   assert.equal(isUnusedInput(body(), input("form.textField"), { search: { body: text("${state.form.textField}") } }), false);
   assert.equal(isUnusedInput(body(), { type: "textField", props: { bind: "form.textField", disabled: true } }), false);
   assert.equal(isUnusedInput(body(), { type: "text", props: { bind: "a" } }), false);
+  // 開発する人が名前を付けた置き場所は、アプリの側で読むことがある。
+  assert.equal(isUnusedInput(body(), input("notify")), false);
+});
+
+test("ページ送りを写すと、人が決めた名前でも別々にめくれる。まとまりの中の点・番号も新しいほうを読む", () => {
+  const banner = (bind: string): JsonObject => ({ type: "column", children: [{ type: "pager", props: { bind }, children: [{ type: "text", props: { text: "1" } }] }, { type: "text", props: { text: `\${state.${bind} + 1} / 5` } }] });
+  const root: JsonObject = { type: "column", children: [banner("banner")] };
+  assert.deepEqual(withOwnBinds(root, banner("banner"), { inputsOnly: true }), banner("banner2"));
+  assert.deepEqual(withOwnBinds({ type: "column", children: [banner("banner"), banner("banner2")] }, banner("banner2"), { inputsOnly: true }), banner("banner3"));
+  // 重ならなければ変えない。
+  assert.deepEqual(withOwnBinds({ type: "column", children: [] }, banner("banner"), { inputsOnly: true }), banner("banner"));
+  // 外の点が読む番号は、写しても元のほうのまま。画面のほかの所が読むなら、共通にするときは中だけの物とみなさない。
+  assert.deepEqual(selfContainedPlaces(banner("banner"), { version: 1, body: { type: "text", props: { text: "あ" } } }), ["banner"]);
+  assert.deepEqual(selfContainedPlaces(banner("banner"), { version: 1, body: { type: "text", props: { text: "${state.banner}" } } }), []);
 });

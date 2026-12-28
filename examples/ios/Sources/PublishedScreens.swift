@@ -42,9 +42,9 @@ func publishedClientHeaders() -> [String: String] {
         bucket = UUID().uuidString
         UserDefaults.standard.set(bucket, forKey: key)
     }
-    // X-JsonUI-Library-Version はライブラリの版。配信はこの版で読めない新しい画面の代わりに、読める一番新しい公開済みの版を返す。
-    var headers = ["X-JsonUI-Bucket": bucket, "X-JsonUI-Platform": "ios", "X-JsonUI-Library-Version": SduiNative.version]
-    if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String { headers["X-JsonUI-App-Version"] = version }
+    // X-Sdui-Library-Version はライブラリの版。配信はこの版で読めない新しい画面の代わりに、読める一番新しい公開済みの版を返す。
+    var headers = ["X-Sdui-Bucket": bucket, "X-Sdui-Platform": "ios", "X-Sdui-Library-Version": SduiNative.version]
+    if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String { headers["X-Sdui-App-Version"] = version }
     // 端末の言語。配信は画面に言語の版があれば、合う版を返す（無ければ元の日本語の画面。#1626・仕様 16 節）。
     headers[SduiLocale.headerName] = SduiLocale.device.tag
     return headers
@@ -280,17 +280,17 @@ struct PublishedThemeModifier: ViewModifier {
     }
 }
 
-/// 画面のいちばん外のノードの `background` の色。色の文字列か、`theme` にある `@color/<名前>` なら、その色（式なら `nil`）。
-/// テーマの色は `scheme`（ライトかダーク）の色で引く。
+/// 画面のいちばん外の背景の色（決まらなければ `nil`）。
+/// `system` のテーマは、`scheme`（端末がライトかダークか）で引く色を決める。
 func rootBackground(_ document: SduiDocument, theme: SduiTheme?, scheme: SduiColorScheme = .light) -> Color? {
-    rootColor(document, theme: theme, scheme: scheme).map {
+    document.rootBackground(theme: theme, scheme: scheme).map {
         Color(.sRGB, red: Double($0.red) / 255, green: Double($0.green) / 255, blue: Double($0.blue) / 255, opacity: Double($0.alpha) / 255)
     }
 }
 
 /// いちばん外のノードの地が暗い色か（バーの文字を白にするか）。
 func rootIsDark(_ document: SduiDocument, theme: SduiTheme?, scheme: SduiColorScheme = .light) -> Bool {
-    guard let color = rootColor(document, theme: theme, scheme: scheme) else { return false }
+    guard let color = document.rootBackground(theme: theme, scheme: scheme) else { return false }
     // 相対輝度（sRGB の値を線形に戻してから重みを掛ける。Android のサンプルの Compose の luminance() と同じ式）。
     // 0.5 以下を暗いとする（Android と同じ境目）。
     func linear(_ channel: UInt8) -> Double {
@@ -299,12 +299,4 @@ func rootIsDark(_ document: SduiDocument, theme: SduiTheme?, scheme: SduiColorSc
     }
     let luminance = 0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
     return luminance <= 0.5
-}
-
-private func rootColor(_ document: SduiDocument, theme: SduiTheme?, scheme: SduiColorScheme) -> SduiColor? {
-    guard let value = document.body.props["background"]?.stringValue else { return nil }
-    if value.hasPrefix("@color/") {
-        return theme?.resolved(for: scheme).colors[String(value.dropFirst("@color/".count))]
-    }
-    return SduiColor.parse(value)
 }

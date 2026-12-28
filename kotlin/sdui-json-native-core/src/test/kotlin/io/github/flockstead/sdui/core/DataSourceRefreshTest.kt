@@ -60,12 +60,6 @@ class DataSourceRefreshTest {
         return SduiDataSources(store, table, fetcher, this).also { it.refreshClock = clock }
     }
 
-    private fun runTest(body: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(10_000) { body() } }
-
-    private suspend fun waitUntil(condition: () -> Boolean) {
-        withTimeout(5_000) { while (!condition()) delay(1) }
-    }
-
     private fun status(store: SduiStore) = store.value(JsonPath.of("data", "s", "status"))
 
     /** 終わってから 30 秒待って読み直す。続けて失敗したら 60 秒、成功したら 30 秒に戻る。 */

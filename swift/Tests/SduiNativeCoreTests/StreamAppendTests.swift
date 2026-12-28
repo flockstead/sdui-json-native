@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 共有の表 `schema/samples/stream/append.json`（mode が append のときの足し方）と、Lean の模型が決めた
 /// `append-model-random.json`。Kotlin の `StreamAppendTest` と同じ。
@@ -8,8 +8,7 @@ final class StreamAppendTests: XCTestCase {
         let files = try Samples.files("stream").filter { ["append.json", "append-model-random.json"].contains($0.lastPathComponent) }
         XCTAssertEqual(files.count, 2)
         for file in files {
-            let cases = try XCTUnwrap(try Samples.load(file)["cases"]?.arrayValue)
-            XCTAssertFalse(cases.isEmpty)
+            let cases = try Samples.rows(file)
             for c in cases {
                 let name = c["name"]?.stringValue ?? "?"
                 let limit = try XCTUnwrap(c["limit"]?.numberValue, name)

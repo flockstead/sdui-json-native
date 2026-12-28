@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Json, JsonObject } from "../src/json.ts";
-import { canWrap, removeNodes, unwrapNode, wrapDirection, wrapNodes, wrapRootInScroll } from "../src/group.ts";
-import { createValidator } from "../src/validate.ts";
+import { removeNodes, unwrapNode, wrapDirection, wrapNodes, wrapRootInScroll } from "../src/group.ts";
 import type { Path } from "../src/tree.ts";
+import { at } from "./node-paths.ts";
+import { validate } from "./schema.ts";
 
 const t = (text: string): JsonObject => ({ type: "text", props: { text } });
-const at = (...indices: number[]): Path => indices.map((index) => ({ slot: "children", index }));
 const body = (): JsonObject => ({ type: "column", props: { spacing: 12 }, children: [t("見出し"), t("a"), t("b ❤️"), t("が"), t("c")] });
-const validate = createValidator(JSON.parse(readFileSync(new URL("../../../schema/sdui.schema.json", import.meta.url), "utf8")) as Json);
 
 test("並んだ部品を横に並べるで包む（間が空いていても、先頭の位置に元の順で）", () => {
   const result = wrapNodes(body(), [at(3), at(1), at(2)], "row");
@@ -34,11 +32,11 @@ test("1 つなら、根やノード 1 つの置き場所でも包める", () => 
 
 test("親の違う部品・親と子・空・無いパスは包めない（同じパスは 1 つとみなす）", () => {
   const nested: JsonObject = { type: "column", children: [t("a"), { type: "row", children: [t("b")] }] };
-  assert.equal(canWrap(nested, [at(0), at(1, 0)]), false);
-  assert.equal(canWrap(nested, [at(1), at(1, 0)]), false);
-  assert.equal(canWrap(nested, []), false);
-  assert.equal(canWrap(nested, [at(5)]), false);
-  assert.equal(canWrap(nested, [at(0), at(0)]), true);
+  assert.equal(wrapNodes(nested, [at(0), at(1, 0)], "column") !== null, false);
+  assert.equal(wrapNodes(nested, [at(1), at(1, 0)], "column") !== null, false);
+  assert.equal(wrapNodes(nested, [], "column") !== null, false);
+  assert.equal(wrapNodes(nested, [at(5)], "column") !== null, false);
+  assert.equal(wrapNodes(nested, [at(0), at(0)], "column") !== null, true);
   assert.equal(wrapNodes(nested, [at(0), at(0)], "row")?.root.children?.toString(), wrapNodes(nested, [at(0)], "row")?.root.children?.toString());
 });
 

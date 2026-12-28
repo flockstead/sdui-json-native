@@ -3,7 +3,6 @@ package io.github.flockstead.sdui.compose
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasScrollAction
@@ -31,8 +30,6 @@ class SduiScrollStateRedrawTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private fun shown(text: String): Boolean = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
-
     /**
      * 子の `visible` が `scrollState` を読む `scroll`（[sticky] なら貼り付く見出しのある並び）。読まない子の描いた回数を数える。
      * 縦の scroll は遅延の並びで、画面の外に出た項目を捨てて作り直すので、数える部品は 1 つだけにし、送るあいだずっと画面に残す
@@ -51,18 +48,14 @@ class SduiScrollStateRedrawTest {
               ]}
             ]}}""",
         )
-        var draws = 0
-        val counter: SduiComponentBuilder = {
-            draws += 1
-            BasicText("数える")
-        }
+        val log = DrawLog()
         rule.setContent {
-            SduiConfiguration(components = SduiComponents(mapOf("counter" to counter))) {
+            SduiConfiguration(components = log.components) {
                 Box(Modifier.size(320.dp, 300.dp)) { SduiView(document, Modifier.fillMaxSize()) }
             }
         }
         rule.waitForIdle()
-        return { draws }
+        return { log.draws }
     }
 
     private fun scrollBy(distance: Float) {
@@ -77,16 +70,16 @@ class SduiScrollStateRedrawTest {
         val draws = render(sticky)
         // 開いた直後に、もう一度描かない。
         assertEquals(1, draws())
-        assertTrue(shown("様子 false"))
-        assertTrue(shown("先頭"))
-        assertTrue(!shown("送った🍰"))
+        assertTrue(rule.shown("様子 false"))
+        assertTrue(rule.shown("先頭"))
+        assertTrue(!rule.shown("送った🍰"))
         // 境目を越えて送ると、様子を読む子だけが替わる（高い行は画面に残る所まで送る）。
         scrollBy(if (sticky) 1_000f else 600f)
-        assertTrue(shown("様子 true"))
+        assertTrue(rule.shown("様子 true"))
         scrollBy(-2_000f)
-        assertTrue(shown("様子 false"))
-        assertTrue(shown("先頭"))
-        assertTrue(!shown("送った🍰"))
+        assertTrue(rule.shown("様子 false"))
+        assertTrue(rule.shown("先頭"))
+        assertTrue(!rule.shown("送った🍰"))
         assertEquals(1, draws())
     }
 

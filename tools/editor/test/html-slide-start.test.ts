@@ -4,21 +4,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import { startAtVisibleSlide, translateX } from "../src/html-slide-start.ts";
+import { body, box, boxes } from "./html-page.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
 const card = (t: string, x: number): SnapshotBox =>
   box({ name: "div.slide", x, width: 290, height: 200, style: { display: "block", position: "relative" }, children: [box({ kind: "text", tag: "h3", name: "h3", text: t, x: x + 10, y: 10, width: 200, height: 20, style: { display: "block", "font-size": "16px" } })] });
 const carousel = (shift: number, xs: number[], names = ["春", "夏", "秋", "冬", "雪"], overflow = "hidden"): SnapshotBox => {
   const track = box({ name: "div.wrapper", x: shift, width: 390, height: 200, style: { display: "flex", position: "relative", transform: `matrix(1, 0, 0, 1, ${shift}, 0)` }, children: xs.map((x, i) => card(names[i]!, x)) });
   return box({ name: "div.slider", height: 200, style: { display: "block", position: "relative", "overflow-x": overflow }, children: [track] });
 };
-const texts = (root: SnapshotBox): string[] => {
-  const out: string[] = [];
-  const walk = (b: SnapshotBox): void => { if (b.text !== undefined) out.push(`${b.text}@${b.x}`); b.children.forEach(walk); };
-  walk(root);
-  return out;
-};
+const texts = (root: SnapshotBox): string[] => boxes(root).flatMap(({ text, x }) => (text === undefined ? [] : [`${text}@${x}`]));
 
 test("transform の横の移動を読む", () => {
   assert.equal(translateX("matrix(1, 0, 0, 1, -890, 0)"), -890);
@@ -48,6 +42,18 @@ test("回さないもの：ずらしていない帯・切り取らない枠・�
     const root = body([c]);
     assert.equal(startAtVisibleSlide(root), root);
   }
+});
+
+test("窓の幅の札（1 枚ずつめくるお知らせの帯）は、2 枚でも見えていた札から始める", () => {
+  const notice = (t: string, x: number, width: number): SnapshotBox => ({ ...card(t, x), width });
+  const band = (width: number): SnapshotBox => {
+    const track = box({ name: "div.wrapper", x: -width, width: 390, height: 200, style: { display: "flex", position: "relative", transform: `matrix(1, 0, 0, 1, ${-width}, 0)` }, children: [notice("春", -width, width), notice("夏", 0, width)] });
+    return box({ name: "div.slider", height: 200, style: { display: "block", position: "relative", "overflow-x": "hidden" }, children: [track] });
+  };
+  assert.deepEqual(texts(startAtVisibleSlide(body([band(390)]))), ["夏@10", "春@400"]);
+  assert.deepEqual(texts(startAtVisibleSlide(body([band(351)]))), ["夏@10", "春@361"]);
+  const narrow = body([band(350)]);
+  assert.equal(startAtVisibleSlide(narrow), narrow);
 });
 
 test("入力の木は変えない", () => {

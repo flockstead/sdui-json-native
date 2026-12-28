@@ -1,14 +1,13 @@
-// タグ・札の幅の写し方（html-geometry.ts の hugSingleLineTexts）。実在のページを一括で取り込んで、横に並ぶタグ（地の色のある札の中に 1 行の文字）
+// タグ・札の幅の写し方（html-text-fit.ts の hugSingleLineTexts）。実在のページを一括で取り込んで、横に並ぶタグ（地の色のある札の中に 1 行の文字）
 // が描いた幅に決まり、プレビュー・端末の字がブラウザより少し広いだけで札の中で 1 字ずつ折れていた（「Pytho / n」）。
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
-import type { JsonObject } from "../src/json.ts";
 import type { FigmaNode } from "../src/layout-tree.ts";
-import { hugSingleLineTexts } from "../src/html-geometry.ts";
+import { hugSingleLineTexts } from "../src/html-text-fit.ts";
+import { body, box } from "./html-page.ts";
+import { objects, props } from "./node-paths.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
 const label = (t: string, x: number, y: number, width: number, height = 21): SnapshotBox =>
   box({ kind: "text", tag: "span", name: "span", text: t, x, y, width, height, style: { display: "block", "font-size": "14px", "line-height": "21px" } });
 
@@ -18,22 +17,9 @@ function chip(t: string, x: number, y: number, width: number, background = "rgb(
   return box({ tag: "a", name: "a.tag", x, y, width, height: 21, style: { display: "block" }, children: [inner] });
 }
 
-function nodes(value: unknown): JsonObject[] {
-  const out: JsonObject[] = [];
-  const walk = (n: unknown): void => {
-    if (Array.isArray(n)) n.forEach(walk);
-    else if (n !== null && typeof n === "object") {
-      out.push(n as JsonObject);
-      Object.values(n as JsonObject).forEach(walk);
-    }
-  };
-  walk(value);
-  return out;
-}
-const props = (n: JsonObject | undefined): JsonObject => (n?.props as JsonObject | undefined) ?? {};
 /** `t` の文字を子孫に持つ枠の幅を、外から順に。 */
 function widthsAround(document: unknown, t: string): unknown[] {
-  return nodes(document).filter((n) => n.type === "column" && JSON.stringify(n).includes(`"text":"${t}"`) && !JSON.stringify(n).includes('"type":"row"')).map((n) => props(n).width);
+  return objects(document).filter((n) => n.type === "column" && JSON.stringify(n).includes(`"text":"${t}"`) && !JSON.stringify(n).includes('"type":"row"')).map((n) => props(n).width);
 }
 
 test("横並びのタグ（地の色の札に 1 行の文字）は、描いた幅に決めず中身なりにする", () => {
@@ -47,7 +33,7 @@ test("折り返す横並びのタグも、中身なりにする", () => {
   const tags = [chip("初心者", 32, 0, 54), chip("初心者エンジニア", 90, 0, 124), chip("誰でも参加OK", 218, 0, 96), chip("AWS", 32, 25, 41)];
   const row = box({ name: "div.tags", x: 32, y: 0, width: 326, height: 46, style: { display: "flex", "flex-wrap": "wrap", "column-gap": "4px", "row-gap": "4px" }, children: tags });
   const { document } = htmlToDocument(body([row]));
-  assert.ok(nodes(document).some((n) => n.type === "row" && props(n).wrap === true));
+  assert.ok(objects(document).some((n) => n.type === "row" && props(n).wrap === true));
   for (const t of ["初心者エンジニア", "誰でも参加OK"]) assert.ok(!widthsAround(document, t).some((w) => typeof w === "number"), t);
 });
 

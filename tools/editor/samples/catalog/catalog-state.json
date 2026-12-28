@@ -350,7 +350,8 @@
                                 "vertical": 6
                               },
                               "background": "${contains(state.tags, 'コーヒー') ? '@color/brand' : '@color/background'}",
-                              "color": "${contains(state.tags, 'コーヒー') ? '@color/onBrand' : '@color/text'}"
+                              "color": "${contains(state.tags, 'コーヒー') ? '@color/onBrand' : '@color/text'}",
+                              "accessibilitySelected": "${contains(state.tags, 'コーヒー')}"
                             },
                             "onTap": {
                               "type": "setState",
@@ -370,7 +371,8 @@
                                 "vertical": 6
                               },
                               "background": "${contains(state.tags, '紅茶') ? '@color/brand' : '@color/background'}",
-                              "color": "${contains(state.tags, '紅茶') ? '@color/onBrand' : '@color/text'}"
+                              "color": "${contains(state.tags, '紅茶') ? '@color/onBrand' : '@color/text'}",
+                              "accessibilitySelected": "${contains(state.tags, '紅茶')}"
                             },
                             "onTap": {
                               "type": "setState",
@@ -389,7 +391,8 @@
                                 "vertical": 6
                               },
                               "background": "${contains(state.tags, '焼き菓子') ? '@color/brand' : '@color/background'}",
-                              "color": "${contains(state.tags, '焼き菓子') ? '@color/onBrand' : '@color/text'}"
+                              "color": "${contains(state.tags, '焼き菓子') ? '@color/onBrand' : '@color/text'}",
+                              "accessibilitySelected": "${contains(state.tags, '焼き菓子')}"
                             },
                             "onTap": {
                               "type": "setState",
@@ -408,7 +411,8 @@
                                 "vertical": 6
                               },
                               "background": "${contains(state.tags, '季節の限定') ? '@color/brand' : '@color/background'}",
-                              "color": "${contains(state.tags, '季節の限定') ? '@color/onBrand' : '@color/text'}"
+                              "color": "${contains(state.tags, '季節の限定') ? '@color/onBrand' : '@color/text'}",
+                              "accessibilitySelected": "${contains(state.tags, '季節の限定')}"
                             },
                             "onTap": {
                               "type": "setState",
@@ -424,7 +428,7 @@
                     "type": "text",
                     "id": "tags",
                     "props": {
-                      "text": "選んでいるもの: ${length(state.tags)} 件${contains(state.tags, '紅茶') ? '（紅茶を含む）' : ''}",
+                      "text": "選んでいるもの: ${length(state.tags)} 件（${isEmpty(state.tags) ? 'なし' : join(state.tags, '・')}）",
                       "fontSize": 14,
                       "color": "@color/textSecondary"
                     }
@@ -450,7 +454,7 @@
               {
                 "type": "text",
                 "props": {
-                  "text": "toggle は含んでいれば抜き、なければ足した配列を返します。append・remove・move もあります。",
+                  "text": "toggle は含んでいれば抜き、なければ足した配列を返します。append・remove・move もあります。join は、選んだものを区切りを入れてつないだ文字列にします。",
                   "fontSize": 12,
                   "color": "@color/textSecondary"
                 }

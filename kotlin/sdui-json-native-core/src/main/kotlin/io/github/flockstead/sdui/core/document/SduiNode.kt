@@ -3,10 +3,12 @@ package io.github.flockstead.sdui.core.document
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.SduiStore
 import io.github.flockstead.sdui.core.component.SduiMarkdown
 import io.github.flockstead.sdui.core.expression.SduiBinding
 import io.github.flockstead.sdui.core.expression.SduiScope
+import io.github.flockstead.sdui.core.nonEmptyString
 import io.github.flockstead.sdui.core.style.PropReader
 import io.github.flockstead.sdui.core.style.SduiAppear
 import io.github.flockstead.sdui.core.style.SduiStyle
@@ -17,10 +19,11 @@ import io.github.flockstead.sdui.core.style.transition
 /**
  * UI のノード。
  *
- * 共通のキー（`type`・`id`・`props`・`children`・`visible`・`transition`・`appear`・`sticky`・`expiresAt`・`data`・`menu`・`swipeActions`・`scrollEffect`・`on*`）以外に、
+ * 共通のキー（`type`・`id`・`props`・`children`・`visible`・`transition`・`appear`・`sticky`・`expiresAt`・`data`・`menu`・`swipeActions`・`scrollEffect`・`let`・`on*`）以外に、
  * ノードを値に持つキー（`async` の `content`・`loading`・`error` など）は「スロット」として読みます。
  * それ以外のキーは [fields] にそのまま残します。
  */
+@SduiRendererApi
 @ConsistentCopyVisibility
 public data class SduiNode internal constructor(
     val type: String,
@@ -72,15 +75,50 @@ public data class SduiNode internal constructor(
      * 書き方は `transition` と同じ。無ければ動かさない。
      */
     val appear: SduiTransition? = null,
+    /** 式に付けた名前（`let`。仕様 1.1 節「式に名前を付ける」）。無ければ `null`。読むのは [innerLocals]。 */
+    internal val letNames: SduiLetNames? = null,
+    /**
+     * 部品の中のノードなら、囲む部品の使う側の `id`（外側から。`id` の無い使う側は飛ばす）と自分の `id` を `/` でつないだ名前
+     * （`name/input`。仕様 1.6 節）。同じ部品を 2 回以上使う画面で、中のノードを 1 つに決める。部品の外・`id` の無いノードは `null`。
+     */
+    val scopedId: String? = null,
 ) {
+    /** [letNames] の値。 */
+    internal val letBinding: SduiBinding? get() = letNames?.binding
+
+    /** このノードに入ると一時スコープが変わるか（部品を展開したノード・`let` を書いたノード）。変わるなら [innerLocals] で描く。 */
+    public val changesLocals: Boolean get() = componentArgs != null || letBinding != null
+
+    /**
+     * このノードの `props`・イベントと子孫が読む一時スコープ。`visible`・`sticky` は、これでなく外側の [locals] で評価する。
+     *
+     * 部品を展開したノードは、使う側のスコープで評価した `args` だけに替える（仕様 1.6 節）。続けて、`let` の名前を足す（1.1 節）。
+     * [base] は一時スコープを含まないスコープ、[locals] は外側の一時スコープ。
+     */
+    public fun innerLocals(base: SduiScope, locals: Map<String, JsonValue>, report: SduiIssueReporter?): Map<String, JsonValue> {
+        if (!changesLocals) return locals
+        fun scope(of: Map<String, JsonValue>) = if (of.isEmpty()) base else base.adding(of)
+        val entered = componentArgs?.locals(scope(locals), report) ?: locals
+        val names = letNames ?: return entered
+        return SduiLet.adding(names, entered, scope(entered), report)
+    }
+
+    /**
+     * [locals]（このノードの中の一時スコープ。描いたときのもの）の `args` と `let` を、今の値で評価し直したもの。列を始めるときと取得の
+     * `request` を評価するときに使う（描いたときの値は、`state` を変えた直後では古い。仕様 1.1・11.1 節）。`item` などは描いたときのまま。
+     * [base] は今の Store のスコープ、[outside] は外側の一時スコープ（外側の `args`・`let` は先に評価し直しておく）。
+     */
+    public fun currentLocals(locals: Map<String, JsonValue>, base: SduiScope, outside: Map<String, JsonValue>): Map<String, JsonValue> =
+        locals.filterKeys { it !in SduiLet.REFRESHED } + innerLocals(base, outside, null).filterKeys { it in SduiLet.REFRESHED }
+
     /**
      * 描くときに評価する式が `env.now` を読むか（[SduiNowClock.reads]）。`env.now` だけが進んだときは、これが真のノードだけを
      * 描き直す（仕様 5.4 節）。初めて読んだときに求めて覚える。
      */
     public val readsNow: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) { SduiNowClock.reads(this) }
 
-    /** スロット `template` を `props.items` の数だけ繰り返す `row`・`column` か（このとき `children` は描かない。仕様 13 節「並びの繰り返し」）。 */
-    public val repeatsTemplate: Boolean get() = (type == "row" || type == "column") && "template" in slots
+    /** スロット `template` を `props.items` の数だけ繰り返す `row`・`column`・`stack` か（このとき `children` は描かない。仕様 13 節「並びの繰り返し」）。 */
+    public val repeatsTemplate: Boolean get() = type in REPEATING && "template" in slots
 
     /**
      * 描くときに読む `state` の範囲（[SduiStateReads.of]）。`state` が変わったときは、変わったキーを読むノードだけを描き直す
@@ -135,8 +173,12 @@ public data class SduiNode internal constructor(
     }
 
     internal companion object {
+        /** `template` を `props.items` の数だけ繰り返せる部品（仕様 13 節「並びの繰り返し」）。 */
+        private val REPEATING = setOf("row", "column", "stack")
+
         private val COMMON_KEYS = setOf(
             "type", "id", "props", "children", "visible", "transition", "appear", "sticky", "expiresAt", "data", "menu", "swipeActions", "scrollEffect",
+            SduiLet.SCOPE,
         )
 
         /** `on` の後ろが大文字で始まるキーをイベントとみなす（`onTap`、`onAppear`）。 */
@@ -156,7 +198,7 @@ public data class SduiNode internal constructor(
                 invalid(location, "node must be an object")
                 return null
             }
-            val type = f["type"]?.stringValue?.takeIf { it.isNotEmpty() } ?: run {
+            val type = f["type"]?.nonEmptyString ?: run {
                 invalid(location, "node needs a string 'type'")
                 return null
             }
@@ -173,7 +215,11 @@ public data class SduiNode internal constructor(
             }
         }
 
-        /** 部品の使い方でないノード（[parse] が形と上限を確かめた後）。 */
+        /**
+         * 部品の使い方でないノード（[parse] が形と上限を確かめた後）。
+         *
+         * 子を読む再帰の 1 段なので、途中の値は変数に持たず [Draft] に置く（深い画面を小さいスタックで読めるように）。
+         */
         private fun parseObject(
             f: Map<String, JsonValue>,
             type: String,
@@ -181,36 +227,67 @@ public data class SduiNode internal constructor(
             issues: MutableList<SduiIssue>,
             components: SduiComponentTable?,
         ): SduiNode {
-            // 式のコンパイルの報告（collected）は、ノードのほかの報告のあとにまとめて足す。
-            val collected = mutableListOf<SduiIssue>()
-            val id = parseId(f["id"], location, issues)
-            val props = parseProps(f["props"], location, issues)
-            val propsBinding = SduiBinding.compile(props, "$location.props") { collected += it }
-            val children = parseChildren(f["children"], location, issues, components)
-            val visible = compileIfPresent(f["visible"], "$location.visible", collected)
-            val sticky = compileIfPresent(f["sticky"], "$location.sticky", collected)
-            val expiresAt = compileIfPresent(f["expiresAt"], "$location.expiresAt", collected)
+            val draft = Draft(f, type, location, issues, components)
+            draft.children = parseChildren(f["children"], location, issues, components)
+            draft.readBeforeOtherKeys()
+            draft.other = parseOtherKeys(f, location, issues, components)
+            return draft.build()
+        }
 
-            val transitionReader = PropReader(f, location, { issues += it }, code = SduiIssue.Code.INVALID_NODE)
-            val transition = transitionReader.transition("transition")
-            val appear = transitionReader.transition("appear")
+        /** 読みかけのノード。読む順は報告の順なので、[parseObject] の順に呼ぶ。 */
+        private class Draft(
+            private val f: Map<String, JsonValue>,
+            private val type: String,
+            private val location: String,
+            private val issues: MutableList<SduiIssue>,
+            private val components: SduiComponentTable?,
+        ) {
+            /** 式のコンパイルの報告。ノードのほかの報告のあとにまとめて足す。 */
+            private val collected = mutableListOf<SduiIssue>()
+            private val id = parseId(f["id"], location, issues)
+            private val props = parseProps(f["props"], location, issues)
+            private val propsBinding = SduiBinding.compile(props, "$location.props") { collected += it }
+            var children: List<SduiNode> = emptyList()
+            var other: OtherKeys = OtherKeys(emptyMap(), emptyMap(), emptyMap())
+            private var visible: SduiBinding? = null
+            private var sticky: SduiBinding? = null
+            private var expiresAt: SduiBinding? = null
+            private var transition: SduiTransition? = null
+            private var appear: SduiTransition? = null
+            private var data: Map<String, SduiDataSource> = emptyMap()
+            private var letNames: SduiLetNames? = null
 
-            val data = SduiDataSource.parseTable(f["data"], "$location.data", issues)
+            /** 子の後、共通でないキー（スロットを含む）の前に読むもの。 */
+            fun readBeforeOtherKeys() {
+                visible = compileIfPresent(f["visible"], "$location.visible", collected)
+                sticky = compileIfPresent(f["sticky"], "$location.sticky", collected)
+                expiresAt = compileIfPresent(f["expiresAt"], "$location.expiresAt", collected)
+                val transitions = PropReader(f, location, { issues += it }, code = SduiIssue.Code.INVALID_NODE)
+                transition = transitions.transition("transition")
+                appear = transitions.transition("appear")
+                data = SduiDataSource.parseTable(f["data"], "$location.data", issues)
+                letNames = SduiLet.parse(f[SduiLet.SCOPE], "$location.${SduiLet.SCOPE}", issues, collected)
+            }
 
-            val (events, slots, fields) = parseOtherKeys(f, location, issues, components)
-            val menu = parseMenu(f["menu"], type, events, location, issues)
-            val swipeActions = SduiSwipeActions.parse(f["swipeActions"], "$location.swipeActions", issues)
-            val scrollEffect = SduiScrollEffect.parse(f["scrollEffect"], "$location.scrollEffect", issues)
-            checkRequired(type, slots, fields, location, issues)
-            checkRepeat(type, slots, children, location, issues)
-            issues += collected
-            return SduiNode(
-                type, id, props, propsBinding, children, visible, events, data, slots, fields, transition, sticky, menu,
-                swipeActions = swipeActions,
-                scrollEffect = scrollEffect,
-                expiresAt = expiresAt,
-                appear = appear,
-            )
+            /** 残りを読んで、ノードにする。 */
+            fun build(): SduiNode {
+                val (events, slots, fields) = other
+                val menu = parseMenu(f["menu"], type, events, location, issues)
+                val swipeActions = SduiSwipeActions.parse(f["swipeActions"], "$location.swipeActions", issues)
+                val scrollEffect = SduiScrollEffect.parse(f["scrollEffect"], "$location.scrollEffect", issues)
+                checkRequired(type, slots, fields, location, issues)
+                checkRepeat(type, slots, children, location, issues)
+                issues += collected
+                return SduiNode(
+                    type, id, props, propsBinding, children, visible, events, data, slots, fields, transition, sticky, menu,
+                    swipeActions = swipeActions,
+                    scrollEffect = scrollEffect,
+                    expiresAt = expiresAt,
+                    appear = appear,
+                    letNames = letNames,
+                    scopedId = components?.scopedId(id),
+                )
+            }
         }
 
         /** `id`（文字列）。無い・`null` なら `null`、文字列でなければ報告して `null`。 */
@@ -317,9 +394,9 @@ public data class SduiNode internal constructor(
             return menu
         }
 
-        /** `template` を書いた `row`・`column` は子を描かないので、子も書いてあれば報告する（仕様 13 節「並びの繰り返し」）。 */
+        /** `template` を書いた `row`・`column`・`stack` は子を描かないので、子も書いてあれば報告する（仕様 13 節「並びの繰り返し」）。 */
         fun checkRepeat(type: String, slots: Map<String, SduiNode>, children: List<SduiNode>, location: String, issues: MutableList<SduiIssue>) {
-            if ((type == "row" || type == "column") && "template" in slots && children.isNotEmpty()) {
+            if (type in REPEATING && "template" in slots && children.isNotEmpty()) {
                 issues += SduiIssue(SduiIssue.Code.INVALID_NODE, "$location.children", "children are ignored on a $type with a 'template'")
             }
         }

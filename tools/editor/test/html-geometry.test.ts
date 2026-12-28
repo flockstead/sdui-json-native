@@ -3,7 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FigmaNode } from "../src/layout-tree.ts";
-import { alignedColumns, bottomBarInset, bounds, columnsOf, crossAlign, emptyLayer, extent, gapOf, gridCells, invisible, justified, outside, splitRows, spread, verticalGaps, wrapLineAlign } from "../src/html-geometry.ts";
+import { crossAlign, wrapLineAlign } from "../src/html-align.ts";
+import { alignedColumns, bottomBarInset, bounds, columnsOf, emptyLayer, extent, gapOf, gridCells, invisible, justified, outside, splitRows, spread, verticalGaps } from "../src/html-geometry.ts";
+import { charEms } from "../src/html-text-fit.ts";
 import type { SnapshotBox } from "../src/html-import.ts";
 
 const r = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
@@ -202,4 +204,10 @@ test("wrapLineAlign: 項目みなに margin-left を付けた真ん中寄せの�
   assert.equal(wrapLineAlign([item(65, 93), item(168, 98), item(276, 59)], parent), "CENTER");
   // margin の無い同じ位置の項目は真ん中に合わない（先頭）。
   assert.equal(wrapLineAlign([item(65, 93, "0px"), item(168, 98, "0px"), item(276, 59, "0px")], parent), "MIN");
+});
+
+test("charEms: 前の字に重ねる字（結合文字・絵文字のつなぎ・異体字セレクタ）は幅を取らない", () => {
+  assert.deepEqual(["\u3099", "\u0301", "\u200d", "\ufe0f"].map(charEms), [0, 0, 0, 0]);
+  assert.equal([..."か\u3099"].reduce((sum, ch) => sum + charEms(ch), 0), charEms("が"));
+  assert.ok(charEms("か") > 0 && charEms("a") > 0);
 });

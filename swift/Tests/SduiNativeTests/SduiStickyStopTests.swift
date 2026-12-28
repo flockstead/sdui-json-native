@@ -1,6 +1,6 @@
 import XCTest
-@testable import SduiNative
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 貼り付く子のある縦の `scroll` で `scrollTo` の止める位置を決める純粋な関数（``SduiStickyStop``）のテスト。
 final class SduiStickyStopTests: XCTestCase {

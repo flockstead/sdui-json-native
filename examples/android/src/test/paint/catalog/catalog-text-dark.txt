@@ -1,5 +1,5 @@
 body scroll @0,64 360x656 w=fill h=fill bg=#1C1814 fill=#1C1814 tl=#1C1814
-body.children.0 column @0,64 360x3355 pad=12,16,32,16 w=fill
+body.children.0 column @0,64 360x3613 pad=12,16,32,16 w=fill
 body.children.0.children.0 column @16,76 328x466 w=fill
 body.children.0.children.0.children.0 text @16,76 258x19 | font=13 weight=600 color=#A89C8F
 body.children.0.children.0.children.1 column @16,103 328x253 pad=16,16,16,16 w=fill bg=#26211C r=12 fill=#26211C tl=#1C1814
@@ -20,6 +20,19 @@ body.children.0.children.1.children.1.children.1 text @32,662 80x30 | font=20 we
 body.children.0.children.1.children.1.children.2 text @32,704 279x48 | font=16 color=#EDE6DC
 body.children.0.children.1.children.1.children.3 text @32,764 96x18 | font=12 color=#A89C8F
 body.children.0.children.1.children.2 text @16,806 328x66 pad=8,10,8,10 w=fill bg=#332C25 r=8 | font=12 family=monospace color=#A89C8F
+body.children.0.children.10 column @16,3411 328x233 w=fill
+body.children.0.children.10.children.0 text @16,3411 281x19 | font=13 weight=600 color=#A89C8F
+body.children.0.children.10.children.1 column @16,3438 328x107 pad=16,16,16,16 w=fill bg=#26211C r=12
+body.children.0.children.10.children.1.children.0 row @32,3454 163x31
+body.children.0.children.10.children.1.children.0.children.0 text @32,3454 35x27 pad=6,12,6,12 bg=#332C25 r=8 | font=13 color=#EDE6DC
+body.children.0.children.10.children.1.children.0.children.1 text @75,3454 62x31 pad=6,12,6,12 bg=#332C25 r=8 | font=13 color=#EDE6DC
+body.children.0.children.10.children.1.children.0.children.2 text @145,3454 49x27 pad=6,12,6,12 bg=#332C25 r=8 | font=13 color=#EDE6DC
+body.children.0.children.10.children.1.children.1 row @32,3497 163x32
+body.children.0.children.10.children.1.children.1.children.0 text @32,3497 35x32 pad=6,12,6,12 bg=#332C25 r=8 | font=13 color=#EDE6DC lh=20
+body.children.0.children.10.children.1.children.1.children.1 text @75,3497 62x32 pad=6,12,6,12 bg=#332C25 r=8 | font=13 color=#EDE6DC lh=20
+body.children.0.children.10.children.1.children.1.children.2 text @145,3497 49x32 pad=6,12,6,12 bg=#332C25 r=8 | font=13 color=#EDE6DC lh=20
+body.children.0.children.10.children.2 text @16,3553 328x30 pad=8,10,8,10 w=fill bg=#332C25 r=8 | font=12 family=monospace color=#A89C8F
+body.children.0.children.10.children.3 text @16,3591 306x54 | font=12 color=#A89C8F
 body.children.0.children.2 column @16,896 328x256 w=fill
 body.children.0.children.2.children.0 text @16,896 177x19 | font=13 weight=600 color=#A89C8F
 body.children.0.children.2.children.1 column @16,923 328x132 pad=16,16,16,16 w=fill bg=#26211C r=12
@@ -94,25 +107,33 @@ body.children.0.children.9.children.2 text @16,3255 328x52 pad=8,10,8,10 w=fill 
 body.children.0.children.9.children.3 text @16,3315 323x72 | font=12 color=#A89C8F
 text "\"fontFamily\": \"serif\" | \"monospace\" | \"r…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=3
 text "\"format\": \"markdown\", \"text\": \"**太字** と …" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=2
+text "\"lineHeight\": 20, \"lineHeightMode\": \"box…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=1
 text "\"maxLines\": 1, \"minimumScaleFactor\": 0.5" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=1
 text "\"maxLines\": 1, \"textOverflow\": \"clip\"" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=1
 text "\"maxLines\": 2, \"textAlign\": \"center\", \"l…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=2
 text "\"spans\": [{ \"text\": \"利用規約\", \"link\": \"ter…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=3
 text "\"textScaling\": \"fixed\"  /  \"textScaling\"…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=2
+text "1 段目は書かないとき（Android は和文の行が高いので、「フリー」だけ背が…" @0,0 0x0 size=12 color=#A89C8F align=Left lines=3
 text "1 行に収まらない長い文も、format の無い text と同じく maxLi…" @0,0 0x0 size=15 color=#EDE6DC align=Left lines=1
 text "1 行に縮めて収める（minimumScaleFactor）" @0,0 0x0 size=13 weight=600 color=#A89C8F align=Left lines=1
 text "1 行目は書かないとき（末尾が …）。clip は、最後に見える行に入りきらない…" @0,0 0x0 size=12 color=#A89C8F align=Left lines=2
 text "1.3 倍まで" @0,0 0x0 size=15 color=#EDE6DC align=Left lines=1
+text "24.5" @0,0 0x0 size=13 color=#EDE6DC align=Left lines=1
+text "24.5" @0,0 0x0 size=13 color=#EDE6DC align=Left lh=20 lines=1
 text "50%OFF 期間限定セール" @0,0 0x0 size=40 weight=700 color=#EDE6DC align=Left lines=1
 text "50%OFF 期間限定セール" @0,0 0x0 size=40 weight=700 color=#A89C8F align=Left lines=1
 text "9:41" @0,0 0x0 size=15 weight=700 color=#EDE6DC align=Left lines=1
 text "9:41" @0,0 0x0 size=15 weight=700 color=#EDE6DC align=Left lines=1
 text "9:41" @0,0 0x0 size=15 weight=700 color=#EDE6DC align=Left lines=1
+text "M" @0,0 0x0 size=13 color=#EDE6DC align=Left lines=1
+text "M" @0,0 0x0 size=13 color=#EDE6DC align=Left lh=20 lines=1
 text "{ \"type\": \"text\", \"props\": { \"text\": \"…\"…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=2
 text "{ \"type\": \"text\", \"props\": { \"text\": \"大見…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=3
 text "¥12,800 税込・送料無料でお届けします" @0,0 0x0 size=20 color=#EDE6DC align=Left lines=1
 text "… を付けずに切る（textOverflow）" @0,0 0x0 size=13 weight=600 color=#A89C8F align=Left lines=1
 text "ようこそ、*星*のひと さん 🎉" @0,0 0x0 size=15 color=#EDE6DC align=Left lines=1
+text "フリー" @0,0 0x0 size=13 color=#EDE6DC align=Left lines=1
+text "フリー" @0,0 0x0 size=13 color=#EDE6DC align=Left lh=20 lines=1
 text "リンクを押すと onLink が、押した部分の link の値（${link}）…" @0,0 0x0 size=12 color=#A89C8F align=Left lines=2
 text "下線" @0,0 0x0 size=16 color=#EDE6DC align=Left deco=TextDecoration.Underline lines=1
 text "中央揃え" @0,0 0x0 size=15 color=#EDE6DC align=Center lines=1
@@ -120,6 +141,7 @@ text "丸ゴシック（rounded）" @0,0 0x0 size=16 family=FontFamily.Default c
 text "二行に収まらない長い案内文は、二行目に入る所までを描いて、続きは描きません。読み…" @0,0 0x0 size=15 color=#EDE6DC align=Left lines=2
 text "入りきらない文字を、字の大きさを半分まで小さくして 1 行に収めます（1 つ目）…" @0,0 0x0 size=13 color=#A89C8F align=Left lines=4
 text "取り消し線" @0,0 0x0 size=16 color=#A89C8F align=Left deco=TextDecoration.LineThrough lines=1
+text "和文と欧文の高さをそろえる（lineHeightMode）" @0,0 0x0 size=13 weight=600 color=#A89C8F align=Left lines=1
 text "固定の高さに入りきらない文字" @0,0 0x0 size=13 weight=600 color=#A89C8F align=Left lines=1
 text "固定の高さより長い文字です。日本語・English・😀 を混ぜた 3 行ぶんの文…" @0,0 0x0 size=16 color=#EDE6DC align=Left lines=1
 text "固定の高さより長い文字です。日本語・English・😀 を混ぜた 3 行ぶんの文…" @0,0 0x0 size=16 color=#EDE6DC align=Left lines=1

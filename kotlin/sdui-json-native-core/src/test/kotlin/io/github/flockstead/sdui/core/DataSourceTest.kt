@@ -10,6 +10,7 @@ import io.github.flockstead.sdui.core.data.SduiDataSources
 import io.github.flockstead.sdui.core.document.SduiActionList
 import io.github.flockstead.sdui.core.document.SduiDataSource
 import io.github.flockstead.sdui.core.expression.SduiStrings
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -24,6 +25,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -34,8 +36,7 @@ class DataSourceStateTest {
         val files = Samples.files("data")
         assertTrue(files.isNotEmpty(), "data tables are missing")
         for (file in files) {
-            val cases = Samples.load(file)["cases"]?.arrayValue.orEmpty()
-            assertTrue(cases.isNotEmpty(), "${file.name}: no cases")
+            val cases = Samples.rows(file)
             for (c in cases) {
                 val name = "${file.name}: ${c["name"]?.stringValue}"
                 val declaration = c["source"]?.objectValue.orEmpty() + ("request" to JsonValue.Str("unused"))
@@ -56,6 +57,7 @@ class DataSourceStateTest {
                         "loadMore" -> state.loadMore()
                         "refresh" -> state.refresh()
                         else -> event["succeeded"]?.numberValue?.let { state.succeeded(it.toLong(), event["value"] ?: JsonValue.Null) }
+                            ?: event["write"]?.let { state.write(it) }
                             ?: event["received"]?.numberValue?.let { state.received(it.toLong(), event["value"] ?: JsonValue.Null) }
                             ?: event["finished"]?.numberValue?.let { state.finished(it.toLong()) }
                             ?: event["failed"]?.numberValue?.let {
@@ -176,18 +178,6 @@ class DataSourcesTest {
         return SduiDataSources(store, table, fetcher, this, report = report)
     }
 
-    /** 時間切れ付きで回す。取得・購読はこのブロックの中で動くので、時間切れで止まり、待ち続けずに赤くなる。 */
-    private fun runTest(body: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(10_000) { body() } }
-
-    /** 条件が成り立つまで待つ（時間切れなら失敗）。 */
-    private suspend fun waitUntil(condition: () -> Boolean) {
-        withTimeout(5_000) { while (!condition()) delay(1) }
-    }
-
-    private suspend fun waitFor(store: SduiStore, path: JsonPath, expected: JsonValue) {
-        withTimeout(5_000) { store.values(path).first { it.strictlyEquals(expected) } }
-    }
-
     @Test
     fun startLoadsAndReloadOnFetchesAgain() = runTest {
         val store = SduiStore(state = JsonValue.parse("""{"id": 1}"""))
@@ -242,17 +232,59 @@ class DataSourcesTest {
         data.stop()
     }
 
-    /** 取得中に止めたら取り消して idle に戻り、待っている reload は失敗で返る。 */
+    /** 取得中に止めたら取り消して idle に戻る。 */
     @Test
     fun stopCancelsTheFetch() = runTest {
         val store = SduiStore()
-        val data = sources("""{"s": {"request": "r"}}""", store, { awaitCancellation() })
+        val cancelled = CompletableDeferred<Unit>()
+        val data = sources("""{"s": {"request": "r"}}""", store, { try { awaitCancellation() } finally { cancelled.complete(Unit) } })
         data.start()
+        yield()
+        data.stop()
+        withTimeout(5_000) { cancelled.await() }
+        assertEquals(JsonValue.Str("idle"), store.value(JsonPath.of("data", "s", "status")))
+    }
+
+    /** `reload` が待っている取得は、画面が消えても続け、待つ列は届いた結果で続く。もう使わない（`close`）なら取り消して失敗で返す。 */
+    @Test
+    fun stopKeepsTheFetchAReloadWaitsForAndCloseCancelsIt() = runTest {
+        for (closes in listOf(false, true)) {
+            val store = SduiStore()
+            val reply = CompletableDeferred<JsonValue>()
+            val data = sources("""{"s": {"request": "r", "load": "manual"}}""", store, { reply.await() })
+            data.start()
+            val pending = async { data.reload("s") }
+            waitUntil { data.waitingCount == 1 }
+            data.stop()
+            assertEquals(JsonValue.Str("loading"), store.value(JsonPath.of("data", "s", "status")))
+            assertEquals(1, data.waitingCount)
+            if (closes) data.close() else reply.complete(JsonValue.Str("❤️"))
+            val expected = if (closes) SduiActionResult.Failed(SduiError("stopped")) else SduiActionResult.Handled(JsonValue.Str("❤️"))
+            assertEquals(expected, withTimeout(5_000) { pending.await() })
+            assertEquals(0, data.waitingCount)
+            // close の後に届いた返事は書かない。
+            reply.complete(JsonValue.Str("❤️"))
+            repeat(20) { yield() }
+            assertEquals(if (closes) JsonValue.Null else JsonValue.Str("❤️"), store.value(JsonPath.of("data", "s", "value")))
+        }
+    }
+
+    /** 捨てる（`discard`）と Store の結果も消える。`reload` が結果を待っている間は捨てない。 */
+    @Test
+    fun discardRemovesTheResultUnlessAReloadIsWaiting() = runTest {
+        val store = SduiStore()
+        val reply = CompletableDeferred<JsonValue>()
+        val table = SduiDataSource.parseTable(JsonValue.parse("""{"s": {"request": "r", "load": "manual"}}"""), "data", mutableListOf())
+        val data = SduiDataSources(store, table, SduiDataFetcher { reply.await() }, this, owner = "が❤️")
+        val node = JsonPath.of(SduiStore.NODE_DATA_SCOPE, "が❤️")
         val pending = async { data.reload("s") }
         waitUntil { data.waitingCount == 1 }
-        data.stop()
-        assertEquals(SduiActionResult.Failed(SduiError("stopped")), withTimeout(5_000) { pending.await() })
-        assertEquals(JsonValue.Str("idle"), store.value(JsonPath.of("data", "s", "status")))
+        assertFalse(data.discard())
+        reply.complete(JsonValue.Str("❤️"))
+        assertEquals(SduiActionResult.Handled(JsonValue.Str("❤️")), withTimeout(5_000) { pending.await() })
+        assertEquals(JsonValue.Str("❤️"), store.value(node.appending("s").appending("value")))
+        assertTrue(data.discard())
+        assertEquals(JsonValue.Null, store.value(node))
     }
 
     /** `currentFetcher` は取得のたびに引く。無いときは `no fetcher` の失敗と報告、後から渡せば次の取得から読める（仕様 11 節）。 */
@@ -382,6 +414,6 @@ class DataSourcesTest {
         assertEquals(0, data.waitingCount)
         assertEquals(JsonValue.Null, store.value(JsonPath.of("state", "seen")))
         assertEquals(JsonValue.Str("loading"), store.value(JsonPath.of("data", "s", "status")))
-        data.stop()
+        data.close()
     }
 }

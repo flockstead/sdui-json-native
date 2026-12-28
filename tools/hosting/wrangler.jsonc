@@ -2,13 +2,13 @@
 // database_id は仮の値。scripts/deploy.mjs が実際の値を入れた設定を作って置く。このまま deploy しない。
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "jsonui-editor",
+  "name": "sdui-editor",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "jsonui-hosting",
+      "database_name": "sdui-hosting",
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }

@@ -118,11 +118,13 @@ public final class io/github/flockstead/sdui/compose/SduiSafeArea {
 	public synthetic fun <init> (FFLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (FFZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (FFZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (FFZZLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBottom-D9Ej5fM ()F
 	public final fun getExtendsRootBackground ()Z
 	public final fun getTop-D9Ej5fM ()F
 	public fun hashCode ()I
+	public final fun isBottomPadded ()Z
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -135,6 +137,7 @@ public final class io/github/flockstead/sdui/compose/SduiScreenCover {
 	public fun <init> (Lio/github/flockstead/sdui/compose/SduiScreenCover;Lkotlin/jvm/functions/Function0;)V
 	public synthetic fun <init> (Lio/github/flockstead/sdui/compose/SduiScreenCover;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun close ()V
+	public final fun follow (Landroidx/lifecycle/Lifecycle;)V
 	public final fun leave ()V
 }
 

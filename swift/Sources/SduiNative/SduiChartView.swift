@@ -1,12 +1,12 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `chart`（数の並びのグラフ。仕様 13 節）。軸の範囲・目盛り・積み上げ・円の割合・棒の位置はコアの
 /// `SduiComponent.Chart`・`SduiChartLayout` が決め、ここは 1 枚の `Canvas` に描くだけ（Compose と同じ並べ方）。
 ///
-/// - 幅は親いっぱい、高さは書かなければ 200。凡例（`showLegend`）は下に、色の丸と名前を折り返して並べる。
-/// - 棒・線・面: 書き始め側に目盛りの文字、下に項目の名前（入らなければ間引く）、目盛りの横の線（`showGrid`）と 0 の線。
+/// - 幅は親いっぱい、高さは書かなければ 200。凡例（`showsLegend`）は下に、色の丸と名前を折り返して並べる。
+/// - 棒・線・面: 書き始め側に目盛りの文字、下に項目の名前（入らなければ間引く）、目盛りの横の線（`showsGrid`）と 0 の線。
 ///   書き終わり側の向き（RTL）では左右を入れ替える。描く所の外へ出た値（`min`・`max` の外）は切る。
 /// - 複合: 系列ごとの描き方（`series[].variant`）で、面の塗り → 棒 → 線の順に重ねる。`gradient` は棒・面を縦のグラデーションで、
 ///   `curve: smooth` は線をコアの制御点（`SduiChartLayout.smooth`）の 3 次曲線で描く。
@@ -73,14 +73,15 @@ struct SduiChartView: View {
         }
         // 押す・横になぞると選ぶ（`tooltip` でなければ、どちらも付けない＝押す操作は今までどおり外へ通す）。
         .gesture(SpatialTapGesture().onEnded { select(at: $0.location, toggle: true) }, including: chart.tooltip ? .all : .subviews)
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 10).onChanged { value in
-                // 縦のスクロールを邪魔しないように、横に動いたときだけ追う。
-                guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                select(at: value.location, toggle: false)
-            },
-            including: chart.tooltip ? .all : .subviews
-        )
+        // 親のスクロール・めくりは止めない（仕様 13 節のグラフ）。
+        .sduiHorizontalPan(isEnabled: chart.tooltip, alongside: true, SduiHorizontalPanHandlers(
+            changed: trace, ended: { _, _, _ in }, cancelled: {}
+        )) {
+            $0.simultaneousGesture(
+                DragGesture(minimumDistance: 10).onChanged { trace(from: $0.startLocation, to: $0.location) },
+                including: chart.tooltip ? .all : .subviews
+            )
+        }
         .frame(maxWidth: .infinity)
         .frame(height: sizedHeight ? nil : defaultHeight)
         .accessibilityElement(children: .ignore)
@@ -90,6 +91,12 @@ struct SduiChartView: View {
     }
 
     private var rtl: Bool { layoutDirection == .rightToLeft }
+
+    /// 始めた所からの動きが縦より横に大きい間だけ、指の下の項目を追う。
+    private func trace(from start: CGPoint, to location: CGPoint) {
+        guard abs(location.x - start.x) > abs(location.y - start.y) else { return }
+        select(at: location, toggle: false)
+    }
 
     /// 位置 [location] の項目を選ぶ。[toggle] なら、選んでいる項目をもう一度押したとき・項目の外を押したときに消す。
     private func select(at location: CGPoint, toggle: Bool) {
@@ -130,7 +137,7 @@ struct SduiChartView: View {
     /// 凡例を下に描き、使った高さを返す（凡例を出さないなら 0）。
     private func drawLegend(_ context: inout GraphicsContext, size: CGSize) -> CGFloat {
         let items = chart.legend
-        guard chart.showLegend, !items.isEmpty else { return 0 }
+        guard chart.showsLegend, !items.isEmpty else { return 0 }
         let swatch: CGFloat = 8, gap: CGFloat = 4, spacing: CGFloat = 12, lineGap: CGFloat = 4, top: CGFloat = 8
         // 1 行ずつ、入るだけ並べて折り返す。
         var lines: [[(text: GraphicsContext.ResolvedText, size: CGSize, color: Color)]] = [[]]
@@ -167,7 +174,64 @@ struct SduiChartView: View {
         return total
     }
 
+    /// 棒・線・面の描く所 ``rect`` と、その中の項目・値の位置（出たときの動きの進みを含む）。
+    private struct Plot {
+        let rect: CGRect
+        let axis: SduiChartAxis
+        let count: Int
+        let rtl: Bool
+        let progress: CGFloat
+
+        /// 棒の根元の値。軸の 0（範囲の外なら近い端）。
+        private var origin: Double { min(max(0, axis.lower), axis.upper) }
+
+        /// 0 の線の高さ。
+        var zero: CGFloat { y(origin) }
+
+        /// 書き始め側からの位置 [start]（幅 [width]。どちらも ``rect`` の幅に対する割合）の左端。
+        func left(_ start: Double, width: CGFloat = 0) -> CGFloat {
+            let x = CGFloat(start) * rect.width
+            return rtl ? rect.maxX - x - width : rect.minX + x
+        }
+
+        /// 項目 [i] の真ん中。
+        func x(_ i: Int) -> CGFloat { left(SduiChartLayout.center(item: i, itemCount: count)) }
+
+        func y(_ value: Double) -> CGFloat { rect.maxY - CGFloat(axis.fraction(value)) * rect.height }
+
+        /// 棒の端の値。出たときの動きの間は根元から伸ばす。積み上げの段も下端ごと縮めるので、段の間が開かない。
+        func grown(_ value: Double) -> Double { origin + (value - origin) * Double(progress) }
+    }
+
     private func drawCartesian(_ context: inout GraphicsContext, in area: CGRect, selected: Int?, progress: CGFloat) {
+        guard let plot = drawAxes(&context, in: area, progress: progress) else { return }
+        let segments = chart.segments
+        let variants = segments.indices.map { chart.seriesVariant($0) }
+        var clipped = context
+        clipped.clip(to: Path(plot.rect))
+        // 線・面は、出たときの動きの間、書き始め側から幅 × 進みだけを見せる。
+        var drawn = clipped
+        if progress < 1 {
+            let width = plot.rect.width * max(progress, 0)
+            drawn.clip(to: Path(CGRect(x: plot.left(0, width: width), y: plot.rect.minY, width: width, height: plot.rect.height)))
+        }
+        // 面を先に全部塗り、棒、線（面の線を含む）の順に重ねる（複合のグラフでも線が棒に隠れない）。
+        for (j, row) in segments.enumerated() where variants[j] == .area { drawArea(&drawn, plot, row, color: chart.seriesColor(j).swiftUI) }
+        for (j, row) in segments.enumerated() where variants[j] == .bar { drawBars(&clipped, plot, series: j, row, selected: selected) }
+        for (j, row) in segments.enumerated() where variants[j] != .bar { drawLine(&drawn, plot, row, color: chart.seriesColor(j).swiftUI) }
+        guard let selected else { return }
+        // 選んだ項目の縦の線と、線・面の点の大きな丸。
+        let guideX = plot.x(selected)
+        context.fill(Path(CGRect(x: guideX - 0.5, y: plot.rect.minY, width: 1, height: plot.rect.height)), with: .color(Color.secondary.opacity(0.6)))
+        for (j, row) in segments.enumerated() where variants[j] != .bar {
+            guard selected < row.count, let segment = row[selected], segment.value.isFinite else { continue }
+            clipped.fill(Self.dot(at: CGPoint(x: guideX, y: plot.y(segment.value)), radius: 5), with: .color(chart.seriesColor(j).swiftUI))
+        }
+        drawTooltip(&context, item: selected, anchor: guideX, top: plot.rect.minY + 4, bounds: area)
+    }
+
+    /// 目盛りの線と文字・0 の線・項目の名前を描き、残りの描く所を返す（描く広さが無ければ nil）。
+    private func drawAxes(_ context: inout GraphicsContext, in area: CGRect, progress: CGFloat) -> Plot? {
         let axis = chart.axis
         let tickTexts = axis.ticks.map { context.resolve(label(chart.tickLabel($0, axis: axis), size: 11)) }
         let tickSizes = tickTexts.map { $0.measure(in: CGSize(width: CGFloat.infinity, height: .infinity)) }
@@ -177,126 +241,102 @@ struct SduiChartView: View {
         let nameSizes = names.map { $0.measure(in: CGSize(width: CGFloat.infinity, height: .infinity)) }
         let nameHeight = chart.labels.contains(where: { !$0.isEmpty }) ? max(nameSizes.map(\.height).max() ?? 0, labelHeight) : 0
         let gutter = yLabelWidth + 6
-        let plot = CGRect(
+        let rect = CGRect(
             x: area.minX + (rtl ? 0 : gutter), y: area.minY + labelHeight / 2,
             width: max(area.width - gutter, 0), height: max(area.height - labelHeight / 2 - (nameHeight > 0 ? nameHeight + 4 : labelHeight / 2), 0)
         )
-        hitArea.plot = plot
-        guard plot.width > 0, plot.height > 0 else { return }
-        func y(_ value: Double) -> CGFloat { plot.maxY - CGFloat(axis.fraction(value)) * plot.height }
+        hitArea.plot = rect
+        guard rect.width > 0, rect.height > 0 else { return nil }
+        let count = chart.labels.count
+        let plot = Plot(rect: rect, axis: axis, count: count, rtl: rtl, progress: progress)
         let gridColor = Color.secondary.opacity(0.3)
         // 目盛りの線と文字。目盛りの間が文字の高さより狭い（大きな文字など）ときは、文字だけ間引く（0 は残す）。
-        let tickGap = axis.ticks.count > 1 ? abs(y(axis.ticks[1]) - y(axis.ticks[0])) : plot.height
+        let tickGap = axis.ticks.count > 1 ? abs(plot.y(axis.ticks[1]) - plot.y(axis.ticks[0])) : rect.height
         let tickStride = SduiChartLayout.labelStride(itemCount: axis.ticks.count, band: Double(tickGap), labelWidth: Double(labelHeight))
         for (i, tick) in axis.ticks.enumerated() {
-            let ty = y(tick)
-            if chart.showGrid {
-                context.fill(Path(CGRect(x: plot.minX, y: ty - 0.5, width: plot.width, height: 1)), with: .color(gridColor))
+            let y = plot.y(tick)
+            if chart.showsGrid {
+                context.fill(Path(CGRect(x: rect.minX, y: y - 0.5, width: rect.width, height: 1)), with: .color(gridColor))
             }
             guard SduiChartLayout.tickLabelShown(index: i, ticks: axis.ticks, stride: tickStride) else { continue }
             let size = tickSizes[i]
-            let x = rtl ? plot.maxX + 6 : plot.minX - 6 - size.width
-            context.draw(tickTexts[i], in: CGRect(x: x, y: ty - size.height / 2, width: size.width, height: size.height))
+            let x = rtl ? rect.maxX + 6 : rect.minX - 6 - size.width
+            context.draw(tickTexts[i], in: CGRect(x: x, y: y - size.height / 2, width: size.width, height: size.height))
         }
-        // 0 の線（範囲の外なら下端）。
-        let zero = y(min(max(0, axis.lower), axis.upper))
-        context.fill(Path(CGRect(x: plot.minX, y: zero - 0.5, width: plot.width, height: 1)), with: .color(Color.secondary.opacity(0.6)))
+        // 0 の線（範囲の外なら近い端）。
+        context.fill(Path(CGRect(x: rect.minX, y: plot.zero - 0.5, width: rect.width, height: 1)), with: .color(Color.secondary.opacity(0.6)))
         // 項目の名前（入らなければ間引く）。
-        let count = chart.labels.count
         if nameHeight > 0, count > 0 {
-            let band = plot.width / CGFloat(count)
+            let band = rect.width / CGFloat(count)
             let stride = SduiChartLayout.labelStride(itemCount: count, band: Double(band), labelWidth: Double(nameSizes.map(\.width).max() ?? 0))
             for i in Swift.stride(from: 0, to: count, by: stride) {
                 let size = nameSizes[i]
-                let center = mirrored(plot.minX + CGFloat(SduiChartLayout.center(item: i, itemCount: count)) * plot.width, in: plot)
-                context.draw(names[i], in: CGRect(x: center - size.width / 2, y: plot.maxY + 4, width: size.width, height: size.height))
+                context.draw(names[i], in: CGRect(x: plot.x(i) - size.width / 2, y: rect.maxY + 4, width: size.width, height: size.height))
             }
         }
-        var clipped = context
-        clipped.clip(to: Path(plot))
-        // 線・面は、出たときの動きの間、書き始め側から幅 × 進みだけを見せる。
-        var drawn = clipped
-        if progress < 1 {
-            let width = plot.width * max(progress, 0)
-            drawn.clip(to: Path(CGRect(x: mirrored(plot.minX, width: width, in: plot), y: plot.minY, width: width, height: plot.height)))
-        }
-        // 棒は、出たときの動きの間、軸の 0（範囲の外なら近い端）から伸ばす。積み上げの段も下端ごと縮めるので、段の間が開かない。
-        let origin = min(max(0, axis.lower), axis.upper)
-        func grown(_ v: Double) -> Double { origin + (v - origin) * Double(progress) }
-        let segments = chart.segments
-        func x(_ i: Int) -> CGFloat {
-            mirrored(plot.minX + CGFloat(SduiChartLayout.center(item: i, itemCount: count)) * plot.width, in: plot)
-        }
-        let kinds = segments.indices.map { chart.seriesVariant($0) }
-        // 面を先に全部塗り、棒、線（面の線を含む）の順に重ねる（複合のグラフでも線が棒に隠れない）。
-        for (j, row) in segments.enumerated() where kinds[j] == .area {
-            let color = chart.seriesColor(j).swiftUI
-            for run in Self.runs(row) {
-                // 上の線を書き始め側から引き、下端の線を戻ってつなぐ（積み上げなら下端も同じ曲線にする）。
-                var path = Path()
-                addLine(&path, run.map { CGPoint(x: x($0), y: y(row[$0]?.value ?? 0)) }, values: run.map { row[$0]?.value ?? 0 }, y: y, move: true)
-                let back = Array(run.reversed())
-                addLine(&path, back.map { CGPoint(x: x($0), y: y(row[$0]?.base ?? 0)) }, values: back.map { row[$0]?.base ?? 0 }, y: y, move: false)
-                path.closeSubpath()
-                if chart.gradient {
-                    // 描く所の上端で色の 45%、下端で 0%。
-                    let shading = GraphicsContext.Shading.linearGradient(
-                        Gradient(colors: [color.opacity(0.45), color.opacity(0)]),
-                        startPoint: CGPoint(x: plot.minX, y: plot.minY), endPoint: CGPoint(x: plot.minX, y: plot.maxY)
-                    )
-                    drawn.fill(path, with: shading)
-                } else {
-                    drawn.fill(path, with: .color(color.opacity(0.3)))
-                }
+        return plot
+    }
+
+    /// 1 つの系列の面を塗る（上の線は ``drawLine`` が後で引く）。
+    private func drawArea(_ context: inout GraphicsContext, _ plot: Plot, _ row: [SduiChartSegment?], color: Color) {
+        for run in Self.runs(row) {
+            // 上の線を書き始め側から引き、下端の線を戻ってつなぐ（積み上げなら下端も同じ曲線にする）。
+            var path = Path()
+            addLine(&path, plot, run, move: true) { row[$0]?.value ?? 0 }
+            addLine(&path, plot, run.reversed(), move: false) { row[$0]?.base ?? 0 }
+            path.closeSubpath()
+            if chart.gradient {
+                // 描く所の上端で色の 45%、下端で 0%。
+                let shading = GraphicsContext.Shading.linearGradient(
+                    Gradient(colors: [color.opacity(0.45), color.opacity(0)]),
+                    startPoint: CGPoint(x: plot.rect.minX, y: plot.rect.minY), endPoint: CGPoint(x: plot.rect.minX, y: plot.rect.maxY)
+                )
+                context.fill(path, with: shading)
+            } else {
+                context.fill(path, with: .color(color.opacity(0.3)))
             }
         }
-        for (j, row) in segments.enumerated() where kinds[j] == .bar {
-            for (i, segment) in row.enumerated() {
-                // 選んだ項目があれば、ほかの項目の棒を薄くする。
-                let color = chart.seriesColor(j).swiftUI.opacity(selected == nil || selected == i ? 1 : 0.35)
-                guard let segment, segment.base.isFinite, segment.value.isFinite, let bar = chart.bar(item: i, series: j) else { continue }
-                let width = CGFloat(bar.width) * plot.width
-                let left = mirrored(plot.minX + CGFloat(bar.start) * plot.width, width: width, in: plot)
-                let start = grown(segment.base), end = grown(segment.value)
-                let top = y(max(start, end)), bottom = y(min(start, end))
-                let rect = CGRect(x: left, y: top, width: width, height: bottom - top)
-                if chart.gradient {
-                    // 値の端で色そのまま、下端（積んだ下の端）で 40%。
-                    let valueEnd = y(end), baseEnd = y(start)
-                    let shading = GraphicsContext.Shading.linearGradient(
-                        Gradient(colors: [color, color.opacity(0.4)]),
-                        startPoint: CGPoint(x: left, y: valueEnd), endPoint: CGPoint(x: left, y: baseEnd)
-                    )
-                    clipped.fill(Path(rect), with: shading)
-                } else {
-                    clipped.fill(Path(rect), with: .color(color))
-                }
+    }
+
+    /// [series] 番目の系列の棒を描く。
+    private func drawBars(_ context: inout GraphicsContext, _ plot: Plot, series: Int, _ row: [SduiChartSegment?], selected: Int?) {
+        for (i, segment) in row.enumerated() {
+            guard let segment, segment.base.isFinite, segment.value.isFinite, let bar = chart.bar(item: i, series: series) else { continue }
+            // 選んだ項目があれば、ほかの項目の棒を薄くする。
+            let color = chart.seriesColor(series).swiftUI.opacity(selected == nil || selected == i ? 1 : 0.35)
+            let width = CGFloat(bar.width) * plot.rect.width
+            let left = plot.left(bar.start, width: width)
+            let start = plot.grown(segment.base), end = plot.grown(segment.value)
+            let top = plot.y(max(start, end)), bottom = plot.y(min(start, end))
+            let rect = CGRect(x: left, y: top, width: width, height: bottom - top)
+            if chart.gradient {
+                // 値の端で色そのまま、下端（積んだ下の端）で 40%。
+                let shading = GraphicsContext.Shading.linearGradient(
+                    Gradient(colors: [color, color.opacity(0.4)]),
+                    startPoint: CGPoint(x: left, y: plot.y(end)), endPoint: CGPoint(x: left, y: plot.y(start))
+                )
+                context.fill(Path(rect), with: shading)
+            } else {
+                context.fill(Path(rect), with: .color(color))
             }
         }
-        for (j, row) in segments.enumerated() where kinds[j] != .bar {
-            let color = chart.seriesColor(j).swiftUI
-            for run in Self.runs(row) {
-                let points = run.map { CGPoint(x: x($0), y: y(row[$0]?.value ?? 0)) }
-                var path = Path()
-                addLine(&path, points, values: run.map { row[$0]?.value ?? 0 }, y: y, move: true)
-                drawn.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                if count <= SduiChartView.maxDots || run.count == 1 {
-                    for p in points {
-                        drawn.fill(Path(ellipseIn: CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6)), with: .color(color))
-                    }
-                }
+    }
+
+    /// 1 つの系列の線と点を描く。
+    private func drawLine(_ context: inout GraphicsContext, _ plot: Plot, _ row: [SduiChartSegment?], color: Color) {
+        for run in Self.runs(row) {
+            var path = Path()
+            addLine(&path, plot, run, move: true) { row[$0]?.value ?? 0 }
+            context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            guard plot.count <= Self.maxDots || run.count == 1 else { continue }
+            for i in run {
+                context.fill(Self.dot(at: CGPoint(x: plot.x(i), y: plot.y(row[i]?.value ?? 0)), radius: 3), with: .color(color))
             }
         }
-        guard let selected else { return }
-        // 選んだ項目の縦の線と、線・面の点の大きな丸。
-        let guideX = x(selected)
-        context.fill(Path(CGRect(x: guideX - 0.5, y: plot.minY, width: 1, height: plot.height)), with: .color(Color.secondary.opacity(0.6)))
-        for (j, row) in segments.enumerated() where kinds[j] != .bar {
-            guard selected < row.count, let segment = row[selected], segment.value.isFinite else { continue }
-            let p = CGPoint(x: guideX, y: y(segment.value))
-            clipped.fill(Path(ellipseIn: CGRect(x: p.x - 5, y: p.y - 5, width: 10, height: 10)), with: .color(chart.seriesColor(j).swiftUI))
-        }
-        drawTooltip(&context, item: selected, anchor: guideX, top: plot.minY + 4, bounds: area)
+    }
+
+    private static func dot(at center: CGPoint, radius: CGFloat) -> Path {
+        Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
     }
 
     /// 吹き出しを描く。横は [anchor] に真ん中を合わせて [bounds] に収め（コアの `tooltipStart`）、上端は [top]。
@@ -346,9 +386,11 @@ struct SduiChartView: View {
         }
     }
 
-    /// 点 [points]（値 [values]）を通る線を [path] に足す。`curve: smooth` なら、コアの ``SduiChartLayout/smooth(_:)`` の制御点で
+    /// 項目の並び [run] の値 [value] を通る線を [path] に足す。`curve: smooth` なら、コアの ``SduiChartLayout/smooth(_:)`` の制御点で
     /// 3 次曲線にする（横は点の間の 1/3 と 2/3）。[move] なら始めの点へ移ってから、そうでなければ今の点から始めの点へ直線でつないでから引く。
-    private func addLine(_ path: inout Path, _ points: [CGPoint], values: [Double], y: (Double) -> CGFloat, move: Bool) {
+    private func addLine(_ path: inout Path, _ plot: Plot, _ run: [Int], move: Bool, value: (Int) -> Double) {
+        let values = run.map(value)
+        let points = zip(run, values).map { CGPoint(x: plot.x($0), y: plot.y($1)) }
         guard let first = points.first else { return }
         if move { path.move(to: first) } else { path.addLine(to: first) }
         guard chart.curve == .smooth, points.count > 2 else {
@@ -359,8 +401,8 @@ struct SduiChartView: View {
             let a = points[i], b = points[i + 1]
             path.addCurve(
                 to: b,
-                control1: CGPoint(x: a.x + (b.x - a.x) / 3, y: y(cubic.control1)),
-                control2: CGPoint(x: a.x + (b.x - a.x) * 2 / 3, y: y(cubic.control2))
+                control1: CGPoint(x: a.x + (b.x - a.x) / 3, y: plot.y(cubic.control1)),
+                control2: CGPoint(x: a.x + (b.x - a.x) * 2 / 3, y: plot.y(cubic.control2))
             )
         }
     }

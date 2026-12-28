@@ -4,8 +4,9 @@
 
     python3 schema/tools/gen_screen.py schema/samples/screen/load.json
 """
-import json
 import sys
+
+from table_rows import write_table
 
 A = {"version": 1, "body": {"type": "text", "props": {"text": "取得した画面🍎"}}}
 B = {"version": 1, "body": {"type": "text", "props": {"text": "新しい画面"}}}
@@ -207,6 +208,4 @@ doc = {
                    "{cacheLoaded: {document, age} か null}・{succeeded: N, document}・{failed: N, message, data}。取得の番号は 1 から",
     "cases": cases,
 }
-with open(sys.argv[1], "w", encoding="utf-8") as f:
-    f.write(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
-print(f"{len(cases)} screen load cases written")
+write_table(sys.argv[1], doc)

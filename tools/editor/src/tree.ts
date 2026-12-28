@@ -7,11 +7,13 @@
 //   `children` のような配列の置き場所は index 付き、`template` のようなノード 1 つの置き場所は index 無し。
 // - 置けない場所（子を持てないノード・埋まっているノード 1 つの置き場所・自分の中）への挿入・移動は null を返す（何も変えない）。
 
+import { CODE_GROUND } from "./code-ground.ts";
 import { NODE_SLOTS, isAppComponent, isBuiltin } from "./catalog.ts";
-import { copyObject, isObject, put, type Json, type JsonObject } from "./json.ts";
+import { copyObject, isObject, type Json, type JsonObject, propsOf, put } from "./json.ts";
 import { withOwnBinds } from "./input-bind.ts";
-import { SAMPLE_IMAGE } from "./sample-media.ts";
+import { SAMPLE_IMAGE, SAMPLE_VIDEO } from "./sample-media.ts";
 import { shownWords } from "./shown-words.ts";
+import { joinedSpans } from "./span-texts.ts";
 import { templateNode } from "./templates.ts";
 
 export interface Step {
@@ -35,12 +37,15 @@ export function nodeSlotsOf(type: string): readonly string[] {
   return isBuiltin(type) ? (NODE_SLOTS[type] ?? []) : [];
 }
 
-/** `template` を項目の数だけ繰り返す `row`・`column` か（`children` は描かない。仕様 13 節「並びの繰り返し」）。 */
+/** `template` を `items` の数だけ繰り返せる、子を並べる部品（書かなくてもよい。仕様 13 節「並びの繰り返し」）。 */
+export const REPEATING: ReadonlySet<string> = new Set(["row", "column", "stack"]);
+
+/** `template` を項目の数だけ繰り返す `row`・`column`・`stack` か（`children` は描かない。仕様 13 節「並びの繰り返し」）。 */
 export function repeatsTemplate(node: JsonObject): boolean {
-  return (node.type === "row" || node.type === "column") && isNode(node.template);
+  return typeof node.type === "string" && REPEATING.has(node.type) && isNode(node.template);
 }
 
-/** [node] が使っている置き場所も含めた、ノード 1 つの置き場所（`row`・`column` の `template` は書いてあるときだけ）。 */
+/** [node] が使っている置き場所も含めた、ノード 1 つの置き場所（`row`・`column`・`stack` の `template` は書いてあるときだけ）。 */
 export function slotsIn(node: JsonObject & { type: string }): readonly string[] {
   return repeatsTemplate(node) ? ["template"] : nodeSlotsOf(node.type);
 }
@@ -85,12 +90,15 @@ const PHOTO: JsonObject = { type: "image", props: { url: "${item.image}", width:
  * 見える文字は直してもらう前提の、そのまま出しても通じるもの。
  */
 const STARTERS: Readonly<Record<string, JsonObject>> = {
-  image: { width: "fill", aspectRatio: 1.7778 },
+  image: { width: "fill", aspectRatio: 1.7778, contentMode: "fill" },
   textField: { placeholder: "入力してください", width: "fill", padding: 12, cornerRadius: 8, border: { width: 1, color: "#8E8E93" } },
   toggle: { label: "スイッチの名前" },
   picker: { placeholder: "選んでください", options: [{ value: "option1", label: "選択肢 1" }, { value: "option2", label: "選択肢 2" }] },
   datePicker: { placeholder: "日付を選んでください", locale: "ja" },
   calendar: { locale: "ja" },
+  // 地と余白が無いと、スマホがダークのとき黒い模様が背景に溶けて読み取れない。
+  qrCode: CODE_GROUND,
+  barcode: CODE_GROUND,
 };
 
 /**
@@ -135,7 +143,7 @@ export function newNode(type: string): JsonObject {
     case "image":
       return { type, props: { url: "https://example.com/image.png" } };
     case "video":
-      return { type, props: { url: "https://example.com/video.mp4", width: "fill", aspectRatio: 1.7778 } };
+      return { type, props: { url: SAMPLE_VIDEO, width: "fill", aspectRatio: 1.7778 } };
     case "map":
       return { type, props: { latitude: 35.6812, longitude: 139.7671, zoom: 14, pins: [{ latitude: 35.6812, longitude: 139.7671, title: "ピン" }], width: "fill", height: 200 } };
     case "icon":
@@ -236,6 +244,18 @@ export function isInside(a: Path, b: Path): boolean {
   return a.length >= b.length && b.every((step, i) => step.slot === a[i]?.slot && step.index === a[i]?.index);
 }
 
+/** [selected] が [path] の中にあれば、[path] のすぐ下でそこへ向かう 1 段。 */
+export function stepInto(selected: Path | null, path: Path): Step | undefined {
+  return selected !== null && isInside(selected, path) ? selected[path.length] : undefined;
+}
+
+/** 無いと画面を保存できない置き場所の部品か（一覧の 1 件の形と、読み込んだ後の中身）。`row`・`column`・`stack` の 1 件の形は無くてもよい。 */
+export function neededSlot(root: Json, path: Path): "template" | "content" | null {
+  const slot = path[path.length - 1]?.slot;
+  if (slot === "content") return slot;
+  return slot === "template" && !REPEATING.has(nodeAt(root, path.slice(0, -1))?.type ?? "") ? slot : null;
+}
+
 /** レイヤーの木の 1 行。 */
 export interface TreeRow {
   path: Path;
@@ -251,7 +271,9 @@ export interface TreeRow {
 export const MAX_TREE_DEPTH = 256;
 
 function labelOf(node: JsonObject): string {
-  const props = isObject(node.props) ? node.props : {};
+  const props = propsOf(node);
+  const joined = joinedSpans(node);
+  if (joined !== null && joined.trim() !== "") return joined;
   for (const key of ["text", "title", "label", "placeholder"]) {
     // グラフの label は、項目の名前を引くキー（見える文字ではない）。
     if (key === "label" && node.type === "chart") continue;
@@ -268,12 +290,14 @@ export function treeRows(root: Json): TreeRow[] {
   const visit = (node: Json, path: Path, depth: number, slot: string | null): void => {
     if (!isNode(node) || depth > MAX_TREE_DEPTH) return;
     rows.push({ path, depth, type: node.type, slot, label: labelOf(node) });
-    for (const name of slotsIn(node)) {
-      if (Object.hasOwn(node, name)) visit(node[name] as Json, [...path, { slot: name }], depth + 1, name);
-    }
+    // 上に付くもの・並べるもの・下に付くものの順に、画面と同じ並びで出す。
+    const slots = slotsIn(node).filter((name) => Object.hasOwn(node, name));
+    const isBelow = (name: string): boolean => name === "footer" || name === "empty";
+    for (const name of slots.filter((name) => !isBelow(name))) visit(node[name] as Json, [...path, { slot: name }], depth + 1, name);
     if (Array.isArray(node.children)) {
       node.children.forEach((child, index) => visit(child, [...path, { slot: "children", index }], depth + 1, null));
     }
+    for (const name of slots.filter(isBelow)) visit(node[name] as Json, [...path, { slot: name }], depth + 1, name);
   };
   visit(root, [], 0, null);
   return rows;

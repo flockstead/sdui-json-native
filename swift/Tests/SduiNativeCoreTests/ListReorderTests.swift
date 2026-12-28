@@ -1,11 +1,10 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 共有の表 `schema/samples/lists/reorder.json`（行を指で並べ替える操作の判定）。Kotlin の `ListReorderTest` と同じ。
 final class ListReorderTests: XCTestCase {
     func testReorderTable() throws {
-        let rows = try XCTUnwrap(try Samples.load(Samples.root.appendingPathComponent("lists/reorder.json"))["rows"]?.arrayValue)
-        XCTAssertFalse(rows.isEmpty)
+        let rows = try Samples.rows("lists/reorder.json", "rows")
         for row in rows {
             let name = row["name"]?.stringValue ?? ""
             func number(_ key: String) throws -> Double { try XCTUnwrap(row[key]?.numberValue, "\(name): \(key)") }

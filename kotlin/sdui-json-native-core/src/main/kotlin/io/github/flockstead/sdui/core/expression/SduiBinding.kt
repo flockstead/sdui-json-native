@@ -4,6 +4,7 @@ import io.github.flockstead.sdui.core.JsonNumberFormat
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.SduiStore
 import io.github.flockstead.sdui.core.document.SduiNowClock
 import io.github.flockstead.sdui.core.document.SduiStateReads
@@ -15,6 +16,7 @@ import io.github.flockstead.sdui.core.document.SduiStateReads
  * - 文字や複数の `${}` と混ざっていれば文字列。`null` は空文字、数値は最短表現で埋め込む。
  * - `$${` は `${` という文字そのもの（エスケープ）。左から読む。
  */
+@SduiRendererApi
 public class SduiTemplate private constructor(internal val parts: List<Part>) {
     /** 読む `state` のすぐ下のキー。1 回だけ求める（`${}` の多い文字列をノードごとにたどり直さない。Swift と同じ）。 */
     internal val stateReads: SduiStateReads by lazy { SduiStateReads.of(parts) }
@@ -200,6 +202,7 @@ public class SduiTemplate private constructor(internal val parts: List<Part>) {
 }
 
 /** `${}` を含みうる JSON の値を、あらかじめ構文解析しておいたもの。描画のたびに文字列を解析し直さないために使います。 */
+@SduiRendererApi
 public sealed interface SduiBinding {
     public data class Constant(val value: JsonValue) : SduiBinding
 

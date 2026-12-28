@@ -4,27 +4,18 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { RenderRequest, RenderResult } from "../src/browser.ts";
-import { createServer, MAX_SCREENS, type ToolDeps } from "../src/tools.ts";
+import { MAX_SCREENS } from "../src/check-tools.ts";
+import { connect } from "./connect.ts";
 
 const snapshot = readFileSync(join(import.meta.dirname, "..", "..", "editor", "test", "html", "app.snapshot.json"), "utf8");
-
-async function connect(render: ToolDeps["render"], allowPrivate = false): Promise<Client> {
-  const server = createServer({ render, allowPrivate }, "0.0.0-test");
-  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverSide);
-  const client = new Client({ name: "test", version: "0" });
-  await client.connect(clientSide);
-  return client;
-}
 
 const call = async (client: Client, name: string, args: Record<string, unknown>): Promise<CallToolResult> => (await client.callTool({ name, arguments: args })) as CallToolResult;
 const texts = (result: CallToolResult): string[] => result.content.map((c) => (c.type === "text" ? c.text : ""));
 
 test("道具は 9 つで、どれも説明と入力の形を持つ", async () => {
-  const client = await connect(async () => ({ json: snapshot, notes: [] }));
+  const client = await connect({ render: async () => ({ json: snapshot, notes: [] }) });
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map((t) => t.name).sort(), ["check_sdui", "describe_sdui", "html_to_sdui", "list_sdui_examples", "read_sdui_example", "read_sdui_spec", "run_sdui_screen_tests", "sdui_overview", "snapshot_to_sdui"]);
   for (const tool of tools) {
@@ -36,10 +27,10 @@ test("道具は 9 つで、どれも説明と入力の形を持つ", async () =>
 
 test("html_to_sdui: 既定は JS あり・窓を閉じる。結果は要約と、画面・警告・検査・数・メモの JSON", async () => {
   const seen: RenderRequest[] = [];
-  const client = await connect(async (request) => {
+  const client = await connect({ render: async (request) => {
     seen.push(request);
     return { json: snapshot, pageUrl: "https://shop.example/lp", notes: ["窓・帯のボタンを押した: 閉じる"] } satisfies RenderResult;
-  });
+  } });
   const result = await call(client, "html_to_sdui", { url: "https://shop.example/lp" });
   assert.notEqual(result.isError, true, texts(result).join("\n"));
   assert.deepEqual(seen, [{ url: "https://shop.example/lp", html: undefined, baseUrl: undefined, scripts: true, dismissPopups: true, allowPrivate: false }]);
@@ -56,10 +47,10 @@ test("html_to_sdui: 既定は JS あり・窓を閉じる。結果は要約と�
 
 test("html_to_sdui: JS・窓の扱いと、私的なアドレスの許しを描く側へ渡す", async () => {
   const seen: RenderRequest[] = [];
-  const client = await connect(async (request) => {
+  const client = await connect({ render: async (request) => {
     seen.push(request);
     return { json: snapshot, notes: [] };
-  }, true);
+  }, allowPrivate: true });
   await call(client, "html_to_sdui", { html: "<p>セール</p>", baseUrl: "https://shop.example/", scripts: false, dismissPopups: false });
   assert.deepEqual(seen, [{ url: undefined, html: "<p>セール</p>", baseUrl: "https://shop.example/", scripts: false, dismissPopups: false, allowPrivate: true }]);
   await client.close();
@@ -67,10 +58,10 @@ test("html_to_sdui: JS・窓の扱いと、私的なアドレスの許しを描�
 
 test("html_to_sdui: url と html は片方だけ。両方・どちらも無いときは描かずに断る", async () => {
   let calls = 0;
-  const client = await connect(async () => {
+  const client = await connect({ render: async () => {
     calls += 1;
     return { json: snapshot, notes: [] };
-  });
+  } });
   for (const args of [{}, { url: "https://a.example", html: "<p>a</p>" }]) {
     const result = await call(client, "html_to_sdui", args);
     assert.equal(result.isError, true);
@@ -81,14 +72,14 @@ test("html_to_sdui: url と html は片方だけ。両方・どちらも無い�
 });
 
 test("html_to_sdui: 描けなかった・使えない箱の木が返ったときは、理由を道具のエラーで返す", async () => {
-  const thrower = await connect(async () => {
+  const thrower = await connect({ render: async () => {
     throw new Error("手元の機械・私的なアドレス（127.0.0.1）は開かない");
-  });
+  } });
   const refused = await call(thrower, "html_to_sdui", { url: "http://127.0.0.1/" });
   assert.equal(refused.isError, true);
   assert.match(texts(refused)[0] ?? "", /127\.0\.0\.1/);
   await thrower.close();
-  const garbage = await connect(async () => ({ json: "{\"tag\":1}", notes: [] }));
+  const garbage = await connect({ render: async () => ({ json: "{\"tag\":1}", notes: [] }) });
   const bad = await call(garbage, "html_to_sdui", { html: "<p>a</p>" });
   assert.equal(bad.isError, true);
   await garbage.close();
@@ -96,10 +87,10 @@ test("html_to_sdui: 描けなかった・使えない箱の木が返ったとき
 
 test("snapshot_to_sdui: ブラウザを使わず、保存した箱の木から同じ形の結果を返す", async () => {
   let calls = 0;
-  const client = await connect(async () => {
+  const client = await connect({ render: async () => {
     calls += 1;
     return { json: snapshot, notes: [] };
-  });
+  } });
   const fromSnapshot = await call(client, "snapshot_to_sdui", { snapshot });
   const fromHtml = await call(client, "html_to_sdui", { html: "<p>a</p>" });
   assert.equal(calls, 1);
@@ -112,7 +103,7 @@ test("snapshot_to_sdui: ブラウザを使わず、保存した箱の木から�
 });
 
 test("check_sdui: テーマ（オブジェクトか見本の組の名前）を渡すと、テーマに無いトークンを知らせる（#1506）", async () => {
-  const client = await connect(async () => ({ json: snapshot, notes: [] }));
+  const client = await connect({ render: async () => ({ json: snapshot, notes: [] }) });
   const screen = { version: 1, body: { type: "text", id: "t", props: { text: "+45 pt", color: "${state.x ? '@color/danger' : '@color/dangerr'}", background: "@color/background" } }, state: { x: true } };
   const issues = async (theme: unknown) => {
     const result = await call(client, "check_sdui", { screens: { s: screen }, checkRoutes: false, ...(theme === undefined ? {} : { theme }) });
@@ -134,7 +125,7 @@ test("check_sdui: テーマ（オブジェクトか見本の組の名前）を�
 });
 
 test("check_sdui: 画面の組を検査し、空・多すぎる組は断る", async () => {
-  const client = await connect(async () => ({ json: snapshot, notes: [] }));
+  const client = await connect({ render: async () => ({ json: snapshot, notes: [] }) });
   const home = { version: 1, body: { type: "button", props: { title: "次へ" }, onTap: { type: "navigate", route: "next" } } };
   const result = await call(client, "check_sdui", { screens: { home } });
   assert.notEqual(result.isError, true);
@@ -166,7 +157,7 @@ test("check_sdui: 画面の組を検査し、空・多すぎる組は断る", as
 });
 
 test("import_html_page: 取り込み・判断・確かめの手順を、渡した URL と画面の名前で返す", async () => {
-  const client = await connect(async () => ({ json: snapshot, notes: [] }));
+  const client = await connect({ render: async () => ({ json: snapshot, notes: [] }) });
   const { prompts } = await client.listPrompts();
   assert.deepEqual(prompts.map((p) => p.name).sort(), ["compose_sdui_screen", "import_html_page"]);
   const withUrl = await client.getPrompt({ name: "import_html_page", arguments: { url: "https://shop.example/セール", screen: "summer-sale" } });
@@ -187,7 +178,7 @@ test("import_html_page: 取り込み・判断・確かめの手順を、渡し�
 });
 
 test("道具は結果の形（outputSchema）と性質を宣言する。外のページを開くのは html_to_sdui だけ", async () => {
-  const client = await connect(async () => ({ json: snapshot, notes: [] }));
+  const client = await connect({ render: async () => ({ json: snapshot, notes: [] }) });
   const { tools } = await client.listTools();
   const byName = new Map(tools.map((t) => [t.name, t]));
   for (const name of ["html_to_sdui", "snapshot_to_sdui"]) {
@@ -202,7 +193,7 @@ test("道具は結果の形（outputSchema）と性質を宣言する。外の�
 });
 
 test("成功の結果は structuredContent にも同じ中身を入れる（客が宣言した形で検査して受ける）。失敗には入れない", async () => {
-  const client = await connect(async () => ({ json: snapshot, pageUrl: "https://shop.example/lp", notes: ["メモ"] }));
+  const client = await connect({ render: async () => ({ json: snapshot, pageUrl: "https://shop.example/lp", notes: ["メモ"] }) });
   await client.listTools(); // 客は一覧で覚えた outputSchema で structuredContent を検査する
   for (const [name, args] of [
     ["html_to_sdui", { url: "https://shop.example/lp" }],
@@ -221,7 +212,7 @@ test("成功の結果は structuredContent にも同じ中身を入れる（客�
 });
 
 test("run_sdui_screen_tests: 見本の画面のテストを道具から回すと全部通り、壊した画面では落ちる", async () => {
-  const client = await connect(async () => ({ json: snapshot, notes: [] }));
+  const client = await connect({ render: async () => ({ json: snapshot, notes: [] }) });
   const root = join(import.meta.dirname, "..", "..", "..");
   const read = (...p: string[]): unknown => JSON.parse(readFileSync(join(root, ...p), "utf8"));
   const data = read("examples", "shared", "data-contract.json");
@@ -244,7 +235,7 @@ test("run_sdui_screen_tests: 見本の画面のテストを道具から回すと
 });
 
 test("run_sdui_screen_tests: 失敗は手順・確かめ・説明の行で返す", async () => {
-  const client = await connect(async () => ({ json: snapshot, notes: [] }));
+  const client = await connect({ render: async () => ({ json: snapshot, notes: [] }) });
   const screen = { version: 1, state: { count: 0 }, body: { type: "button", id: "plus", props: { title: "+" }, onTap: { type: "setState", path: "count", value: "${state.count + 1}" } } };
   const result = await call(client, "run_sdui_screen_tests", {
     screen,
@@ -262,7 +253,7 @@ test("run_sdui_screen_tests: 失敗は手順・確かめ・説明の行で返す
 });
 
 test("知らない引数は黙って捨てずに誤りにし、道具の入力の形は additionalProperties: false を出す（#1373）", async () => {
-  const client = await connect(async () => ({ json: snapshot, notes: [] }));
+  const client = await connect({ render: async () => ({ json: snapshot, notes: [] }) });
   const { tools } = await client.listTools();
   for (const tool of tools) assert.equal(tool.inputSchema.additionalProperties, false, tool.name);
   const wrong = await client.callTool({ name: "check_sdui", arguments: { screens: { a: { version: 1, body: { type: "text", props: { text: "x" } } } }, checkRoute: false } }).then(

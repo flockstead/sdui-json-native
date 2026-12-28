@@ -1,9 +1,9 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `html` の表。並べ方は共有の表 `schema/samples/table/html-layout.json`（読み方は `components/html.json`）。Kotlin の `HtmlTableTest` と同じ。
 final class HtmlTableTests: XCTestCase {
-    private func samples() throws -> JsonValue { try Samples.load(Samples.root.appendingPathComponent("table/html-layout.json")) }
+    private func samples() throws -> JsonValue { try Samples.table("table/html-layout.json") }
 
     private func table(_ value: JsonValue?) throws -> SduiMarkdownTable {
         func int(_ value: JsonValue?, _ key: String) throws -> Int { Int(try XCTUnwrap(value?[key]?.numberValue, key)) }

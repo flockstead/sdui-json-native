@@ -1,5 +1,5 @@
 {
-  "name": "jsonui-hosting",
+  "name": "sdui-hosting",
   "private": true,
   "description": "sdui-json-native の画面ドキュメントを保存・公開・配信する Cloudflare Worker",
   "type": "module",
@@ -10,7 +10,7 @@
     "generate": "node scripts/generate-validator.mjs",
     "typecheck": "pnpm run generate && tsc -p tsconfig.json",
     "test": "pnpm run generate && node --experimental-strip-types --no-warnings --import ./test/setup.ts --test test/*.test.ts",
-    "dev": "pnpm run generate && wrangler d1 migrations apply jsonui-hosting --local && wrangler dev",
+    "dev": "pnpm run generate && wrangler d1 migrations apply sdui-hosting --local && wrangler dev",
     "build": "pnpm run generate && wrangler deploy --dry-run --outdir dist"
   },
   "dependencies": {

@@ -8,7 +8,7 @@ import Foundation
 /// - `navigate` の `presentation: "root"` で、`route` がどれかのタブの最初の画面なら、そのタブに移る。移る前のタブと移った先の
 ///   タブは、どちらも最初の画面に戻る（`params` が `null` でなければ、移った先はその `params` の画面で作り直す）。
 /// - それ以外の `navigate`・`back` などは、選んでいるタブの履歴に当てる。
-public struct SduiTabNavigation: Sendable, Hashable {
+@_spi(Renderer) public struct SduiTabNavigation: Sendable, Hashable {
     /// タブの最初の画面（`route`・`params`）。添字はアプリのタブの並び。
     public let roots: [Root]
     /// タブごとの履歴（`roots` と同じ並び・同じ数）。

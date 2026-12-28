@@ -5,25 +5,13 @@ import io.github.flockstead.sdui.core.component.SduiSwipeSettle
 import io.github.flockstead.sdui.core.component.SduiSwipeSide
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /** 共有の表 `schema/samples/lists/swipe.json`（行を横に払う操作の判定）。Swift の `SwipeGestureTests` と同じ。 */
 class SwipeGestureTest {
-    // 数か、"Infinity" / "-Infinity" / "NaN" と書いた数。
-    private fun number(value: JsonValue?): Double = when (value) {
-        is JsonValue.Number -> value.value
-        JsonValue.Str("Infinity") -> Double.POSITIVE_INFINITY
-        JsonValue.Str("-Infinity") -> Double.NEGATIVE_INFINITY
-        JsonValue.Str("NaN") -> Double.NaN
-        else -> fail("not a number: $value")
-    }
-
     @Test
     fun swipeTable() {
-        val file = Samples.files("lists").first { it.name == "swipe.json" }
-        val rows = Samples.load(file)["rows"]?.arrayValue ?: fail("rows")
-        assertTrue(rows.isNotEmpty(), "rows")
+        val rows = Samples.rows("lists/swipe.json", "rows")
         for (row in rows) {
             val name = row["name"]?.stringValue.orEmpty()
             if (row["kind"]?.stringValue == "widths") {

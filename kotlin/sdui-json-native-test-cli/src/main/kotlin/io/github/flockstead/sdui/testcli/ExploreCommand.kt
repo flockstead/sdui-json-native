@@ -1,8 +1,6 @@
 package io.github.flockstead.sdui.testcli
 
 import io.github.flockstead.sdui.core.JsonValue
-import io.github.flockstead.sdui.core.JsonValueParseException
-import io.github.flockstead.sdui.core.document.SduiComponentLibrary
 import io.github.flockstead.sdui.core.document.SduiDocument
 import io.github.flockstead.sdui.core.document.SduiDocumentException
 import io.github.flockstead.sdui.core.testing.SduiScreenExploreFinding
@@ -13,7 +11,6 @@ import io.github.flockstead.sdui.core.testing.SduiScreenExplorer
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import java.io.IOException
 import java.io.PrintStream
 
 /**
@@ -41,78 +38,40 @@ internal object ExploreCommand {
 
     private val VALUE_OPTIONS = setOf("--data", "--component-library", "--given", "--max-depth", "--max-states", "--max-runs")
 
-    fun run(args: List<String>, out: PrintStream, err: PrintStream): Int {
-        val options = HashMap<String, String>()
-        val paths = mutableListOf<String>()
-        var json = false
-        var i = 0
-        while (i < args.size) {
-            val arg = args[i]
-            when {
-                arg == "--json" -> json = true
-                arg in VALUE_OPTIONS -> {
-                    val value = args.getOrNull(i + 1)
-                    if (value == null || value.startsWith("--") || arg in options) return usage(err, null)
-                    options[arg] = value
-                    i++
-                }
-                arg.startsWith("--") -> return usage(err, "知らないオプション: $arg")
-                else -> paths += arg
-            }
-            i++
-        }
-        if (paths.size != 1) return usage(err, null)
+    fun run(args: List<String>, out: PrintStream): Int {
+        val input = CliInput.parse(args, VALUE_OPTIONS, USAGE_TEXT)
+        val paths = input.paths
+        if (paths.size != 1) throw CliFailure(USAGE_TEXT)
         val defaults = SduiScreenExploreLimits()
         val limits = SduiScreenExploreLimits(
-            maxDepth = number(options["--max-depth"], defaults.maxDepth) ?: return usage(err, "--max-depth は 0 以上の整数"),
-            maxStates = number(options["--max-states"], defaults.maxStates) ?: return usage(err, "--max-states は 0 以上の整数"),
-            maxRuns = number(options["--max-runs"], defaults.maxRuns) ?: return usage(err, "--max-runs は 0 以上の整数"),
+            maxDepth = number(input, "--max-depth", defaults.maxDepth),
+            maxStates = number(input, "--max-states", defaults.maxStates),
+            maxRuns = number(input, "--max-runs", defaults.maxRuns),
         )
         val screens = File(paths[0])
-        if (!screens.isDirectory) {
-            err.println("フォルダが無い: $screens")
-            return SduiTestCli.USAGE
-        }
-        val contract = options["--data"]?.let { path ->
-            readJson(path, "データの契約", err)?.let { DataContract.parse(it) }?.getOrElse {
-                err.println("データの契約が読めない（$path）: ${it.message}")
-                return SduiTestCli.USAGE
-            } ?: return SduiTestCli.USAGE
-        }
+        if (!screens.isDirectory) throw CliFailure("フォルダが無い: $screens")
+        val contract = input.contract()
+        val libraryJson = input.libraryJson()
+        val library = input.library(libraryJson)
         // 部品の束の部品が onResult を持てば、どの画面もたどり直す（画面の JSON だけでは使うかが分からない）。
-        var libraryHasOnResult = false
-        val library = options["--component-library"]?.let { path ->
-            val value = readJson(path, "部品の束", err) ?: return SduiTestCli.USAGE
-            libraryHasOnResult = hasOnResult(value, 0)
-            try {
-                SduiComponentLibrary.parse(value)
-            } catch (e: SduiDocumentException) {
-                err.println("部品の束のルートが読めない（$path）: ${e.message}")
-                return SduiTestCli.USAGE
-            }
-        } ?: SduiComponentLibrary.EMPTY
-        val given = options["--given"]?.let { path ->
-            val value = readJson(path, "初めの様子", err) ?: return SduiTestCli.USAGE
+        val libraryHasOnResult = libraryJson != null && hasOnResult(libraryJson, 0)
+        val given = input.options["--given"]?.let { path ->
+            val value = readJson(File(path), "初めの様子")
             val fields = value.objectValue
             val unknown = fields?.keys.orEmpty() - setOf("state", "data", "env")
-            if (fields == null || unknown.isNotEmpty()) {
-                err.println("初めの様子（$path）は state・data・env だけを持つオブジェクト${if (unknown.isEmpty()) "" else "（知らないキー: ${unknown.sorted().joinToString("・")}）"}")
-                return SduiTestCli.USAGE
-            }
+            if (fields == null || unknown.isNotEmpty()) throw CliFailure("初めの様子（$path）は state・data・env だけを持つオブジェクト${if (unknown.isEmpty()) "" else "（知らないキー: ${unknown.sorted().joinToString("・")}）"}")
             value
         }
 
-        val files = screens.walkTopDown().filter { it.isFile && it.extension == "json" }.sortedBy { it.relativeTo(screens).invariantSeparatorsPath }.toList()
         val screensRead = mutableListOf<Triple<String, JsonValue, SduiDocument>>()
-        for (file in files) {
+        for (file in jsonFiles(screens)) {
             val relative = file.relativeTo(screens).invariantSeparatorsPath
-            val value = readJson(file.path, relative, err) ?: return SduiTestCli.USAGE
+            val value = readJson(file, relative)
             if (value["body"] == null && value["type"] == null) continue
             val document = try {
                 SduiDocument.parse(value, library)
             } catch (e: SduiDocumentException) {
-                err.println("$relative: 画面のルートが読めない: ${e.message}")
-                return SduiTestCli.USAGE
+                throw CliFailure("$relative: 画面のルートが読めない: ${e.message}")
             }
             screensRead += Triple(relative, value, document)
         }
@@ -136,11 +95,8 @@ internal object ExploreCommand {
                 .mapKeys { (name, _) -> name.substringAfterLast('/') }
             if (results.isNotEmpty()) outcomes[i] = relative to explore(document, results)
         }
-        if (outcomes.isEmpty()) {
-            err.println("画面（*.json）が無い: $screens")
-            return SduiTestCli.USAGE
-        }
-        if (json) printJson(outcomes, out) else printText(outcomes, out)
+        if (outcomes.isEmpty()) throw CliFailure("画面（*.json）が無い: $screens")
+        if (input.json) printJson(outcomes, out) else printText(outcomes, out)
         return if (outcomes.all { (_, r) -> r != null && r.findings.isEmpty() }) SduiTestCli.PASSED else SduiTestCli.FAILED
     }
 
@@ -154,22 +110,9 @@ internal object ExploreCommand {
 
     private const val MAX_DEPTH = 256
 
-    private fun usage(err: PrintStream, detail: String?): Int {
-        err.println(USAGE_TEXT)
-        if (detail != null) err.println(detail)
-        return SduiTestCli.USAGE
-    }
-
-    private fun number(text: String?, default: Int): Int? = if (text == null) default else text.toIntOrNull()?.takeIf { it >= 0 }
-
-    private fun readJson(path: String, label: String, err: PrintStream): JsonValue? = try {
-        JsonValue.parse(File(path).readBytes())
-    } catch (e: IOException) {
-        err.println("${label}が読めない（$path）: ${e.message}")
-        null
-    } catch (e: JsonValueParseException) {
-        err.println("${label}が JSON として読めない（$path）: ${e.message}")
-        null
+    private fun number(input: CliInput, option: String, default: Int): Int {
+        val text = input.options[option] ?: return default
+        return text.toIntOrNull()?.takeIf { it >= 0 } ?: throw CliFailure("$USAGE_TEXT\n$option は 0 以上の整数")
     }
 
     private fun printText(outcomes: List<Pair<String, SduiScreenExploreResult?>>, out: PrintStream) {

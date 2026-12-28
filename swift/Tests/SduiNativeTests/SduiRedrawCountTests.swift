@@ -2,8 +2,8 @@
 import Foundation
 import SwiftUI
 import XCTest
-@testable import SduiNative
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 1 回の操作で評価し直す部品の数を数える（Compose の `SduiRedrawCountTest` と同じ画面・同じ操作）。
 ///
@@ -11,12 +11,6 @@ import XCTest
 /// 変えたときに、それを読む部品だけを評価し直すことを確かめ、数を出す（`redraw-count` の行）。
 @MainActor
 final class SduiRedrawCountTests: XCTestCase {
-    // 不変条件: テストと描画（どちらもメインアクター）からだけ触る。
-    private final class Box<Value>: @unchecked Sendable {
-        var value: Value
-        init(_ value: Value) { self.value = value }
-    }
-
     func testOneChangeRedrawsOnlyItsReaders() async throws {
         #if os(macOS)
         let document = try SduiDocument.parse(SduiRedrawCountScreen.json)
@@ -32,12 +26,7 @@ final class SduiRedrawCountTests: XCTestCase {
             return AnyView(Color.clear.frame(width: 1, height: 1))
         }
         let locale = EnvBox()
-        let hosting = NSHostingView(rootView: EnvHost(document: document, box: locale).sduiComponents(components).sduiDataFetcher(CountingFetcher()))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 2000), styleMask: [.titled], backing: .buffered, defer: false)
-        // close() で窓を解放させない（ARC が持つ窓を二重に解放して落ちる）。
-        window.isReleasedWhenClosed = false
-        window.contentView = hosting
-        window.orderFront(nil)
+        let window = openWindow(NSHostingView(rootView: EnvHost(document: document, box: locale).sduiComponents(components).sduiDataFetcher(CountingFetcher())), height: 2000)
         defer { window.close() }
         try await waitUntil({
             triggers.value.count == 3 && seen.value.contains("feed: feed 1❤️") && seen.value.contains("詳細: detail 1❤️")
@@ -67,18 +56,6 @@ final class SduiRedrawCountTests: XCTestCase {
         let env = try await count("env.locale", { locale.locale = "en" }, until: { seen.value.contains("環境: en") })
         XCTAssertEqual(Set(env.keys), ["環境"])
         #endif
-    }
-
-    /// 条件が満たされるまで待つ。2 秒で時間切れにする（待ち続けるテストは壊れた実装で止まるだけになる）。
-    private func waitUntil(_ condition: @MainActor () -> Bool, _ detail: @autoclosure @MainActor () -> String = "") async throws {
-        let deadline = ContinuousClock.now + .seconds(2)
-        while !condition() {
-            if ContinuousClock.now > deadline {
-                XCTFail("timed out \(detail())")
-                return
-            }
-            try await Task.sleep(for: .milliseconds(10))
-        }
     }
 }
 
@@ -139,22 +116,6 @@ enum SduiRedrawCountScreen {
             counts[String(head), default: 0] += 1
         }
         return counts
-    }
-}
-
-/// `request.path` ごとに数え、`<path> <回数>❤️` を返す取得。
-private final class CountingFetcher: SduiDataFetcher, @unchecked Sendable {
-    // 不変条件: `counts` は `lock` を持っている間だけ読み書きする。
-    private let lock = NSLock()
-    private var counts: [String: Int] = [:]
-
-    func fetch(_ request: JsonValue) async throws -> JsonValue {
-        let path = request["path"]?.stringValue ?? "?"
-        let n = lock.withLock { () -> Int in
-            counts[path, default: 0] += 1
-            return counts[path] ?? 0
-        }
-        return .string("\(path) \(n)❤️")
     }
 }
 #endif

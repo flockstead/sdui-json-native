@@ -127,7 +127,7 @@ public struct SduiTheme: Sendable, Hashable {
     func style(named name: String) -> [String: JsonValue]? {
         styles.exactValue(forKey: name).map { style in
             style.filter { key, value in
-                !value.isNull && SduiStyle.styleKeys.contains(where: { $0.unicodeScalars.elementsEqual(key.unicodeScalars) })
+                !value.isNull && SduiStyle.styleKeys.contains(where: { sameText($0, key) })
             }
         }
     }
@@ -193,7 +193,7 @@ public struct SduiTypography: Sendable, Hashable {
     static func read(_ object: [String: JsonValue], location: String, report: SduiIssueReporter?) -> SduiTypography {
         let reader = PropReader(props: object, location: location, theme: nil, code: .invalidTheme, report: report)
         for key in object.keys.sorted(by: JsonValue.utf16Less)
-        where !["fontSize", "fontWeight"].contains(where: { $0.unicodeScalars.elementsEqual(key.unicodeScalars) }) {
+        where !["fontSize", "fontWeight"].contains(where: { sameText($0, key) }) {
             report?(SduiIssue(.invalidTheme, at: "\(location).\(key)", "unknown typography key"))
         }
         return SduiTypography(fontSize: SduiTextStyle.fontSize(reader), fontWeight: SduiTextStyle.fontWeight(reader))
@@ -251,7 +251,7 @@ private struct ThemeReader {
 
     func reportUnknownKeys() {
         for key in root.keys.sorted(by: JsonValue.utf16Less)
-        where !Self.keys.contains(where: { $0.unicodeScalars.elementsEqual(key.unicodeScalars) }) {
+        where !Self.keys.contains(where: { sameText($0, key) }) {
             report?(SduiIssue(.invalidTheme, at: "\(location).\(key)", "unknown theme key"))
         }
     }
@@ -260,7 +260,7 @@ private struct ThemeReader {
     func appearance() -> SduiAppearance {
         guard let value = root.exactValue(forKey: "appearance"), !value.isNull else { return .system }
         if let appearance = value.stringValue.flatMap({ text in
-            SduiAppearance.allCases.first { $0.rawValue.unicodeScalars.elementsEqual(text.unicodeScalars) }
+            SduiAppearance.allCases.first { sameText($0.rawValue, text) }
         }) {
             return appearance
         }
@@ -326,7 +326,7 @@ private struct ThemeReader {
             var props: [String: JsonValue] = [:]
             for key in object.keys.sorted(by: JsonValue.utf16Less) {
                 guard let item = object.exactValue(forKey: key), !item.isNull else { continue }
-                guard SduiStyle.styleKeys.contains(where: { $0.unicodeScalars.elementsEqual(key.unicodeScalars) }) else {
+                guard SduiStyle.styleKeys.contains(where: { sameText($0, key) }) else {
                     report?(SduiIssue(.invalidTheme, at: "\(location).styles.\(name).\(key)", "only style props (section 12) can be in a style"))
                     continue
                 }

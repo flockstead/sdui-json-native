@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { Json } from "../src/json.ts";
 import { checkDrafts, checkRelease, UNSET_ROUTE, type CheckScreen } from "../src/release-check.ts";
 import { screensIn } from "../src/release-check-files.ts";
-import { scopeReads } from "../src/sample.ts";
+import { scopeReads } from "../src/expression.ts";
 
 const screen = (name: string, document: unknown): CheckScreen => ({ name, document: document as Json });
 const kinds = (screens: CheckScreen[], app: Json | null = null) => checkRelease(screens, app).map((i) => `${i.kind} ${i.screen ?? "(app)"} ${i.path}`);

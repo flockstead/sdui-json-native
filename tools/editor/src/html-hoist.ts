@@ -4,6 +4,7 @@
 // 大きさ 0 の包み（動画の背景を包む 0×0 の枠など）の中の absolute を、すぐ外の枠に重ねると、端末では 0×0 の枠の角から
 // はみ出して描かれ、ヒーローの文字の後ろの動画・画像が別の所に出て、白い文字が白い地に乗る。
 import type { SnapshotBox } from "./html-snapshot-types.ts";
+import { MAX_DEPTH } from "./html-walk.ts";
 
 /** 描いた位置の比べの許し（px）。 */
 const SLACK = 1.5;
@@ -55,8 +56,6 @@ function inside(child: SnapshotBox, parent: SnapshotBox): boolean {
 export function hoistAbsolutes(root: SnapshotBox): SnapshotBox {
   return visit(root, true, 0).box;
 }
-
-const MAX_DEPTH = 512;
 
 /** 上げる absolute の子。lead は、もとの枝の中で流れの子（上げずに残した子）より前にあったか。 */
 interface Lifted {

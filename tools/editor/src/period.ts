@@ -4,7 +4,8 @@
 // ライブラリ・スキーマは変えない（visible と env.now・timestamp だけで書ける）。React に触れない。
 
 import type { Json } from "./json.ts";
-import { canParse, parseExpression, segments } from "./sample.ts";
+import { canParse, parseExpression } from "./expression.ts";
+import { wholeExpression } from "./show.ts";
 
 export interface Period {
   /** 出し始める時刻（時差の付いた日時）。決めていなければ null。 */
@@ -21,12 +22,6 @@ export interface Period {
 const STAMP = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:\\d{2})";
 const START = new RegExp(`^env\\.now >= timestamp\\('(${STAMP})'\\)(?: && |$)`);
 const END = new RegExp(`^env\\.now < timestamp\\('(${STAMP})'\\)(?: && |$)`);
-
-function wholeExpression(value: string): string | null {
-  const parts = segments(value);
-  const [only] = parts;
-  return parts.length === 1 && only?.kind === "expression" && value === `\${${only.source}}` ? only.source : null;
-}
 
 /** 外側のかっこ 1 組が全体を包んでいれば外す（期間とつなぐときに付けたもの）。 */
 function unwrap(text: string): string {
@@ -113,11 +108,6 @@ export function visibleOf(period: Period): Json | undefined {
   return canParse(source) ? `\${${source}}` : undefined;
 }
 
-/** 期間を書ける visible か（式でない visible・true/false は期間とつなげない）。 */
-export function canHavePeriod(visible: Json | undefined): boolean {
-  return periodOf(visible) !== null;
-}
-
 /**
  * datetime-local の値（端末の時刻）を、端末の時差の付いた日時にする（`2026-12-20T00:00` と +540 分 → `2026-12-20T00:00:00+09:00`）。
  * 空は null、読めなければ undefined。offsetMinutes は UTC からの進み（Date の getTimezoneOffset の符号を返したもの）。
@@ -172,10 +162,19 @@ export function zoneOffsetAt(timeZone: string, local: string): number | null {
   return second ?? first;
 }
 
+/** 時間帯ごとの読み手。作るのが重く、画面の文字 1 つずつに使うので、作り直さない。 */
+const zoneReaders = new Map<string, Intl.DateTimeFormat>();
+
+function zoneReader(timeZone: string): Intl.DateTimeFormat {
+  const made = zoneReaders.get(timeZone) ?? new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  zoneReaders.set(timeZone, made);
+  return made;
+}
+
 /** [utc] の時刻の、[timeZone] での年月日・時分（時間帯を読めなければ null）。 */
 function zoneParts(timeZone: string, utc: number): { year: number; month: number; day: number; hour: number; minute: number } | null {
   try {
-    const parts = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(utc);
+    const parts = zoneReader(timeZone).formatToParts(utc);
     const get = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? NaN);
     const out = { year: get("year"), month: get("month"), day: get("day"), hour: get("hour"), minute: get("minute") };
     return Object.values(out).every(Number.isFinite) ? out : null;
@@ -213,4 +212,9 @@ export function hiddenByPeriod(visible: Json | undefined, now: number): boolean 
   if (period === null) return false;
   const phase = periodPhase(period, now);
   return phase !== "none" && (phase === "live") === (period.outside === true);
+}
+
+/** 予定の日時（「2027年1月1日(金) 0:00」）。 */
+export function timeText(at: number, timeZone: string | undefined): string {
+  return new Intl.DateTimeFormat("ja-JP", { timeZone, year: "numeric", month: "long", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" }).format(at);
 }

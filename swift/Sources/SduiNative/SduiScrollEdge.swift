@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// 画面の中身が縦にスクロールして、バーの下に潜っているか（仕様 1.4 節の `barStyle: scrollEdge`）。
@@ -151,7 +152,7 @@ extension EnvironmentValues {
     }
 
     /// いちばん近い縦のスクロールの、中身が止まっているときの先頭の位置。そのスクロールが印で測らないとき（iOS 18 以降）は `nil`。
-    fileprivate var sduiScrollEdgeRestTop: CGFloat? {
+    var sduiScrollEdgeRestTop: CGFloat? {
         get { self[ScrollEdgeRestTopKey.self] }
         set { self[ScrollEdgeRestTopKey.self] = newValue }
     }

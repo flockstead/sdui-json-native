@@ -1,4 +1,5 @@
-import SduiNative
+@_spi(Renderer) import SduiNative
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 import UIKit
 import XCTest
@@ -14,11 +15,7 @@ final class AccessibilityFrameTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         // 支援の機能が動いていることにし、テストが終わったら元の値に戻す（あとで回るスクショのテストに残さない）。
-        let original = try AccessibilitySwitch.isEnabled()
-        try AccessibilitySwitch.setEnabled(true)
-        addTeardownBlock { @MainActor in
-            try AccessibilitySwitch.setEnabled(original)
-        }
+        try turnOnAccessibility()
     }
 
     /// 背景・グラデーション・すりガラスのある幅いっぱいの枠に、ボタンだけを置く。ボタンの範囲は枠の幅（370pt 前後）より十分狭い。
@@ -36,8 +33,8 @@ final class AccessibilityFrameTests: XCTestCase {
               {"type": "button", "props": {"title": "開く"}}
             ]}}
             """
-            let frames = try render(json, until: { Self.element(labeled: "開く", in: $0) != nil }) { window in
-                Self.elements(in: window).filter { $0.accessibilityLabel == "開く" }.map(\.accessibilityFrame)
+            let frames = try render(json, until: { AccessibilityTree.element(labeled: "開く", in: $0) != nil }) { window in
+                AccessibilityTree.elements(in: window).filter { $0.accessibilityLabel == "開く" }.map(\.accessibilityFrame)
             }
             XCTAssertEqual(frames.count, 1, "\(item.name): ボタンの要素が 1 つでない（\(frames)）")
             let frame = try XCTUnwrap(frames.first, item.name)
@@ -55,13 +52,104 @@ final class AccessibilityFrameTests: XCTestCase {
           {"type": "text", "props": {"text": "説明"}}
         ]}}
         """
-        let frames = try render(json, until: { Self.element(labeled: "説明", in: $0) != nil }) { window in
-            Self.elements(in: window).filter { ["開く", "説明"].contains($0.accessibilityLabel) }.map(\.accessibilityFrame)
+        let frames = try render(json, until: { AccessibilityTree.element(labeled: "説明", in: $0) != nil }) { window in
+            AccessibilityTree.elements(in: window).filter { ["開く", "説明"].contains($0.accessibilityLabel) }.map(\.accessibilityFrame)
         }
         XCTAssertEqual(frames.count, 2, "\(frames)")
         for frame in frames {
             XCTAssertLessThan(frame.width, 200, "\(frames)")
         }
+    }
+
+    /// `rotation` で立てた札は、読み上げの範囲も縦に立つ（押せる所と一緒に回る。仕様 12 節。Compose の `SduiRotationTest` と同じ）。
+    /// 初めに `onAppear` で値を付けるので、値の有無で中身を作り直すと `onAppear` がもう一度走って 2 回になる。
+    func testRotationTurnsTheFrameWithoutRecreatingTheNode() throws {
+        let json = """
+        {"version": 1, "state": {"on": false, "count": 0},
+         "body": {"type": "column", "props": {"padding": 120}, "children": [
+          {"type": "text", "props": {"text": "縦の札", "width": 100, "height": 20, "rotation": "${state.on ? 90 : null}"},
+           "onAppear": [{"type": "setState", "path": "on", "value": true},
+                        {"type": "setState", "path": "count", "value": "${state.count + 1}"}]},
+          {"type": "text", "props": {"text": "count=${state.count}"}}
+        ]}}
+        """
+        let found = try render(json, until: { Self.element(containing: "count=1", in: $0) != nil }) { window in
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            return AccessibilityTree.elements(in: window).map { (label: $0.accessibilityLabel ?? "", frame: $0.accessibilityFrame) }
+        }
+        XCTAssertTrue(found.contains { $0.label == "count=1" }, "作り直して onAppear がもう一度走った（\(found)）")
+        let frame = try XCTUnwrap(found.first { $0.label == "縦の札" }?.frame, "\(found)")
+        XCTAssertGreaterThan(frame.height, frame.width * 2, "\(found)")
+    }
+
+    /// スタイルの値が付いたり消えたりしても、中身を作り直さない（入力中の欄のフォーカス・スクロールの位置を失わない）。
+    /// 初めの `onAppear` で値を切り替えるので、作り直すと中の `onAppear` がもう一度走って 2 回になる。
+    /// 事例は両 OS 共通の表 `schema/samples/state-kept/style-switches.json`（Compose は `SduiStyleSwitchTest`）。
+    func testSwitchingAStyleDoesNotRecreateTheNode() throws {
+        let table = try SampleScreens.table("state-kept/style-switches.json")
+        let theme = SduiTheme.parse(try XCTUnwrap(table["theme"]), report: nil)
+        for (index, screen) in try XCTUnwrap(table["screens"]?.arrayValue).enumerated() {
+            var body = try XCTUnwrap(screen.objectValue)
+            let skip = body.removeValue(forKey: "skip")?.arrayValue ?? []
+            let template = JsonValue.object(body).canonicalJSON
+            for row in try XCTUnwrap(table["cases"]?.arrayValue) where !skip.contains(row["key"] ?? .null) && row["ios"] != .bool(false) {
+                let key = try XCTUnwrap(row["key"]?.stringValue)
+                let value = try XCTUnwrap(row["value"]).canonicalJSON
+                for (from, to) in [("null", value), (value, "null")] {
+                    let json = template.replacingOccurrences(of: "KEY", with: key)
+                        .replacingOccurrences(of: "\"FROM\"", with: from).replacingOccurrences(of: "\"TO\"", with: to)
+                    let document = try SduiDocument.parse(json)
+                    XCTAssertEqual(document.issues, [], key)
+                    let labels = try render(
+                        view: SduiView(document: document).sduiTheme(theme), until: { Self.element(containing: "on=true", in: $0) != nil }
+                    ) { window in
+                        AccessibilityTree.elements(in: window).compactMap(\.accessibilityLabel)
+                    }
+                    XCTAssertTrue(
+                        labels.contains("on=true count=1"), "画面 \(index) の \(key) を \(from) から \(to) にすると作り直した（\(labels)）"
+                    )
+                }
+            }
+        }
+    }
+
+    /// 式で書いた「読まない」「選択中」は、値が無い間、書いていないのと同じに読む（元から読まない飾りの絵も読ませない）。
+    func testSwitchableAccessibilityReadsAsUnwrittenWhileOff() throws {
+        func spoken(_ node: String, _ props: String, on: Bool = false) throws -> [String] {
+            try render("""
+            {"version": 1, "state": {"on": \(on), "page": 0}, "body": {"type": "column", "props": {"padding": 60}, "children": [
+              \(node.replacingOccurrences(of: "PROPS", with: props)), {"type": "text", "props": {"text": "終わり"}}
+            ]}}
+            """, until: { Self.element(containing: "終わり", in: $0) != nil }) { window in
+                AccessibilityTree.elements(in: window).map { "\($0.accessibilityLabel ?? "") \($0.accessibilityTraits.rawValue)" }
+            }
+        }
+        let picture = #"{"type": "image", "props": {"url": "https://example.com/a.png", "width": 20, "height": 20}}"#
+        let hidden = #""accessibilityHidden": "${state.on ? true : null}""#
+        let card = #"{"type": "column", "props": {PROPS}, "onTap": [{"type": "setState", "path": "tapped", "value": true}], "children": ["#
+        let nodes = [
+            card + picture + #", {"type": "text", "props": {"text": "色"}}, {"type": "text", "props": {"text": "赤"}}]}"#,
+            #"{"type": "column", "props": {PROPS}, "children": ["# + picture + "]}",
+            #"""
+            {"type": "pager", "props": {"height": 60, "items": [1, 2], "bind": "page", PROPS},
+             "template": {"type": "text", "props": {"text": "頁 ${item}"}}}
+            """#.replacingOccurrences(of: ", PROPS", with: "PROPS_AFTER"),
+        ]
+        for node in nodes {
+            func written(_ props: String, on: Bool = false) throws -> [String] {
+                try spoken(node.replacingOccurrences(of: "PROPS_AFTER", with: props.isEmpty ? "" : ", " + props), props, on: on)
+            }
+            let plain = try written("")
+            XCTAssertEqual(try written(hidden), plain, node)
+            XCTAssertEqual(try written(hidden, on: true).count, 1, node)
+        }
+        let selected = #""accessibilitySelected": "${state.on}""#
+        let plain = try spoken(nodes[0], "")
+        XCTAssertTrue(plain.contains { $0.contains("色") }, "\(plain)")
+        XCTAssertEqual(try spoken(nodes[0], selected), plain)
+        // 中に押せるものがある枠は、選んでいない間はまとめない（中の「好き」を別の要素として操作できる。仕様 12.1 節）。
+        let nested = card + #"{"type": "text", "props": {"text": "品"}}, {"type": "button", "props": {"title": "好き"}, "onTap": []}]}"#
+        XCTAssertEqual(try spoken(nested, selected), try spoken(nested, ""))
     }
 
     /// 背景のある枠に onTap があれば、中の文字はボタンとして読む（背景の無い枠と同じ。入れ物にしても押せる役割が消えない）。
@@ -79,7 +167,7 @@ final class AccessibilityFrameTests: XCTestCase {
                 ]}}
                 """
                 let traits = try render(json, until: { Self.element(containing: "カード", in: $0) != nil }) { window in
-                    Self.elements(in: window).filter { $0.accessibilityLabel?.contains("カード") == true }.map(\.accessibilityTraits)
+                    AccessibilityTree.elements(in: window).filter { $0.accessibilityLabel?.contains("カード") == true }.map(\.accessibilityTraits)
                 }
                 XCTAssertEqual(traits.count, 1, "\(props) \(child): \(traits)")
                 XCTAssertTrue(traits.first?.contains(.button) == true, "\(props) \(child): ボタンとして読まない（\(traits)）")
@@ -97,8 +185,8 @@ final class AccessibilityFrameTests: XCTestCase {
           ]}
         ]}}
         """
-        let labels = try render(json, until: { Self.element(labeled: "まとめた枠", in: $0) != nil }) { window in
-            Self.elements(in: window).compactMap(\.accessibilityLabel)
+        let labels = try render(json, until: { AccessibilityTree.element(labeled: "まとめた枠", in: $0) != nil }) { window in
+            AccessibilityTree.elements(in: window).compactMap(\.accessibilityLabel)
         }
         XCTAssertTrue(labels.contains("差し替えた文字"), "\(labels)")
         XCTAssertTrue(labels.contains("まとめた枠"), "\(labels)")
@@ -115,8 +203,8 @@ final class AccessibilityFrameTests: XCTestCase {
             "accessibilityLabel": "読み込み", "accessibilityHint": "しばらく待つ"}}
         ]}}
         """
-        let found = try render(json, until: { Self.element(labeled: "読み込み", in: $0) != nil }) { window in
-            Self.elements(in: window).filter { $0.accessibilityLabel == "読み込み" }
+        let found = try render(json, until: { AccessibilityTree.element(labeled: "読み込み", in: $0) != nil }) { window in
+            AccessibilityTree.elements(in: window).filter { $0.accessibilityLabel == "読み込み" }
                 .map { (label: $0.accessibilityLabel ?? "", value: $0.accessibilityValue, hint: $0.accessibilityHint) }
         }
         XCTAssertEqual(found.count, 1, "\(found)")
@@ -136,7 +224,7 @@ final class AccessibilityFrameTests: XCTestCase {
         ]}}
         """
         let found = try render(json, until: { Self.element(containing: "見出し A", in: $0) != nil }) { window in
-            Self.elements(in: window).compactMap { element -> (label: String, header: Bool)? in
+            AccessibilityTree.elements(in: window).compactMap { element -> (label: String, header: Bool)? in
                 guard let label = element.accessibilityLabel else { return nil }
                 return (label, element.accessibilityTraits.contains(.header))
             }
@@ -164,7 +252,7 @@ final class AccessibilityFrameTests: XCTestCase {
         ]}}
         """
         let found = try render(json, until: { Self.element(containing: "一枚目", in: $0) != nil }) { window in
-            Self.elements(in: window).filter { $0.accessibilityLabel?.contains("一枚目") == true }
+            AccessibilityTree.elements(in: window).filter { $0.accessibilityLabel?.contains("一枚目") == true }
                 .map { (label: $0.accessibilityLabel ?? "", actions: ($0.accessibilityCustomActions ?? []).map(\.name)) }
         }
         XCTAssertEqual(found.count, 1, "\(found)")
@@ -186,7 +274,7 @@ final class AccessibilityFrameTests: XCTestCase {
            ]}}}
         """
         let found = try render(json, until: { Self.element(containing: "件名 1", in: $0) != nil }) { window in
-            Self.elements(in: window).filter {
+            AccessibilityTree.elements(in: window).filter {
                 $0.accessibilityLabel?.contains("件名 1") == true || $0.accessibilityLabel?.contains("差出人 1") == true
             }.map { (label: $0.accessibilityLabel ?? "", actions: ($0.accessibilityCustomActions ?? []).map(\.name)) }
         }
@@ -202,9 +290,9 @@ final class AccessibilityFrameTests: XCTestCase {
         let url = SampleScreens.samples.appendingPathComponent("catalog/catalog-list-swipe.json")
         let json = try String(contentsOf: url, encoding: .utf8)
         let rows = try render(json, until: { window in
-            Self.elements(in: window).contains { !($0.accessibilityCustomActions ?? []).isEmpty }
+            AccessibilityTree.elements(in: window).contains { !($0.accessibilityCustomActions ?? []).isEmpty }
         }) { window in
-            Self.elements(in: window).filter { !($0.accessibilityCustomActions ?? []).isEmpty }
+            AccessibilityTree.elements(in: window).filter { !($0.accessibilityCustomActions ?? []).isEmpty }
                 .map { (label: $0.accessibilityLabel ?? "", actions: ($0.accessibilityCustomActions ?? []).map(\.name)) }
         }
         XCTAssertFalse(rows.isEmpty)
@@ -213,6 +301,75 @@ final class AccessibilityFrameTests: XCTestCase {
             XCTAssertEqual(row.actions.count, 3, "\(row)")
             XCTAssertTrue(Set(row.actions).isSuperset(of: ["ピン", "削除"]), "\(row)")
             XCTAssertTrue(row.actions.contains("既読") || row.actions.contains("未読"), "\(row)")
+        }
+    }
+
+    /// 1 つの要素にまとめる押せる枠（払える行・並べ替えの行・カード）は、文字を全部つないで読み、2 回叩くと枠の
+    /// `onTap`、操作の一覧から選ぶと中の部品の `onTap` が走る（前は最初の文字しか読まず、中の部品を選んでも枠の `onTap` が走った）。
+    func testPressableRowKeepsItsWordsAndTheActionsInside() throws {
+        func log(_ value: String) -> String { #""onTap": {"type": "setState", "path": "log", "value": "\#(value)"}"# }
+        let row = #"""
+        "type": "row", "props": {"width": "fill"}, \#(log("row")), "children": [
+          {"type": "icon", "props": {"name": "heart", "alt": "お気に入り"}, \#(log("fav"))},
+          {"type": "text", "props": {"text": "シャツ"}}, {"type": "text", "props": {"text": "¥1,000"}},
+          {"type": "column", \#(log("box")), "children": [{"type": "text", "props": {"text": "数量"}}, {"type": "button", "props": {"title": "増やす"}, \#(log("plus"))}]}]
+        """#
+        let list = #""items": "${state.rows}", "key": "id", "width": "fill", "height": 200"#
+        let bodies = [
+            (#"{"type": "list", "props": {\#(list)}, "template": {\#(row), "swipeActions": {"trailing": [{"label": "削除", \#(log("del"))}]}}}"#, ["削除"]),
+            (#"{"type": "list", "props": {\#(list), "reorder": {"bind": "rows"}}, "template": {\#(row)}}"#, ["Move up"]),
+            (#"{"type": "swipeCards", "props": {\#(list), "leftLabel": "パス", "rightLabel": "気になる"}, "template": {\#(row)}}"#, ["パス", "気になる"]),
+        ]
+        for (body, own) in bodies {
+            let json = #"""
+            {"version": 1, "state": {"log": "", "rows": [{"id": "a"}, {"id": "b"}]}, "body": {"type": "column", "children": [
+              {"type": "text", "props": {"text": "log:${state.log}"}}, \#(body)]}}
+            """#
+            try render(json, until: { Self.element(containing: "シャツ", in: $0) != nil }) { window in
+                @MainActor func logged(_ value: String) -> Bool {
+                    Self.wait(seconds: 0.2)
+                    return Self.element(containing: "log:\(value)", in: window) != nil
+                }
+                let element = try XCTUnwrap(Self.element(containing: "シャツ", in: window), body)
+                XCTAssertTrue(element.accessibilityLabel?.contains("¥1,000") == true, "\(element.accessibilityLabel ?? "") \(body)")
+                XCTAssertTrue(element.accessibilityActivate())
+                XCTAssertTrue(logged("row"), "枠の onTap が走らない \(body)")
+                let actions = element.accessibilityCustomActions ?? []
+                XCTAssertTrue(Set(actions.map(\.name)).isSuperset(of: own), "\(actions.map(\.name)) \(body)")
+                for (name, value) in [("お気に入り", "fav"), ("増やす", "plus")] {
+                    let action = try XCTUnwrap(actions.first { $0.name == name }, "\(name) が無い \(actions.map(\.name)) \(body)")
+                    if let handler = action.actionHandler { _ = handler(action) } else { _ = (action.target as? NSObject)?.perform(action.selector, with: action) }
+                    XCTAssertTrue(logged(value), "\(name) の onTap が走らない \(body)")
+                }
+            }
+        }
+    }
+
+    /// 読み上げの指定（選択中・ヒント）を書いた押せる枠も、中の部品はその部品の `onTap`、文字は枠の `onTap` を走らせる（前は中の部品を
+    /// 押しても枠の `onTap` が走った）。選択中の間は 1 つの要素にまとまり、2 回叩くと枠の `onTap` が走る。
+    func testDescribedPressableFrameKeepsTheActionsInside() throws {
+        func log(_ value: String) -> String { #""onTap": {"type": "setState", "path": "log", "value": "\#(value)"}"# }
+        let children = #"{"type": "icon", "props": {"name": "heart", "alt": "お気に入り"}, \#(log("fav"))}, {"type": "text", "props": {"text": "シャツ"}}"#
+        func card(_ props: String) -> String { #"{"type": "row", "props": {\#(props)}, \#(log("row")), "children": [\#(children)]}"# }
+        let apart = [("お気に入り", "fav"), ("シャツ", "row")]
+        let cases = [
+            (card(#""accessibilitySelected": false"#), apart), (card(#""accessibilityHint": "開く""#), apart),
+            (card(#""accessibilitySelected": true"#), [("お気に入り", "row")]),
+            // 押せるカードの中の、押せない見出しの枠には、カードの操作を付けない（中のボタンのまま）。
+            (#"{"type": "column", \#(log("row")), "children": [{"type": "row", "props": {"accessibilityHeading": true}, "children": [\#(children)]}]}"#, [("お気に入り", "fav")]),
+        ]
+        for (body, presses) in cases {
+            let json = #"""
+            {"version": 1, "state": {"log": ""}, "body": {"type": "column", "children": [
+              {"type": "text", "props": {"text": "log:${state.log}"}}, \#(body)]}}
+            """#
+            try render(json, until: { Self.element(containing: "お気に入り", in: $0) != nil }) { window in
+                for (label, value) in presses {
+                    XCTAssertTrue(try XCTUnwrap(Self.element(containing: label, in: window), "\(label) \(body)").accessibilityActivate())
+                    Self.wait(seconds: 0.2)
+                    XCTAssertNotNil(Self.element(containing: "log:\(value)", in: window), "\(label) \(body)")
+                }
+            }
         }
     }
 
@@ -240,11 +397,11 @@ final class AccessibilityFrameTests: XCTestCase {
           ]}
         ]}}
         """
-        try render(json, until: { Self.scrollViews(in: $0).first != nil && Self.element(labeled: "切り替え", in: $0) != nil }) { window in
+        try render(json, until: { Self.scrollViews(in: $0).first != nil && AccessibilityTree.element(labeled: "切り替え", in: $0) != nil }) { window in
             guard let scroll = Self.scrollViews(in: window).first else { return XCTFail("スクロールが無い") }
             scroll.setContentOffset(CGPoint(x: 0, y: 200), animated: false)
             for round in 1 ... 2 {
-                guard let toggle = Self.element(labeled: "切り替え", in: window) else { return XCTFail("ボタンが無い") }
+                guard let toggle = AccessibilityTree.element(labeled: "切り替え", in: window) else { return XCTFail("ボタンが無い") }
                 XCTAssertTrue(toggle.accessibilityActivate(), "ボタンを押せない")
                 Self.wait(seconds: 0.5)
                 let after = Self.scrollViews(in: window)
@@ -281,8 +438,8 @@ final class AccessibilityFrameTests: XCTestCase {
             """
             let document = try SduiDocument.parse(Data(json.utf8))
             let view = SduiView(document: document).environment(\.layoutDirection, rightToLeft ? .rightToLeft : .leftToRight)
-            let frames = try render(view: view, until: { Self.element(labeled: "通知", in: $0) != nil }) { window in
-                Self.elements(in: window).filter { $0.accessibilityLabel == "通知" }.map(\.accessibilityFrame)
+            let frames = try render(view: view, until: { AccessibilityTree.element(labeled: "通知", in: $0) != nil }) { window in
+                AccessibilityTree.elements(in: window).filter { $0.accessibilityLabel == "通知" }.map(\.accessibilityFrame)
             }
             XCTAssertEqual(frames.count, 1, "取り分 \(share): \(frames)")
             return try XCTUnwrap(frames.first, "取り分 \(share)")
@@ -311,17 +468,17 @@ final class AccessibilityFrameTests: XCTestCase {
           {"type": "text", "props": {"text": "下の文字"}}
         ]}}
         """
-        try render(json, until: { Self.element(labeled: "下の文字", in: $0) != nil }) { window in
-            let toggle = try XCTUnwrap(Self.element(labeled: "通知を受け取る", in: window))
+        try render(json, until: { AccessibilityTree.element(labeled: "下の文字", in: $0) != nil }) { window in
+            let toggle = try XCTUnwrap(AccessibilityTree.element(labeled: "通知を受け取る", in: window))
             let toggleBefore = toggle.accessibilityFrame
             let valueBefore = toggle.accessibilityValue
-            let belowBefore = try XCTUnwrap(Self.element(labeled: "下の文字", in: window)).accessibilityFrame
+            let belowBefore = try XCTUnwrap(AccessibilityTree.element(labeled: "下の文字", in: window)).accessibilityFrame
             XCTAssertTrue(toggle.accessibilityActivate(), "スイッチを押せない")
             Self.wait(seconds: 0.5)
-            let toggleAfter = try XCTUnwrap(Self.element(labeled: "通知を受け取る", in: window))
+            let toggleAfter = try XCTUnwrap(AccessibilityTree.element(labeled: "通知を受け取る", in: window))
             XCTAssertNotEqual(toggleAfter.accessibilityValue, valueBefore, "押しても切り替わらない（\(String(describing: valueBefore))）")
             Self.assertSameFrame(toggleAfter.accessibilityFrame, toggleBefore, "スイッチ")
-            Self.assertSameFrame(try XCTUnwrap(Self.element(labeled: "下の文字", in: window)).accessibilityFrame, belowBefore, "下の文字")
+            Self.assertSameFrame(try XCTUnwrap(AccessibilityTree.element(labeled: "下の文字", in: window)).accessibilityFrame, belowBefore, "下の文字")
         }
     }
 
@@ -347,19 +504,19 @@ final class AccessibilityFrameTests: XCTestCase {
         try render(json, until: { Self.element(containing: "count 128", in: $0) != nil }) { window in
             let row = try XCTUnwrap(Self.element(containing: "count 128", in: window))
             let rowBefore = row.accessibilityFrame
-            let belowBefore = try XCTUnwrap(Self.element(labeled: "下の文字", in: window)).accessibilityFrame
+            let belowBefore = try XCTUnwrap(AccessibilityTree.element(labeled: "下の文字", in: window)).accessibilityFrame
             // 行の onTap は読み上げの操作（accessibilityActivate）では押せない（SwiftUI の onTapGesture は指の位置で押す）ので、
             // 同じ値を書くボタンで切り替える（見るのは絵の入れ替えで周りが動かないこと。どこで押したかは関係ない）。
-            let button = try XCTUnwrap(Self.element(labeled: "いいねを切り替える", in: window))
+            let button = try XCTUnwrap(AccessibilityTree.element(labeled: "いいねを切り替える", in: window))
             XCTAssertTrue(button.accessibilityActivate(), "ボタンを押せない")
             // 出し入れの途中（既定の長さより短い時点）と、終わった後の両方で見る。
             Self.wait(seconds: 0.1)
-            Self.assertSameFrame(try XCTUnwrap(Self.element(labeled: "下の文字", in: window)).accessibilityFrame, belowBefore, "途中の下の文字")
+            Self.assertSameFrame(try XCTUnwrap(AccessibilityTree.element(labeled: "下の文字", in: window)).accessibilityFrame, belowBefore, "途中の下の文字")
             Self.wait(seconds: 0.6)
             let rowAfter = try XCTUnwrap(Self.element(containing: "count 129", in: window), "押しても数が変わらない")
             XCTAssertEqual(rowAfter.accessibilityFrame.minY, rowBefore.minY, accuracy: 0.5, "行の位置が変わった")
             XCTAssertEqual(rowAfter.accessibilityFrame.height, rowBefore.height, accuracy: 0.5, "行の高さが変わった")
-            Self.assertSameFrame(try XCTUnwrap(Self.element(labeled: "下の文字", in: window)).accessibilityFrame, belowBefore, "下の文字")
+            Self.assertSameFrame(try XCTUnwrap(AccessibilityTree.element(labeled: "下の文字", in: window)).accessibilityFrame, belowBefore, "下の文字")
         }
     }
 
@@ -401,27 +558,27 @@ final class AccessibilityFrameTests: XCTestCase {
             }
         }
         .sduiDataFetcher(fetcher)
-        try render(view: host, until: { Self.element(labeled: "hello a", in: $0) != nil }) { window in
+        try render(view: host, until: { AccessibilityTree.element(labeled: "hello a", in: $0) != nil }) { window in
             let scroll = try XCTUnwrap(Self.scrollViews(in: window).first, "タブA のスクロールが無い")
             scroll.setContentOffset(CGPoint(x: 0, y: 200), animated: false)
             // タブのバーのボタンは読み上げの操作（accessibilityActivate）では切り替わらなかった（CI で確かめた）ので、
             // タブの最初の画面への root の navigate（仕様 18.1 節。タブを移る）で切り替える。最初の画面の state と View は残る。
-            XCTAssertTrue(try XCTUnwrap(Self.element(labeled: "b へ", in: window), "b へ のボタンが無い").accessibilityActivate())
+            XCTAssertTrue(try XCTUnwrap(AccessibilityTree.element(labeled: "b へ", in: window), "b へ のボタンが無い").accessibilityActivate())
             // タブB に移ったかは、タブB の画面が取得したかで見る（読み上げの木は、新しく出たタブの分が揃うまで遅れることがある。CI で 3 秒では見えなかった）。
-            Self.waitUntil { fetcher.counts()["b"] == 1 }
+            Self.waitUntil(seconds: 10) { fetcher.counts()["b"] == 1 }
             XCTAssertEqual(fetcher.counts()["b"], 1, "タブB に移らない")
             // 取得はタブが入れ替わる前にも走りうるので、タブB のスクロールが窓に出てから戻る（タブA が隠れないまま通さない）。
             let shown = { Self.scrollViews(in: window).contains { $0 !== scroll } }
-            Self.waitUntil(shown)
+            Self.waitUntil(seconds: 10, shown)
             XCTAssertTrue(shown(), "タブB の画面が出ない")
             Self.wait(seconds: 0.3)
             // 戻りは、タブB の画面を開く係から移る（ボタンの `navigate` と同じ入り口）。タブB の読み上げの木は混んだ CI で遅れて揃い、
             // 「a へ」のボタンを探すと見つからずに落ちた。
             let opener = try XCTUnwrap(navigators["b"], "タブB の画面を開く係が無い")
             XCTAssertTrue(opener.navigate("a", presentation: .root), "タブA に移れない")
-            Self.waitUntil { Self.element(labeled: "hello a", in: window) != nil }
+            Self.waitUntil(seconds: 10) { AccessibilityTree.element(labeled: "hello a", in: window) != nil }
             Self.wait(seconds: 0.3)
-            XCTAssertNotNil(Self.element(labeled: "hello a", in: window), "タブA に戻らない")
+            XCTAssertNotNil(AccessibilityTree.element(labeled: "hello a", in: window), "タブA に戻らない")
             XCTAssertEqual(fetcher.counts(), ["a": 1, "b": 1], "タブを切り替えて取得し直した")
             let after = Self.scrollViews(in: window)
             XCTAssertTrue(after.contains { $0 === scroll }, "タブA のスクロールの View が作り直された")
@@ -455,21 +612,13 @@ final class AccessibilityFrameTests: XCTestCase {
             let resting = scroll.contentOffset.y
             control.beginRefreshing()
             control.sendActions(for: .valueChanged)
-            Self.waitUntil { fetcher.counts()["r"] == 2 && !control.isRefreshing }
+            Self.waitUntil(seconds: 10) { fetcher.counts()["r"] == 2 && !control.isRefreshing }
             XCTAssertEqual(fetcher.counts()["r"], 2, "引っ張って更新で取得し直さない")
             XCTAssertFalse(control.isRefreshing, "列が終わってもインジケータが消えない")
             // 戻りのアニメーションを待ってから、位置と回数（2 回目の列が走っていない）を見る。
             Self.wait(seconds: 0.6)
             XCTAssertEqual(scroll.contentOffset.y, resting, accuracy: 1, "インジケータが消えても元の位置に戻らない")
             XCTAssertEqual(fetcher.counts()["r"], 2, "引っ張って更新の列が 2 回以上走った")
-        }
-    }
-
-    /// [condition] が真になるまで（10 秒まで。混んだ CI の Mac でも足りる長さ）待つ。
-    private static func waitUntil(_ condition: () -> Bool) {
-        let deadline = Date().addingTimeInterval(10)
-        while !condition(), Date() < deadline {
-            wait(seconds: 0.05)
         }
     }
 
@@ -488,9 +637,7 @@ final class AccessibilityFrameTests: XCTestCase {
 
     /// [view] を新しい窓に描き、[ready] が真になるまで（5 秒まで）待ってから [read] で読む。
     private func render<T>(view: some View, until ready: (UIWindow) -> Bool, read: (UIWindow) throws -> T) throws -> T {
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
-            throw XCTSkip("窓の場面が無い（テストはアプリの中で回す）")
-        }
+        let scene = try Self.windowScene()
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: view)
         window.makeKeyAndVisible()
@@ -507,16 +654,8 @@ final class AccessibilityFrameTests: XCTestCase {
         return try read(window)
     }
 
-    private static func wait(seconds: TimeInterval) {
-        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
-    }
-
-    private static func element(labeled label: String, in root: NSObject) -> NSObject? {
-        elements(in: root).first { $0.accessibilityLabel == label }
-    }
-
     private static func element(containing text: String, in root: NSObject) -> NSObject? {
-        elements(in: root).first { $0.accessibilityLabel?.contains(text) == true }
+        AccessibilityTree.first(in: root) { $0.accessibilityLabel?.contains(text) == true }
     }
 
     /// 窓の中のスクロールの View（UIKit の View の木だけをたどる）。
@@ -528,34 +667,6 @@ final class AccessibilityFrameTests: XCTestCase {
                 found.append(scroll)
             }
             stack.append(contentsOf: view.subviews)
-        }
-        return found
-    }
-
-    /// 窓の中の読み上げの要素（入れ物の中もたどる）。入れ物そのもの（要素でないもの）は含めない。
-    /// 読み上げと同じたどり方にする：入れ物が子の要素（`accessibilityElements`・`accessibilityElementCount`）を持てばそれだけを、
-    /// 持たない View なら subviews をたどる。両方をたどると、同じ要素に 2 つの道で着いて 2 回数えてしまう（List の行）。
-    /// 同じ要素は 1 回だけ数える。
-    private static func elements(in root: NSObject) -> [NSObject] {
-        var found: [NSObject] = []
-        var seen: Set<ObjectIdentifier> = []
-        var stack: [NSObject] = [root]
-        // 木が循環していても止まるよう、一度見たものはたどらず、たどる数にも上限を置く。
-        while let node = stack.popLast(), seen.count < 10_000 {
-            guard seen.insert(ObjectIdentifier(node)).inserted else { continue }
-            if node.isAccessibilityElement {
-                found.append(node)
-            }
-            if let children = node.accessibilityElements as? [NSObject], !children.isEmpty {
-                stack.append(contentsOf: children)
-                continue
-            }
-            let count = node.accessibilityElementCount()
-            if count != NSNotFound, count > 0 {
-                stack.append(contentsOf: (0 ..< count).compactMap { node.accessibilityElement(at: $0) as? NSObject })
-            } else if let view = node as? UIView {
-                stack.append(contentsOf: view.subviews)
-            }
         }
         return found
     }

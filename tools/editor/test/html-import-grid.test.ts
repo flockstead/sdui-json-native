@@ -3,24 +3,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import type { JsonObject } from "../src/json.ts";
+import { plainBody as body, plainBox as box } from "./html-page.ts";
+import { nodes, props } from "./node-paths.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
 const text = (t: string, x: number, y: number, width: number): SnapshotBox => box({ kind: "text", tag: "b", name: "b", text: t, x, y, width, height: 20, style: { "font-size": "14px" } });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
-const props = (n: JsonObject | undefined): JsonObject => (n?.props ?? {}) as JsonObject;
-const rows = (document: unknown): JsonObject[] => {
-  const out: JsonObject[] = [];
-  const walk = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v !== null && typeof v === "object") {
-      const o = v as JsonObject;
-      if (o.type === "row" && JSON.stringify(o).includes("項目")) out.push(o);
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk(document);
-  return out;
-};
+const rows = (document: unknown): JsonObject[] =>
+  nodes(document).filter((o) => o.type === "row" && JSON.stringify(o).includes("項目"));
 
 /** padding 16 の grid（中身 358）に、列の幅 `widths`・すき間 8 で `n` 個のセルを置く。 */
 function grid(widths: number[], n: number): SnapshotBox {
@@ -45,7 +33,7 @@ test("1fr 2fr も、左の列を描いた幅にして右の列が残りを取る
   for (const row of found) assert.deepEqual((row.children as JsonObject[]).map((k) => props(k).width), [114, "fill"], JSON.stringify(row));
 });
 
-test("同じ幅の列（1fr 1fr・repeat(3, 1fr)）は今までどおり等分に伸ばす", () => {
-  const found = rows(htmlToDocument(body([grid([114, 114, 114], 6)])).document);
+test("同じ幅の列（1fr 1fr・repeat(3, 1fr)）は、折り返す列を書けないアプリに向けては行ごとに等分に伸ばす", () => {
+  const found = rows(htmlToDocument(body([grid([114, 114, 114], 6)]), { library: "0.2.0" }).document);
   assert.deepEqual((found[0]!.children as JsonObject[]).map((k) => props(k).width), ["fill", "fill", "fill"]);
 });

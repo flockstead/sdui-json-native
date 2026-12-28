@@ -9,10 +9,12 @@
 // 守れないもの: Worker への要求の数。キャッシュが返した分も断った分も 1 回と数えられるので、要求の数の上限（無料は 1 日 10 万回）は
 // 使い切られうる。止めるには、Worker の手前で断る（自分のドメインに載せて WAF の決まりを置く）。
 
+import { error } from "./http.ts";
+
 /** D1 が読めない・Worker が失敗したときに、キャッシュの古い中身を返してよい秒数（1 日）。 */
 export const STALE_IF_ERROR_SECONDS = 24 * 60 * 60;
 
-/** 受けるクエリの名前（src/api.ts の publicRoute が読むもの）。D1 を読まない見本の API（demo）は見ない。 */
+/** 受けるクエリの名前（src/public-api.ts が読むもの）。D1 を読まない見本の API（demo）は見ない。 */
 const QUERIES: Record<string, readonly string[]> = {
   manifest: [],
   blobs: [],
@@ -23,11 +25,8 @@ const QUERIES: Record<string, readonly string[]> = {
   components: ["channel", "locale"],
 };
 
-const json = (status: number, error: string, message: string, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify({ error, message }), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", ...headers },
-  });
+const refuse = (status: number, code: string, message: string, headers: Record<string, string> = {}): Response =>
+  error(status, code, message, {}, { "Access-Control-Allow-Origin": "*", ...headers });
 
 /** 配信が使わないクエリが付いていれば 400 の応答、無ければ null。 */
 export function unknownQuery(url: URL): Response | null {
@@ -35,7 +34,7 @@ export function unknownQuery(url: URL): Response | null {
   if (known === undefined) return null;
   const extra = [...url.searchParams.keys()].find((name) => !known.includes(name));
   // 名前は送る側が決める文字なので、長いままでは返さない。
-  return extra === undefined ? null : json(400, "unknownQuery", `使わないクエリ: ${extra.slice(0, 64)}`);
+  return extra === undefined ? null : refuse(400, "unknownQuery", `使わないクエリ: ${extra.slice(0, 64)}`);
 }
 
 /**
@@ -93,5 +92,5 @@ export async function limited(request: Request, limiter: RateLimiter | undefined
     console.error("連打を数える仕組みが失敗した（通す）", error);
     return null;
   }
-  return json(429, "tooManyRequests", "要求が多すぎる。少し待ってからやり直す", { "Retry-After": String(RETRY_AFTER_SECONDS) });
+  return refuse(429, "tooManyRequests", "要求が多すぎる。少し待ってからやり直す", { "Retry-After": String(RETRY_AFTER_SECONDS) });
 }

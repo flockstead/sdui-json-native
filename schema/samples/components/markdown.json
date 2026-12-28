@@ -1266,6 +1266,129 @@
       "issues": []
     },
     {
+      "name": "markdown: parentheses in a link url",
+      "type": "markdown",
+      "props": {
+        "text": "[本](https://example.com/本_(小説))"
+      },
+      "expect": {
+        "component": "markdown",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "spans": [
+              {
+                "text": "本",
+                "link": "https://example.com/本_(小説)"
+              }
+            ]
+          }
+        ],
+        "spacing": 12,
+        "codeBackground": "#7676801F",
+        "linkColor": "#007AFFFF"
+      },
+      "issues": []
+    },
+    {
+      "name": "markdown: escaped parentheses in a link url",
+      "type": "markdown",
+      "props": {
+        "text": "[a](/x\\)y\\(\\_z\\w)"
+      },
+      "expect": {
+        "component": "markdown",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "spans": [
+              {
+                "text": "a",
+                "link": "/x)y(_z\\w"
+              }
+            ]
+          }
+        ],
+        "spacing": 12,
+        "codeBackground": "#7676801F",
+        "linkColor": "#007AFFFF"
+      },
+      "issues": []
+    },
+    {
+      "name": "markdown: an unbalanced parenthesis in a link url",
+      "type": "markdown",
+      "props": {
+        "text": "[a](/x(y)"
+      },
+      "expect": {
+        "component": "markdown",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "spans": [
+              {
+                "text": "[a](/x(y)"
+              }
+            ]
+          }
+        ],
+        "spacing": 12,
+        "codeBackground": "#7676801F",
+        "linkColor": "#007AFFFF"
+      },
+      "issues": []
+    },
+    {
+      "name": "markdown: 32 nested parentheses in a link url",
+      "type": "markdown",
+      "props": {
+        "text": "[a]((((((((((((((((((((((((((((((((()))))))))))))))))))))))))))))))))"
+      },
+      "expect": {
+        "component": "markdown",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "spans": [
+              {
+                "text": "a",
+                "link": "(((((((((((((((((((((((((((((((())))))))))))))))))))))))))))))))"
+              }
+            ]
+          }
+        ],
+        "spacing": 12,
+        "codeBackground": "#7676801F",
+        "linkColor": "#007AFFFF"
+      },
+      "issues": []
+    },
+    {
+      "name": "markdown: 33 nested parentheses in a link url",
+      "type": "markdown",
+      "props": {
+        "text": "[a](((((((((((((((((((((((((((((((((())))))))))))))))))))))))))))))))))"
+      },
+      "expect": {
+        "component": "markdown",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "spans": [
+              {
+                "text": "[a](((((((((((((((((((((((((((((((((())))))))))))))))))))))))))))))))))"
+              }
+            ]
+          }
+        ],
+        "spacing": 12,
+        "codeBackground": "#7676801F",
+        "linkColor": "#007AFFFF"
+      },
+      "issues": []
+    },
+    {
       "name": "markdown: a url with a space is not a link",
       "type": "markdown",
       "props": {
@@ -2819,7 +2942,7 @@
       "name": "markdown: adjacent links whose URLs differ only in normalization are not joined",
       "type": "markdown",
       "props": {
-        "text": "[a](https://example.com/\u304c)[b](https://example.com/\u304b\u3099)"
+        "text": "[a](https://example.com/が)[b](https://example.com/が)"
       },
       "expect": {
         "component": "markdown",
@@ -2829,11 +2952,11 @@
             "spans": [
               {
                 "text": "a",
-                "link": "https://example.com/\u304c"
+                "link": "https://example.com/が"
               },
               {
                 "text": "b",
-                "link": "https://example.com/\u304b\u3099"
+                "link": "https://example.com/が"
               }
             ]
           }

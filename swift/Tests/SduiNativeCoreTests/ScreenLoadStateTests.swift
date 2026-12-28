@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/screen/load.json` と、Lean の模型（`formal/screen`）が決めた `load-model-random.json`。
 /// Kotlin 側（`ScreenLoadStateTest`）と同じ表・同じ判定。
@@ -11,8 +11,7 @@ final class ScreenLoadStateTests: XCTestCase {
     }
 
     private func checkTable(_ fileName: String) throws {
-        let file = try XCTUnwrap(try Samples.files("screen").first { $0.lastPathComponent == fileName }, "\(fileName) is missing")
-        let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue)
+        let cases = try Samples.rows("screen/\(fileName)")
         XCTAssertGreaterThan(cases.count, 10)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"
@@ -31,6 +30,8 @@ final class ScreenLoadStateTests: XCTestCase {
                 case "start": effects = state.start()
                 case "stop": effects = state.stop()
                 case "refresh": effects = state.refresh()
+                case "touched": effects = state.touched()
+                case "fingerDown": effects = state.fingerDown()
                 default:
                     if let entry = event.objectValue?["cacheLoaded"] {
                         let cached: SduiScreenLoadState.CacheEntry? = entry.isNull ? .none : SduiScreenLoadState.CacheEntry(
@@ -61,6 +62,13 @@ final class ScreenLoadStateTests: XCTestCase {
                 XCTAssertTrue(cache.strictlyEquals(expected), "\(name): cache \(cache), expected \(expected)")
             }
         }
+    }
+
+    /// 画面の出入り・時刻・スクロールで走るイベントは、触ったことにしない。
+    func testAutomaticEventsAreNotTouches() throws {
+        let table = try XCTUnwrap(Samples.table("screen/load.json")["userEvents"]?.objectValue)
+        XCTAssertGreaterThan(table.count, 10)
+        for (event, expected) in table { XCTAssertEqual(.bool(SduiScreenLoadState.isUserEvent(event)), expected, event) }
     }
 
     /// NaN の経過と NaN の maxAge は古いとみなす（表の JSON には書けないので、ここで確かめる）。

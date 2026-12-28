@@ -5487,7 +5487,7 @@
                 },
                 {
                   "type": "focus",
-                  "id": null
+                  "target": null
                 }
               ]
             }
@@ -8586,6 +8586,10 @@
             }
           ]
         },
+        "state": {
+          "name": null,
+          "copied": null
+        },
         "actions": {
           "copy": [
             {
@@ -8605,10 +8609,6 @@
               }
             }
           }
-        },
-        "state": {
-          "name": null,
-          "copied": null
         }
       },
       "expect": {
@@ -9092,6 +9092,10 @@
             }
           ]
         },
+        "state": {
+          "after": null,
+          "saved": null
+        },
         "actions": {
           "save": [
             {
@@ -9100,10 +9104,6 @@
               "value": "${data.n.value.a}"
             }
           ]
-        },
-        "state": {
-          "after": null,
-          "saved": null
         }
       },
       "results": {
@@ -9227,6 +9227,10 @@
             }
           ]
         },
+        "state": {
+          "done": false,
+          "open": false
+        },
         "navigation": {
           "leadingActions": [
             {
@@ -9259,10 +9263,6 @@
               ]
             }
           ]
-        },
-        "state": {
-          "done": false,
-          "open": false
         }
       },
       "expect": {
@@ -9653,6 +9653,1281 @@
         "truncatedBy": [],
         "notExplored": [],
         "returns": []
+      }
+    },
+    {
+      "name": "地図のピン・表の行は、番号がいちばん小さい 1 つを item・index にして押す（テストには番号を書く）。描くピンが無い地図は押さない",
+      "screen": {
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "map",
+              "id": "map",
+              "props": {
+                "pins": "${state.pins}"
+              },
+              "onPinTap": [
+                {
+                  "type": "setState",
+                  "path": "picked",
+                  "value": "${item.name}"
+                }
+              ]
+            },
+            {
+              "type": "map",
+              "id": "none",
+              "props": {
+                "pins": []
+              },
+              "onPinTap": [
+                {
+                  "type": "setState",
+                  "path": "picked",
+                  "value": "${item.missing}"
+                }
+              ]
+            },
+            {
+              "type": "table",
+              "id": "table",
+              "props": {
+                "columns": [
+                  {
+                    "title": "サイズ",
+                    "key": "size"
+                  }
+                ],
+                "rows": [
+                  {
+                    "size": "S"
+                  }
+                ]
+              },
+              "onRowTap": [
+                {
+                  "type": "setState",
+                  "path": "row",
+                  "value": "${item.sise}"
+                }
+              ]
+            }
+          ]
+        },
+        "state": {
+          "picked": null,
+          "row": null,
+          "pins": [
+            {
+              "name": "座標なし"
+            },
+            {
+              "id": "a",
+              "latitude": 35,
+              "longitude": 135,
+              "name": "本店"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [
+          {
+            "kind": "undefinedRead",
+            "code": "item.sise",
+            "location": "body.children.2.onRowTap.0.value",
+            "steps": [
+              {
+                "node": "table",
+                "location": "body.children.2",
+                "event": "onRowTap",
+                "outcomes": [],
+                "value": null
+              }
+            ],
+            "test": {
+              "name": "item.sise を読む（body.children.2.onRowTap.0.value）のは確かめない。直した後の表示を expect に足す",
+              "steps": [
+                {
+                  "event": {
+                    "id": "table",
+                    "name": "onRowTap",
+                    "item": 0
+                  }
+                },
+                {
+                  "expect": {
+                    "state": {
+                      "picked": null,
+                      "row": null,
+                      "pins": [
+                        {
+                          "name": "座標なし"
+                        },
+                        {
+                          "id": "a",
+                          "latitude": 35,
+                          "longitude": 135,
+                          "name": "本店"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "states": 2,
+        "truncated": false,
+        "truncatedBy": [],
+        "notExplored": [],
+        "returns": []
+      }
+    },
+    {
+      "name": "項目の中のアプリの部品の onPinTap は、項目の item のまま走らせ、テストに番号を書かない",
+      "screen": {
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "list",
+              "id": "shops",
+              "props": {
+                "items": "${state.shops}"
+              },
+              "template": {
+                "type": "shopMap",
+                "id": "own",
+                "onPinTap": [
+                  {
+                    "type": "setState",
+                    "path": "p",
+                    "value": "${item.nmae}"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "state": {
+          "shops": [
+            {
+              "name": "本店"
+            }
+          ],
+          "p": null
+        }
+      },
+      "expect": {
+        "findings": [
+          {
+            "kind": "undefinedRead",
+            "code": "item.nmae",
+            "location": "body.children.0.template.onPinTap.0.value",
+            "steps": [
+              {
+                "node": "own",
+                "location": "body.children.0.template",
+                "event": "onPinTap",
+                "outcomes": [],
+                "value": null
+              }
+            ],
+            "test": {
+              "name": "item.nmae を読む（body.children.0.template.onPinTap.0.value）のは確かめない。直した後の表示を expect に足す",
+              "steps": [
+                {
+                  "event": {
+                    "id": "own[0]",
+                    "name": "onPinTap"
+                  }
+                },
+                {
+                  "expect": {
+                    "state": {
+                      "shops": [
+                        {
+                          "name": "本店"
+                        }
+                      ],
+                      "p": null
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "states": 1,
+        "truncated": false,
+        "truncatedBy": [],
+        "notExplored": [],
+        "returns": []
+      }
+    },
+    {
+      "name": "let（式に付けた名前）の値の式も評価し、読めない所を報告する。名前の先の無いキーは、読む側で知らせる",
+      "screen": {
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "column",
+              "let": {
+                "a": "${state.missing.name}",
+                "p": "${state.p}"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "id": "t",
+                  "props": {
+                    "text": "${let.a ?? '…'}・${let.p.nmae}"
+                  }
+                },
+                {
+                  "type": "text",
+                  "id": "ok",
+                  "props": {
+                    "text": "${let.p.name}"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "state": {
+          "p": {
+            "name": "かばん"
+          }
+        }
+      },
+      "expect": {
+        "findings": [
+          {
+            "kind": "undefinedRead",
+            "code": "let.p.nmae",
+            "location": "body.children.0.children.0.props.text",
+            "steps": [],
+            "test": {
+              "name": "let.p.nmae を読む（body.children.0.children.0.props.text）のは確かめない。直した後の表示を expect に足す",
+              "steps": [
+                {
+                  "expect": {
+                    "state": {
+                      "p": {
+                        "name": "かばん"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "undefinedRead",
+            "code": "state.missing",
+            "location": "body.children.0.let.a",
+            "steps": [],
+            "test": {
+              "name": "state.missing を読む（body.children.0.let.a）のは確かめない。直した後の表示を expect に足す",
+              "steps": [
+                {
+                  "expect": {
+                    "state": {
+                      "p": {
+                        "name": "かばん"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "states": 1,
+        "truncated": false,
+        "truncatedBy": [],
+        "notExplored": [],
+        "returns": []
+      }
+    },
+    {
+      "name": "let に並べた名前どうしは、読まれる方から評価する。互いに読み合う名前は知らせる",
+      "screen": {
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "column",
+              "let": {
+                "n": "${let.p.nmae}",
+                "p": "${state.p}",
+                "x": "${let.y ?? 1}",
+                "y": "${let.x ?? 2}"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "id": "t",
+                  "props": {
+                    "text": "${let.n ?? '…'}・${let.x}・${let.y}"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "state": {
+          "p": {
+            "name": "かばん"
+          }
+        }
+      },
+      "expect": {
+        "findings": [
+          {
+            "kind": "undefinedRead",
+            "code": "let.p.nmae",
+            "location": "body.children.0.let.n",
+            "steps": [],
+            "test": {
+              "name": "let.p.nmae を読む（body.children.0.let.n）のは確かめない。直した後の表示を expect に足す",
+              "steps": [
+                {
+                  "expect": {
+                    "state": {
+                      "p": {
+                        "name": "かばん"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "states": 1,
+        "truncated": false,
+        "truncatedBy": [],
+        "notExplored": [],
+        "returns": []
+      }
+    },
+    {
+      "name": "setData が書いた値は、次の状態の data に残る（読み込み前の値の他のキーも残す）",
+      "screen": {
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "button",
+              "id": "add",
+              "props": {
+                "title": "add"
+              },
+              "onTap": [
+                {
+                  "type": "request",
+                  "request": {
+                    "endpoint": "add"
+                  },
+                  "onSuccess": [
+                    {
+                      "type": "setData",
+                      "source": "cart",
+                      "value": "${result.cart}"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "full",
+              "props": {
+                "text": "${data.cart.value.nokey}"
+              },
+              "visible": "${data.cart.value.count > 1}"
+            }
+          ]
+        },
+        "state": {}
+      },
+      "given": {
+        "data": {
+          "cart": {
+            "status": "success",
+            "value": {
+              "count": 1
+            },
+            "error": null
+          }
+        }
+      },
+      "requests": [
+        {
+          "match": {
+            "endpoint": "add"
+          },
+          "sample": {
+            "cart": {
+              "count": 2
+            }
+          }
+        }
+      ],
+      "expect": {
+        "findings": [
+          {
+            "kind": "undefinedRead",
+            "code": "data.cart.value.nokey",
+            "location": "body.children.1.props.text",
+            "steps": [
+              {
+                "node": "add",
+                "location": "body.children.0",
+                "event": "onTap",
+                "outcomes": [
+                  "success"
+                ],
+                "value": null
+              }
+            ],
+            "test": {
+              "name": "data.cart.value.nokey を読む（body.children.1.props.text）のは確かめない。直した後の表示を expect に足す",
+              "given": {
+                "data": {
+                  "cart": {
+                    "status": "success",
+                    "value": {
+                      "count": 1
+                    },
+                    "error": null
+                  }
+                },
+                "fetch": [
+                  {
+                    "ok": {
+                      "cart": {
+                        "count": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              "steps": [
+                {
+                  "tap": "add"
+                },
+                {
+                  "expect": {
+                    "state": {}
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "states": 2,
+        "truncated": false,
+        "truncatedBy": [],
+        "notExplored": [],
+        "returns": []
+      }
+    },
+    {
+      "name": "setData の先が、その場所から見えない名前（どこにも無い・ほかの枝のノードの data）なら、書かずに報告する",
+      "screen": {
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "button",
+              "id": "typo",
+              "props": {
+                "title": "typo"
+              },
+              "onTap": [
+                {
+                  "type": "setData",
+                  "source": "crat",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "out",
+              "props": {
+                "title": "out"
+              },
+              "onTap": [
+                {
+                  "type": "setData",
+                  "source": "n",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "type": "column",
+              "data": {
+                "n": {
+                  "request": {
+                    "endpoint": "n"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "id": "t",
+                  "props": {
+                    "text": "${data.n.value}"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "state": {}
+      },
+      "given": {
+        "data": {
+          "cart": {
+            "status": "success",
+            "value": 1,
+            "error": null
+          }
+        }
+      },
+      "expect": {
+        "findings": [
+          {
+            "kind": "issue",
+            "code": "actionNotHandled",
+            "location": "body.children.0.onTap.0",
+            "steps": [
+              {
+                "node": "typo",
+                "location": "body.children.0",
+                "event": "onTap",
+                "outcomes": [],
+                "value": null
+              }
+            ],
+            "test": {
+              "name": "報告 actionNotHandled（body.children.0.onTap.0）が出ないこと",
+              "given": {
+                "data": {
+                  "cart": {
+                    "status": "success",
+                    "value": 1,
+                    "error": null
+                  }
+                }
+              },
+              "steps": [
+                {
+                  "tap": "typo"
+                },
+                {
+                  "expect": {
+                    "issues": [],
+                    "state": {}
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "issue",
+            "code": "actionNotHandled",
+            "location": "body.children.1.onTap.0",
+            "steps": [
+              {
+                "node": "out",
+                "location": "body.children.1",
+                "event": "onTap",
+                "outcomes": [],
+                "value": null
+              }
+            ],
+            "test": {
+              "name": "報告 actionNotHandled（body.children.1.onTap.0）が出ないこと",
+              "given": {
+                "data": {
+                  "cart": {
+                    "status": "success",
+                    "value": 1,
+                    "error": null
+                  }
+                }
+              },
+              "steps": [
+                {
+                  "tap": "out"
+                },
+                {
+                  "expect": {
+                    "issues": [],
+                    "state": {}
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "states": 1,
+        "truncated": false,
+        "truncatedBy": [],
+        "notExplored": [],
+        "returns": []
+      }
+    },
+    {
+      "name": "ノードの data の中からも、画面の data には setData で書ける。ノードの data が隠した名前には書かない（ノードの data はたどらない）",
+      "screen": {
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "column",
+              "data": {
+                "d": {
+                  "request": {
+                    "endpoint": "n"
+                  },
+                  "initial": {
+                    "n": 1
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "button",
+                  "id": "own",
+                  "props": {
+                    "title": "own"
+                  },
+                  "onTap": [
+                    {
+                      "type": "setData",
+                      "source": "d",
+                      "value": {
+                        "n": 2
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "screen",
+                  "props": {
+                    "title": "screen"
+                  },
+                  "onTap": [
+                    {
+                      "type": "setData",
+                      "source": "s",
+                      "value": {
+                        "n": 3
+                      }
+                    },
+                    {
+                      "type": "setState",
+                      "path": "seen",
+                      "value": "${data.s.value.n}"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "d",
+              "props": {
+                "text": "${data.d.value.nokeyD}"
+              },
+              "visible": "${data.d.value.n == 2}"
+            },
+            {
+              "type": "text",
+              "id": "s",
+              "props": {
+                "text": "${data.s.value.nokeyS}"
+              },
+              "visible": "${state.seen == 3 && data.s.value.n == 3}"
+            }
+          ]
+        },
+        "state": {
+          "seen": null
+        },
+        "data": {
+          "d": {
+            "request": {
+              "endpoint": "d"
+            },
+            "initial": {
+              "n": 0
+            }
+          }
+        }
+      },
+      "given": {
+        "data": {
+          "s": {
+            "status": "success",
+            "value": {
+              "n": 0
+            },
+            "error": null
+          }
+        }
+      },
+      "expect": {
+        "findings": [
+          {
+            "kind": "undefinedRead",
+            "code": "data.s.value.nokeyS",
+            "location": "body.children.2.props.text",
+            "steps": [
+              {
+                "node": "screen",
+                "location": "body.children.0.children.1",
+                "event": "onTap",
+                "outcomes": [],
+                "value": null
+              }
+            ],
+            "test": {
+              "name": "data.s.value.nokeyS を読む（body.children.2.props.text）のは確かめない。直した後の表示を expect に足す",
+              "given": {
+                "data": {
+                  "s": {
+                    "status": "success",
+                    "value": {
+                      "n": 0
+                    },
+                    "error": null
+                  }
+                }
+              },
+              "steps": [
+                {
+                  "tap": "screen"
+                },
+                {
+                  "expect": {
+                    "state": {
+                      "seen": 3
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "states": 6,
+        "truncated": false,
+        "truncatedBy": [],
+        "notExplored": [],
+        "returns": []
+      }
+    },
+    {
+      "name": "value で値を映す入力（仕様 13.1 節）は、state に書かずに onChange を ${value} で走らせる手にする。onChange が無ければ手にしない（値を入れなかった入力にも数えない）。候補が無ければ noValues",
+      "screen": {
+        "state": {
+          "on": false,
+          "day": null
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "toggle",
+              "id": "push",
+              "props": {
+                "value": "${state.on}"
+              },
+              "onChange": [
+                {
+                  "type": "setState",
+                  "path": "on",
+                  "value": "${value}"
+                }
+              ]
+            },
+            {
+              "type": "toggle",
+              "id": "show",
+              "props": {
+                "value": "${state.on}"
+              }
+            },
+            {
+              "type": "datePicker",
+              "id": "day",
+              "props": {
+                "value": "${state.day}"
+              },
+              "onChange": [
+                {
+                  "type": "setState",
+                  "path": "day",
+                  "value": "${value}"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [],
+        "states": 2,
+        "truncated": false,
+        "notExplored": [
+          {
+            "node": "day",
+            "location": "body.children.2",
+            "reason": "noValues"
+          }
+        ],
+        "truncatedBy": [],
+        "returns": []
+      }
+    },
+    {
+      "name": "value で値を映す入力の onChange の中の誤りは、入れた値の手順で見つける",
+      "screen": {
+        "state": {
+          "size": "s",
+          "list": "x"
+        },
+        "body": {
+          "type": "picker",
+          "id": "size",
+          "props": {
+            "value": "${state.size}",
+            "options": [
+              {
+                "value": "s"
+              },
+              {
+                "value": "が"
+              }
+            ]
+          },
+          "onChange": [
+            {
+              "type": "setState",
+              "path": "list.0.x",
+              "value": "${value}"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [
+          {
+            "kind": "issue",
+            "code": "actionFailed",
+            "location": "body.onChange.0",
+            "steps": [
+              {
+                "node": "size",
+                "location": "body",
+                "event": "input",
+                "outcomes": [],
+                "value": "が"
+              }
+            ],
+            "test": {
+              "name": "報告 actionFailed（body.onChange.0）が出ないこと",
+              "steps": [
+                {
+                  "input": {
+                    "id": "size",
+                    "value": "が"
+                  }
+                },
+                {
+                  "expect": {
+                    "state": {
+                      "list": "x",
+                      "size": "s"
+                    },
+                    "issues": []
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "states": 1,
+        "truncated": false,
+        "truncatedBy": [],
+        "notExplored": [],
+        "returns": []
+      }
+    },
+    {
+      "name": "value の式の値が null の入力も、onChange があれば手にする。onChange が無ければ手にしない",
+      "screen": {
+        "state": {
+          "size": null
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "picker",
+              "id": "size",
+              "props": {
+                "value": "${state.size}",
+                "options": [
+                  {
+                    "value": "s"
+                  },
+                  {
+                    "value": "が"
+                  }
+                ]
+              },
+              "onChange": [
+                {
+                  "type": "setState",
+                  "path": "size",
+                  "value": "${value}"
+                }
+              ]
+            },
+            {
+              "type": "toggle",
+              "id": "show",
+              "props": {
+                "value": "${state.size}"
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [],
+        "states": 3,
+        "truncated": false,
+        "truncatedBy": [],
+        "notExplored": [],
+        "returns": []
+      }
+    },
+    {
+      "name": "let の名前（外側の let を読む名前も）で出し分けるノードは、名前の式がたどらない値（env・成功の値の候補が無いデータ）を読むなら neverOperable にしない。たどれる値だけなら出す",
+      "screen": {
+        "state": {
+          "open": false
+        },
+        "data": {
+          "me": {
+            "request": {
+              "path": "/me"
+            }
+          }
+        },
+        "body": {
+          "type": "column",
+          "let": {
+            "member": "${env.member == true}",
+            "vip": "${data.me.value.rank == 'が'}",
+            "open": "${state.open}"
+          },
+          "children": [
+            {
+              "type": "column",
+              "let": {
+                "both": "${let.member && let.vip}"
+              },
+              "children": [
+                {
+                  "type": "button",
+                  "id": "env",
+                  "visible": "${let.member}",
+                  "onTap": [
+                    {
+                      "type": "setState",
+                      "path": "open",
+                      "value": false
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "data",
+                  "visible": "${let.vip}",
+                  "onTap": [
+                    {
+                      "type": "setState",
+                      "path": "open",
+                      "value": false
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "both",
+                  "visible": "${let.both}",
+                  "onTap": [
+                    {
+                      "type": "setState",
+                      "path": "open",
+                      "value": false
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "off",
+                  "let": {
+                    "no": "${!let.member}"
+                  },
+                  "props": {
+                    "disabled": "${let.no}"
+                  },
+                  "onTap": [
+                    {
+                      "type": "setState",
+                      "path": "open",
+                      "value": false
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "open",
+                  "visible": "${let.open}",
+                  "onTap": [
+                    {
+                      "type": "setState",
+                      "path": "open",
+                      "value": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [
+          {
+            "kind": "neverOperable",
+            "code": "open",
+            "location": "body.children.0.children.4",
+            "steps": [],
+            "test": null
+          }
+        ],
+        "states": 3,
+        "truncated": false,
+        "truncatedBy": [],
+        "notExplored": [],
+        "returns": []
+      }
+    },
+    {
+      "name": "let: 入力の手の onChange は、bind に書いた後の state で評価し直した let を読む（1 回前の値で分かれた先はたどらない）",
+      "screen": {
+        "state": {
+          "on": false,
+          "stale": false
+        },
+        "body": {
+          "type": "column",
+          "let": {
+            "now": "${state.on}"
+          },
+          "children": [
+            {
+              "type": "toggle",
+              "id": "on",
+              "props": {
+                "bind": "on"
+              },
+              "onChange": [
+                {
+                  "type": "if",
+                  "condition": "${let.now != state.on}",
+                  "then": [
+                    {
+                      "type": "setState",
+                      "path": "stale",
+                      "value": true
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "t",
+              "visible": "${state.stale}",
+              "props": {
+                "text": "${state.missing}"
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "findings": [],
+        "states": 2,
+        "truncated": false,
+        "truncatedBy": [],
+        "notExplored": [],
+        "returns": []
+      }
+    },
+    {
+      "name": "let: 入力の手の後で評価し直す let は、let を書いた所から見える data を読む（内側のノードの同じ名前の data は見えない）",
+      "screen": {
+        "state": {
+          "on": false,
+          "bad": false
+        },
+        "data": {
+          "u": {
+            "request": {
+              "path": "/u"
+            }
+          }
+        },
+        "body": {
+          "type": "column",
+          "let": {
+            "s": "${data.u.status}"
+          },
+          "children": [
+            {
+              "type": "column",
+              "data": {
+                "u": {
+                  "request": {
+                    "path": "/inner"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "toggle",
+                  "id": "on",
+                  "props": {
+                    "bind": "on"
+                  },
+                  "onChange": [
+                    {
+                      "type": "if",
+                      "condition": "${let.s == 'success'}",
+                      "then": [
+                        {
+                          "type": "setState",
+                          "path": "bad",
+                          "value": true
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "visible": "${state.bad}",
+              "props": {
+                "text": "${state.missing}"
+              }
+            }
+          ]
+        }
+      },
+      "responses": {
+        "u": [
+          {
+            "n": 1
+          }
+        ]
+      },
+      "expect": {
+        "findings": [
+          {
+            "code": "state.missing",
+            "kind": "undefinedRead",
+            "location": "body.children.1.props.text",
+            "steps": [
+              {
+                "event": "data",
+                "location": "data.u",
+                "node": null,
+                "outcomes": [],
+                "value": {
+                  "error": null,
+                  "status": "success",
+                  "value": {
+                    "n": 1
+                  }
+                }
+              },
+              {
+                "event": "input",
+                "location": "body.children.0.children.0",
+                "node": "on",
+                "outcomes": [],
+                "value": true
+              }
+            ],
+            "test": {
+              "name": "state.missing を読む（body.children.1.props.text）のは確かめない。直した後の表示を expect に足す",
+              "steps": [
+                {
+                  "data": {
+                    "u": {
+                      "error": null,
+                      "status": "success",
+                      "value": {
+                        "n": 1
+                      }
+                    }
+                  }
+                },
+                {
+                  "input": {
+                    "id": "on",
+                    "value": true
+                  }
+                },
+                {
+                  "expect": {
+                    "state": {
+                      "bad": true,
+                      "on": true
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "notExplored": [],
+        "returns": [],
+        "states": 18,
+        "truncated": false,
+        "truncatedBy": []
       }
     }
   ]

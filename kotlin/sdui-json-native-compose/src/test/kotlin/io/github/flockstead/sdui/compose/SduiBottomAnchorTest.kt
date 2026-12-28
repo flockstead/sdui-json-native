@@ -71,21 +71,11 @@ class SduiBottomAnchorTest {
         rule.waitForIdle()
     }
 
-    private fun tap(title: String) {
-        rule.onNodeWithText(title).performClick()
-        rule.waitForIdle()
-    }
-
-    // 文字の節点の枠の上端は、行の枠の上端と一致する。
-    private fun top(text: String): Float = rule.onNodeWithText(text).getUnclippedBoundsInRoot().top.value
-
-    private fun shown(text: String): Boolean = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
-
     @Test
     fun opensAtTheBottom() {
         render()
-        assertEquals(height - 60f, top("項目 19"), 0.5f)
-        assertFalse(shown("項目 0"))
+        assertEquals(height - 60f, rule.top("項目 19"), 0.5f)
+        assertFalse(rule.shown("項目 0"))
         assertTrue(issues.isEmpty())
     }
 
@@ -93,17 +83,17 @@ class SduiBottomAnchorTest {
     fun shortContentStaysAtTheTop() {
         render(count = 2)
         // 中身が枠より短いときは、上から並べる（下へ寄せない）。
-        assertTrue(top("項目 0") < top("項目 1"))
-        assertTrue(top("項目 1") + 60f < height - 60f)
+        assertTrue(rule.top("項目 0") < rule.top("項目 1"))
+        assertTrue(rule.top("項目 1") + 60f < height - 60f)
     }
 
     @Test
     fun appendWhileAtTheBottomFollows() {
         render()
-        tap("追加")
-        assertEquals(height - 60f, top("項目 20"), 0.5f)
-        tap("追加")
-        assertEquals(height - 60f, top("項目 21"), 0.5f)
+        rule.tap("追加")
+        assertEquals(height - 60f, rule.top("項目 20"), 0.5f)
+        rule.tap("追加")
+        assertEquals(height - 60f, rule.top("項目 21"), 0.5f)
     }
 
     @Test
@@ -112,11 +102,11 @@ class SduiBottomAnchorTest {
         // 指を下へ引いて、上を読み返す（200 px ほど戻す）。
         rule.onRoot().performTouchInput { swipe(Offset(160f, 120f), Offset(160f, 290f), 300) }
         rule.waitForIdle()
-        val before = top("項目 15")
-        tap("追加")
-        assertEquals(before, top("項目 15"), 0.5f)
+        val before = rule.top("項目 15")
+        rule.tap("追加")
+        assertEquals(before, rule.top("項目 15"), 0.5f)
         // 足された項目へは動かない（末尾は枠の外）。
-        assertTrue(!shown("項目 20") || top("項目 20") >= height.toFloat())
+        assertTrue(!rule.shown("項目 20") || rule.top("項目 20") >= height.toFloat())
     }
 
     @Test
@@ -125,10 +115,10 @@ class SduiBottomAnchorTest {
         // キーボードが出て、見える高さが縮んだのと同じ。
         height = 200
         rule.waitForIdle()
-        assertEquals(height - 60f, top("項目 19"), 0.5f)
+        assertEquals(height - 60f, rule.top("項目 19"), 0.5f)
         height = 300
         rule.waitForIdle()
-        assertEquals(height - 60f, top("項目 19"), 0.5f)
+        assertEquals(height - 60f, rule.top("項目 19"), 0.5f)
     }
 
     @Test
@@ -141,64 +131,64 @@ class SduiBottomAnchorTest {
             moveBy(1, Offset(0f, 12f))
         }
         rule.waitForIdle()
-        val held = top("項目 19")
-        tap("追加")
-        assertEquals(held, top("項目 19"), 0.5f)
+        val held = rule.top("項目 19")
+        rule.tap("追加")
+        assertEquals(held, rule.top("項目 19"), 0.5f)
         rule.onRoot().performTouchInput { up(1) }
         rule.waitForIdle()
         // 離した後も、引き戻さない（足された項目は枠の外）。触っている間に来た項目で下端から離れたので、次の項目も追わない。
-        assertEquals(held, top("項目 19"), 0.5f)
-        tap("追加")
-        assertEquals(held, top("項目 19"), 0.5f)
+        assertEquals(held, rule.top("項目 19"), 0.5f)
+        rule.tap("追加")
+        assertEquals(held, rule.top("項目 19"), 0.5f)
     }
 
     @Test
     fun scrollToTopStopsFollowingAndScrollToBottomFollowsAgain() {
         render()
         // JSON の scrollTo で先頭へ。動き終わった位置（上端）で、下端から離れたとする（引き戻さない・次の項目も追わない）。
-        tap("先頭へ")
-        assertTrue(shown("項目 0"))
-        val first = top("項目 0")
-        tap("追加")
-        assertTrue(shown("項目 0"))
-        assertEquals(first, top("項目 0"), 0.5f)
+        rule.tap("先頭へ")
+        assertTrue(rule.shown("項目 0"))
+        val first = rule.top("項目 0")
+        rule.tap("追加")
+        assertTrue(rule.shown("項目 0"))
+        assertEquals(first, rule.top("項目 0"), 0.5f)
         // scrollTo で最後へ。止まった位置が下端なので、次の項目から追い直す。
-        tap("最後へ")
-        assertEquals(height - 60f, top("項目 20"), 0.5f)
-        tap("追加")
-        assertEquals(height - 60f, top("項目 21"), 0.5f)
+        rule.tap("最後へ")
+        assertEquals(height - 60f, rule.top("項目 20"), 0.5f)
+        rule.tap("追加")
+        assertEquals(height - 60f, rule.top("項目 21"), 0.5f)
     }
 
     @Test
     fun fastFlingUpOnShortRowsDoesNotSnapBack() {
         render(count = 60, row = 20)
-        assertEquals(height - 20f, top("項目 59"), 0.5f)
+        assertEquals(height - 20f, rule.top("項目 59"), 0.5f)
         // 低い行の上へ速く払う（末尾の項目がすぐ枠の外へ出て、慣性で動き続ける）。
         rule.onRoot().performTouchInput { swipe(Offset(160f, 110f), Offset(160f, 295f), 40) }
         rule.waitForIdle()
-        assertTrue(!shown("項目 59") || top("項目 59") >= height.toFloat())
+        assertTrue(!rule.shown("項目 59") || rule.top("項目 59") >= height.toFloat())
         // 止まった位置は下端から離れているので、項目が来ても動かさない。
-        val seen = (0 until 59).map { "項目 $it" }.first { shown(it) && top(it) >= 0f }
-        val held = top(seen)
-        tap("追加")
-        assertEquals(held, top(seen), 0.5f)
+        val seen = (0 until 59).map { "項目 $it" }.first { rule.shown(it) && rule.top(it) >= 0f }
+        val held = rule.top(seen)
+        rule.tap("追加")
+        assertEquals(held, rule.top(seen), 0.5f)
     }
 
     @Test
     fun sectionedListOpensAtTheBottom() {
         render(sectioned = true)
-        assertEquals(height - 60f, top("項目 19"), 0.5f)
-        tap("追加")
-        assertEquals(height - 60f, top("項目 20"), 0.5f)
+        assertEquals(height - 60f, rule.top("項目 19"), 0.5f)
+        rule.tap("追加")
+        assertEquals(height - 60f, rule.top("項目 20"), 0.5f)
         assertTrue(issues.isEmpty())
     }
 
     @Test
     fun topAnchorOpensAtTheTop() {
         render(anchor = "top")
-        assertTrue(shown("項目 0"))
-        assertFalse(shown("項目 19"))
-        tap("追加")
-        assertTrue(shown("項目 0"))
+        assertTrue(rule.shown("項目 0"))
+        assertFalse(rule.shown("項目 19"))
+        rule.tap("追加")
+        assertTrue(rule.shown("項目 0"))
     }
 }

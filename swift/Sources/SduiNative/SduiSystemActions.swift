@@ -1,6 +1,6 @@
 #if canImport(SwiftUI)
 import Foundation
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 #if canImport(StoreKit)
 import StoreKit
@@ -100,7 +100,7 @@ enum SduiSystemActions {
         if !t.isEmpty { items.append(t) }
         let u = string(url)
         if !u.isEmpty {
-            if let parsed = URL(string: u), parsed.scheme != nil { items.append(parsed) } else { items.append(u) }
+            if let parsed = SduiUrlText.url(u), parsed.scheme != nil { items.append(parsed) } else { items.append(u) }
         }
         return items
     }

@@ -9,6 +9,12 @@ sdui-json-native をアプリに取り込む方法と、版の付け方です。
 - 版は [SemVer](https://semver.org/lang/ja/) で付けます（例: `0.2.0`、`1.0.0-beta.1`）。Swift の `SduiNative.version`、Kotlin の `SduiNative.VERSION`、Maven の成果物の版（`kotlin/gradle.properties` の `VERSION_NAME`）はいつも同じです。
 - Git のタグは版そのもの（`0.2.0`。前に `v` を付けない）にします。SwiftPM はタグを版として読みます。
 - `1.0.0` までは、`0.x` の `x` が上がるときに公開 API が変わりえます。画面の JSON の互換性は、ライブラリの版ではなく JSON の `version`（[仕様](../spec/schema-v1.md)）で決まります。
+- レンダラのための API の印（Swift は `@_spi(Renderer)`、Kotlin は `@SduiRendererApi`）が付いた型・関数は、上の約束の外です。マイナー版でも、移行の手順なしに変わります。画面の JSON を読んだ中身（`SduiNode`・部品ごとの props・`SduiStyle` などの見た目・`SduiStore` など）と、描画のテストの道具（`SduiLayoutRecorder`）に付いています。`SduiView`・`SduiAppActions`・`SduiTheme`・`SduiProps`・画像や動画や地図の描画が受け取る型など、アプリに組み込むための型には付いていません。
+  - それでも使うときは、Swift はそのファイルに `@_spi(Renderer) import SduiNativeCore`（描画のテストの道具 `SduiLayoutRecorder`・`sduiLayoutRecording` は `@_spi(Renderer) import SduiNative`）、Kotlin はその宣言に `@OptIn(SduiRendererApi::class)` を書きます。
+- 約束する型にも、項目と値は増えます。次の書き方なら、増えてもアプリのコードはそのまま作れます。
+  - 初期化子・関数の引数は名前を付けて渡します。Kotlin の `data class` は、項目を足すと `copy`・分解宣言（`val (a, b) = …`）の形が変わるので、分解宣言は使いません。
+  - 列挙・`sealed` の型（`SduiAction`・`SduiActionResult`・`SduiIssue.Code` など）を分けるときは、`default`（Kotlin は `else`）を書きます。
+  - Android で、このライブラリを使う自分のライブラリを配っているときは、ライブラリの版を上げたら作り直します（引数を足した関数は、作り直さないとつながりません）。
 - 変わったことは [CHANGELOG](../../CHANGELOG.md) に書きます。
 
 ## iOS（Swift Package Manager）
@@ -17,7 +23,7 @@ sdui-json-native をアプリに取り込む方法と、版の付け方です。
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/flockstead/sdui-json-native.git", from: "0.3.0"),
+    .package(url: "https://github.com/flockstead/sdui-json-native.git", from: "0.4.0"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [.product(name: "SduiNative", package: "sdui-json-native")]),
@@ -39,9 +45,9 @@ Maven Central から取ります（この名前では `0.2.0` から）。まだ
 
 ```kotlin
 dependencies {
-    implementation("io.github.ryusei1026:sdui-json-native-compose:0.3.0")
+    implementation("io.github.ryusei1026:sdui-json-native-compose:0.4.0")
     // UI に依存しないコアだけを使うとき（サーバ・テスト・別のレンダラ）
-    // implementation("io.github.ryusei1026:sdui-json-native-core:0.3.0")
+    // implementation("io.github.ryusei1026:sdui-json-native-core:0.4.0")
 }
 ```
 

@@ -1,5 +1,6 @@
 package io.github.flockstead.sdui.core
 
+import io.github.flockstead.sdui.core.document.SduiDocument
 import io.github.flockstead.sdui.core.expression.SduiBinding
 import io.github.flockstead.sdui.core.expression.SduiExpression
 import io.github.flockstead.sdui.core.expression.SduiScope
@@ -22,16 +23,16 @@ class DeepValueStackTest {
     private fun deepObject(leaf: JsonValue, depth: Int = 510): JsonValue =
         (0 until depth).fold(leaf) { value, _ -> JsonValue.Object(mapOf("a" to value)) }
 
-    /** `body` を 512 KB のスタックのスレッドで走らせ、結果を返す（時間切れは 60 秒）。 */
-    private fun <T> onSmallStack(body: () -> T): T {
+    /** `body` を [kilobytes] KB のスタックのスレッドで走らせ、結果を返す（時間切れは 60 秒）。 */
+    private fun <T> onSmallStack(kilobytes: Long = 512, body: () -> T): T {
         var result: Result<T>? = null
         val done = CountDownLatch(1)
         val thread = Thread(null, {
             result = runCatching(body)
             done.countDown()
-        }, "small-stack", 512L * 1024)
+        }, "small-stack", kilobytes * 1024)
         thread.start()
-        if (!done.await(60, TimeUnit.SECONDS)) fail("512 KB のスレッドで 60 秒たっても終わらない")
+        if (!done.await(60, TimeUnit.SECONDS)) fail("$kilobytes KB のスレッドで 60 秒たっても終わらない")
         thread.join(60_000)
         return result?.getOrThrow() ?: fail("結果が無い")
     }
@@ -72,5 +73,24 @@ class DeepValueStackTest {
     fun deepValueWritesCanonicalJsonOnSmallStack() {
         val text = onSmallStack { deepObject(JsonValue.Number(1.0)).canonicalJson }
         assertEquals("{\"a\":".repeat(510) + "1" + "}".repeat(510), text)
+    }
+
+    /**
+     * 部品を展開した深さの上限（512）の画面を、アプリの裏のスレッド（1 MB）より小さい 768 KB で読んでも落ちない。
+     * 1 段の大きさは JIT の進み具合で変わる（途中がいちばん大きい）ので、コンパイルが進むまで何度も読む。
+     */
+    @Test
+    fun deepestScreenParsesOnSmallStack() {
+        val leaf: JsonValue = JsonValue.Object(mapOf("type" to JsonValue.Str("text")))
+        val text = JsonValue.Str("column")
+        val children = (1 until 512).fold(leaf) { node, _ -> JsonValue.Object(mapOf("type" to text, "children" to JsonValue.Array(listOf(node)))) }
+        val slots = (1 until 512).fold(leaf) { node, _ -> JsonValue.Object(mapOf("type" to text, "header" to node)) }
+        // 部品の中身として展開した先が深い画面（使う所の 1 段と、中身の 510 段）。
+        val inside = (1 until 510).fold(leaf) { node, _ -> JsonValue.Object(mapOf("type" to text, "children" to JsonValue.Array(listOf(node)))) }
+        val card = JsonValue.Object(mapOf("card" to JsonValue.Object(mapOf("body" to inside))))
+        val used = JsonValue.Object(mapOf("type" to text, "children" to JsonValue.Array(listOf(JsonValue.Object(mapOf("type" to JsonValue.Str("@component/card")))))))
+        for (document in listOf(JsonValue.Object(mapOf("body" to children)), JsonValue.Object(mapOf("body" to slots)), JsonValue.Object(mapOf("body" to used, "components" to card)))) {
+            repeat(150) { onSmallStack(768) { SduiDocument.parse(document) } }
+        }
     }
 }

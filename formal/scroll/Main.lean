@@ -130,8 +130,8 @@ def genEnd (idx : Nat) : Gen Json := do
   for _ in [0:n] do
     let kind ← below 10
     if kind < 5 then
-      -- 描かれた（端の近く・範囲の境目・範囲の外・数の外）
-      if ← chance 4 then count := count + Int.ofNat (← pick [0, 1, 5, 10])
+      -- 描かれた（足す・最初のページに読み直す。端の近く・範囲の境目・範囲の外・数の外）
+      if ← chance 4 then count := max 0 (count + (← pick [0, 1, 5, 10, -5, -10]))
       let near : Int := if edge == .finish then count - 1 else 0
       let i : Int ← pick [near, near, count - g.threshold, count - g.threshold - 1, 0, count, count + 1, -1]
       let (g', fire) := g.appeared i count

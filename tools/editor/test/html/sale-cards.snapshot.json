@@ -1,0 +1,843 @@
+{
+ "tag": "body",
+ "name": "body",
+ "kind": "element",
+ "x": 0,
+ "y": 0,
+ "width": 390,
+ "height": 884.06,
+ "style": {
+  "display": "block",
+  "border-top-color": "rgb(0, 0, 0)",
+  "border-right-color": "rgb(0, 0, 0)",
+  "border-bottom-color": "rgb(0, 0, 0)",
+  "border-left-color": "rgb(0, 0, 0)",
+  "color": "rgb(0, 0, 0)",
+  "font-family": "sans-serif",
+  "font-size": "14px",
+  "font-weight": "400",
+  "line-height": "22.4px",
+  "list-style-type": "disc"
+ },
+ "children": [
+  {
+   "tag": "main",
+   "name": "main",
+   "kind": "element",
+   "x": 0,
+   "y": 0,
+   "width": 390,
+   "height": 884.06,
+   "style": {
+    "display": "block",
+    "border-top-color": "rgb(0, 0, 0)",
+    "border-right-color": "rgb(0, 0, 0)",
+    "border-bottom-color": "rgb(0, 0, 0)",
+    "border-left-color": "rgb(0, 0, 0)",
+    "color": "rgb(0, 0, 0)",
+    "font-family": "sans-serif",
+    "font-size": "14px",
+    "font-weight": "400",
+    "line-height": "22.4px",
+    "list-style-type": "disc"
+   },
+   "children": [
+    {
+     "tag": "div",
+     "name": "div.hero",
+     "kind": "element",
+     "x": 0,
+     "y": 0,
+     "width": 390,
+     "height": 200,
+     "style": {
+      "display": "block",
+      "position": "relative",
+      "border-top-color": "rgb(0, 0, 0)",
+      "border-right-color": "rgb(0, 0, 0)",
+      "border-bottom-color": "rgb(0, 0, 0)",
+      "border-left-color": "rgb(0, 0, 0)",
+      "background-color": "rgb(27, 42, 73)",
+      "color": "rgb(0, 0, 0)",
+      "font-family": "sans-serif",
+      "font-size": "14px",
+      "font-weight": "400",
+      "line-height": "22.4px",
+      "list-style-type": "disc"
+     },
+     "children": [
+      {
+       "tag": "span",
+       "name": "span",
+       "kind": "text",
+       "x": 300,
+       "y": 14,
+       "width": 76,
+       "height": 76,
+       "style": {
+        "display": "flex",
+        "position": "absolute",
+        "justify-content": "center",
+        "align-items": "center",
+        "border-top-color": "rgb(255, 255, 255)",
+        "border-right-color": "rgb(255, 255, 255)",
+        "border-bottom-color": "rgb(255, 255, 255)",
+        "border-left-color": "rgb(255, 255, 255)",
+        "border-top-left-radius": "50%",
+        "border-top-right-radius": "50%",
+        "border-bottom-right-radius": "50%",
+        "border-bottom-left-radius": "50%",
+        "background-color": "rgb(230, 0, 51)",
+        "color": "rgb(255, 255, 255)",
+        "font-family": "sans-serif",
+        "font-size": "12px",
+        "font-weight": "400",
+        "text-align": "center",
+        "line-height": "15.6px",
+        "list-style-type": "disc"
+       },
+       "children": [],
+       "written": {
+        "width": "fixed"
+       },
+       "text": "会員\n+5倍",
+       "textWidth": 25.69,
+       "textLines": 2
+      }
+     ]
+    },
+    {
+     "tag": "div",
+     "name": "div.panel",
+     "kind": "element",
+     "x": 20,
+     "y": 150,
+     "width": 350,
+     "height": 92.78,
+     "style": {
+      "display": "block",
+      "position": "relative",
+      "padding-top": "16px",
+      "padding-right": "16px",
+      "padding-bottom": "16px",
+      "padding-left": "16px",
+      "margin-top": "-50px",
+      "margin-right": "20px",
+      "margin-left": "20px",
+      "border-top-color": "rgb(0, 0, 0)",
+      "border-right-color": "rgb(0, 0, 0)",
+      "border-bottom-color": "rgb(0, 0, 0)",
+      "border-left-color": "rgb(0, 0, 0)",
+      "background-color": "rgb(255, 255, 255)",
+      "color": "rgb(0, 0, 0)",
+      "font-family": "sans-serif",
+      "font-size": "14px",
+      "font-weight": "400",
+      "line-height": "22.4px",
+      "list-style-type": "disc"
+     },
+     "children": [
+      {
+       "tag": "div",
+       "name": "div",
+       "kind": "element",
+       "x": 36,
+       "y": 166,
+       "width": 318,
+       "height": 38.39,
+       "style": {
+        "display": "block",
+        "border-top-color": "rgb(0, 0, 0)",
+        "border-right-color": "rgb(0, 0, 0)",
+        "border-bottom-color": "rgb(0, 0, 0)",
+        "border-left-color": "rgb(0, 0, 0)",
+        "color": "rgb(0, 0, 0)",
+        "font-family": "sans-serif",
+        "font-size": "14px",
+        "font-weight": "400",
+        "line-height": "22.4px",
+        "list-style-type": "disc"
+       },
+       "children": [
+        {
+         "tag": "h2",
+         "name": "h2",
+         "kind": "text",
+         "x": 36,
+         "y": 166,
+         "width": 318,
+         "height": 38.39,
+         "style": {
+          "display": "block",
+          "border-top-color": "rgb(0, 0, 0)",
+          "border-right-color": "rgb(0, 0, 0)",
+          "border-bottom-color": "rgb(0, 0, 0)",
+          "border-left-color": "rgb(0, 0, 0)",
+          "color": "rgb(0, 0, 0)",
+          "font-family": "sans-serif",
+          "font-size": "24px",
+          "font-weight": "700",
+          "text-align": "center",
+          "line-height": "38.4px",
+          "list-style-type": "disc"
+         },
+         "children": [],
+         "text": "冬のセール",
+         "textWidth": 121.69,
+         "textLines": 1
+        }
+       ]
+      },
+      {
+       "tag": "p",
+       "name": "p",
+       "kind": "text",
+       "x": 36,
+       "y": 204.39,
+       "width": 318,
+       "height": 22.39,
+       "style": {
+        "display": "block",
+        "border-top-color": "rgb(0, 0, 0)",
+        "border-right-color": "rgb(0, 0, 0)",
+        "border-bottom-color": "rgb(0, 0, 0)",
+        "border-left-color": "rgb(0, 0, 0)",
+        "color": "rgb(0, 0, 0)",
+        "font-family": "sans-serif",
+        "font-size": "14px",
+        "font-weight": "400",
+        "line-height": "22.4px",
+        "list-style-type": "disc"
+       },
+       "children": [],
+       "text": "12/31(木) 23:59 まで",
+       "textWidth": 129.83,
+       "textLines": 1
+      }
+     ],
+     "written": {
+      "inset": true
+     }
+    },
+    {
+     "tag": "div",
+     "name": "div.grid",
+     "kind": "element",
+     "x": 0,
+     "y": 242.78,
+     "width": 390,
+     "height": 545.28,
+     "style": {
+      "display": "grid",
+      "row-gap": "20px",
+      "column-gap": "12px",
+      "padding-top": "24px",
+      "padding-right": "16px",
+      "padding-bottom": "24px",
+      "padding-left": "16px",
+      "border-top-color": "rgb(0, 0, 0)",
+      "border-right-color": "rgb(0, 0, 0)",
+      "border-bottom-color": "rgb(0, 0, 0)",
+      "border-left-color": "rgb(0, 0, 0)",
+      "color": "rgb(0, 0, 0)",
+      "font-family": "sans-serif",
+      "font-size": "14px",
+      "font-weight": "400",
+      "line-height": "22.4px",
+      "list-style-type": "disc",
+      "grid-template-columns": "173px 173px",
+      "grid-template-rows": "238.641px 238.641px"
+     },
+     "children": [
+      {
+       "tag": "a",
+       "name": "a",
+       "kind": "element",
+       "x": 16,
+       "y": 266.78,
+       "width": 173,
+       "height": 238.64,
+       "style": {
+        "display": "block",
+        "position": "relative",
+        "border-top-color": "rgb(0, 0, 0)",
+        "border-right-color": "rgb(0, 0, 0)",
+        "border-bottom-color": "rgb(0, 0, 0)",
+        "border-left-color": "rgb(0, 0, 0)",
+        "color": "rgb(0, 0, 0)",
+        "font-family": "sans-serif",
+        "font-size": "14px",
+        "font-weight": "400",
+        "line-height": "22.4px",
+        "list-style-type": "disc"
+       },
+       "children": [
+        {
+         "tag": "div",
+         "name": "div.photo",
+         "kind": "element",
+         "x": 16,
+         "y": 266.78,
+         "width": 173,
+         "height": 216.25,
+         "style": {
+          "display": "block",
+          "position": "relative",
+          "padding-top": "216.25px",
+          "border-top-color": "rgb(0, 0, 0)",
+          "border-right-color": "rgb(0, 0, 0)",
+          "border-bottom-color": "rgb(0, 0, 0)",
+          "border-left-color": "rgb(0, 0, 0)",
+          "background-color": "rgb(240, 240, 240)",
+          "color": "rgb(0, 0, 0)",
+          "font-family": "sans-serif",
+          "font-size": "14px",
+          "font-weight": "400",
+          "line-height": "22.4px",
+          "list-style-type": "disc"
+         },
+         "children": [
+          {
+           "tag": "img",
+           "name": "img",
+           "kind": "element",
+           "x": 16,
+           "y": 266.78,
+           "width": 173,
+           "height": 216.25,
+           "style": {
+            "display": "block",
+            "position": "absolute",
+            "border-top-color": "rgb(0, 0, 0)",
+            "border-right-color": "rgb(0, 0, 0)",
+            "border-bottom-color": "rgb(0, 0, 0)",
+            "border-left-color": "rgb(0, 0, 0)",
+            "color": "rgb(0, 0, 0)",
+            "font-family": "sans-serif",
+            "font-size": "14px",
+            "font-weight": "400",
+            "line-height": "22.4px",
+            "list-style-type": "disc",
+            "overflow-x": "clip",
+            "overflow-y": "clip",
+            "object-fit": "cover"
+           },
+           "children": [],
+           "written": {
+            "width": "ratio"
+           },
+           "src": "https://shop.example/1.jpg",
+           "alt": ""
+          }
+         ]
+        },
+        {
+         "tag": "p",
+         "name": "p",
+         "kind": "text",
+         "x": 16,
+         "y": 483.03,
+         "width": 173,
+         "height": 22.39,
+         "style": {
+          "display": "block",
+          "border-top-color": "rgb(0, 0, 0)",
+          "border-right-color": "rgb(0, 0, 0)",
+          "border-bottom-color": "rgb(0, 0, 0)",
+          "border-left-color": "rgb(0, 0, 0)",
+          "color": "rgb(0, 0, 0)",
+          "font-family": "sans-serif",
+          "font-size": "14px",
+          "font-weight": "400",
+          "line-height": "22.4px",
+          "list-style-type": "disc"
+         },
+         "children": [],
+         "text": "ウールのコート ❤️",
+         "textWidth": 121,
+         "textLines": 1
+        },
+        {
+         "tag": "b",
+         "name": "b.off",
+         "kind": "text",
+         "x": 24,
+         "y": 274.78,
+         "width": 64.02,
+         "height": 23.19,
+         "style": {
+          "display": "block",
+          "position": "absolute",
+          "padding-top": "2px",
+          "padding-right": "8px",
+          "padding-bottom": "2px",
+          "padding-left": "8px",
+          "border-top-color": "rgb(255, 255, 255)",
+          "border-right-color": "rgb(255, 255, 255)",
+          "border-bottom-color": "rgb(255, 255, 255)",
+          "border-left-color": "rgb(255, 255, 255)",
+          "background-color": "rgb(208, 2, 27)",
+          "color": "rgb(255, 255, 255)",
+          "font-family": "sans-serif",
+          "font-size": "12px",
+          "font-weight": "700",
+          "line-height": "19.2px",
+          "list-style-type": "disc"
+         },
+         "children": [],
+         "text": "50%OFF",
+         "textWidth": 48.02,
+         "textLines": 1
+        }
+       ],
+       "written": {
+        "track": "fraction",
+        "width": "ratio"
+       },
+       "href": "https://shop.example/1",
+       "label": "ウールのコート ❤️50%OFF"
+      },
+      {
+       "tag": "a",
+       "name": "a",
+       "kind": "element",
+       "x": 201,
+       "y": 266.78,
+       "width": 173,
+       "height": 238.64,
+       "style": {
+        "display": "block",
+        "position": "relative",
+        "border-top-color": "rgb(0, 0, 0)",
+        "border-right-color": "rgb(0, 0, 0)",
+        "border-bottom-color": "rgb(0, 0, 0)",
+        "border-left-color": "rgb(0, 0, 0)",
+        "color": "rgb(0, 0, 0)",
+        "font-family": "sans-serif",
+        "font-size": "14px",
+        "font-weight": "400",
+        "line-height": "22.4px",
+        "list-style-type": "disc"
+       },
+       "children": [
+        {
+         "tag": "div",
+         "name": "div.photo",
+         "kind": "element",
+         "x": 201,
+         "y": 266.78,
+         "width": 173,
+         "height": 216.25,
+         "style": {
+          "display": "block",
+          "position": "relative",
+          "padding-top": "216.25px",
+          "border-top-color": "rgb(0, 0, 0)",
+          "border-right-color": "rgb(0, 0, 0)",
+          "border-bottom-color": "rgb(0, 0, 0)",
+          "border-left-color": "rgb(0, 0, 0)",
+          "background-color": "rgb(240, 240, 240)",
+          "color": "rgb(0, 0, 0)",
+          "font-family": "sans-serif",
+          "font-size": "14px",
+          "font-weight": "400",
+          "line-height": "22.4px",
+          "list-style-type": "disc"
+         },
+         "children": [
+          {
+           "tag": "img",
+           "name": "img",
+           "kind": "element",
+           "x": 201,
+           "y": 266.78,
+           "width": 173,
+           "height": 216.25,
+           "style": {
+            "display": "block",
+            "position": "absolute",
+            "border-top-color": "rgb(0, 0, 0)",
+            "border-right-color": "rgb(0, 0, 0)",
+            "border-bottom-color": "rgb(0, 0, 0)",
+            "border-left-color": "rgb(0, 0, 0)",
+            "color": "rgb(0, 0, 0)",
+            "font-family": "sans-serif",
+            "font-size": "14px",
+            "font-weight": "400",
+            "line-height": "22.4px",
+            "list-style-type": "disc",
+            "overflow-x": "clip",
+            "overflow-y": "clip",
+            "object-fit": "cover"
+           },
+           "children": [],
+           "written": {
+            "width": "ratio"
+           },
+           "src": "https://shop.example/2.jpg",
+           "alt": ""
+          }
+         ]
+        },
+        {
+         "tag": "p",
+         "name": "p",
+         "kind": "text",
+         "x": 201,
+         "y": 483.03,
+         "width": 173,
+         "height": 22.39,
+         "style": {
+          "display": "block",
+          "border-top-color": "rgb(0, 0, 0)",
+          "border-right-color": "rgb(0, 0, 0)",
+          "border-bottom-color": "rgb(0, 0, 0)",
+          "border-left-color": "rgb(0, 0, 0)",
+          "color": "rgb(0, 0, 0)",
+          "font-family": "sans-serif",
+          "font-size": "14px",
+          "font-weight": "400",
+          "line-height": "22.4px",
+          "list-style-type": "disc"
+         },
+         "children": [],
+         "text": "ニット",
+         "textWidth": 42.98,
+         "textLines": 1
+        },
+        {
+         "tag": "b",
+         "name": "b.off",
+         "kind": "text",
+         "x": 209,
+         "y": 274.78,
+         "width": 64.02,
+         "height": 23.19,
+         "style": {
+          "display": "block",
+          "position": "absolute",
+          "padding-top": "2px",
+          "padding-right": "8px",
+          "padding-bottom": "2px",
+          "padding-left": "8px",
+          "border-top-color": "rgb(255, 255, 255)",
+          "border-right-color": "rgb(255, 255, 255)",
+          "border-bottom-color": "rgb(255, 255, 255)",
+          "border-left-color": "rgb(255, 255, 255)",
+          "background-color": "rgb(208, 2, 27)",
+          "color": "rgb(255, 255, 255)",
+          "font-family": "sans-serif",
+          "font-size": "12px",
+          "font-weight": "700",
+          "line-height": "19.2px",
+          "list-style-type": "disc"
+         },
+         "children": [],
+         "text": "30%OFF",
+         "textWidth": 48.02,
+         "textLines": 1
+        }
+       ],
+       "written": {
+        "track": "fraction",
+        "width": "ratio"
+       },
+       "href": "https://shop.example/2",
+       "label": "ニット30%OFF"
+      },
+      {
+       "tag": "a",
+       "name": "a",
+       "kind": "element",
+       "x": 16,
+       "y": 525.42,
+       "width": 173,
+       "height": 238.64,
+       "style": {
+        "display": "block",
+        "position": "relative",
+        "border-top-color": "rgb(0, 0, 0)",
+        "border-right-color": "rgb(0, 0, 0)",
+        "border-bottom-color": "rgb(0, 0, 0)",
+        "border-left-color": "rgb(0, 0, 0)",
+        "color": "rgb(0, 0, 0)",
+        "font-family": "sans-serif",
+        "font-size": "14px",
+        "font-weight": "400",
+        "line-height": "22.4px",
+        "list-style-type": "disc"
+       },
+       "children": [
+        {
+         "tag": "div",
+         "name": "div.photo",
+         "kind": "element",
+         "x": 16,
+         "y": 525.42,
+         "width": 173,
+         "height": 216.25,
+         "style": {
+          "display": "block",
+          "position": "relative",
+          "padding-top": "216.25px",
+          "border-top-color": "rgb(0, 0, 0)",
+          "border-right-color": "rgb(0, 0, 0)",
+          "border-bottom-color": "rgb(0, 0, 0)",
+          "border-left-color": "rgb(0, 0, 0)",
+          "background-color": "rgb(240, 240, 240)",
+          "color": "rgb(0, 0, 0)",
+          "font-family": "sans-serif",
+          "font-size": "14px",
+          "font-weight": "400",
+          "line-height": "22.4px",
+          "list-style-type": "disc"
+         },
+         "children": [
+          {
+           "tag": "img",
+           "name": "img",
+           "kind": "element",
+           "x": 16,
+           "y": 525.42,
+           "width": 173,
+           "height": 216.25,
+           "style": {
+            "display": "block",
+            "position": "absolute",
+            "border-top-color": "rgb(0, 0, 0)",
+            "border-right-color": "rgb(0, 0, 0)",
+            "border-bottom-color": "rgb(0, 0, 0)",
+            "border-left-color": "rgb(0, 0, 0)",
+            "color": "rgb(0, 0, 0)",
+            "font-family": "sans-serif",
+            "font-size": "14px",
+            "font-weight": "400",
+            "line-height": "22.4px",
+            "list-style-type": "disc",
+            "overflow-x": "clip",
+            "overflow-y": "clip",
+            "object-fit": "cover"
+           },
+           "children": [],
+           "written": {
+            "width": "ratio"
+           },
+           "src": "https://shop.example/3.jpg",
+           "alt": ""
+          }
+         ]
+        },
+        {
+         "tag": "p",
+         "name": "p",
+         "kind": "text",
+         "x": 16,
+         "y": 741.67,
+         "width": 173,
+         "height": 22.39,
+         "style": {
+          "display": "block",
+          "border-top-color": "rgb(0, 0, 0)",
+          "border-right-color": "rgb(0, 0, 0)",
+          "border-bottom-color": "rgb(0, 0, 0)",
+          "border-left-color": "rgb(0, 0, 0)",
+          "color": "rgb(0, 0, 0)",
+          "font-family": "sans-serif",
+          "font-size": "14px",
+          "font-weight": "400",
+          "line-height": "22.4px",
+          "list-style-type": "disc"
+         },
+         "children": [],
+         "text": "パンツ",
+         "textWidth": 42.98,
+         "textLines": 1
+        },
+        {
+         "tag": "b",
+         "name": "b.off",
+         "kind": "text",
+         "x": 24,
+         "y": 533.42,
+         "width": 64.02,
+         "height": 23.19,
+         "style": {
+          "display": "block",
+          "position": "absolute",
+          "padding-top": "2px",
+          "padding-right": "8px",
+          "padding-bottom": "2px",
+          "padding-left": "8px",
+          "border-top-color": "rgb(255, 255, 255)",
+          "border-right-color": "rgb(255, 255, 255)",
+          "border-bottom-color": "rgb(255, 255, 255)",
+          "border-left-color": "rgb(255, 255, 255)",
+          "background-color": "rgb(208, 2, 27)",
+          "color": "rgb(255, 255, 255)",
+          "font-family": "sans-serif",
+          "font-size": "12px",
+          "font-weight": "700",
+          "line-height": "19.2px",
+          "list-style-type": "disc"
+         },
+         "children": [],
+         "text": "30%OFF",
+         "textWidth": 48.02,
+         "textLines": 1
+        }
+       ],
+       "written": {
+        "track": "fraction",
+        "width": "ratio"
+       },
+       "href": "https://shop.example/3",
+       "label": "パンツ30%OFF"
+      }
+     ]
+    },
+    {
+     "tag": "div",
+     "name": "div.item",
+     "kind": "element",
+     "x": 16,
+     "y": 788.06,
+     "width": 358,
+     "height": 96,
+     "style": {
+      "display": "flex",
+      "row-gap": "12px",
+      "column-gap": "12px",
+      "margin-right": "16px",
+      "margin-left": "16px",
+      "border-top-color": "rgb(0, 0, 0)",
+      "border-right-color": "rgb(0, 0, 0)",
+      "border-bottom-color": "rgb(0, 0, 0)",
+      "border-left-color": "rgb(0, 0, 0)",
+      "color": "rgb(0, 0, 0)",
+      "font-family": "sans-serif",
+      "font-size": "14px",
+      "font-weight": "400",
+      "line-height": "22.4px",
+      "list-style-type": "disc"
+     },
+     "children": [
+      {
+       "tag": "img",
+       "name": "img",
+       "kind": "element",
+       "x": 16,
+       "y": 788.06,
+       "width": 96,
+       "height": 96,
+       "style": {
+        "display": "block",
+        "border-top-color": "rgb(0, 0, 0)",
+        "border-right-color": "rgb(0, 0, 0)",
+        "border-bottom-color": "rgb(0, 0, 0)",
+        "border-left-color": "rgb(0, 0, 0)",
+        "color": "rgb(0, 0, 0)",
+        "font-family": "sans-serif",
+        "font-size": "14px",
+        "font-weight": "400",
+        "line-height": "22.4px",
+        "list-style-type": "disc",
+        "overflow-x": "clip",
+        "overflow-y": "clip"
+       },
+       "children": [],
+       "written": {
+        "width": "fixed"
+       },
+       "src": "https://shop.example/4.jpg",
+       "alt": ""
+      },
+      {
+       "tag": "div",
+       "name": "div",
+       "kind": "element",
+       "x": 124,
+       "y": 788.06,
+       "width": 85.97,
+       "height": 96,
+       "style": {
+        "display": "block",
+        "border-top-color": "rgb(0, 0, 0)",
+        "border-right-color": "rgb(0, 0, 0)",
+        "border-bottom-color": "rgb(0, 0, 0)",
+        "border-left-color": "rgb(0, 0, 0)",
+        "color": "rgb(0, 0, 0)",
+        "font-family": "sans-serif",
+        "font-size": "14px",
+        "font-weight": "400",
+        "line-height": "22.4px",
+        "list-style-type": "disc"
+       },
+       "children": [
+        {
+         "tag": "p",
+         "name": "p",
+         "kind": "text",
+         "x": 124,
+         "y": 788.06,
+         "width": 85.97,
+         "height": 22.39,
+         "style": {
+          "display": "block",
+          "border-top-color": "rgb(0, 0, 0)",
+          "border-right-color": "rgb(0, 0, 0)",
+          "border-bottom-color": "rgb(0, 0, 0)",
+          "border-left-color": "rgb(0, 0, 0)",
+          "color": "rgb(0, 0, 0)",
+          "font-family": "sans-serif",
+          "font-size": "14px",
+          "font-weight": "400",
+          "line-height": "22.4px",
+          "list-style-type": "disc"
+         },
+         "children": [],
+         "text": "キルトケット",
+         "textWidth": 85.97,
+         "textLines": 1
+        },
+        {
+         "tag": "p",
+         "name": "p",
+         "kind": "text",
+         "x": 124,
+         "y": 810.45,
+         "width": 85.97,
+         "height": 22.39,
+         "style": {
+          "display": "block",
+          "border-top-color": "rgb(0, 0, 0)",
+          "border-right-color": "rgb(0, 0, 0)",
+          "border-bottom-color": "rgb(0, 0, 0)",
+          "border-left-color": "rgb(0, 0, 0)",
+          "color": "rgb(0, 0, 0)",
+          "font-family": "sans-serif",
+          "font-size": "14px",
+          "font-weight": "400",
+          "line-height": "22.4px",
+          "list-style-type": "disc"
+         },
+         "children": [],
+         "text": "¥7,480",
+         "textWidth": 42.83,
+         "textLines": 1
+        }
+       ]
+      }
+     ],
+     "written": {
+      "inset": true
+     }
+    }
+   ]
+  }
+ ],
+ "written": {
+  "width": "fixed"
+ },
+ "viewportWidth": 390,
+ "viewportHeight": 800
+}

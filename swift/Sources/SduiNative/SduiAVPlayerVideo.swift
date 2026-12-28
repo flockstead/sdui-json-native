@@ -1,6 +1,6 @@
 #if canImport(SwiftUI) && canImport(AVKit) && os(iOS)
 import AVKit
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 import UIKit
 
@@ -64,6 +64,8 @@ final class SduiAVPlayerModel: ObservableObject {
     private var url: String?
     /// 今の `url` を読み込んだか（偽なら画面の外で、項目を外してある）。
     private var loaded = false
+    /// 読み込み・手放しの回数。前の項目から遅れて届いた知らせを、今の動画のものと取り違えないために比べる。
+    private var loads = 0
     /// ライブラリが決めた「再生する・しない」の、最後に従った値。これと違う向きに `rate` が変われば利用者の操作。
     private var intended = false
     private var failed = false
@@ -80,7 +82,6 @@ final class SduiAVPlayerModel: ObservableObject {
         self.asset = asset
         // 音声の切り替え（AirPlay・ロック画面の操作）にアプリの外から触られないようにする。
         player.allowsExternalPlayback = false
-        player.actionAtItemEnd = .pause
         // KVO はプロパティを変えたスレッドで届くので、@Sendable にして MainActor の隔離から外し、主スレッドへ移ってから見る。
         observers.rate = player.observe(\.rate, options: [.new]) { @Sendable [weak self] _, _ in
             Task { @MainActor in self?.rateChanged() }
@@ -107,6 +108,8 @@ final class SduiAVPlayerModel: ObservableObject {
             appliedMuted = video.muted
             player.isMuted = video.muted
         }
+        // 繰り返す動画は、終わりでも OS に止めさせない（止まったら、いつでも利用者の一時停止とみなせる）。
+        player.actionAtItemEnd = video.loop ? .none : .pause
         guard !failed, state.shouldPlay != intended else { return }
         intended = state.shouldPlay
         if intended {
@@ -131,6 +134,7 @@ final class SduiAVPlayerModel: ObservableObject {
 
     /// 画面の外: 項目を外して、取得・デコーダを手放す（`poster` を見せる）。
     private func unload() {
+        loads += 1
         loaded = false
         failed = false
         showsVideo = false
@@ -138,25 +142,25 @@ final class SduiAVPlayerModel: ObservableObject {
         pendingPause?.cancel()
         pendingPause = nil
         player.pause()
-        observers.status = nil
-        observers.end = nil
+        observers.forgetItem()
         player.replaceCurrentItem(with: nil)
     }
 
     private func load(_ string: String?) {
         url = string
+        loads += 1
+        let load = loads
         loaded = true
         failed = false
         showsVideo = false
         intended = false
         player.pause()
-        observers.status = nil
-        observers.end = nil
+        observers.forgetItem()
         guard let string else {
             player.replaceCurrentItem(with: nil)
             return
         }
-        guard let url = URL(string: string), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+        guard let url = SduiUrlText.url(string), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             player.replaceCurrentItem(with: nil)
             fail("not an http(s) URL: \(string)")
             return
@@ -165,10 +169,16 @@ final class SduiAVPlayerModel: ObservableObject {
         observers.status = item.observe(\.status, options: [.new]) { @Sendable [weak self] item, _ in
             guard item.status == .failed else { return }
             let message = item.error?.localizedDescription ?? "the video could not be played"
-            Task { @MainActor in self?.fail(message) }
+            Task { @MainActor in if self?.loads == load { self?.fail(message) } }
         }
         observers.end = NotificationToken(name: AVPlayerItem.didPlayToEndTimeNotification, object: item) { [weak self] in
-            Task { @MainActor in self?.ended() }
+            Task { @MainActor in if self?.loads == load { self?.ended() } }
+        }
+        // 途中で続きをあきらめたときは、項目の `status` は変わらず、再生だけが止まる（見ないと、利用者の一時停止と取り違える）。
+        observers.cut = NotificationToken(name: AVPlayerItem.failedToPlayToEndTimeNotification, object: item) { [weak self] note in
+            let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? any Error
+            let message = error?.localizedDescription ?? "the video stopped before the end"
+            Task { @MainActor in if self?.loads == load { self?.fail(message) } }
         }
         player.replaceCurrentItem(with: item)
     }
@@ -178,11 +188,13 @@ final class SduiAVPlayerModel: ObservableObject {
         return item.currentTime().seconds >= item.duration.seconds - 0.05
     }
 
+    /// 最後まで再生して OS が止めたか（繰り返す動画は、終わりでは止まらない）。
+    private var stoppedAtEnd: Bool { state?.video.loop != true && atEnd }
+
     private func ended() {
         guard let state else { return }
         if state.video.loop {
             player.seek(to: .zero)
-            if intended { player.play() }
             return
         }
         intended = false
@@ -199,7 +211,7 @@ final class SduiAVPlayerModel: ObservableObject {
                 intended = true
                 state.userDidPlay()
             }
-        } else if intended, !atEnd {
+        } else if intended, !stoppedAtEnd {
             // 止まったのが利用者の一時停止かは少し待って見直す（シークバーを動かす間の一瞬の 0、OS が止めた・裏に回る途中を除く）。
             // 最後まで再生して止まったのは終わり（ended が知らせる）。
             pendingPause?.cancel()
@@ -214,7 +226,7 @@ final class SduiAVPlayerModel: ObservableObject {
 
     private func confirmPause() {
         pendingPause = nil
-        guard let state, !failed, intended, player.rate == 0, !atEnd, !interrupted,
+        guard let state, !failed, intended, player.rate == 0, !stoppedAtEnd, !interrupted,
               UIApplication.shared.applicationState == .active else { return }
         intended = false
         state.userDidPause()
@@ -242,7 +254,15 @@ final class SduiAVPlayerModel: ObservableObject {
         var rate: NSKeyValueObservation?
         var status: NSKeyValueObservation?
         var end: NotificationToken?
+        var cut: NotificationToken?
         var interruption: NotificationToken?
+
+        /// 今の項目の監視を外す。
+        func forgetItem() {
+            status = nil
+            end = nil
+            cut = nil
+        }
     }
 }
 

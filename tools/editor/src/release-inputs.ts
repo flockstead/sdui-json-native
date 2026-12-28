@@ -2,6 +2,8 @@
 //
 // どれもスキーマは通り、端末では動かせない入力・何も選ばれていない入力になる（picker は報告もしない。仕様 13.1 節）。
 // - 動かせない・選べない: max が min 以下の slider（min だけ書いて既定の max: 1 に届かないものも）、選択肢の無い picker。
+// - 再生できない: 再生の操作も自動の再生も無い video。
+// - 直に書いた選択肢に、書いた valueKey・labelKey の値が無い picker。
 // - 片方が捨てられる: max が min より前の datePicker・calendar、maxRows が minRows より小さい textField。
 // - 値が入力に合わない: state の初めの値・setState で書く決まった値が、picker の選択肢に無い・slider の範囲の外・日付でない・真偽でない。
 //   文言の空文字は picker の「まだ選んでいない」の書き方なので見ない。同じ state に書く入力が 2 つ以上あれば、どれにも合わない値だけ。
@@ -10,8 +12,8 @@
 
 import { valueAt } from "./array-functions.ts";
 import { canonicalJson } from "./canonical-json.ts";
-import { pickerOptionValues } from "./explore-inputs.ts";
-import { isObject, type Json, type JsonObject } from "./json.ts";
+import { pickerOptionPath, pickerOptionValues } from "./explore-inputs.ts";
+import { isObject, type Json, type JsonObject, propsOf } from "./json.ts";
 import { walkDocument } from "./release-types.ts";
 import { parseStatePath } from "./screen-doc.ts";
 import { day } from "./screen-test-dates.ts";
@@ -32,7 +34,7 @@ function dynamic(value: Json | undefined): boolean {
 const missing = (value: Json | undefined): value is null | undefined => value === undefined || value === null;
 
 /** 部品 1 つの範囲・選択肢の誤り。 */
-function rangeProblem(type: string, props: JsonObject): [key: string, message: string] | null {
+export function rangeProblem(type: string, props: JsonObject): [key: string, message: string] | null {
   const { min, max } = props;
   switch (type) {
     case "slider": {
@@ -53,9 +55,29 @@ function rangeProblem(type: string, props: JsonObject): [key: string, message: s
     }
     case "picker":
       return Array.isArray(props.options) && props.options.length === 0 ? ["options", "picker の選択肢が 1 つも無いので、何も選べない"] : null;
+    case "video":
+      return props.controls === false && (missing(props.autoplay) || props.autoplay === false) ? ["controls", "video の controls と autoplay がどちらも無いので、再生できない"] : null;
     default:
       return null;
   }
+}
+
+/** 直に書いた選択肢に、書いた valueKey・labelKey の値が無い picker の誤り（データの一覧は release-data.ts がデータの契約の見本で見る）。 */
+function optionKeyProblems(props: JsonObject): Array<[key: string, message: string]> {
+  const { options } = props;
+  if (!Array.isArray(options)) return [];
+  const problems: Array<[string, string]> = [];
+  for (const [key, effect] of [["valueKey", "その選択肢は出ない"], ["labelKey", "値をそのまま文字にして出す"]] as const) {
+    const path = props[key];
+    if (typeof path !== "string" || path === "" || dynamic(path)) continue;
+    if (pickerOptionPath(props, key).join(".") !== path) continue; // 読めないパスは value・label を引く（スキーマが知らせる）。
+    const lacks = (option: Json) => isObject(option) && !dynamic(option) && missing(valueAt(option, pickerOptionPath(props, key)));
+    // 文字の無い選択肢は値をそのまま見せるので、わざと混ぜてよい（仕様 13.1 節）。どれにも無いときだけ知らせる。
+    if (key === "labelKey" && !options.every(lacks)) continue;
+    const index = options.findIndex(lacks);
+    if (index >= 0) problems.push([key, `picker の${key === "labelKey" ? "どの選択肢にも" : ` ${index + 1} つ目の選択肢に`} ${path} が無い（${effect}）`]);
+  }
+  return problems;
 }
 
 /** 部品 type に決まった値 value を渡したときの誤り。合う・決められないなら null。 */
@@ -102,9 +124,10 @@ export function checkInputs(document: Json): InputIssue[] {
   walkDocument(document, {
     node: (node, at) => {
       const type = node.type as string;
-      const props = isObject(node.props) ? node.props : {};
+      const props = propsOf(node);
       const range = rangeProblem(type, props);
       if (range !== null) issues.push({ path: `${at}/props/${range[0]}`, message: range[1] });
+      if (type === "picker") for (const [key, message] of optionKeyProblems(props)) issues.push({ path: `${at}/props/${key}`, message });
       if (typeof props.bind !== "string" || dynamic(props.bind)) return;
       const path = parseStatePath(props.bind);
       if (path === null) return;

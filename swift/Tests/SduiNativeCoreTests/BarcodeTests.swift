@@ -1,11 +1,11 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 共有の表 `schema/samples/barcode/code128.json`。Kotlin 側（`BarcodeTest`）と同じ表・同じ判定。
 final class BarcodeTests: XCTestCase {
     private func table() throws -> JsonValue {
-        try Samples.load(Samples.root.appendingPathComponent("barcode/code128.json"))
+        try Samples.table("barcode/code128.json")
     }
 
     func testLinesMatchTheSharedTable() throws {

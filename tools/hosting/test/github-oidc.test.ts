@@ -9,7 +9,7 @@ import { createTestDatabase } from "./sqlite-d1.ts";
 
 const NOW = Date.UTC(2026, 11, 6, 6, 0, 0);
 const seconds = NOW / 1000;
-const config = { audience: "jsonui-hosting-export", repository: "Example-Org/Screens", repositoryId: "42", workflow: ".github/workflows/deploy-hosting.yml" };
+const config = { audience: ["sdui-hosting-export", "jsonui-hosting-export"], repository: "Example-Org/Screens", repositoryId: "42", workflow: ".github/workflows/deploy-hosting.yml" };
 
 async function makeKey(kid: string) {
   const pair = (await crypto.subtle.generateKey(
@@ -28,7 +28,7 @@ async function sign(privateKey: CryptoKey, payload: object, header: object = { a
 
 const good = {
   iss: GITHUB_OIDC_ISSUER,
-  aud: "jsonui-hosting-export",
+  aud: "sdui-hosting-export",
   repository: "Example-Org/Screens",
   repository_id: "42",
   ref: "refs/heads/main",
@@ -46,6 +46,8 @@ test("main の deploy-hosting.yml の定期実行・手動実行のトークン�
   assert.deepEqual(await verify(await sign(key.pair.privateKey, good)), { ok: true, actor: "example-user" });
   const lower = { ...good, repository: "example-org/screens", event_name: "workflow_dispatch", workflow_ref: good.workflow_ref.toLowerCase() };
   assert.equal((await verify(await sign(key.pair.privateKey, lower))).ok, true);
+  // 0.3.1 までの台本が頼むトークンの宛先。
+  assert.equal((await verify(await sign(key.pair.privateKey, { ...good, aud: "jsonui-hosting-export" }))).ok, true);
 });
 
 test("別のリポジトリ・ブランチ・workflow・きっかけ・宛先・発行元・期限切れのトークンは断る", async () => {

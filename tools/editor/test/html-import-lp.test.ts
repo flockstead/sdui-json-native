@@ -1,33 +1,15 @@
 // 実在の LP を取り込んで端末で崩れた所を、架空の箱で確かめる。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
-import type { Json, JsonObject } from "../src/json.ts";
-import { createValidator } from "../src/validate.ts";
+import type { JsonObject } from "../src/json.ts";
+import { plainBody as body, plainBox as box } from "./html-page.ts";
+import { nodes, props } from "./node-paths.ts";
+import { validate } from "./schema.ts";
 
-const repo = join(import.meta.dirname, "..", "..", "..");
-const validate = createValidator(JSON.parse(readFileSync(join(repo, "schema", "sdui.schema.json"), "utf8")) as Json);
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
 const text = (t: string, x: number, y: number, width: number, extra: Partial<SnapshotBox> = {}): SnapshotBox =>
   box({ kind: "text", tag: "span", name: "span", text: t, x, y, width, height: 20, style: { "font-size": "16px" }, ...extra });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
 
-function nodes(value: unknown): JsonObject[] {
-  const out: JsonObject[] = [];
-  const walk = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v !== null && typeof v === "object") {
-      const o = v as JsonObject;
-      if (typeof o.type === "string") out.push(o);
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk(value);
-  return out;
-}
-const props = (n: JsonObject | undefined): JsonObject => (n?.props ?? {}) as JsonObject;
 const textNode = (doc: JsonObject, t: string): JsonObject | undefined => nodes(doc).find((n) => n.type === "text" && props(n).text === t);
 
 const GOLD = "linear-gradient(90deg, rgb(236, 208, 142) 0%, rgb(216, 178, 101) 50%, rgb(211, 172, 95) 100%)";

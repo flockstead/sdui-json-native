@@ -35,7 +35,6 @@ import io.github.flockstead.sdui.compose.SduiConfiguration
 import io.github.flockstead.sdui.compose.SduiView
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.document.SduiDocument
-import io.github.flockstead.sdui.core.style.SduiColor
 import io.github.flockstead.sdui.core.style.SduiColorScheme
 import io.github.flockstead.sdui.core.style.SduiTheme
 import io.github.flockstead.sdui.serialization.SduiValueSerializer
@@ -150,7 +149,7 @@ fun PublishedScreen(name: String, params: JsonValue = JsonValue.Null, theme: Sdu
             throw e
         } catch (e: Exception) {
             // 保存した版を出せていれば、取り直しの失敗はログだけにする。
-            if (document == null) error = e.toString() else android.util.Log.w("SduiNative", "refresh $name failed", e)
+            if (document == null) error = e.message ?: e.toString() else android.util.Log.w("SduiNative", "refresh $name failed", e)
         }
     }
     val current = document
@@ -202,17 +201,6 @@ internal fun parsePublishedTheme(bytes: ByteArray): SduiTheme? =
         .getOrNull()
         ?.let { SduiTheme.parse(it, report = { issue -> android.util.Log.w("SduiNative", issue.toString()) }) }
 
-/**
- * 画面のいちばん外のノードの `background` の色。色の文字列か、`theme` にある `@color/<名前>` なら、その色
- * （式なら `null`）。`system` のテーマは、[dark]（端末がダークか）で引く色を決める。
- * `style`（名前付きスタイル）や型ごとの既定スタイルから来る背景は見ない。
- */
-internal fun rootBackground(document: SduiDocument, theme: SduiTheme?, dark: Boolean = false): Color? {
-    val value = document.body.props["background"]?.stringValue ?: return null
-    val color = if (value.startsWith("@color/")) {
-        theme?.let { it.resolved(it.colorScheme(if (dark) SduiColorScheme.DARK else SduiColorScheme.LIGHT)).colors[value.removePrefix("@color/")] }
-    } else {
-        SduiColor.parse(value)
-    }
-    return color?.let { Color(it.red, it.green, it.blue, it.alpha) }
-}
+/** 画面のいちばん外の背景の色（決まらなければ `null`）。`system` のテーマは、[dark]（端末がダークか）で引く色を決める。 */
+internal fun rootBackground(document: SduiDocument, theme: SduiTheme?, dark: Boolean = false): Color? =
+    document.rootBackground(theme, if (dark) SduiColorScheme.DARK else SduiColorScheme.LIGHT)?.let { Color(it.red, it.green, it.blue, it.alpha) }

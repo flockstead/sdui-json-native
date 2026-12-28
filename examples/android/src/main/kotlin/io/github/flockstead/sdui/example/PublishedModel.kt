@@ -84,7 +84,7 @@ internal class PublishedModel(application: Application) : AndroidViewModel(appli
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            state.copy(error = e.toString())
+            state.copy(error = e.message ?: e.toString())
         }
         emit(state)
     }

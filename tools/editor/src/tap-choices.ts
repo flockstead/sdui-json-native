@@ -1,15 +1,16 @@
 // 右の「タップしたとき」を運営の人が組めるようにする決まり。React に触れない（Node のテストで確かめる）。
-// - 足せる手順の種類（画面を開く・Web ページを開く・文字をコピー・お知らせ・シェア・戻る・アプリの処理）と、その欄。
+// - 足せる手順の種類（画面を開く・Web ページを開く・文字をコピー・お知らせ・シェア・戻る・サーバに頼む・アプリの処理）と、その欄。
 // - 行き先の画面を日本語の呼び名で選ぶための候補と、開く画面が受け取る値（env.route で読むキー）の欄。
-// - ここで変えない手順（開発する人が書いた request・setState など）を平易な一文にする。
+// - ここで変えない手順（開発する人が書いた setState など）を平易な一文にする。
 
 import { dataLabel, argPickKind } from "./arg-labels.ts";
-import { screenLabel } from "./component-labels.ts";
+import { distinctScreenLabel } from "./component-labels.ts";
 import { isObject, type Json, type JsonObject } from "./json.ts";
 import { routeKeys } from "./release-routes.ts";
+import { jobLabel, jobWord, serverJob, serverStep, type ServerJob } from "./server-steps.ts";
 
 /** 運営の人が足して中身を変えられる手順の種類（アクションの type）。 */
-export type PlainKind = "navigate" | "openURL" | "copy" | "toast" | "share" | "back" | "scrollTo" | "custom";
+export type PlainKind = "navigate" | "openURL" | "copy" | "toast" | "share" | "back" | "scrollTo" | "request" | "custom";
 
 /** 手順 1 つの欄（アクションの直下のキー）。 */
 export interface StepField {
@@ -32,9 +33,12 @@ export interface StepChoice {
 /** アプリの処理の名前をまだ入れていない印（名前はスキーマで空にできない）。欄では空に見せ、公開の前に知らせる。 */
 export const UNNAMED_CUSTOM = "unnamed";
 
+/** 画面 [route] を開く手順（空なら、後で選ぶ）。 */
+export const openScreenStep = (route: string): JsonObject => ({ type: "navigate", route, presentation: "push" });
+
 /** 足せる手順。並びは「＋ 手順を足す」の並び（よく使う順）。 */
 export const STEP_CHOICES: readonly StepChoice[] = [
-  { kind: "navigate", label: "画面を開く", make: () => ({ type: "navigate", route: "", presentation: "push" }), fields: [] },
+  { kind: "navigate", label: "画面を開く", make: () => openScreenStep(""), fields: [] },
   {
     kind: "openURL",
     label: "Web ページ・電話・メールを開く",
@@ -65,6 +69,8 @@ export const STEP_CHOICES: readonly StepChoice[] = [
   // 行き先はこの画面の中から選ぶ（page-places.ts）。選べる画面でだけ並べ、足すときに target を本文の名前に替える。
   { kind: "scrollTo", label: "この画面の中の場所へ移る（目次など）", make: () => ({ type: "scrollTo", target: "page1", to: "top" }), fields: [] },
   { kind: "back", label: "前の画面に戻る", make: () => ({ type: "back" }), fields: [] },
+  // 頼む処理・渡す値・その後の手順は ServerStep.tsx と TapSteps.tsx が欄にする。
+  { kind: "request", label: "サーバに頼む・API を呼ぶ（カートに入れる・クーポンを使うなど）", make: (name) => serverStep(name), fields: [] },
   {
     kind: "custom",
     label: "アプリの処理（ログアウトなど）",
@@ -79,6 +85,8 @@ const BY_KIND: ReadonlyMap<string, StepChoice> = new Map(STEP_CHOICES.map((choic
 export interface StepMenuItem {
   id: string;
   label: string;
+  /** 同じ種類をまとめる見出し（続けて並べる）。 */
+  group?: string;
   make(): JsonObject;
 }
 
@@ -95,13 +103,21 @@ export function customLabel(name: string): string {
   return word === undefined ? name : `${word}（${name}）`;
 }
 
-/** 「＋ 手順を足す」の並び。アプリの処理は、ほかの画面で使っている名前を 1 つずつ出して選ばせる（勝手に 1 つ目を入れない）。 */
-export function stepMenu(customs: readonly string[]): StepMenuItem[] {
+const SERVER = "サーバに頼む";
+const APP = "アプリの処理";
+
+/** 「＋ 手順を足す」の並び。アプリの処理とサーバに頼む処理は、ほかの画面で使っている名前を 1 つずつ出して選ばせる（勝手に 1 つ目を入れない）。 */
+export function stepMenu(customs: readonly string[], jobs: readonly ServerJob[] = []): StepMenuItem[] {
   return STEP_CHOICES.flatMap((choice): StepMenuItem[] =>
-    choice.kind === "custom" && customs.length > 0
+    choice.kind === "request" && jobs.length > 0
       ? [
-          ...customs.map((name) => ({ id: `custom:${name}`, label: `アプリの処理：${customLabel(name)}`, make: () => choice.make(name) })),
-          { id: choice.kind, label: "ほかのアプリの処理（名前を入れる）", make: () => choice.make() },
+          ...jobs.map(({ endpoint }) => ({ id: `request:${endpoint}`, group: SERVER, label: jobLabel(endpoint, jobs), make: () => choice.make(endpoint) })),
+          { id: choice.kind, group: SERVER, label: "ほかの処理・API を呼ぶ（名前を入れる）", make: () => choice.make() },
+        ]
+      : choice.kind === "custom" && customs.length > 0
+      ? [
+          ...customs.map((name) => ({ id: `custom:${name}`, group: APP, label: customLabel(name), make: () => choice.make(name) })),
+          { id: choice.kind, group: APP, label: "ほかの処理（名前を入れる）", make: () => choice.make() },
         ]
       : [{ id: choice.kind, label: choice.label, make: () => choice.make() }],
   );
@@ -113,7 +129,37 @@ export function stepMenu(customs: readonly string[]): StepMenuItem[] {
  */
 export function silentCopy(steps: readonly Json[], i: number): boolean {
   const after = steps.slice(i + 1).map(plainKind);
-  return plainKind(steps[i] ?? null) === "copy" && !after.includes("toast") && !after.includes(null) && !after.includes("custom");
+  return plainKind(steps[i] ?? null) === "copy" && !after.includes("toast") && !after.includes(null) && !after.includes("custom") && !after.includes("request");
+}
+
+/** 手順の文字の欄に書いた後の手順。シェアは文か URL のどちらかが要るので、両方とも空にしたときはキーを残す（消すと壊れた画面になり、保存が止まる）。 */
+export function withStepText(action: JsonObject, key: string, value: string): JsonObject {
+  const next = { ...action, [key]: value };
+  if (value === "" && action.type === "share" && action[key === "text" ? "url" : "text"] !== undefined) delete next[key];
+  return next;
+}
+
+/** この画面を閉じる手順か（前の画面に戻る・最初の画面に置き換える）。 */
+export const closesScreen = (step: Json | undefined): boolean => isObject(step) && (step.type === "back" || (step.type === "navigate" && step.presentation === "root"));
+
+/** 手順 [i] がこの画面を閉じるのに、後ろに返事を待つ手順（サーバに頼む・アプリの処理）があるか。画面を閉じると走っている列は取り消されるので、最後まで進まないことがある。 */
+export function closesEarly(steps: readonly Json[], i: number): boolean {
+  return closesScreen(steps[i]) && steps.slice(i + 1).some((later) => isObject(later) && (later.type === "request" || later.type === "custom"));
+}
+
+/** 手順 [i] を、いちばん後ろへ動かす。 */
+export function withStepLast(steps: readonly Json[], i: number): Json[] {
+  return [...steps.filter((_, at) => at !== i), ...steps.slice(i, i + 1)];
+}
+
+/**
+ * 手順 [step] を足した列。画面を開く・Web ページを開くは、片方がもうあればそれと替える
+ * （写して作った行の行き先を変えようとして足すと、1 回のタップで両方が開いてしまう）。
+ */
+export function withStepAdded(steps: readonly Json[], step: JsonObject): Json[] {
+  const other = step.type === "navigate" ? "openURL" : step.type === "openURL" ? "navigate" : null;
+  const at = other === null ? -1 : steps.findIndex((action) => isObject(action) && action.type === other && action.onResult === undefined);
+  return at < 0 ? [...steps, step] : steps.map((action, i) => (i === at ? step : action));
 }
 
 /** コピーのすぐ後ろに「コピーしました」のお知らせを足す。 */
@@ -128,12 +174,16 @@ export function plainKind(action: Json): PlainKind | null {
   if (choice === undefined) return null;
   // 結果を返す戻る（back の result）は、前の画面が結果を読むので開発する人のもの。
   if (choice.kind === "back" && action.result !== undefined) return null;
+  // 頼む中身がアプリごとの形（欄で直せない）なら、開発する人のもの。
+  if (choice.kind === "request" && serverJob(action) === null) return null;
   return choice.kind;
 }
 
 /** 手順の見出し（「1. 画面を開く」の所）。 */
 export function stepLabel(action: Json): string {
   const kind = plainKind(action);
+  const job = kind === "request" ? serverJob(action) : null;
+  if (job !== null && job.endpoint.trim() !== "") return `サーバに頼む：${jobWord(job.endpoint)}`;
   if (kind !== null) return (BY_KIND.get(kind) as StepChoice).label.replace(/（.*）$/, "");
   return otherStepWords(action);
 }
@@ -141,19 +191,17 @@ export function stepLabel(action: Json): string {
 /** 行き先の画面の候補 1 つ。 */
 export interface ScreenChoice {
   name: string;
-  /** 選ぶ欄に出す呼び名（日本語の題があれば「題（名前）」）。 */
+  /** 選ぶ欄に出す呼び名（同じ題の画面がほかにもあるときだけ「題（名前）」）。 */
   label: string;
+  /** ここからは開けない理由（選べない候補として並べる）。 */
+  closed?: string;
 }
 
 /** 行き先の画面の候補（呼び名の順）。題の無い画面は名前のまま。 */
 export function screenChoices(docs: ReadonlyMap<string, Json | null>): ScreenChoice[] {
-  return [...docs.entries()]
-    .map(([name, document]) => {
-      const title = screenLabel(name, document);
-      return { name, title, label: title === name ? name : `${title}（${name}）` };
-    })
-    .sort((a, b) => a.title.localeCompare(b.title, "ja"))
-    .map(({ name, label }) => ({ name, label }));
+  return [...docs.keys()]
+    .map((name) => ({ name, label: distinctScreenLabel(name, docs) }))
+    .sort((a, b) => a.label.localeCompare(b.label, "ja"));
 }
 
 /** 開く画面が受け取る値の欄 1 つ。 */
@@ -165,7 +213,7 @@ export interface RouteField {
 }
 
 /** 名前だけでは何か分からないキー（商品・コレクションの画面なら、その商品・コレクションを指す）。 */
-const ID_KEYS: ReadonlySet<string> = new Set(["handle", "id", "slug"]);
+export const ID_KEYS: ReadonlySet<string> = new Set(["handle", "id", "slug"]);
 const PICK_WORDS = { product: "商品", collection: "コレクション", image: "写真" } as const;
 
 /**
@@ -194,6 +242,8 @@ export function otherStepWords(action: Json): string {
       return "画面の中の表示を切り替える";
     case "reload":
       return "中身を読み込み直す";
+    case "setData":
+      return "届いた返事で表示を新しくする";
     case "loadMore":
       return "続きを読み込む";
     case "if":

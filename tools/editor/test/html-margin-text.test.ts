@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import { box } from "./html-page.ts";
 
 type Node = { type?: string; props?: Record<string, unknown>; children?: Node[] };
-const box = (p: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...p });
 
 function card(margin: number, height: number, text = "ふわふわの冬のスリッパ"): SnapshotBox {
   const name = box({ kind: "text", tag: "p", name: "p", text, x: margin, y: 120, width: 123 - margin * 2, height, style: { display: "block", "font-size": "12px", "line-height": "16px", "text-align": "center", "margin-left": `${margin}px`, "margin-right": `${margin}px` } });

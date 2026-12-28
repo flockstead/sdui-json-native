@@ -1,28 +1,15 @@
 // HTML の取り込みで、アイコンだけのリンクに a の aria-label・title を読み上げの名前（accessibilityLabel）として写す。
 // test/html/pseudo-icon.html・row-margin.html を Chromium で描いた結果（*.snapshot.json。描き直しは scripts/html-snapshots.ts）で確かめる。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { nameLink, spokenName } from "../src/html-a11y.ts";
-import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import { htmlToDocument } from "../src/html-import.ts";
 import type { JsonObject } from "../src/json.ts";
-
-const read = (name: string): SnapshotBox =>
-  JSON.parse(readFileSync(join(import.meta.dirname, "html", `${name}.snapshot.json`), "utf8")) as SnapshotBox;
-
-const all = (node: unknown, out: JsonObject[] = []): JsonObject[] => {
-  if (Array.isArray(node)) node.forEach((n) => all(n, out));
-  else if (node !== null && typeof node === "object") {
-    const n = node as JsonObject;
-    if (typeof n.type === "string") out.push(n);
-    Object.values(n).forEach((v) => all(v, out));
-  }
-  return out;
-};
+import { readSnapshot } from "./html-page.ts";
+import { nodes } from "./node-paths.ts";
 
 const labels = (name: string): string[] =>
-  all(htmlToDocument(read(name)).document)
+  nodes(htmlToDocument(readSnapshot(name)).document)
     .map((n) => (n.props as JsonObject | undefined)?.accessibilityLabel)
     .filter((v): v is string => typeof v === "string");
 

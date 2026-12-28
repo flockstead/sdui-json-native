@@ -30,6 +30,11 @@ internal object SduiNumberFormat {
     val TABLE: Map<String, (List<JsonValue>) -> JsonValue> = mapOf(
         "formatNumber" to ::formatNumber,
         "formatCurrency" to ::formatCurrency,
+        "round" to { args -> rounded(args) { _, first, _ -> first >= 5 } },
+        "floor" to { args -> rounded(args) { negative, _, rest -> negative && rest } },
+        "ceil" to { args -> rounded(args) { negative, _, rest -> !negative && rest } },
+        "min" to { args -> extreme(args) { a, b -> minOf(a, b) } },
+        "max" to { args -> extreme(args) { a, b -> maxOf(a, b) } },
     )
 
     /** `formatNumber(x)`・`formatNumber(x, 小数の桁数)`。 */
@@ -50,6 +55,36 @@ internal object SduiNumberFormat {
         val (negative, body) = format(x, known?.second ?: 2)
         val prefix = known?.first ?: "$code "
         return JsonValue.Str((if (negative) "-" else "") + prefix + body)
+    }
+
+    /**
+     * `round`・`floor`・`ceil`（`x`、小数の桁数）: [formatNumber] と同じく、最短の 10 進表記の桁で丸めた数（桁数の既定は 0）。
+     *
+     * [up] は、残す桁の末尾を絶対値で 1 つ増やすか（負の数か、捨てる最初の桁、捨てる桁に 0 でないものがあるか）。
+     * 丸めて 0 になった値は `0`（`-0` にしない）。有限でなくなるなら `null`。
+     */
+    private fun rounded(args: List<JsonValue>, up: (Boolean, Int, Boolean) -> Boolean): JsonValue {
+        if (args.size !in 1..2) return JsonValue.Null
+        val x = (args[0] as? JsonValue.Number)?.value?.takeIf { it.isFinite() } ?: return JsonValue.Null
+        val fraction = if (args.size == 2) digitsCount(args[1]) ?: return JsonValue.Null else 0
+        val (negative, digits, point) = decimal(JsonNumberFormat.canonical(x))
+        // 残す桁の数。負なら、捨てる最初の桁は（書いていない）0。
+        val keep = point + fraction
+        if (keep >= digits.size) return JsonValue.Number(if (x == 0.0) 0.0 else x)
+        val whole = mutableListOf(0)
+        whole += digits.take(maxOf(keep, 0))
+        val first = if (keep < 0) 0 else digits[keep]
+        if (up(negative, first, digits.drop(maxOf(keep, 0)).any { it != 0 })) increment(whole, mutableListOf())
+        if (whole.all { it == 0 }) return JsonValue.Number(0.0)
+        val n = "${if (negative) "-" else ""}${whole.joinToString("")}e-$fraction".toDoubleOrNull() ?: return JsonValue.Null
+        return if (n.isFinite()) JsonValue.Number(n) else JsonValue.Null
+    }
+
+    /** `min`・`max`（2 つ以上の数）: いちばん小さい・大きい数。有限の数でないものがあれば `null`。0 は `0`（`-0` にしない）。 */
+    private fun extreme(args: List<JsonValue>, choose: (Double, Double) -> Double): JsonValue {
+        if (args.size < 2) return JsonValue.Null
+        val numbers = args.map { v -> (v as? JsonValue.Number)?.value?.takeIf { it.isFinite() } ?: return JsonValue.Null }
+        return JsonValue.Number(numbers.reduce(choose) + 0.0)
     }
 
     /** 0〜[MAX_FRACTION] の整数の数値なら、その数。 */

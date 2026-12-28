@@ -3,26 +3,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import type { JsonObject } from "../src/json.ts";
+import { plainBody as body, plainBox as box } from "./html-page.ts";
+import { nodes, props } from "./node-paths.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
 const text = (t: string, x: number, y: number, width: number, extra: Partial<SnapshotBox> = {}): SnapshotBox =>
   box({ kind: "text", tag: "span", name: "span", text: t, x, y, width, height: 20, style: { "font-size": "16px" }, ...extra });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
-const props = (n: JsonObject | undefined): JsonObject => (n?.props ?? {}) as JsonObject;
-
-function nodes(value: unknown): JsonObject[] {
-  const out: JsonObject[] = [];
-  const walk = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v !== null && typeof v === "object") {
-      const o = v as JsonObject;
-      if (typeof o.type === "string") out.push(o);
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk(value);
-  return out;
-}
 
 test("左へ送った途中で描いた流れる帯（枠の 2 倍以上の幅）は横の scroll にし、項目を縮めない", () => {
   // 幅 200 の窓の中で、幅 900 の帯が左へ 100 ずれている（transform で流している途中）。
@@ -35,7 +20,8 @@ test("左へ送った途中で描いた流れる帯（枠の 2 倍以上の幅�
   const scroll = nodes(document).find((n) => n.type === "scroll" && props(n).axis === "horizontal");
   assert.ok(scroll !== undefined, "横の scroll にする");
   const row = nodes(scroll).find((n) => n.type === "row" && JSON.stringify(n).includes("賞9"));
-  assert.equal(props(row).width, 900);
+  assert.equal(props(row).width, undefined, "帯は中身なり");
+  assert.deepEqual((row!.children as JsonObject[]).map((n) => props(n).width), Array.from({ length: 10 }, () => 90));
 });
 
 test("帯が枠の 2 倍未満の幅なら、左からはみ出していても今までどおり（全幅の帯の負の margin）", () => {
@@ -96,7 +82,7 @@ test("グリッドの最後の短い行は、文字のセルも等分に伸ば�
   const xs = [20, 91, 162, 233, 304];
   const cells = [0, 25, 50].flatMap((y) => (y === 50 ? xs.slice(0, 2) : xs).map((x) => textCell(`項${x}-${y}`, x, y, 66)));
   const grid = box({ tag: "ul", name: "ul.grid", x: 20, width: 350, height: 70, style: { display: "grid", "row-gap": "5px", "column-gap": "5px" }, children: cells });
-  const { document } = htmlToDocument(body([grid]));
+  const { document } = htmlToDocument(body([grid]), { library: "0.2.0" });
   const rows = nodes(document).filter((n) => n.type === "row" && JSON.stringify(n).includes("項"));
   assert.equal(rows.length, 3);
   assert.deepEqual((rows[2]!.children as JsonObject[]).map((k) => props(k).width === "fill"), [false, false]);

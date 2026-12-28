@@ -4,7 +4,8 @@
 // ページの JS は読み取りのスクリプトの結果も作り替えられるので、ここで形・大きさ・深さを確かめ、知っている項目だけを写す。
 // React にもブラウザにも触れない（テストは node で回す）。
 
-import type { ColumnsReader } from "./html-snapshot-columns.ts";
+import type { TiltReader } from "./html-snapshot-tilt.ts";
+import type { WrittenReader } from "./html-snapshot-written.ts";
 import { SNAPSHOT_STYLES, type SnapshotBox, type SnapshotRun, type SnapshotStyle } from "./html-import.ts";
 import { isRecord } from "./json.ts";
 
@@ -90,10 +91,17 @@ function checkBox(value: unknown, depth: number, counter: { boxes: number }): Sn
   }
   // 文字を描いた幅（中身なりの札か幅を決めた札かの見分け）。JS ありの取り込みで落としていた。
   if (finite(value.textWidth) && value.textWidth >= 0) box.textWidth = value.textWidth;
+  if (finite(value.textLines) && value.textLines >= 1) box.textLines = value.textLines;
+  if (isRecord(value.nudge) && finite(value.nudge.x) && finite(value.nudge.y)) box.nudge = { x: value.nudge.x, y: value.nudge.y };
+  if (finite(value.rotation) && Math.abs(value.rotation) <= 360) box.rotation = value.rotation;
   if (isRecord(value.written)) {
     const written: NonNullable<SnapshotBox["written"]> = {};
     if (value.written.width === "fixed" || value.written.width === "ratio") written.width = value.written.width;
+    const track = (["fraction", "fixed", "content"] as const).find((name) => name === (value.written as Record<string, unknown>).track);
+    if (track !== undefined) written.track = track;
     if (finite(value.written.centerLimit) && value.written.centerLimit > 0) written.centerLimit = value.written.centerLimit;
+    if (value.written.centered === true) written.centered = true;
+    if (value.written.inset === true) written.inset = true;
     if (finite(value.written.minColumn) && value.written.minColumn >= 1) written.minColumn = value.written.minColumn;
     if (Array.isArray(value.written.columnsAt)) {
       const steps = value.written.columnsAt.slice(0, 20).flatMap((step) => (isRecord(step) && finite(step.width) && finite(step.count) && step.count >= 1 ? [{ width: step.width, count: Math.floor(step.count) }] : []));
@@ -107,6 +115,7 @@ function checkBox(value: unknown, depth: number, counter: { boxes: number }): Sn
     if (typeof value.icon.tint === "string") icon.tint = value.icon.tint;
     if (finite(value.icon.width) && value.icon.width >= 0) icon.width = value.icon.width;
     if (finite(value.icon.height) && value.icon.height >= 0) icon.height = value.icon.height;
+    if (typeof value.icon.transform === "string") icon.transform = value.icon.transform;
     box.icon = icon;
   }
   if (typeof value.mixed === "boolean") box.mixed = value.mixed;
@@ -171,12 +180,13 @@ function checkBox(value: unknown, depth: number, counter: { boxes: number }): Sn
 /**
  * ページの末尾に足す読み取りのスクリプト（`<script>` の中身）。
  * 読み込みのあと `settleMs` 待って（ページの JS が中身を入れ終わるのを待つ）、画像を `imageMs` まで待ち、箱の木を JSON にして親へ送る。
- * `snapshot` は外の名前を使わない 1 つの関数（`snapshotBody`）、`columns` は grid の列の数の読み手（`readWiderColumns`）。どちらも文字列にして埋め込む。
+ * `snapshot` は外の名前を使わない 1 つの関数（`snapshotBody`）、`written` は CSS に書いた幅の決め方の読み手（`readWritten`）、`tilts` は回した要素を戻して読ませるもの（`straightenTilts`）。どれも文字列にして埋め込む。
  */
-export function snapshotScript(snapshot: (doc: Document, styles: readonly string[], columns: ColumnsReader) => unknown, columns: ColumnsReader, nonce: string, settleMs: number, imageMs: number): string {
+export function snapshotScript(snapshot: (doc: Document, styles: readonly string[], written: WrittenReader, tilts: TiltReader) => unknown, written: WrittenReader, tilts: TiltReader, nonce: string, settleMs: number, imageMs: number): string {
   const source = `(() => {
   const snapshotBody = ${snapshot.toString()};
-  const readWiderColumns = ${columns.toString()};
+  const readWritten = ${written.toString()};
+  const straightenTilts = ${tilts.toString()};
   const styles = ${JSON.stringify(SNAPSHOT_STYLES)};
   const send = (payload) => parent.postMessage(Object.assign({ type: ${JSON.stringify(SNAPSHOT_MESSAGE_TYPE)}, nonce: ${JSON.stringify(nonce)} }, payload), "*");
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -186,7 +196,7 @@ export function snapshotScript(snapshot: (doc: Document, styles: readonly string
       const images = Array.from(document.images);
       for (const img of images) img.loading = "eager";
       await Promise.race([Promise.all(images.map((img) => (img.complete ? null : img.decode().catch(() => null)))), wait(${Math.max(0, Math.round(imageMs))})]);
-      send({ json: JSON.stringify(snapshotBody(document, styles, readWiderColumns)) });
+      send({ json: JSON.stringify(snapshotBody(document, styles, readWritten, straightenTilts)) });
     } catch (e) {
       send({ error: String(e) });
     }

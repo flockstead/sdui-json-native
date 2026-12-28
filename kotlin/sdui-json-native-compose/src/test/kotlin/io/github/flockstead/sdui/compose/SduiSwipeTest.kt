@@ -13,6 +13,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.LayoutDirection
@@ -110,6 +111,43 @@ class SduiSwipeTest {
         rule.runOnIdle { actions[1].action() }
         rule.waitForIdle()
         rule.onNodeWithText("log=del a;").assertExists()
+    }
+
+    /** 払い切った行が戻りきる前に、その行を押しても、別の行を払っても、もう一度払える。 */
+    @Test
+    fun aFullySwipedRowSwipesAgainEvenIfClosedMidway() {
+        val doc = SduiDocument.parse(
+            """
+            {"state": {"log": ""},
+             "body": {"type": "column", "children": [
+               {"type": "list", "props": {"items": [{"id": "a", "t": "行A 📩"}, {"id": "b", "t": "行B"}], "key": "id", "width": 320, "height": 300},
+                "template": {"type": "row", "props": {"width": "fill", "padding": 12},
+                  "swipeActions": {"fullSwipe": true, "trailing": [{"label": "既読",
+                    "onTap": {"type": "setState", "path": "log", "value": "${'$'}{state.log + item.id + ';'}"}}]},
+                  "children": [{"type": "text", "props": {"text": "${'$'}{item.t}"}}]}},
+               {"type": "text", "props": {"text": "log=${'$'}{state.log}"}}
+             ]}}
+            """.trimIndent(),
+        )
+        rule.setContent { SduiView(doc) }
+        val other = rule.onNode(hasText("行B") and SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+        val left = textLeft()
+
+        // 払い切って、戻る動きの途中で interrupt する。
+        fun swipeThen(interrupt: () -> Unit) {
+            rule.mainClock.autoAdvance = false
+            row().performTouchInput { swipeLeft() }
+            rule.mainClock.advanceTimeBy(64)
+            interrupt()
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            assertEquals(left, textLeft(), 1f)
+        }
+        // 払い切る途中の行は、左の端に少しだけ残っている。
+        swipeThen { rule.onRoot().performTouchInput { click(Offset(1f, 20f)) } }
+        swipeThen { other.performTouchInput { swipeLeft() } }
+        swipeThen { }
+        rule.onNodeWithText("log=a;a;b;a;").assertExists()
     }
 
     /** 見出しが `env` を読む行は、アプリが `env` のそのキーを変えると、画面全体を描き直さなくても新しい見出しになる（仕様 2.2 節）。 */

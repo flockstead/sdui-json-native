@@ -4,8 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import type { JsonObject } from "../src/json.ts";
-
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
+import { plainBox as box, section } from "./html-page.ts";
 
 function page(): SnapshotBox {
   const video = box({ tag: "video", name: "video", x: 0, y: 0, width: 390, height: 480, style: { position: "absolute" }, src: "https://example.com/hero.mp4" } as Partial<SnapshotBox>);
@@ -37,4 +36,15 @@ test("後ろに敷いた absolute の層があれば、枠の地の色は包む 
   assert.ok(find(children[0]!, (n) => n.type === "video") !== undefined);
   const flow = children.find((c) => find(c, (n) => (n.props as JsonObject | undefined)?.text === "新作") !== undefined)!;
   assert.equal((flow.props as JsonObject).background, undefined);
+});
+
+test("枠の地に写真とグラデーションがあれば、後ろに敷いた absolute の層があっても、グラデーションは写真の手前（中の枠）に残す", () => {
+  const layer = box({ name: "div.layer", height: 480, style: { position: "absolute", "background-color": "rgb(255, 0, 0)" } });
+  const copy = box({ tag: "h2", name: "h2", kind: "text", x: 16, y: 400, width: 300, height: 30, text: "新作", style: { color: "rgb(255, 255, 255)" } });
+  const hero = box({ name: "div.hero", height: 480, style: { position: "relative", "background-image": 'linear-gradient(rgba(1, 2, 3, 0.5), rgba(1, 2, 3, 0.5)), url("https://example.com/p.jpg")', "background-size": "auto, cover" }, children: [layer, copy] });
+  const stack = find(section(hero), (n) => n.type === "stack" && (n.children as JsonObject[]).length === 3)!;
+  const [photo, , flow] = stack.children as JsonObject[];
+  assert.ok(find(photo!, (n) => n.type === "image") !== undefined);
+  assert.equal((stack.props as JsonObject).background, undefined);
+  assert.ok("linear" in ((flow!.props as JsonObject).background as JsonObject));
 });

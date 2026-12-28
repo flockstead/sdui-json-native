@@ -60,7 +60,11 @@ apply("progress drops the hint", "progress", {"accessibilityLabel": "読み込�
 apply("image: a label is used even without alt", "image", {"accessibilityLabel": "写真", "alt": ""}, {"label": "写真"})
 apply("containers and unknown types are like text", "column", ALL, {"label": "閉じる", "heading": True, "selected": True})
 apply("an app component type is like text", "badge", ALL, {"label": "閉じる", "heading": True, "selected": True})
-for t in ["textField", "toggle", "picker", "datePicker", "calendar", "slider", "map"]:
+for t in ["textField", "toggle", "picker", "datePicker", "slider"]:
+    apply(f"{t} keeps only the label (its name)", t, ALL, {"label": "閉じる"})
+    apply(f"{t} can be hidden", t, {"accessibilityHidden": True}, {"hidden": True})
+    apply(f"{t}: hidden wins over the name", t, dict(ALL, accessibilityHidden=True), {"hidden": True})
+for t in ["calendar", "map"]:
     apply(f"{t} ignores label, hint, heading and selected", t, ALL, {})
     apply(f"{t} can be hidden", t, {"accessibilityHidden": True}, {"hidden": True})
 apply("hidden wins over everything", "button", dict(ALL, accessibilityHidden=True), {"hidden": True})

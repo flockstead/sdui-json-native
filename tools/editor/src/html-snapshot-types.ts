@@ -4,7 +4,7 @@ import type { JsonObject } from "./json.ts";
 /** html-snapshot.ts が読む計算済みのスタイルの名前（CSS のプロパティ名）。 */
 export const SNAPSHOT_STYLES = [
   "display", "position", "visibility", "opacity",
-  "flex-direction", "flex-wrap", "justify-content", "align-items", "row-gap", "column-gap",
+  "flex-direction", "flex-wrap", "justify-content", "align-items", "justify-items", "align-content", "row-gap", "column-gap",
   "padding-top", "padding-right", "padding-bottom", "padding-left",
   "margin-top", "margin-right", "margin-bottom", "margin-left",
   "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
@@ -14,7 +14,7 @@ export const SNAPSHOT_STYLES = [
   "background-color", "background-image", "background-size", "background-clip", "z-index",
   "color", "-webkit-text-fill-color", "font-family", "font-size", "font-weight", "font-style", "text-align", "text-decoration-line", "line-height", "letter-spacing", "list-style-type", "-webkit-line-clamp", "text-overflow",
   "box-shadow", "text-shadow", "filter", "backdrop-filter", "transform", "animation-name", "transition-duration",
-  "overflow-x", "overflow-y", "object-fit", "order", "flex-grow", "white-space", "grid-template-columns", "grid-template-rows", "min-width", "min-height", "max-width", "max-height",
+  "overflow-x", "overflow-y", "object-fit", "order", "flex-grow", "white-space", "grid-template-columns", "grid-template-rows", "float", "min-width", "min-height", "max-width", "max-height",
 ] as const;
 
 export type SnapshotStyle = Partial<Record<(typeof SNAPSHOT_STYLES)[number], string>>;
@@ -41,24 +41,32 @@ export interface SnapshotBox {
    * 中身なりに縮んだ札か幅を決めた札かを見分けるのに使う。前の読み取りには無い。
    */
   textWidth?: number;
+  /** 文字を描いた行の数（`textWidth` と同じ所に入る。前の読み取りには無い）。 */
+  textLines?: number;
   /** チェックボックスだけ：取り込みの前処理（html-checkbox.ts）が結んだ、箱のすぐ後ろの見出しの文字の箱。 */
   checkboxLabel?: SnapshotBox;
   /**
    * CSS に書いた幅の決め方（描いた幅からは見分けられないもの）。`width` は、px で決めた幅（fixed）か割合の幅（ratio）。flex の横並びの子は
    * flex-basis があればそれで見る。`centerLimit` は、左右の margin が auto（親の真ん中に置く）の箱の max-width（px。余白・枠線を含む）。
+   * `centered` は、px の幅を決めて左右の margin を auto にした（親の真ん中に置く）箱。`inset` は、幅を書かずに左右へ同じ余白（auto でない margin）を書いた箱。
    * `minColumn` は 1 列の最小の幅（px）で、grid なら repeat(auto-fit・auto-fill, minmax(…)) の下限、折り返す flex の伸びる子なら flex-basis
    * （余白・枠線を含む）。`columnsAt` は、もっと広い画面での grid の列の数（`width` は、メディアクエリで列の数が変わりうる画面の幅）。前の読み取り・読めないブラウザには無い。
+   * `track` は、残りを割合で分ける列（fr）のある grid の子の、列の決め方（fraction：fr、fixed：px、content：auto・max-content など中身なり）。何列にもまたがる子には無い。
    */
-  written?: { width?: "fixed" | "ratio"; centerLimit?: number; minColumn?: number; columnsAt?: Array<{ width: number; count: number }> };
+  written?: { width?: "fixed" | "ratio"; track?: "fraction" | "fixed" | "content"; centerLimit?: number; centered?: true; inset?: true; minColumn?: number; columnsAt?: Array<{ width: number; count: number }> };
+  /** position: relative で流れの中の位置から動かした分（px。計算済みの left・top）。動かしていなければ無い。前の読み取りには無い。 */
+  nudge?: { x: number; y: number };
+  /** 回した角度（度。時計回りが正。html-snapshot-tilt.ts）。箱と中身の位置・大きさは、真ん中を変えずに回す前へ戻したもの。 */
+  rotation?: number;
   /** 画像の URL（img の currentSrc・src・遅れて読む data-src）。 */
   src?: string;
   /** インラインの svg を、それだけで描ける文字列にしたもの（大きすぎれば無い）。 */
   svg?: string;
   /**
    * 文字も子も無い要素が疑似要素・mask で見せるアイコンの絵（src は URL か data:、tint は mask を塗る色）。
-   * 疑似要素が要素より小さく描かれていれば、その大きさ（width・height。要素の真ん中に置く）。
+   * 疑似要素が要素より小さく描かれていれば、その大きさ（width・height。要素の真ん中に置く）。疑似要素の transform は transform に。
    */
-  icon?: { src: string; tint?: string; width?: number; height?: number };
+  icon?: { src: string; tint?: string; width?: number; height?: number; transform?: string };
   alt?: string;
   /** a 要素のリンク先（この要素か、文字がまるごと入った a）。 */
   href?: string;
@@ -90,7 +98,10 @@ export interface SnapshotBox {
   viewportHeight?: number;
   /** video 要素のポスター（poster）と、再生の属性（autoplay・loop・muted・controls・playsinline。あれば "true"）。url は src。 */
   media?: Record<string, string>;
-  /** 入力欄（input・textarea）の属性。選択欄（select）は type が "select"、value が選んでいる選択肢の value。 */
+  /**
+   * 入力欄（input・textarea）の属性。選択欄（select）は type が "select"、value が選んでいる選択肢の value。
+   * label は読み上げの名前（aria-labelledby・aria-label・label 要素・title の順。200 文字まで）。
+   */
   field?: Record<string, string>;
   /** 選択欄（select）の選択肢（value と見えている文字。1,000 個まで）。 */
   choices?: Array<{ value: string; label: string }>;

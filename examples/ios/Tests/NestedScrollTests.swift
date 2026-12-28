@@ -1,4 +1,5 @@
-import SduiNative
+@_spi(Renderer) import SduiNative
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 import UIKit
 import XCTest
@@ -59,6 +60,34 @@ final class NestedScrollTests: XCTestCase {
         XCTAssertEqual(inner.bounds.height, 800, accuracy: 1, "list の行の中の scroll が中身の高さでない")
     }
 
+    /// 幅の上限が無い所（横の `scroll` の中）の入力は、文字と印の幅になる（`layout/unbounded-inputs.json`。Android の `SduiLayoutTest` と同じ表・同じ判定）。
+    func testInputsHugTheirTextWithoutAWidthLimit() throws {
+        try expectHuggedInputs("unbounded-inputs.json")
+    }
+
+    /// `width: hug` の入力は、幅に上限がある所でも文字と印の幅になる（`layout/hug-inputs.json`。Android の `SduiLayoutTest` と同じ表・同じ判定）。
+    func testInputsWithWidthHugTakeTheirContentWidth() throws {
+        try expectHuggedInputs("hug-inputs.json")
+    }
+
+    private func expectHuggedInputs(_ name: String) throws {
+        let table = try SampleScreens.table("layout/\(name)")
+        let document = try SduiDocument.parse(Data(XCTUnwrap(table["document"]).canonicalJSON.utf8))
+        XCTAssertEqual(document.issues, [])
+        let frames = try render(document)
+        let cases = try XCTUnwrap(table["cases"]?.arrayValue)
+        XCTAssertFalse(cases.isEmpty)
+        for row in cases {
+            let name = try XCTUnwrap(row["input"]?.stringValue)
+            let aloneName = try XCTUnwrap(row["alone"]?.stringValue)
+            let input = try XCTUnwrap(frames.first { $0.id == name }?.bounds, name)
+            let alone = try XCTUnwrap(frames.first { $0.id == aloneName }?.bounds, aloneName)
+            XCTAssertGreaterThanOrEqual(input.width, alone.width + 8, name)
+            XCTAssertLessThanOrEqual(input.width, alone.width + 80, name)
+            XCTAssertLessThan(input.height, alone.height * 2, name)
+        }
+    }
+
     /// 高さ 100 の子を 8 つ（合わせて 800）。
     private static let tallChildren = (0..<8).map {
         ##"{"type": "column", "id": "c\##($0)", "props": {"width": "fill", "height": 100, "background": "#EEEEEE"}}"##
@@ -80,10 +109,12 @@ final class NestedScrollTests: XCTestCase {
     /// [body] を画面のルートにして描き、ノードの配置を返す。
     private func render(body: String) throws -> [SduiLayoutRecorder.Frame] {
         let json = #"{"version": 1, "body": "# + body + "}"
-        let document = try SduiDocument.parse(Data(json.utf8))
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
-            throw XCTSkip("窓の場面が無い（テストはアプリの中で回す）")
-        }
+        return try render(SduiDocument.parse(Data(json.utf8)))
+    }
+
+    /// 文書を画面のルートにして描き、ノードの配置を返す。
+    private func render(_ document: SduiDocument) throws -> [SduiLayoutRecorder.Frame] {
+        let scene = try Self.windowScene()
         let recorder = SduiLayoutRecorder()
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: SduiView(document: document).sduiLayoutRecording(recorder))

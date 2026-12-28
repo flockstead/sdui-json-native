@@ -208,4 +208,34 @@ class SduiScreenCoverTest {
         tap("n=1")
         rule.onNodeWithText("n=2").assertExists()
     }
+
+    /** 一覧の末尾が見えている画面にモーダルを開いて閉じても、`onEndReached` をもう一度走らせない（iOS は下の画面を描いたまま）。 */
+    @Test
+    fun aListUnderAModalDoesNotReachItsEndAgain() {
+        val list = SduiDocument.parse(
+            """
+            {"body": {"type": "column", "props": {"width": "fill", "height": "fill"}, "children": [
+              {"type": "button", "props": {"title": "modal from a"}, "onTap": {"type": "navigate", "route": "m", "presentation": "modal"}},
+              {"type": "list", "props": {"items": ["x", "y"], "width": "fill", "height": "fill"},
+               "template": {"type": "text", "props": {"text": "項目 ${'$'}{item}"}},
+               "onEndReached": {"type": "track", "name": "end"}}
+            ]}}
+            """.trimIndent(),
+        )
+        val handler = SduiActionHandler { action ->
+            events += (action as SduiAction.Track).name.stringValue.orEmpty()
+            SduiActionResult.Handled()
+        }
+        rule.setContent {
+            SduiConfiguration(actionHandler = handler) {
+                SduiNavigationHost(root = "a") { entry, _ -> SduiView(remember(entry.id) { if (entry.route == "a") list else document(entry.route) }) }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(listOf("end"), taken())
+        tap("modal from a")
+        tap("back from m")
+        rule.onNodeWithText("項目 y").assertExists()
+        assertEquals(listOf("in m", "out m"), taken())
+    }
 }

@@ -5,8 +5,11 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.ParentDataModifier
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.unit.Constraints
@@ -18,6 +21,7 @@ import io.github.flockstead.sdui.core.component.SduiAxis
 import io.github.flockstead.sdui.core.component.SduiComponent
 import io.github.flockstead.sdui.core.component.followsCrossAxis
 import io.github.flockstead.sdui.core.document.SduiNode
+import io.github.flockstead.sdui.core.expression.SduiBinding
 import io.github.flockstead.sdui.core.style.SduiStyle
 import io.github.flockstead.sdui.core.style.SduiTheme
 import kotlin.math.roundToInt
@@ -32,46 +36,78 @@ internal fun SduiComponent.followsCrossAxis(style: SduiStyle, slot: SduiChildSlo
     return followsCrossAxis(style, axis)
 }
 
+/** この置き場所で、[component] がほかの子に合わせて長さを決める向き（合わせなければ `null`）。その長さが、中身にとっての上限になる。 */
+internal fun SduiChildSlot.followedAxis(component: SduiComponent, style: SduiStyle): SduiAxis? = when {
+    !hugsCross || !component.followsCrossAxis(style, this) -> null
+    axis == SduiAxis.HORIZONTAL -> SduiAxis.VERTICAL
+    else -> SduiAxis.HORIZONTAL
+}
+
 /**
- * このノードの子に、[axis] の向きの並べ方で交わる向きをほかの子に合わせる子（[followsCrossAxis]）がありうるか。props を評価せずに
- * 書いた JSON から粗く見る（ありうれば [SduiHuggingLinear] で並べ、無ければ `Row`・`Column` のまま）。見落とさない側に倒す:
- * 種類が合う子・交わる向きの長さが数でない（`fill`・式）子・名前付きのスタイルのある子・[theme] の `defaults` で
+ * この `column` の子に、幅をほかの子に合わせる子（[followsCrossAxis]）がありうるか。props を評価せずに
+ * 書いた JSON から粗く見る（`column` は、ありうれば [SduiHuggingLinear] で並べ、無ければ `Column` のまま。`row` はいつも [SduiHuggingLinear]）。見落とさない側に倒す:
+ * 種類が合う子・`width` が数でない（`fill`・式）子・名前付きのスタイルのある子・[theme] の `defaults` で
  * スタイルを重ねる種類の子は、ありうるとする（組み込みの既定のスタイルは大きさを書かない）。部品を使う子は、パースで展開した
  * 部品の `body` の種類・props を持つので、同じ見方で足りる（`args` で変わる長さは式として見える）。
  */
-internal fun SduiNode.mayHaveCrossFollowers(axis: SduiAxis, theme: SduiTheme?): Boolean {
-    val crossKey = if (axis == SduiAxis.HORIZONTAL) "height" else "width"
+internal fun SduiNode.mayHaveCrossFollowers(theme: SduiTheme?): Boolean {
     // `template` を繰り返す並びは、子の代わりに `template` を見る。
     val arranged = if (repeatsTemplate) listOfNotNull(slots["template"]) else children
     return arranged.any { child ->
         val props = (child.props as? JsonValue.Object)?.fields.orEmpty()
         child.type in CROSS_FOLLOWER_TYPES || theme?.defaults?.get(child.type)?.isNotEmpty() == true ||
-            props["style"] != null || props[crossKey].let { it != null && it !is JsonValue.Number }
+            props["style"] != null || props["width"].let { it != null && it !is JsonValue.Number }
     }
+}
+
+/** [axis] の向きに並べる並べ方で、交わる向きの長さが決まっていないか（子に合わせる。仕様 13 節）。 */
+internal fun SduiStyle.leavesCross(axis: SduiAxis): Boolean =
+    (if (axis == SduiAxis.HORIZONTAL) height else width) == null && aspectRatio == null
+
+/**
+ * [keys] のどれかのスタイルが、式の値で付いたり消えたりしうるか。評価する前の定義から見る。付いたり消えたりするなら、
+ * どちらの間も同じ並べ方で描き、子を作り直さない（スクロールの位置・入力中の欄を失わない）。
+ */
+internal fun SduiNode.switchesStyle(theme: SduiTheme?, vararg keys: String): Boolean {
+    val fields = (propsBinding as? SduiBinding.Object)?.fields ?: return false
+    fun switches(name: String) = fields[name]?.isConstant == false
+    return keys.any(::switches) || (switches("style") && theme?.styles.orEmpty().values.any { style -> keys.any { it in style } })
 }
 
 private val CROSS_FOLLOWER_TYPES = setOf("list", "grid", "pager", "swipeCards", "scroll")
 
 /**
- * [SduiHuggingLinear] の子の印。残りを分け合うか（[weighted]）・交わる向きをほかの子に合わせるか（[follows]）。
+ * [SduiHuggingLinear] の子の印。残りを分け合うか（[weighted]。比は [weight]）・交わる向きをほかの子に合わせるか（[follows]）。
  * 合わせる子で分け合わないものは、主軸の固定の長さ（[length]）を並べる順の場所で取っておき、後で測る。固定の長さも無ければ
  * 中身の主軸の長さにする（ほかの分け合わない子のすぐ後に測る）。
  */
-internal data class HuggingChild(val weighted: Boolean = false, val follows: Boolean = false, val length: Dp? = null, val capped: Boolean = false)
+internal data class HuggingChild(
+    val weighted: Boolean = false,
+    val follows: Boolean = false,
+    val length: Dp? = null,
+    val capped: Boolean = false,
+    val weight: Float = 1f,
+)
 
-private data class HuggingChildModifier(val weighted: Boolean, val follows: Boolean, val length: Dp?, val capped: Boolean = false) : ParentDataModifier {
+private data class HuggingChildModifier(
+    val weighted: Boolean,
+    val follows: Boolean,
+    val length: Dp?,
+    val capped: Boolean = false,
+    val weight: Float = 1f,
+) : ParentDataModifier {
     override fun Density.modifyParentData(parentData: Any?): Any {
         val current = parentData as? HuggingChild ?: HuggingChild()
-        return HuggingChild(current.weighted || weighted, current.follows || follows, length ?: current.length, current.capped || capped)
+        return HuggingChild(current.weighted || weighted, current.follows || follows, length ?: current.length, current.capped || capped, if (weighted) weight else current.weight)
     }
 }
 
 /**
- * [SduiHuggingLinear] の中で、ほかの子を測った残りを分け合う（`Row`・`Column` の `Modifier.weight(1f)` と同じ）。
- * [capped] なら、分けた長さより短くてよい（`weight(1f, fill = false)` と同じ。`maxWidth` / `maxHeight` のある子）。
+ * [SduiHuggingLinear] の中で、ほかの子を測った残りを分け合う（`Row`・`Column` の `Modifier.weight(weight)` と同じ）。
+ * [capped] なら、分けた長さより短くてよい（`weight(weight, fill = false)` と同じ。`maxWidth` / `maxHeight` のある子）。
  */
-internal fun Modifier.huggingWeight(capped: Boolean = false): Modifier =
-    then(HuggingChildModifier(weighted = true, follows = false, length = null, capped = capped))
+internal fun Modifier.huggingWeight(weight: Float, capped: Boolean): Modifier =
+    then(HuggingChildModifier(weighted = true, follows = false, length = null, capped = capped, weight = weight))
 
 /**
  * [SduiHuggingLinear] の中で、交わる向きをほかの子の最大に合わせ、並べ方の交わる向きの長さには数えない。[length] は主軸の
@@ -80,22 +116,24 @@ internal fun Modifier.huggingWeight(capped: Boolean = false): Modifier =
 internal fun Modifier.huggingFollow(length: Dp?): Modifier = then(HuggingChildModifier(weighted = false, follows = true, length = length))
 
 /**
- * 交わる向きの長さが決まっていない `row`（[axis] が横。揃えは [verticalAlignment]）・`column`（縦。[horizontalAlignment]）で、子に [followsCrossAxis] のものがありうるときの並べ方
- * （仕様 13 節）。
+ * `row` はいつもこの並べ方で描く（下の「違う所」。前の子が幅を使い切っても、間隔が消えて重ならない）。
+ *
+ * `column` は、幅が決まっていなくて、子に [followsCrossAxis] のものがありうるときだけ使う（仕様 13 節）。揃えは、
+ * 横（[axis]）なら [verticalAlignment]、縦なら [horizontalAlignment]。
  *
  * それ以外は `Row`・`Column`（`spacedBy(spacing)` と交わる向きの揃え）と同じに並べる。分け合わない子を前から順に残りの長さで測り、
- * 分け合う子（[huggingWeight]）に最後の残りを等分する。違うのは、交わる向きを合わせる子（[huggingFollow]）を、ほかの子の
+ * 分け合う子（[huggingWeight]）に最後の残りを比で分ける。違うのは、交わる向きを合わせる子（[huggingFollow]）を、ほかの子の
  * 交わる向きの最大ちょうど（ほかに子が無ければ 0）で測り、並べ方の交わる向きの長さに数えないことだけ。
  * `Row`・`Column` のままだと、`fillMaxHeight`（`fillMaxWidth`）の子が親の長さいっぱいまで並べ方を広げ、隣・下の子を押し出す。
  * SwiftUI は `SduiLinearLayout` の `hugsCross` で同じにする。
  *
  * Compose は子を 1 回しか測れない（SwiftUI は主軸の長さを測ってから交わる向きを決めて測り直す）。そこで合わせる子の主軸の長さは:
- * - 分け合う子: 等分した長さ。固定の長さの子: その長さ。この 2 つは測る前に決まるので、最後に 1 回測る。
+ * - 分け合う子: 比で分けた長さ。固定の長さの子: その長さ。この 2 つは測る前に決まるので、最後に 1 回測る。
  * - どちらでもない子（中身の長さ。縦の `scroll`・`height: fill` の `column` など）: 合わせない分け合う子があれば、主軸の長さを
  *   固有の大きさ（intrinsics）で見積もって残りから引き、分け合う子を測った後に、ほかの子の交わる向きの最大で測る（SwiftUI と同じ
  *   長さになる）。中に `LazyColumn`・`BoxWithConstraints`（`SubcomposeLayout`）があって固有の大きさを出せないとき・合わせない
  *   分け合う子が無いときは、分け合わない子をすべて測った後、分け合う子より先に、それまでの交わる向きの最大で測る。前者のときは、分け合う子の
- *   交わる向きも固有の大きさで見積もって最大に入れる（主軸は中身の長さの子が何も取らないとした等分）。分け合う子が実際に
+ *   交わる向きも固有の大きさで見積もって最大に入れる（主軸は中身の長さの子が何も取らないとした分け方）。分け合う子が実際に
  *   取った交わる向きが見積もりと違えば（`aspectRatio` の子・文字の折り返しなど、主軸の長さで変わるもの）、それを覚えてもう 1 度
  *   測る（最初の 1 回だけ見積もりの長さで描く）。分け合う子が固有の大きさを出せず、測った長さも変わり続けるときだけ、
  *   SwiftUI の長さと違いうる（既知の差）。
@@ -113,9 +151,32 @@ internal fun SduiHuggingLinear(
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     content: @Composable () -> Unit,
 ) {
-    val horizontal = axis == SduiAxis.HORIZONTAL
+    Layout(content, modifier, rememberHuggingPolicy(axis, spacing, verticalAlignment, horizontalAlignment))
+}
+
+/** [SduiHuggingLinear] の並べ方。 */
+@Composable
+internal fun rememberHuggingPolicy(
+    axis: SduiAxis,
+    spacing: Dp,
+    verticalAlignment: Alignment.Vertical = Alignment.Top,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+): MeasurePolicy {
     val hint = remember { HuggingCrossHint() }
-    Layout(content, modifier) { measurables, constraints ->
+    return remember(axis, spacing, verticalAlignment, horizontalAlignment) {
+        val policy = huggingPolicy(axis == SduiAxis.HORIZONTAL, spacing, verticalAlignment, horizontalAlignment, hint)
+        if (axis == SduiAxis.HORIZONTAL) RowIntrinsics(policy, spacing) else policy
+    }
+}
+
+private fun huggingPolicy(
+    horizontal: Boolean,
+    spacing: Dp,
+    verticalAlignment: Alignment.Vertical,
+    horizontalAlignment: Alignment.Horizontal,
+    hint: HuggingCrossHint,
+): MeasurePolicy =
+    MeasurePolicy { measurables, constraints ->
         val gap = spacing.roundToPx()
         val marks = measurables.map { it.parentData as? HuggingChild ?: HuggingChild() }
         val placeables = arrayOfNulls<Placeable>(measurables.size)
@@ -169,7 +230,7 @@ internal fun SduiHuggingLinear(
         val estimated = turns == null && contentSized.isNotEmpty()
         if (estimated) {
             // 合わせない分け合う子の交わる向きも、固有の大きさで見積もって入れる（まだ測れないため）。主軸は、中身の長さの
-            // 子が何も取らないとしたときの等分で見積もる。見積もれない子（中に LazyColumn など）は数えない。見積もりが実際より
+            // 子が何も取らないとしたときの分け方で見積もる。見積もれない子（中に LazyColumn など）は数えない。見積もりが実際より
             // 長いこと（aspectRatio の子など、幅が広いほど高い子）があるので、並べ方の交わる向きの長さにも入れる。
             // 前の測りで分け合う子が実際に取った交わる向きがあれば、見積もりの代わりにそれを使う。
             val measured = placeables.maxOfOrNull { it?.let(::cross) ?: 0 } ?: 0
@@ -191,12 +252,12 @@ internal fun SduiHuggingLinear(
         val remaining = (target - used - totalGap).coerceAtLeast(0)
         val shares = IntArray(measurables.size)
         if (weighted.isNotEmpty()) {
-            val unit = remaining / weighted.size.toFloat()
-            var rest = remaining - weighted.sumOf { unit.roundToInt() }
+            val unit = remaining / weighted.sumOf { marks[it].weight.toDouble() }.toFloat()
+            var rest = remaining - weighted.sumOf { (unit * marks[it].weight).roundToInt() }
             weighted.forEach { index ->
                 val extra = rest.coerceIn(-1, 1)
                 rest -= extra
-                shares[index] = (unit.roundToInt() + extra).coerceAtLeast(0)
+                shares[index] = ((unit * marks[index].weight).roundToInt() + extra).coerceAtLeast(0)
             }
         }
         weighted.filterNot { marks[it].follows }.forEach { index ->
@@ -246,7 +307,6 @@ internal fun SduiHuggingLinear(
             }
         }
     }
-}
 
 /**
  * 分け合う子が実際に取った交わる向き（[SduiHuggingLinear] の制約ごと）。中身の長さの合わせる子を、固有の大きさで見積もれずに
@@ -303,7 +363,7 @@ private fun estimateTurns(indices: List<Int>, used: Int, left: (Int) -> Int, est
 
 /**
  * 合わせない分け合う子（[marks] が weighted で follows でない子）の、交わる向きの固有の大きさの最大（無ければ 0）。主軸の長さは、
- * [target] から [used] と [totalGap] を引いた残りの等分とする（端数は切り捨て。本番の分け合いとは 1 ずれうる。主軸に上限が
+ * [target] から [used] と [totalGap] を引いた残りを比で分けた長さとする（端数は切り捨て。本番の分け合いとは 1 ずれうる。主軸に上限が
  * 無ければ [target] は下限（ふつう 0））。固有の大きさを出せない子（`SubcomposeLayout` が投げる `IllegalStateException`）は数えない。
  */
 private fun sharingCross(
@@ -316,8 +376,10 @@ private fun sharingCross(
 ): Int {
     val sharing = measurables.indices.filter { marks[it].weighted && !marks[it].follows }
     if (sharing.isEmpty()) return 0
-    val share = (target - used - totalGap).coerceAtLeast(0) / sharing.size
+    val total = measurables.indices.filter { marks[it].weighted }.sumOf { marks[it].weight.toDouble() }
+    val unit = (target - used - totalGap).coerceAtLeast(0) / total
     return sharing.maxOf { index ->
+        val share = (unit * marks[index].weight).toInt()
         try {
             if (horizontal) measurables[index].maxIntrinsicHeight(share) else measurables[index].maxIntrinsicWidth(share)
         } catch (_: IllegalStateException) {
@@ -329,3 +391,37 @@ private fun sharingCross(
 /** 主軸（[horizontal] なら幅）の、交わる向きを [crossMax] までにしたときの最大の固有の長さ。 */
 private fun Measurable.maxIntrinsicMain(horizontal: Boolean, crossMax: Int): Int =
     if (horizontal) maxIntrinsicWidth(crossMax) else maxIntrinsicHeight(crossMax)
+
+/**
+ * 横の並びの固有の高さを、`Row` と同じく、子ごとに実際に取る幅で見積もる。[policy] のままだと、前の子が幅を全部取るとみなして、
+ * 後の子を幅 0 で見積もる（文字・折り返しの子が高くなり、外の並びが場所を取りすぎる）。固有の幅は [policy] のまま、中身の幅の合計になる
+ * （SwiftUI に幅の上限を渡さないときと同じ。`Row` は、分け合う子のいちばん広いものを比で広げる）。
+ */
+private class RowIntrinsics(private val policy: MeasurePolicy, private val spacing: Dp) : MeasurePolicy by policy {
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        height(measurables, width) { measurable, share -> measurable.minIntrinsicHeight(share) }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        height(measurables, width) { measurable, share -> measurable.maxIntrinsicHeight(share) }
+
+    private fun IntrinsicMeasureScope.height(measurables: List<IntrinsicMeasurable>, width: Int, of: (IntrinsicMeasurable, Int) -> Int): Int {
+        fun mark(measurable: IntrinsicMeasurable) = measurable.parentData as? HuggingChild ?: HuggingChild()
+        val bounded = width != Constraints.Infinity
+        var left = if (bounded) (width - spacing.roundToPx() * (measurables.size - 1).coerceAtLeast(0)).coerceAtLeast(0) else width
+        var tallest = 0
+        val (sharing, fixed) = measurables.partition { mark(it).weighted }
+        fixed.forEach { measurable ->
+            val mark = mark(measurable)
+            val own = (mark.length?.roundToPx() ?: measurable.maxIntrinsicWidth(Constraints.Infinity)).coerceAtMost(left)
+            if (bounded) left -= own
+            // 高さをほかの子に合わせる子は、並びの高さに数えない。
+            if (!mark.follows) tallest = maxOf(tallest, of(measurable, own))
+        }
+        val weights = sharing.sumOf { mark(it).weight.toDouble() }
+        sharing.filterNot { mark(it).follows }.forEach { measurable ->
+            val share = if (bounded) (left / weights * mark(measurable).weight).roundToInt() else Constraints.Infinity
+            tallest = maxOf(tallest, of(measurable, share))
+        }
+        return tallest
+    }
+}

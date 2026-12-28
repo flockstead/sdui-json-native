@@ -5,6 +5,7 @@
 // （箱の木の label）を accessibilityLabel にする。見える文字・alt がもうあれば、その名前で読むので何もしない。
 
 import { literal } from "./layout-convert.ts";
+import { isRecord } from "./json.ts";
 
 /** 書き出したノード（JSON）の中に、読み上げの名前になる文字・alt・accessibilityLabel があるか（深さ 64 まで）。 */
 export function spokenName(node: unknown, depth = 0): boolean {
@@ -24,7 +25,7 @@ export function spokenName(node: unknown, depth = 0): boolean {
 /** リンクにしたノード out に名前が無ければ、label（a の読み上げの名前。式にならないよう literal にする）を accessibilityLabel にする。 */
 export function nameLink(out: Record<string, unknown>, label: string | undefined): void {
   if (label === undefined || label === "" || spokenName(out)) return;
-  const props = out.props !== null && typeof out.props === "object" && !Array.isArray(out.props) ? (out.props as Record<string, unknown>) : {};
+  const props = isRecord(out.props) ? out.props : {};
   out.props = { ...props, accessibilityLabel: literal(label) };
 }
 
@@ -35,6 +36,6 @@ export function nameLink(out: Record<string, unknown>, label: string | undefined
 export function nameImage(out: Record<string, unknown>, alt: string | undefined): void {
   const text = (alt ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
   if (text === "") return;
-  const props = out.props !== null && typeof out.props === "object" && !Array.isArray(out.props) ? (out.props as Record<string, unknown>) : {};
+  const props = isRecord(out.props) ? out.props : {};
   if (props.alt === undefined) out.props = { ...props, alt: literal(text) };
 }

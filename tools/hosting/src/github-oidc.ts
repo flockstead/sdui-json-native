@@ -8,8 +8,8 @@ export const GITHUB_OIDC_ISSUER = "https://token.actions.githubusercontent.com";
 export const GITHUB_OIDC_KEYS_URL = `${GITHUB_OIDC_ISSUER}/.well-known/jwks`;
 
 export interface GithubOidcConfig {
-  /** トークンの `aud` に要る値（ジョブがトークンを頼むときに渡す）。 */
-  audience: string;
+  /** トークンの `aud` に要る値（ジョブがトークンを頼むときに渡す）。いくつか書けば、どれかに合えばよい。 */
+  audience: string | readonly string[];
   /** `持ち主/名前`。GitHub は名前の大文字小文字を区別しないので、比べるときも区別しない。 */
   repository: string;
   /**

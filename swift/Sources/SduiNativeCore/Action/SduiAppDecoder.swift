@@ -109,7 +109,7 @@ private final class SduiAppProbe: Decoder {
             // 合成した CodingKeys は String の == で引くので、正準等価な別の綴り（NFD の「か + U+3099」と「が」）も通る。
             // Kotlin とそろえて、スカラーの並びが同じときだけ型にあるとみなす。
             let name = probe.name
-            let key = Key(stringValue: name).flatMap { $0.stringValue.unicodeScalars.elementsEqual(name.unicodeScalars) ? $0 : nil }
+            let key = Key(stringValue: name).flatMap { sameText($0.stringValue, name) ? $0 : nil }
             if key != nil { probe.known = true }
             return key.map { [$0] } ?? []
         }

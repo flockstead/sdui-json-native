@@ -1,9 +1,12 @@
 package io.github.flockstead.sdui.core.component
 
+import io.github.flockstead.sdui.core.SduiRendererApi
+
 /**
  * `html` の表の列の幅と行の高さ（仕様 13.7.1 節）。各 OS は、マス（余白を含む）を測って渡し、返った幅・高さで置くだけにする
  * （共有の表 `schema/samples/table/html-layout.json`。Swift の `SduiHtmlTableLayout` と同じ）。長さは pt / dp。
  */
+@SduiRendererApi
 public object SduiHtmlTableLayout {
     /** マスの内側の余白。 */
     public const val HORIZONTAL_PADDING: Double = 12.0

@@ -1,8 +1,9 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import Foundation
 import SwiftUI
 import XCTest
-@testable import SduiNative
+@_spi(Renderer) @testable import SduiNative
 
 /// アプリが登録したコンポーネント（仕様 13.3 節。Compose の `SduiCustomComponentTest` と同じ項目）。
 /// ImageRenderer では押す・onAppear を確かめられないので、イベントは捕まえたノードの `fire` で、onAppear は Compose 側で確かめる。
@@ -169,35 +170,6 @@ final class SduiCustomComponentTests: XCTestCase {
             type: type, id: nil, props: SduiProps([:], location: "body.props", report: nil), node: document.body,
             location: "body", locals: [:], itemKeys: [], context: context, fireEvent: { _ in }
         )
-    }
-}
-
-/// 描画の中から書く値の入れ物（登録したクロージャはメインスレッドで呼ばれる）。
-@MainActor
-private final class Box<Value> {
-    var value: Value
-
-    init(_ value: Value) {
-        self.value = value
-    }
-}
-
-/// 報告を貯める。
-private final class CollectedIssues: @unchecked Sendable {
-    // 不変条件: `issues` は `lock` を持っている間だけ読み書きする。
-    private let lock = NSLock()
-    private var issues: [SduiIssue] = []
-
-    func append(_ issue: SduiIssue) {
-        lock.lock()
-        issues.append(issue)
-        lock.unlock()
-    }
-
-    var keys: [String] {
-        lock.lock()
-        defer { lock.unlock() }
-        return issues.map(\.key)
     }
 }
 

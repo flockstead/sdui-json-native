@@ -1,21 +1,21 @@
 package io.github.flockstead.sdui.core.component
 
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.PropReader
 
 /** `video` の `props` を読む（仕様 13 節）。`url` の読み方は `image` と同じ（キーが無ければ報告、`null` は報告しない）。 */
 internal fun PropReader.video(): SduiComponent.Video {
-    fun url(key: String): String? = read(key, "a non-empty string") { v -> v.stringValue?.takeIf { it.isNotEmpty() } }
     if (!props.containsKey("url")) reportAt("url", "video needs a url")
     val autoplay = bool("autoplay") ?: false
     return SduiComponent.Video(
-        url = url("url"),
-        poster = url("poster"),
+        url = nonEmptyText("url"),
+        poster = nonEmptyText("poster"),
         autoplay = autoplay,
         loop = bool("loop") ?: false,
         muted = bool("muted") ?: autoplay,
         controls = bool("controls") ?: true,
         contentMode = choice("contentMode", SduiContentMode.entries) { it.rawValue } ?: SduiContentMode.FIT,
-        alt = read("alt", "a string") { it.stringValue }?.takeIf { it.isNotEmpty() },
+        alt = alt(),
     )
 }
 
@@ -35,6 +35,7 @@ internal fun PropReader.video(): SduiComponent.Video {
  * - 準備（取得・デコーダ）してよい動画は [prepared]: 少しでも見えている（割合が 0 より大きい）動画と、再生している動画と、
  *   見えなくなった動画のうち新しく見えなくなった [RETAINED_LIMIT] 本まで（戻ってすぐ続きを出せるように）。再生できなかった動画は入れない。
  */
+@SduiRendererApi
 public class SduiVideoPlayback private constructor(
     /** 再生する動画の `id`。`null` なら何も再生しない。 */
     public val playing: String?,
@@ -45,13 +46,15 @@ public class SduiVideoPlayback private constructor(
     /** 画面が表に出ているか。 */
     public val isActive: Boolean,
     private val entries: Map<String, Entry>,
-    /** 再生できなかった動画の `id`（描かなくなるまで候補にしない）。 */
+    /** 再生できなかった動画の `id`（候補にしない。いつまでかは [Event.Failed]）。 */
     private val failed: Set<String>,
     /** 見えなくなっても準備しておく動画の `id`（見えなくなった順。古いものから手放す）。 */
     private val retained: List<String>,
+    /** 失敗を忘れて、読み込みをやり直すことにした回数。 */
+    private val attempts: Map<String, Int>,
 ) {
     /** 空の状態（何も見えておらず、画面は表）。 */
-    public constructor() : this(null, false, emptySet(), true, emptyMap(), emptySet(), emptyList())
+    public constructor() : this(null, false, emptySet(), true, emptyMap(), emptySet(), emptyList(), emptyMap())
 
     /**
      * 準備（取得・デコーダの用意）してよい動画の `id`（`id` のコードポイントの順）。ここに無い動画は、プロバイダが読み込みを
@@ -65,6 +68,12 @@ public class SduiVideoPlayback private constructor(
     /** [id] の動画を準備してよいか（[prepared] に入っているか）。 */
     public fun isPrepared(id: String): Boolean = id !in failed &&
         (playing == id || (entries[id]?.fraction ?: 0.0) > 0.0 || id in retained)
+
+    /**
+     * [id] の動画の読み込みをやり直した回数（失敗を忘れるたびに増える）。レンダラは、増えたらプロバイダを作り直す。
+     * 失敗とやり直しが同じコマに届くと [isPrepared] は真のままに見え、プロバイダはやり直しに気づけないため。
+     */
+    public fun attempt(id: String): Int = attempts[id] ?: 0
 
     private data class Entry(val fraction: Double, val top: Double, val leading: Double, val autoplay: Boolean)
 
@@ -85,8 +94,17 @@ public class SduiVideoPlayback private constructor(
         /** 最後まで再生した（`loop` の動画は渡さない）。 */
         public data class Ended(val id: String) : Event
 
-        /** 再生できなかった（プロバイダが失敗を知らせた）。描かなくなるまで、自動でも利用者の操作でも再生しない。 */
+        /**
+         * 再生できなかった（プロバイダが失敗を知らせた）。全く見えなくなる・描かなくなる・画面が裏から表に戻る・`url` か
+         * `autoplay` が替わるまで、自動でも利用者の操作でも再生しない。
+         */
         public data class Failed(val id: String) : Event
+
+        /**
+         * `url` か `autoplay` が替わった。前の失敗・止めた・最後まで再生したを忘れ、新しい `autoplay` に従う（利用者が再生していれば、
+         * 替わった動画を続けて再生する）。
+         */
+        public data class Changed(val id: String, val autoplay: Boolean) : Event
 
         /** 動画が画面から外れた（描かなくなった）。 */
         public data class Removed(val id: String) : Event
@@ -114,6 +132,10 @@ public class SduiVideoPlayback private constructor(
         val entries = entries.toMutableMap()
         val failed = failed.toMutableSet()
         val retained = retained.toMutableList()
+        val attempts = attempts.toMutableMap()
+        fun forgetFailure(id: String) {
+            if (failed.remove(id)) attempts[id] = (attempts[id] ?: 0) + 1
+        }
         when (event) {
             is Event.Visible -> {
                 val f = if (event.fraction.isFinite()) event.fraction.coerceIn(0.0, 1.0) else 0.0
@@ -127,6 +149,7 @@ public class SduiVideoPlayback private constructor(
                 }
                 entries[event.id] = Entry(f, event.top.takeIf { it.isFinite() } ?: 0.0, event.leading.takeIf { it.isFinite() } ?: 0.0, event.autoplay)
                 if (f < VISIBLE_THRESHOLD) held.remove(event.id)
+                if (f <= 0.0) forgetFailure(event.id)
                 if (playing == event.id && (if (byUser) f <= 0.0 else f < VISIBLE_THRESHOLD)) {
                     playing = null
                     byUser = false
@@ -155,10 +178,17 @@ public class SduiVideoPlayback private constructor(
                     byUser = false
                 }
             }
+            is Event.Changed -> {
+                entries[event.id]?.let { entries[event.id] = it.copy(autoplay = event.autoplay) }
+                held.remove(event.id)
+                forgetFailure(event.id)
+                if (playing == event.id && !byUser && !event.autoplay) playing = null
+            }
             is Event.Removed -> {
                 entries.remove(event.id)
                 held.remove(event.id)
                 failed.remove(event.id)
+                attempts.remove(event.id)
                 retained.remove(event.id)
                 if (playing == event.id) {
                     playing = null
@@ -166,6 +196,7 @@ public class SduiVideoPlayback private constructor(
                 }
             }
             is Event.Active -> {
+                if (event.active && !active) failed.toList().forEach(::forgetFailure)
                 active = event.active
                 if (!active) {
                     playing = null
@@ -175,7 +206,7 @@ public class SduiVideoPlayback private constructor(
             // まとめは先頭で受けた。
             is Event.Batch -> Unit
         }
-        return SduiVideoPlayback(playing, byUser, held, active, entries, failed, retained)
+        return SduiVideoPlayback(playing, byUser, held, active, entries, failed, retained, attempts)
     }
 
     /** 何も再生していなければ、自動で再生する動画を選んだ状態。 */
@@ -189,14 +220,14 @@ public class SduiVideoPlayback private constructor(
         }
         val chosen = best
         if (chosen == null || chosen.key in held) return this
-        return SduiVideoPlayback(chosen.key, false, held, isActive, entries, failed, retained)
+        return SduiVideoPlayback(chosen.key, false, held, isActive, entries, failed, retained, attempts)
     }
 
     override fun equals(other: Any?): Boolean = other is SduiVideoPlayback && other.playing == playing &&
         other.startedByUser == startedByUser && other.held == held && other.isActive == isActive && other.entries == entries &&
-        other.failed == failed && other.retained == retained
+        other.failed == failed && other.retained == retained && other.attempts == attempts
 
-    override fun hashCode(): Int = listOf(playing, startedByUser, held, isActive, entries, failed, retained).hashCode()
+    override fun hashCode(): Int = listOf(playing, startedByUser, held, isActive, entries, failed, retained, attempts).hashCode()
 
     override fun toString(): String = "SduiVideoPlayback(playing=$playing, startedByUser=$startedByUser, isActive=$isActive)"
 

@@ -5,8 +5,8 @@ import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import { sideBySide, untabStrips } from "../src/html-tab-strip.ts";
 import type { JsonObject } from "../src/json.ts";
+import { box } from "./html-page.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...partial });
 const text = (t: string, x: number, y: number): SnapshotBox => box({ kind: "text", tag: "p", name: "p", text: t, x, y, width: 100, height: 20, style: { display: "block", "font-size": "16px" } });
 
 /** 点（タブ）3 つと、板 3 枚。`row` なら板を横に並べた帯（overflow-x: auto の窓の中）、そうでなければ縦に積んだ板。 */

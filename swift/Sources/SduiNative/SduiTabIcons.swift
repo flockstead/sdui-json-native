@@ -1,6 +1,6 @@
 #if canImport(SwiftUI)
 import CoreGraphics
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// 下のタブのアイコンの画像（仕様 18 節の `iconImage`）を取るアプリの実装。ライブラリは HTTP を叩かないので、取得・キャッシュは

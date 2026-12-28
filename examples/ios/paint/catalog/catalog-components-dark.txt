@@ -1,5 +1,5 @@
 body scroll @0,116 402x675 w=fill h=fill bg=#1C1814
-body.children.0 column @0,116 402x1161 pad=12,16,32,16 w=fill
+body.children.0 column @0,116 402x1430 pad=12,16,32,16 w=fill
 body.children.0.children.0 text @16,128 370x50 | font=14 color=#A89C8F ink=#BDB0A1
 body.children.0.children.1 column @16,202 370x271 w=fill
 body.children.0.children.1.children.0 text @16,202 134x16 | font=13 weight=600 color=#A89C8F ink=#B9AD9E
@@ -54,3 +54,14 @@ body.children.0.children.4.children.1.children.0.children.2 spacer @242,1111 58x
 body.children.0.children.4.children.1.children.0.children.3 toggle @312,1097 58x28
 body.children.0.children.4.children.2 text @16,1149 370x59 pad=8,10,8,10 w=fill bg=#332C25 r=8 | font=12 family=monospace color=#A89C8F
 body.children.0.children.4.children.3 text @16,1216 364x29 | font=12 color=#A89C8F
+body.children.0.children.5 column @16,1269 370x246 w=fill
+body.children.0.children.5.children.0 text @16,1269 122x16 | font=13 weight=600 color=#A89C8F
+body.children.0.children.5.children.1 column @16,1292 370x133 pad=16,16,16,16 w=fill bg=#26211C r=12
+body.children.0.children.5.children.1.children.0 row @32,1308 338x40 w=fill
+body.children.0.children.5.children.1.children.0.children.0 text @32,1320 162x17 w=fill | font=14 color=#EDE6DC
+body.children.0.children.5.children.1.children.0.children.1 button #let-less @202,1308 80x40 pad=10,16,10,16 bg=#007AFF r=10 | weight=600 color=#FFFFFF align=center
+body.children.0.children.5.children.1.children.0.children.2 button #let-more @290,1308 80x40 pad=10,16,10,16 bg=#007AFF r=10 | weight=600 color=#FFFFFF align=center
+body.children.0.children.5.children.1.children.1 text #let-total @32,1361 95x19 | font=16 weight=600 color=#EDE6DC
+body.children.0.children.5.children.1.children.2 text #let-note @32,1392 118x17 | font=14 color=#A89C8F
+body.children.0.children.5.children.2 text @16,1433 370x45 pad=8,10,8,10 w=fill bg=#332C25 r=8 | font=12 family=monospace color=#A89C8F
+body.children.0.children.5.children.3 text @16,1486 367x29 | font=12 color=#A89C8F

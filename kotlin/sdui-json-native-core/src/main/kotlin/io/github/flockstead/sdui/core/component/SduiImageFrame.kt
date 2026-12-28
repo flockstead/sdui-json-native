@@ -2,6 +2,7 @@ package io.github.flockstead.sdui.core.component
 
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.SduiStyle
 
 /**
@@ -11,6 +12,7 @@ import io.github.flockstead.sdui.core.style.SduiStyle
  * 大きさが変わらないように）。`width` も `aspectRatio` も無ければ幅を 0、`height` も `aspectRatio` も無ければ高さを 0 にする。
  * 0 にした向きは `invalidProp`（`<props>.width`・`<props>.height`）を報告する。
  */
+@SduiRendererApi
 public data class SduiImageFrame(
     /** 幅を 0 にするか。 */
     val zeroWidth: Boolean,

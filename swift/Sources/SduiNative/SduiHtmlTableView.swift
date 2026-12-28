@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `html` の中の表（仕様 13.7.1 節）。Compose の `SduiHtmlTableView` と同じ並べ方。
@@ -41,6 +41,7 @@ struct SduiHtmlTableView: View {
         let align = cell.align.map(SduiTextAlign.init) ?? style.textAlign ?? .start
         var style = style
         style.textAlign = align
+        style.lineHeightMode = nil
         let line = Color.secondary.opacity(0.3)
         return SduiSpanText(spans: cell.spans, style: style, linkColor: markdown.linkColor, onLink: onLink)
             .fixedSize(horizontal: false, vertical: true)

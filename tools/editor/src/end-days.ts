@@ -7,7 +7,8 @@ import { localOf } from "./period.ts";
  * 年・曜日・時刻のどれかが付くときだけ日付とみなす。
  */
 const DAY = /(?<![\d./-])(?:(\d{4})\s*[年./-]\s*)?(\d{1,2})\s*([月./-])\s*(\d{1,2})(?![\d./-]*\d)(\s*日)?(?=(\s*[(（]?[月火水木金土日祝][)）曜]|\s*\d{1,2}[:時])?)/g;
-const END_WORD = /まで|迄|終了|〆|締め?切/;
+/** 「12/29 15 時までのご注文は年内に発送」のように、注文・入金の締め日を書いたものは、セールなどの終わりではない。 */
+const END_WORD = /まで(?!の?に?(?:ご|お)?(?:注文|入金|支払))|迄|終了|〆|締め?切/;
 
 /** 月を省いた範囲の終わり（「12 月 28 日〜31 日まで」「12/28〜31 まで」）に月を補った、数字と記号を半角にそろえた文字。 */
 const plainText = (text: string): string =>
@@ -20,9 +21,10 @@ export interface EndDay {
   day: number;
 }
 
-/** 終わりの日として書いた日付（「3/1〜3/10 まで」なら 3/10）。 */
-export function writtenEnds(text: string): EndDay[] {
-  const plain = plainText(text);
+/** 終わりの日として書いた日付（「3/1〜3/10 まで」なら 3/10）。段落（空の行で区切る）ごとに読み、別の段落の「まで」とは結ばない。 */
+export const writtenEnds = (text: string): EndDay[] => plainText(text).split(/\n\s*\n/).flatMap(endsIn);
+
+function endsIn(plain: string): EndDay[] {
   if (!END_WORD.test(plain)) return [];
   const all = [...plain.matchAll(DAY)].filter(([, year, month, mark, day, , context]) => Number(month) >= 1 && Number(month) <= 12 && Number(day) >= 1 && Number(day) <= 31 && (mark === "月" || mark === "/" || year !== undefined || context !== undefined));
   // 「まで」がすぐ後ろに続く日付。前に書いてある（「締切：12/31」）なら、最後の日付。

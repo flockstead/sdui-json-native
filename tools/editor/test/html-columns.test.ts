@@ -1,11 +1,11 @@
 // 画面の幅で列の数が変わるカードの並びを、同じ幅の列に並べる折り返す row（minColumnWidth）に書き直す規則（html-columns.ts）。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fittingColumns, minimumFor } from "../src/html-columns.ts";
+import { fittingColumns, minimumFor, phoneMinimum } from "../src/html-columns.ts";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import type { JsonObject } from "../src/json.ts";
+import { box } from "./html-page.ts";
 
-const box = (p: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...p });
 const props = (node: JsonObject): JsonObject => (node.props ?? {}) as JsonObject;
 
 interface Grid {
@@ -88,10 +88,24 @@ test("折り返す flex の伸びる子は、書いた最小の幅（flex-basis�
 
 test("描いた幅の見た目が変わる並び・読めない最小の幅は、今までどおり", () => {
   const none = (grid: Grid, why: string) => assert.equal(columnsOf(grid).row, undefined, why);
-  none({ count: 4, columns: 2 }, "CSS に書いた値を読んでいない");
+  none({ count: 4, columns: 1 }, "1 列の grid");
+  none({ count: 2, columns: 2 }, "1 行に収まる grid");
+  none({ count: 10, columns: 5 }, "スマートフォンの幅で 5 列を保つ最小の幅が無い");
   none({ count: 4, columns: 2, written: { minColumn: 100 } }, "3 列入る最小の幅なのに 2 列に描かれている");
   none({ count: 3, columns: 2, written: { minColumn: 160 }, item: (i) => (i === 2 ? { width: 350 } : {}) }, "2 列にまたがる子がある");
   for (const minColumn of [0, 0.5, 10001, Number.NaN]) none({ count: 4, columns: 1, written: { minColumn } }, `最小の幅 ${minColumn}`);
+});
+
+test("列の数を決めた grid が何行かに分かれていれば、スマートフォンの幅でその列の数になる 1 つの並びにする", () => {
+  for (const [count, columns, least] of [[4, 2, 135], [5, 2, 135], [6, 3, 100]] as const) {
+    const { row } = columnsOf({ count, columns });
+    assert.equal(row === undefined ? undefined : props(row).minColumnWidth, least, `${columns} 列に ${count} 枚`);
+    assert.equal((row!.children as JsonObject[]).length, count);
+  }
+  // 320 と 430（中身の幅は 40 引く）の境で、列の数が変わらない。
+  assert.equal(phoneMinimum(350, 10, 2), 135);
+  for (const width of [280, 390]) assert.equal(fittingColumns(width, 10, 135), 2);
+  assert.equal(phoneMinimum(350, 10, 5), null);
 });
 
 test("子の下の margin で空けた縦のすき間は、行の間にする", () => {

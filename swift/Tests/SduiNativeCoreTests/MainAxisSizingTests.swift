@@ -1,11 +1,11 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/layout/sizing.json` の表（`column` / `row` の中の大きさの判定。Lean の模型 `formal/layout` が全部の組み合わせで
 /// 期待値を決めた）。Kotlin 側（`MainAxisSizingTest`）と同じ表・同じ判定。
 final class MainAxisSizingTests: XCTestCase {
     func testTable() throws {
-        let cases = try XCTUnwrap(Samples.load(Samples.root.appendingPathComponent("layout/sizing.json"))["cases"]?.arrayValue)
+        let cases = try Samples.rows("layout/sizing.json")
         XCTAssertGreaterThanOrEqual(cases.count, 2000)
         for (i, c) in cases.enumerated() {
             let type = try XCTUnwrap(c["type"]?.stringValue)

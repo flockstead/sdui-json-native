@@ -4,7 +4,7 @@
 /// 収まるいちばん大きい枠にする（SwiftUI の `aspectRatio(_:contentMode: .fit)` と同じ。まず幅いっぱいにし、高さが足りなければ
 /// 高さいっぱいにする）。とても細い・平たい比でも、比で決まる長さが上限を越えない（Compose の制約で表せない大きさで落ちない）。
 /// 表は `schema/samples/layout/aspect-fit.json`。
-public enum SduiAspectRatioFit {
+@_spi(Renderer) public enum SduiAspectRatioFit {
     /// 比で決まる長さの上限（pt / dp。固定の長さの上限と同じ）。
     public static let limit = 10_000.0
 

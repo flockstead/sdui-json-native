@@ -26,7 +26,7 @@
 
 | ネイティブ（SwiftUI・UIKit／Compose・View） | sdui-json-native |
 | --- | --- |
-| `VStack`・`HStack`・`ZStack`／`Column`・`Row`・`Box` | `linear`・`row`・`stack` |
+| `VStack`・`HStack`・`ZStack`／`Column`・`Row`・`Box` | `column`・`row`・`stack` |
 | `ScrollView`／`verticalScroll`・`NestedScrollView` | `scroll` |
 | `List`・`UICollectionView`／`LazyColumn`・`RecyclerView` | `list`（格子なら `grid`） |
 | `TabView(.page)`・`UIPageViewController`／`HorizontalPager`・`ViewPager2` | `pager` |
@@ -53,6 +53,7 @@
 移した画面は、しばらく旧い実装を残し、アプリの側の切り替え（フィーチャーフラグ）で出し分けます。入口で分けるのがいちばん簡単です。
 
 ```swift
+@MainActor
 func makeCampaignScreen() -> UIViewController {
     guard featureFlags.isOn("sdui.campaign") else { return CampaignViewController() } // 旧い実装
     let screen = SduiScreenView(request: ["screen": "campaign"], fallback: BundledScreens.load("campaign"))

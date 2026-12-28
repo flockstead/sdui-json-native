@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 報告を集める（報告のフックは Sendable なので、鍵で守る）。
 private final class RefreshIssueBox: @unchecked Sendable {
@@ -17,7 +17,7 @@ private final class RefreshIssueBox: @unchecked Sendable {
 /// いつ評価するか（取得が終わるたびと時が来たとき）はここ。Kotlin 側（`DataSourceRefreshExpressionTest`）と同じ流れ。
 final class DataSourceRefreshExpressionTests: XCTestCase {
     func testIntervalTable() throws {
-        let table = try Samples.load(Samples.root.appendingPathComponent("refresh/interval.json"))
+        let table = try Samples.table("refresh/interval.json")
         let cases = table["cases"]?.arrayValue ?? []
         XCTAssertFalse(cases.isEmpty, "refresh/interval.json: no cases")
         for c in cases {
@@ -46,19 +46,6 @@ final class DataSourceRefreshExpressionTests: XCTestCase {
         let data = SduiDataSources(store: store, sources: table, fetcher: fetcher, report: { issues.add($0) })
         data.refreshClock = clock
         return data
-    }
-
-    /// 条件が成り立つまで待つ（時間切れなら失敗）。
-    @MainActor
-    private func waitUntil(_ label: String, _ condition: @MainActor () -> Bool) async {
-        let deadline = Date().addingTimeInterval(5)
-        while !condition() {
-            if Date() > deadline {
-                XCTFail("timed out waiting for \(label)")
-                return
-            }
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
     }
 
     /// 待っている間に state が止める条件になったら、時が来ても読まずに待ちをやめる。

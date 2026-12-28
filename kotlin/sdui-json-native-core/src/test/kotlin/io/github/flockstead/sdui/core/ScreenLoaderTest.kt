@@ -158,14 +158,6 @@ class ScreenLoaderTest {
 
     private fun text(loader: SduiScreenLoader): String? = loader.snapshot.value.document?.body?.props?.get("text")?.stringValue
 
-    /** 時間切れ付きで回す。取得はこのブロックの中で動くので、時間切れで止まり、待ち続けずに赤くなる。 */
-    private fun runTest(body: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(10_000) { body() } }
-
-    /** 条件が成り立つまで待つ（時間切れなら失敗）。 */
-    private suspend fun waitUntil(condition: () -> Boolean) {
-        withTimeout(5_000) { while (!condition()) delay(1) }
-    }
-
     @Test
     fun fetchesWithoutCacheAndWritesIt() = runTest {
         val fetcher = ControlledFetcher()

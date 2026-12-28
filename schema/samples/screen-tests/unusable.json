@@ -1,0 +1,5634 @@
+{
+  "description": "使えない部品（disabled・bind が無い・動かせる範囲が無い）が、押しても値を入れても動かないことの表。basic.json と同じ形で、3 つの実装の実行器が読む。端末の部品そのものの動きは spoken/table.json が見る。生成は schema/tools/gen_unusable.py",
+  "cases": [
+    {
+      "name": "button: disabled の間は、押しても長押ししても動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "button",
+              "id": "x",
+              "props": {
+                "title": "押す",
+                "disabled": "${state.off}"
+              },
+              "onTap": {
+                "type": "track",
+                "name": "onTap"
+              },
+              "onLongPress": {
+                "type": "track",
+                "name": "onLongPress"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "tap": "x"
+          },
+          {
+            "event": {
+              "id": "x",
+              "name": "onLongPress"
+            }
+          },
+          {
+            "expect": {
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onTap"
+                },
+                {
+                  "type": "track",
+                  "name": "onLongPress"
+                }
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "tap": "x"
+          },
+          {
+            "event": {
+              "id": "x",
+              "name": "onLongPress"
+            }
+          },
+          {
+            "expect": {
+              "actions": []
+            }
+          },
+          {
+            "tap": "off-\"yes\""
+          },
+          {
+            "tap": "x"
+          },
+          {
+            "event": {
+              "id": "x",
+              "name": "onLongPress"
+            }
+          },
+          {
+            "expect": {
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onTap"
+                },
+                {
+                  "type": "track",
+                  "name": "onLongPress"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 4,
+            "check": "step",
+            "target": "x"
+          },
+          {
+            "step": 5,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "button のメニュー: disabled の間は開かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "button",
+              "id": "x",
+              "props": {
+                "title": "並べ方",
+                "disabled": "${state.off}"
+              },
+              "menu": [
+                {
+                  "label": "新しい順",
+                  "onTap": {
+                    "type": "track",
+                    "name": "new"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "menu": {
+              "id": "x",
+              "item": 0
+            }
+          },
+          {
+            "expect": {
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "new"
+                }
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "menu": {
+              "id": "x",
+              "item": 0
+            }
+          },
+          {
+            "expect": {
+              "actions": []
+            }
+          },
+          {
+            "tap": "off-false"
+          },
+          {
+            "menu": {
+              "id": "x",
+              "item": 0
+            }
+          },
+          {
+            "expect": {
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "new"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 3,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "押せるカードの中の button: 使えないとき、カードのイベントも代わりに走らない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "off": true
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "column",
+              "id": "card",
+              "onTap": {
+                "type": "track",
+                "name": "card"
+              },
+              "children": [
+                {
+                  "type": "button",
+                  "id": "x",
+                  "props": {
+                    "title": "押す",
+                    "disabled": "${state.off}"
+                  },
+                  "onTap": {
+                    "type": "track",
+                    "name": "onTap"
+                  },
+                  "onLongPress": {
+                    "type": "track",
+                    "name": "onLongPress"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "tap": "x"
+          },
+          {
+            "event": {
+              "id": "x",
+              "name": "onLongPress"
+            }
+          },
+          {
+            "expect": {
+              "actions": []
+            }
+          },
+          {
+            "tap": "off-false"
+          },
+          {
+            "tap": "x"
+          },
+          {
+            "expect": {
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onTap"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          },
+          {
+            "step": 1,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "switch: disabled の間は、値もイベントも動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": false,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "toggle",
+              "id": "x",
+              "props": {
+                "label": "通知",
+                "bind": "v",
+                "disabled": "${state.off}"
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": true
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": false
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": true
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-\"yes\""
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": false
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": false
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": false
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-false"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": true
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 3,
+            "check": "step",
+            "target": "x"
+          },
+          {
+            "step": 9,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "switch: bind が無いなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": false,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "toggle",
+              "id": "x",
+              "props": {
+                "label": "通知"
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": false
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "switch: bind がnullなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": false,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "toggle",
+              "id": "x",
+              "props": {
+                "label": "通知",
+                "bind": null
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": false
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "switch: bind が文字列でないなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": false,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "toggle",
+              "id": "x",
+              "props": {
+                "label": "通知",
+                "bind": 5
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": false
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "checkbox: disabled の間は、値もイベントも動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": false,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "toggle",
+              "id": "x",
+              "props": {
+                "label": "同意する",
+                "variant": "checkbox",
+                "bind": "v",
+                "disabled": "${state.off}"
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": true
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": false
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": true
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-\"yes\""
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": false
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": false
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": false
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-false"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": true
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 3,
+            "check": "step",
+            "target": "x"
+          },
+          {
+            "step": 9,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "checkbox: bind が無いなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": false,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "toggle",
+              "id": "x",
+              "props": {
+                "label": "同意する",
+                "variant": "checkbox"
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": false
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "checkbox: bind がnullなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": false,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "toggle",
+              "id": "x",
+              "props": {
+                "label": "同意する",
+                "variant": "checkbox",
+                "bind": null
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": false
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "checkbox: bind が文字列でないなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": false,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "toggle",
+              "id": "x",
+              "props": {
+                "label": "同意する",
+                "variant": "checkbox",
+                "bind": 5
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": false
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "picker: disabled の間は、値もイベントも動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": "a",
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "picker",
+              "id": "x",
+              "props": {
+                "options": [
+                  {
+                    "value": "a",
+                    "label": "えー"
+                  },
+                  {
+                    "value": "が",
+                    "label": "が"
+                  }
+                ],
+                "bind": "v",
+                "disabled": "${state.off}"
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "が"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "が"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "a"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "が"
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-\"yes\""
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "a"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "a"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "が"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "a"
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-false"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "が"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "が"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 3,
+            "check": "step",
+            "target": "x"
+          },
+          {
+            "step": 9,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "picker: bind が無いなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": "a",
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "picker",
+              "id": "x",
+              "props": {
+                "options": [
+                  {
+                    "value": "a",
+                    "label": "えー"
+                  },
+                  {
+                    "value": "が",
+                    "label": "が"
+                  }
+                ]
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "が"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "a"
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "picker: bind がnullなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": "a",
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "picker",
+              "id": "x",
+              "props": {
+                "options": [
+                  {
+                    "value": "a",
+                    "label": "えー"
+                  },
+                  {
+                    "value": "が",
+                    "label": "が"
+                  }
+                ],
+                "bind": null
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "が"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "a"
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "picker: bind が文字列でないなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": "a",
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "picker",
+              "id": "x",
+              "props": {
+                "options": [
+                  {
+                    "value": "a",
+                    "label": "えー"
+                  },
+                  {
+                    "value": "が",
+                    "label": "が"
+                  }
+                ],
+                "bind": 5
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "が"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "a"
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "datePicker: disabled の間は、値もイベントも動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": null,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "datePicker",
+              "id": "x",
+              "props": {
+                "placeholder": "日付",
+                "bind": "v",
+                "disabled": "${state.off}"
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "2026-12-10"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "2026-12-10"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "2026-12-11"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "2026-12-10"
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-\"yes\""
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "2026-12-11"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "2026-12-11"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "2026-12-12"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "2026-12-11"
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-false"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "2026-12-12"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "2026-12-12"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 3,
+            "check": "step",
+            "target": "x"
+          },
+          {
+            "step": 9,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "datePicker: bind が無いなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": null,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "datePicker",
+              "id": "x",
+              "props": {
+                "placeholder": "日付"
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "2026-12-10"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": null
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "datePicker: bind がnullなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": null,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "datePicker",
+              "id": "x",
+              "props": {
+                "placeholder": "日付",
+                "bind": null
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "2026-12-10"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": null
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "datePicker: bind が文字列でないなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": null,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "datePicker",
+              "id": "x",
+              "props": {
+                "placeholder": "日付",
+                "bind": 5
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "2026-12-10"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": null
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "calendar: disabled の間は、値もイベントも動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": null,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "calendar",
+              "id": "x",
+              "props": {
+                "today": "2027-02-01",
+                "bind": "v",
+                "disabled": "${state.off}"
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "2027-02-09"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "2027-02-09"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "2027-02-10"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "2027-02-09"
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-\"yes\""
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "2027-02-10"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "2027-02-10"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "2027-02-11"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "2027-02-10"
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-false"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "2027-02-11"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "2027-02-11"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 3,
+            "check": "step",
+            "target": "x"
+          },
+          {
+            "step": 9,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "calendar: bind が無いなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": null,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "calendar",
+              "id": "x",
+              "props": {
+                "today": "2027-02-01"
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "2027-02-09"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": null
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "calendar: bind がnullなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": null,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "calendar",
+              "id": "x",
+              "props": {
+                "today": "2027-02-01",
+                "bind": null
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "2027-02-09"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": null
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "calendar: bind が文字列でないなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": null,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "calendar",
+              "id": "x",
+              "props": {
+                "today": "2027-02-01",
+                "bind": 5
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "2027-02-09"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": null
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "slider: disabled の間は、値もイベントも動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": 3,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "slider",
+              "id": "x",
+              "props": {
+                "min": 0,
+                "max": 10,
+                "step": 1,
+                "bind": "v",
+                "disabled": "${state.off}"
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": 4
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": 4
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": 5
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": 4
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-\"yes\""
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": 5
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": 5
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": 6
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": 5
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-false"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": 6
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": 6
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 3,
+            "check": "step",
+            "target": "x"
+          },
+          {
+            "step": 9,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "slider: bind が無いなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": 3,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "slider",
+              "id": "x",
+              "props": {
+                "min": 0,
+                "max": 10,
+                "step": 1
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": 4
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": 3
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "slider: bind がnullなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": 3,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "slider",
+              "id": "x",
+              "props": {
+                "min": 0,
+                "max": 10,
+                "step": 1,
+                "bind": null
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": 4
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": 3
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "slider: bind が文字列でないなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": 3,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "slider",
+              "id": "x",
+              "props": {
+                "min": 0,
+                "max": 10,
+                "step": 1,
+                "bind": 5
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": 4
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": 3
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "範囲の slider: disabled の間は、値もイベントも動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": [
+            2,
+            8
+          ],
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "slider",
+              "id": "x",
+              "props": {
+                "min": 0,
+                "max": 10,
+                "step": 1,
+                "range": true,
+                "bind": "v",
+                "disabled": "${state.off}"
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": [
+                3,
+                8
+              ]
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": [
+                  3,
+                  8
+                ]
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": [
+                3,
+                7
+              ]
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": [
+                  3,
+                  8
+                ]
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-\"yes\""
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": [
+                3,
+                7
+              ]
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": [
+                  3,
+                  7
+                ]
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": [
+                4,
+                7
+              ]
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": [
+                  3,
+                  7
+                ]
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-false"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": [
+                4,
+                7
+              ]
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": [
+                  4,
+                  7
+                ]
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 3,
+            "check": "step",
+            "target": "x"
+          },
+          {
+            "step": 9,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "範囲の slider: bind が無いなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": [
+            2,
+            8
+          ],
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "slider",
+              "id": "x",
+              "props": {
+                "min": 0,
+                "max": 10,
+                "step": 1,
+                "range": true
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": [
+                3,
+                8
+              ]
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": [
+                  2,
+                  8
+                ]
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "範囲の slider: bind がnullなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": [
+            2,
+            8
+          ],
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "slider",
+              "id": "x",
+              "props": {
+                "min": 0,
+                "max": 10,
+                "step": 1,
+                "range": true,
+                "bind": null
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": [
+                3,
+                8
+              ]
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": [
+                  2,
+                  8
+                ]
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "範囲の slider: bind が文字列でないなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": [
+            2,
+            8
+          ],
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "slider",
+              "id": "x",
+              "props": {
+                "min": 0,
+                "max": 10,
+                "step": 1,
+                "range": true,
+                "bind": 5
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": [
+                3,
+                8
+              ]
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": [
+                  2,
+                  8
+                ]
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "textField: disabled の間は、値もイベントも動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": "",
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "textField",
+              "id": "x",
+              "props": {
+                "placeholder": "氏名",
+                "bind": "v",
+                "disabled": "${state.off}"
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "が"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "が"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "❤️"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "が"
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-\"yes\""
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "❤️"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "❤️"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "山田"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "❤️"
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-false"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "山田"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "山田"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 3,
+            "check": "step",
+            "target": "x"
+          },
+          {
+            "step": 9,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "textField: bind が無いなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": "",
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "textField",
+              "id": "x",
+              "props": {
+                "placeholder": "氏名"
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "が"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": ""
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "textField: bind がnullなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": "",
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "textField",
+              "id": "x",
+              "props": {
+                "placeholder": "氏名",
+                "bind": null
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "が"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": ""
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "textField: bind が文字列でないなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": "",
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "textField",
+              "id": "x",
+              "props": {
+                "placeholder": "氏名",
+                "bind": 5
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "が"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": ""
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "複数行の textField: disabled の間は、値もイベントも動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": "良い",
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "textField",
+              "id": "x",
+              "props": {
+                "minRows": 3,
+                "bind": "v",
+                "disabled": "${state.off}"
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "良い\n👨‍👩‍👧"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "良い\n👨‍👩‍👧"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": ""
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "良い\n👨‍👩‍👧"
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-\"yes\""
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": ""
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": ""
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "あ"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": ""
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-false"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "あ"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "あ"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 3,
+            "check": "step",
+            "target": "x"
+          },
+          {
+            "step": 9,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "複数行の textField: bind が無いなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": "良い",
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "textField",
+              "id": "x",
+              "props": {
+                "minRows": 3
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "良い\n👨‍👩‍👧"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "良い"
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "複数行の textField: bind がnullなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": "良い",
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "textField",
+              "id": "x",
+              "props": {
+                "minRows": 3,
+                "bind": null
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "良い\n👨‍👩‍👧"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "良い"
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "複数行の textField: bind が文字列でないなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": "良い",
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "textField",
+              "id": "x",
+              "props": {
+                "minRows": 3,
+                "bind": 5
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "良い\n👨‍👩‍👧"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "良い"
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "伏せた textField: disabled の間は、値もイベントも動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": "1234",
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "textField",
+              "id": "x",
+              "props": {
+                "secure": true,
+                "bind": "v",
+                "disabled": "${state.off}"
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "12345"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "12345"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "1"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "12345"
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-\"yes\""
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "1"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "1"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-true"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "9"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "1"
+              },
+              "actions": [],
+              "disabled": [
+                "x"
+              ]
+            }
+          },
+          {
+            "tap": "off-false"
+          },
+          {
+            "input": {
+              "id": "x",
+              "value": "9"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "9"
+              },
+              "actions": [
+                {
+                  "type": "track",
+                  "name": "onChange"
+                }
+              ],
+              "enabled": [
+                "x"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 3,
+            "check": "step",
+            "target": "x"
+          },
+          {
+            "step": 9,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "伏せた textField: bind が無いなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": "1234",
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "textField",
+              "id": "x",
+              "props": {
+                "secure": true
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "12345"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "1234"
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "伏せた textField: bind がnullなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": "1234",
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "textField",
+              "id": "x",
+              "props": {
+                "secure": true,
+                "bind": null
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "12345"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "1234"
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "伏せた textField: bind が文字列でないなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": "1234",
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "textField",
+              "id": "x",
+              "props": {
+                "secure": true,
+                "bind": 5
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": "12345"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": "1234"
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.0.props.bind"
+      ]
+    },
+    {
+      "name": "slider: max が min と同じなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": 5,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "slider",
+              "id": "x",
+              "props": {
+                "bind": "v",
+                "min": 5,
+                "max": 5,
+                "range": false
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": 6
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": 5
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "範囲の slider: max が min と同じなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": [
+            5,
+            5
+          ],
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "slider",
+              "id": "x",
+              "props": {
+                "bind": "v",
+                "min": 5,
+                "max": 5,
+                "range": true
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": [
+                5,
+                6
+              ]
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": [
+                  5,
+                  5
+                ]
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "slider: max が min より小さいなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": 5,
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "slider",
+              "id": "x",
+              "props": {
+                "bind": "v",
+                "min": 5,
+                "max": 1,
+                "range": false
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": 6
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": 5
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "範囲の slider: max が min より小さいなら動かない",
+      "screen": {
+        "version": 1,
+        "state": {
+          "v": [
+            5,
+            5
+          ],
+          "off": false
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "slider",
+              "id": "x",
+              "props": {
+                "bind": "v",
+                "min": 5,
+                "max": 1,
+                "range": true
+              },
+              "onChange": {
+                "type": "track",
+                "name": "onChange"
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-true",
+              "props": {
+                "title": "true"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": true
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-false",
+              "props": {
+                "title": "false"
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": false
+              }
+            },
+            {
+              "type": "button",
+              "id": "off-\"yes\"",
+              "props": {
+                "title": "\"yes\""
+              },
+              "onTap": {
+                "type": "setState",
+                "path": "off",
+                "value": "yes"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "x",
+              "value": [
+                5,
+                6
+              ]
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "v": [
+                  5,
+                  5
+                ]
+              },
+              "actions": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "x"
+          }
+        ]
+      }
+    }
+  ]
+}

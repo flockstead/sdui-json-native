@@ -1,0 +1,16 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body{margin:0;font:14px sans-serif}
+form{display:flex;flex-direction:column;padding:16px}
+</style></head>
+<body>
+<form>
+<label for="mail">メール
+  アドレス <span>必須</span></label><input id="mail" type="email" name="mail" placeholder="例: a@example.com">
+<label>お届け先 <select name="area"><option value="e">東日本</option><option value="w">西日本</option></select></label>
+<label>メモ<textarea name="note" title="使わない">置いてください</textarea></label>
+<input name="word" aria-label="合言葉 ${x}" title="使わない">
+<p id="a">生まれた</p><p id="b">年</p><input name="year" aria-labelledby="a none b" aria-label="使わない">
+<input name="nick" title="呼び名">
+<input name="plain" placeholder="名前の無い欄">
+</form>
+</body></html>

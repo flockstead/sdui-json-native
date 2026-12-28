@@ -1,5 +1,5 @@
 body scroll @0,64 360x656 w=fill h=fill bg=#1C1814 fill=#1C1814 tl=#1C1814
-body.children.0 column @0,64 360x1593 pad=12,16,32,16 w=fill
+body.children.0 column @0,64 360x1885 pad=12,16,32,16 w=fill
 body.children.0.children.0 column @16,76 328x307 w=fill
 body.children.0.children.0.children.0 text @16,76 153x19 | font=13 weight=600 color=#A89C8F
 body.children.0.children.0.children.1 column @16,103 328x138 pad=16,16,16,16 w=fill bg=#26211C r=12 fill=#26211C tl=#1C1814
@@ -47,8 +47,17 @@ body.children.0.children.4.children.1.children.0 button #add @32,1370 296x41 pad
 body.children.0.children.4.children.1.children.1 text #sent @32,1423 85x21 | font=14 color=#A89C8F
 body.children.0.children.4.children.2 text @16,1467 328x72 pad=8,10,8,10 w=fill bg=#332C25 r=8 | font=12 family=monospace color=#A89C8F
 body.children.0.children.4.children.3 text @16,1547 317x36 | font=12 color=#A89C8F
-body.children.0.children.5 text @16,1607 311x18 | font=12 color=#A89C8F
+body.children.0.children.5 column @16,1607 328x268 w=fill
+body.children.0.children.5.children.0 text @16,1607 195x19 | font=13 weight=600 color=#A89C8F
+body.children.0.children.5.children.1 column @16,1634 328x113 pad=16,16,16,16 w=fill bg=#26211C r=12
+body.children.0.children.5.children.1.children.0 async @32,1650 134x25
+body.children.0.children.5.children.1.children.0.content text #stamps @32,1650 134x25 | font=17 weight=600 color=#EDE6DC
+body.children.0.children.5.children.1.children.1 button #stamp-add @32,1687 165x45 pad=10,24,10,24 bg=#332C25 r=20 | color=#D9B08C align=center
+body.children.0.children.5.children.2 text @16,1755 328x58 pad=8,10,8,10 w=fill bg=#332C25 r=8 | font=12 family=monospace color=#A89C8F
+body.children.0.children.5.children.3 text @16,1821 325x54 | font=12 color=#A89C8F
+body.children.0.children.6 text @16,1899 311x18 | font=12 color=#A89C8F
 text "\"actions\": { \"addToCart\": { \"do\": [{ \"ty…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=4
+text "\"onSuccess\": { \"type\": \"setData\", \"sourc…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=3
 text "\"paging\": { \"items\": \"items\", \"hasMore\":…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=3
 text "\"stock\": { \"request\": { \"endpoint\": \"pro…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=2
 text "3 件を表示中" @0,0 0x0 size=14 color=#A89C8F align=Left lines=1
@@ -58,7 +67,11 @@ text "ぶどうジュースを注文しました" @0,0 0x0 size=15 color=#EDE6DC
 text "よく使う手順は actions に名前を付けて置き、call で呼びます。成功は…" @0,0 0x0 size=12 color=#A89C8F align=Left lines=2
 text "カートに入れる" @0,0 0x0 size=14 weight=500 color=#FFFFFF align=Center lines=1
 text "クーポンが届きました" @0,0 0x0 size=15 color=#EDE6DC align=Left lines=1
+text "スタンプ 3 / 10 個" @0,0 0x0 size=17 weight=600 color=#EDE6DC align=Left lines=1
+text "スタンプを押す" @0,0 0x0 size=17 color=#D9B08C align=Center lines=1
 text "会員ランクが上がりました" @0,0 0x0 size=15 color=#EDE6DC align=Left lines=1
+text "応答で値を差し替える（setData）" @0,0 0x0 size=13 weight=600 color=#A89C8F align=Left lines=1
+text "書き込みの応答に新しい値が入っているときは、取り直さずにデータの値を差し替えられ…" @0,0 0x0 size=12 color=#A89C8F align=Left lines=3
 text "続きは前の値の後ろに足されます。request の中では page.index（…" @0,0 0x0 size=12 color=#A89C8F align=Left lines=4
 text "続きを読む" @0,0 0x0 size=14 weight=500 color=#FFFFFF align=Center lines=1
 text "続きを読む（paging と loadMore）" @0,0 0x0 size=13 weight=600 color=#A89C8F align=Left lines=1

@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `button`・`icon` の `menu`（仕様 13 節）の項目の文字。パースの結果は共有の表（`schema/samples/parse/documents.json`）で見る。
 final class MenuTests: XCTestCase {

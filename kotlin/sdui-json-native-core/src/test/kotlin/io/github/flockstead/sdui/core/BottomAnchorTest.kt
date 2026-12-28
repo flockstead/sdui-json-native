@@ -1,7 +1,6 @@
 package io.github.flockstead.sdui.core
 
 import io.github.flockstead.sdui.core.component.SduiBottomAnchor
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -9,18 +8,9 @@ import kotlin.test.fail
 
 /** `schema/samples/lists/bottom-anchor.json`。Swift 側（`BottomAnchorTests`）と同じ表・同じ判定。 */
 class BottomAnchorTest {
-    /** 数か、"NaN" / "Infinity" / "-Infinity" と書いた数。 */
-    private fun number(value: JsonValue?, label: String): Double = when (value) {
-        is JsonValue.Number -> value.value
-        JsonValue.Str("NaN") -> Double.NaN
-        JsonValue.Str("Infinity") -> Double.POSITIVE_INFINITY
-        JsonValue.Str("-Infinity") -> Double.NEGATIVE_INFINITY
-        else -> fail("$label: not a number")
-    }
-
     @Test
     fun bottomAnchorTable() {
-        val table = Samples.load(File(Samples.root, "lists/bottom-anchor.json"))
+        val table = Samples.table("lists/bottom-anchor.json")
         val rows = table["atBottom"]?.arrayValue.orEmpty()
         assertTrue(rows.isNotEmpty())
         for (row in rows) {

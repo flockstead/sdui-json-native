@@ -2,6 +2,7 @@ package io.github.flockstead.sdui.example
 
 import android.app.Activity
 import android.graphics.Rect
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.semantics.SemanticsNode
@@ -30,6 +31,9 @@ import java.util.concurrent.TimeUnit
 /**
  * 端末のテストの規則の並び：一番外に 1 テストの時間切れ（既定 4 分）、その内に見本の配信の差し替え、Compose の規則、一番内に [CloseActivityRule]。
  * エミュレータが重いときに止まったテストを待ち続けず、止まった所（スレッドの呼び出しの列）を落ちた理由に出す。
+ *
+ * Compose の規則は `junit4.v2` のものを渡す。v1 は、アプリの `LaunchedEffect` が `withContext(Dispatchers.IO)` から戻った続きを裏のスレッドの
+ * まま走らせ、Mac が混んでいると裏で画面を組み立てて落ちた（「must be called on the main thread」）。
  */
 internal fun deviceTestRules(compose: AndroidComposeTestRule<*, *>, timeoutMinutes: Long = 4): RuleChain = RuleChain
     .outerRule(Timeout.builder().withTimeout(timeoutMinutes, TimeUnit.MINUTES).withLookingForStuckThread(true).build())
@@ -121,9 +125,20 @@ internal fun ComposeTestRule.waitFor(what: String, timeoutMillis: Long = 15_000,
     try {
         waitUntil(timeoutMillis) { condition() }
     } catch (e: Throwable) {
-        throw AssertionError("$timeoutMillis ms 待っても「$what」にならない。画面にある文字: ${visibleTexts()}", e)
+        throw AssertionError("$timeoutMillis ms 待っても「$what」にならない。${focusedWindow()}。画面にある文字: ${visibleTexts()}", e)
     }
 }
+
+/**
+ * 落ちたときの手がかり：今フォーカスを持つ窓とアプリ（`dumpsys window` の `mCurrentFocus`・`mFocusedApp`）。
+ * システムのダイアログ（「応答していません」など）がアプリの前に出ていると、画面の中身は出ているのに、キーボードも払う操作もアプリに届かない。
+ */
+internal fun focusedWindow(): String = runCatching {
+    val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys window")
+    ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().useLines { lines ->
+        lines.map { it.trim() }.filter { it.startsWith("mCurrentFocus=") || it.startsWith("mFocusedApp=") }.distinct().joinToString(" ")
+    }
+}.getOrElse { "フォーカスのある窓を読めない: $it" }
 
 /** 落ちたときの手がかり：どの窓かによらず、木にある文字を先頭から 60 個。 */
 internal fun ComposeTestRule.visibleTexts(): String = runCatching {

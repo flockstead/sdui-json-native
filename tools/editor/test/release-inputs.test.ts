@@ -73,3 +73,16 @@ test("公開前の検査は、画面と部品の束の両方で出す", () => {
   }).filter((i) => i.message.includes("いつも動かせない"));
   assert.deepEqual(issues.map((i) => [i.screen, i.kind, i.path]), [["a", "place", "/body/props/max"], [null, "place", "(束)/components/s/body/props/max"]]);
 });
+
+test("直に書いた選択肢に、書いた valueKey・labelKey の値が無い picker", () => {
+  const messages = (props: Record<string, unknown>) => checkInputs({ version: 1, state: { v: null }, body: input("picker", props) } as unknown as Json).map((i) => `${i.path} ${i.message}`);
+  const options = [{ id: "a", name: { ja: "あ" } }, { id: "b" }];
+  assert.deepEqual(messages({ options, valueKey: "id" }), []);
+  assert.deepEqual(messages({ options, valueKey: "id", labelKey: "name.ja" }), []);
+  assert.deepEqual(messages({ options, valueKey: "id", labelKey: "title" }), ["/body/props/labelKey picker のどの選択肢にも title が無い（値をそのまま文字にして出す）"]);
+  assert.deepEqual(messages({ options, valueKey: "code" }), ["/body/props/valueKey picker の 1 つ目の選択肢に code が無い（その選択肢は出ない）"]);
+  // 式で書いた選択肢・一覧、読めないパスは見ない。
+  assert.deepEqual(messages({ options: ["${data.first}", { id: "${item.id}" }], valueKey: "code" }), []);
+  assert.deepEqual(messages({ options: "${data.stores.value}", valueKey: "code" }), []);
+  assert.deepEqual(messages({ options, valueKey: "a..b" }), []);
+});

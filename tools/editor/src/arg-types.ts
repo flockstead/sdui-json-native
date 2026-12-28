@@ -1,8 +1,8 @@
 // 部品の引数の種類の宣言（仕様 1.6 節の argTypes）を読み、値が宣言に合うかを決める。エディタの引数の欄と公開前の検査が使う。
 // アプリ（両実装）は宣言を読まない。React に触れない。
 
-import { isObject, type Json } from "./json.ts";
-import { isColor } from "./panel.ts";
+import { isExpression, isObject, type Json } from "./json.ts";
+import { isColor } from "./panel-color.ts";
 
 const TYPES = ["text", "number", "boolean", "choice", "color", "image", "url", "screen", "product", "collection"] as const;
 export type ArgTypeName = (typeof TYPES)[number];
@@ -54,12 +54,9 @@ function readArgType(written: Json | undefined): ArgType | null {
 /** 値が無いか（null・空文字・書いていない）。 */
 const empty = (value: Json | undefined): boolean => value === undefined || value === null || value === "";
 
-/** 評価して決まる値か（式を含む文字。見ない）。 */
-const dynamic = (value: Json | undefined): boolean => typeof value === "string" && value.includes("${");
-
 /** 固定の値 `value` が宣言に合わない理由。合う・式・指定なし（null・書いていない）なら null。必須かは見ない（missingArg）。 */
 export function argValueProblem(type: ArgType, value: Json | undefined): string | null {
-  if (value === undefined || value === null || dynamic(value)) return null;
+  if (value === undefined || value === null || isExpression(value)) return null;
   switch (type.type) {
     case "text":
       return typeof value === "string" || typeof value === "number" ? null : "文字で書いてください";

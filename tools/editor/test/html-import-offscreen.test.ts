@@ -3,10 +3,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import { plainBody as body, plainBox as box } from "./html-page.ts";
+import { texts } from "./node-paths.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
 const text = (t: string, x: number, y: number): SnapshotBox => box({ kind: "text", tag: "span", name: "span", text: t, x, y, width: 200, height: 20, style: { "font-size": "16px" } });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
 
 /** 左の外（x = -390）に置いた引き出し。中の 2 段目の板（x = 0）は、overflow で切り取る枠の中にある。 */
 function drawer(overflow: Record<string, string>): SnapshotBox {
@@ -16,7 +16,6 @@ function drawer(overflow: Record<string, string>): SnapshotBox {
   return box({ name: "div.drawer", x: -390, y: 0, height: 800, style: { position: "fixed", "background-color": "rgb(255, 255, 255)" }, children: [tiers] });
 }
 
-const texts = (doc: unknown): string[] => [...JSON.stringify(doc).matchAll(/"text":"([^"]*)"/g)].map((m) => m[1]!);
 
 test("切り取る枠の中だけが窓に重なる、画面の外の引き出しは取り込まない", () => {
   for (const overflow of [{ "overflow-x": "hidden", "overflow-y": "hidden" } as Record<string, string>, { "overflow-x": "hidden" }, { "overflow-y": "scroll" }, { "overflow-x": "clip" }]) {

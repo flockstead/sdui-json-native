@@ -32,6 +32,9 @@ extension JsonValue {
         return nil
     }
 
+    /// 空でない文字列。
+    var nonEmptyString: String? { stringValue.flatMap { $0.isEmpty ? nil : $0 } }
+
     public var arrayValue: [JsonValue]? {
         if case let .array(v) = self { return v }
         return nil
@@ -177,7 +180,7 @@ extension JsonValue: CustomStringConvertible {
 ///
 /// 指数表記は JavaScript の `Number#toString` と同じ規則（絶対値が 10^-6 未満か 10^21 以上のときだけ指数表記）に揃えます。
 /// Kotlin 側の `JsonNumberFormat` と同じ結果になります。
-public enum JsonNumberFormat {
+@_spi(Renderer) public enum JsonNumberFormat {
     public static func canonical(_ value: Double) -> String {
         if value.isNaN || value.isInfinite { return "null" }
         if value == 0 { return "0" }
@@ -248,9 +251,9 @@ extension Dictionary where Key == String {
         // 結合文字の長い並びの文字列は、ハッシュ（正規化する）に通すと並びの長さの 2 乗の時間かかるので、端から比べる。
         // パースしたキーはそういう並びを持たないので、ふつうは見つからない。
         if JsonKeyLimits.exceedsCombiningRun(key) {
-            return first(where: { $0.key.unicodeScalars.elementsEqual(key.unicodeScalars) })?.value
+            return first(where: { sameText($0.key, key) })?.value
         }
-        guard let i = index(forKey: key), self[i].key.unicodeScalars.elementsEqual(key.unicodeScalars) else { return nil }
+        guard let i = index(forKey: key), sameText(self[i].key, key) else { return nil }
         return self[i].value
     }
 }

@@ -92,7 +92,7 @@ theorem appeared_fires_in_zone (g : Gate) (index count : Int) (h : (g.appeared i
     omega
 
 theorem appeared_fired (g : Gate) (i count : Int) (h : (g.appeared i count).2 = true) :
-    (g.appeared i count).1.firedCount = some count := by
+    (g.appeared i count).1.fired = true := by
   unfold Gate.appeared at h ⊢
   simp only at h ⊢
   split at h
@@ -101,6 +101,11 @@ theorem appeared_fired (g : Gate) (i count : Int) (h : (g.appeared i count).2 = 
     · simp at h
     · rename_i h1 h2
       rw [if_neg h1, if_neg h2]
+
+theorem appeared_lastCount (g : Gate) (i count : Int) : (g.appeared i count).1.lastCount = count := by
+  unfold Gate.appeared
+  simp only
+  split <;> (try split) <;> rfl
 
 theorem appeared_visible (g : Gate) (i count : Int) :
     (g.appeared i count).1.visible.contains (g.key i count) = true := by
@@ -115,18 +120,18 @@ theorem appeared_keeps (g : Gate) (i count : Int) :
   split <;> (try split) <;> simp
 
 /-- 同じ項目の数で実行済みで、範囲に描かれている項目があれば、実行しない。 -/
-theorem appeared_quiet (g : Gate) (j count : Int) (hf : g.firedCount = some count) (hz : g.zoneVisible count = true) :
+theorem appeared_quiet (g : Gate) (j count : Int) (hf : g.fired = true) (hl : g.lastCount = count) (hz : g.zoneVisible count = true) :
     (g.appeared j count).2 = false := by
   unfold Gate.appeared
   simp only
   split
   · rfl
-  · rw [if_pos (by simp [hf, hz])]
+  · rw [if_pos (by simp [hf, hl, hz])]
 
 /-- 実行した直後に、同じ項目の数のまま範囲の中の項目が描かれても、もう実行しない（範囲の中のスクロールで繰り返さない）。 -/
 theorem appeared_no_repeat (g : Gate) (i j count : Int) (h : (g.appeared i count).2 = true) :
     ((g.appeared i count).1.appeared j count).2 = false := by
-  apply appeared_quiet _ _ _ (appeared_fired g i count h)
+  apply appeared_quiet _ _ _ (appeared_fired g i count h) (appeared_lastCount g i count)
   have hz := appeared_fires_in_zone g i count h
   have hv := appeared_visible g i count
   obtain ⟨ht, he⟩ := appeared_keeps g i count
@@ -136,6 +141,13 @@ theorem appeared_no_repeat (g : Gate) (i j count : Int) (h : (g.appeared i count
   simp only [Gate.zoneStart, ht, Bool.and_eq_true, decide_eq_true_eq]
   simp only [Gate.zoneStart] at hz
   omega
+
+/-- 項目の数が変わった後に範囲の中の項目が描かれたら、必ず実行する（続きを足した後に読み直して、前に実行したときと同じ数に戻っても）。 -/
+theorem appeared_after_change (g : Gate) (i count : Int) (hc : count ≠ g.lastCount) (hpos : 0 < count)
+    (hs : g.zoneStart count ≤ g.key i count) (he : g.key i count < count) : (g.appeared i count).2 = true := by
+  unfold Gate.appeared
+  simp only
+  rw [if_neg (by simp; omega), if_neg (by simp [hc])]
 
 /-- 捨てた実行が無ければ、列が終わっても実行しない。 -/
 theorem idle_without_pending (g : Gate) (h : g.pending = false) : (g.idle).2 = false := by

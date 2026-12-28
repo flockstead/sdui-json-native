@@ -1,4 +1,5 @@
-import SduiNative
+@_spi(Renderer) import SduiNative
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 import UIKit
 import XCTest
@@ -10,11 +11,7 @@ import XCTest
 final class PlainSectionTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
-        let original = try AccessibilitySwitch.isEnabled()
-        try AccessibilitySwitch.setEnabled(true)
-        addTeardownBlock { @MainActor in
-            try AccessibilitySwitch.setEnabled(original)
-        }
+        try turnOnAccessibility()
     }
 
     func testSectionHeadersAreDrawnBeforeTheirRowsInsideAScroll() throws {
@@ -30,8 +27,8 @@ final class PlainSectionTests: XCTestCase {
          ]}}
         """
         let labels = ["見出し 月曜", "りんご", "みかん", "見出し 火曜", "ぶどう"]
-        let tops = try render(json, until: { window in labels.allSatisfy { Self.element(labeled: $0, in: window) != nil } }) { window in
-            labels.map { label in Self.element(labeled: label, in: window)?.accessibilityFrame.minY }
+        let tops = try render(json, until: { window in labels.allSatisfy { AccessibilityTree.element(labeled: $0, in: window) != nil } }) { window in
+            labels.map { label in AccessibilityTree.element(labeled: label, in: window)?.accessibilityFrame.minY }
         }
         let found = tops.compactMap { $0 }
         XCTAssertEqual(found.count, labels.count, "描かれていない要素がある（\(zip(labels, tops).map { "\($0): \(String(describing: $1))" })）")
@@ -42,9 +39,7 @@ final class PlainSectionTests: XCTestCase {
     /// [json] を新しい窓に描き、[ready] が真になるまで（5 秒まで）待ってから [read] で読む。
     private func render<T>(_ json: String, until ready: (UIWindow) -> Bool, read: (UIWindow) throws -> T) throws -> T {
         let document = try SduiDocument.parse(Data(json.utf8))
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
-            throw XCTSkip("窓の場面が無い（テストはアプリの中で回す）")
-        }
+        let scene = try Self.windowScene()
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: SduiView(document: document))
         window.makeKeyAndVisible()
@@ -58,25 +53,5 @@ final class PlainSectionTests: XCTestCase {
         }
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         return try read(window)
-    }
-
-    private static func element(labeled label: String, in root: NSObject) -> NSObject? {
-        var seen: Set<ObjectIdentifier> = []
-        var stack: [NSObject] = [root]
-        while let node = stack.popLast(), seen.count < 10_000 {
-            guard seen.insert(ObjectIdentifier(node)).inserted else { continue }
-            if node.isAccessibilityElement, node.accessibilityLabel == label { return node }
-            if let children = node.accessibilityElements as? [NSObject], !children.isEmpty {
-                stack.append(contentsOf: children)
-                continue
-            }
-            let count = node.accessibilityElementCount()
-            if count != NSNotFound, count > 0 {
-                stack.append(contentsOf: (0 ..< count).compactMap { node.accessibilityElement(at: $0) as? NSObject })
-            } else if let view = node as? UIView {
-                stack.append(contentsOf: view.subviews)
-            }
-        }
-        return nil
     }
 }

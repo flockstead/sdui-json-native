@@ -1,7 +1,6 @@
 package io.github.flockstead.sdui.core
 
 import io.github.flockstead.sdui.core.component.SduiBarcode
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -10,7 +9,7 @@ import kotlin.test.fail
 
 /** 共有の表 `schema/samples/barcode/code128.json`。Swift 側（`BarcodeTests`）と同じ表・同じ判定。 */
 class BarcodeTest {
-    private val table = JsonValue.parse(File(Samples.root, "barcode/code128.json").readBytes())
+    private val table = Samples.table("barcode/code128.json")
 
     @Test
     fun linesMatchTheSharedTable() {

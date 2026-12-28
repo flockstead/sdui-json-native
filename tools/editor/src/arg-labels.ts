@@ -5,6 +5,7 @@
 export const ROUTE_LABEL = "タップすると移る画面";
 
 const WORDS: Readonly<Record<string, string>> = {
+  item: "一覧の 1 件",
   title: "見出し",
   heading: "見出し",
   subtitle: "小見出し",
@@ -15,6 +16,8 @@ const WORDS: Readonly<Record<string, string>> = {
   description: "説明",
   caption: "添え書き",
   body: "本文",
+  question: "質問",
+  answer: "答え",
   price: "値段",
   badge: "札の文字",
   cta: "ボタンの文字",
@@ -26,6 +29,10 @@ const WORDS: Readonly<Record<string, string>> = {
   url: "リンク先",
   link: "リンク先",
   image: "画像",
+  logo: "ロゴ（正方形の画像）",
+  video: "動画",
+  code: "コードの中身",
+  copyText: "コピーする文字",
   imageUrl: "画像",
   src: "画像",
   alt: "写真の説明（読み上げ用）",
@@ -43,6 +50,7 @@ const WORDS: Readonly<Record<string, string>> = {
   name: "名前",
   product: "商品",
   collection: "コレクション（商品のまとまり）",
+  collectionId: "コレクション（商品のまとまり）",
   tag: "タグ",
   sort: "並べる順",
   onSale: "セール中の商品だけ",
@@ -73,6 +81,7 @@ const DATA_WORDS: Readonly<Record<string, string>> = {
   componentsText: "セットの中身",
   components: "セットの中身",
   stockLabel: "在庫の様子",
+  byTitle: "選んだ種類",
   stock: "在庫の数",
   amount: "値段",
   defaults: "選んだ種類",
@@ -104,6 +113,7 @@ const DATA_WORDS: Readonly<Record<string, string>> = {
   sizes: "サイズ",
   colorName: "色の名前",
   variant: "選んだ種類",
+  variantId: "商品の色・サイズの番号",
   brand: "ブランド",
   vendor: "ブランド",
   material: "素材",
@@ -134,6 +144,36 @@ const DATA_WORDS: Readonly<Record<string, string>> = {
   creditText: "ストアクレジット",
   loggedIn: "ログインの有無",
   soldOut: "売り切れ",
+  // 画面が取ってくる、よくあるデータの名前。
+  screen: "画面の中身",
+  ranking: "ランキング",
+  order: "注文",
+  orders: "注文の一覧",
+  coupons: "クーポン",
+  favorites: "お気に入り",
+  cart: "カート",
+  shop: "店の情報",
+  suggest: "検索の候補",
+  locales: "国と言語",
+  reviews: "レビュー",
+  related: "関連する商品",
+  history: "これまでの記録",
+  stores: "店舗",
+  questions: "質問",
+  notices: "お知らせ",
+  newArrivals: "新着の商品",
+  // 画面の途中の様子・見た目を分ける値。
+  recent: "最近のもの",
+  busy: "処理の途中か",
+  adding: "足している途中か",
+  photo: "選んだ写真",
+  tone: "見た目の種類",
+  kind: "種類",
+  currency: "通貨",
+  queries: "検索の言葉",
+  collections: "コレクション",
+  country: "国",
+  language: "言語",
 };
 
 /**
@@ -173,7 +213,7 @@ export function dataLabel(name: string): string {
 export function argPickKind(name: string): "image" | "product" | "collection" | undefined {
   if (name === "product" || name === "productHandle") return "product";
   if (name === "collection" || name === "collectionHandle") return "collection";
-  if (/^image\d*$/.test(name) || name === "imageUrl" || name === "src") return "image";
+  if (/^image\d*$/.test(name) || name === "imageUrl" || name === "src" || name === "logo") return "image";
   return undefined;
 }
 
@@ -189,6 +229,7 @@ const ENV_WORDS: Readonly<Record<string, string>> = {
   recent: "最近見た商品",
   customer: "ログインしているお客さん",
   loggedIn: "ログインしているか",
+  bought: "買ったことがあるか",
 };
 
 /** アプリが渡す値（`env.…`）の呼び名。分からない名前は null。 */

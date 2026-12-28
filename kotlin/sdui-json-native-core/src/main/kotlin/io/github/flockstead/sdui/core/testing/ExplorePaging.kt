@@ -28,11 +28,13 @@ internal object ExplorePaging {
             JsonValue.Object(LinkedHashMap(base).apply { put("loadingMore", JsonValue.Bool(false)); put("moreError", failure) }),
         )
         if (successes.none { it.strictlyEquals(value) }) return out
-        val now = pageItems(paging, value) ?: return out
+        // 足す場所は今の値で決める（ライブラリの appendPage と同じ。届いたページのそこが配列でなければ invalid page で足さない）。
+        val path = paging.itemsPath(value)
+        val now = (value.valueAt(path) as? JsonValue.Array)?.items ?: return out
         for (sample in successes) {
-            val added = pageItems(paging, sample)?.takeIf { it.isNotEmpty() } ?: continue
+            val added = (sample.valueAt(path) as? JsonValue.Array)?.items?.takeIf { it.isNotEmpty() } ?: continue
             val joined = if (paging.direction == SduiDataSource.Paging.Direction.PREPEND) added + now else now + added
-            val next = replaced(sample, paging.items.segments, JsonValue.Array(joined)) ?: continue
+            val next = replaced(sample, path.segments, JsonValue.Array(joined)) ?: continue
             out += page(base, next, hasMore(paging, next, lastPageEmpty = false))
         }
         return out
@@ -49,14 +51,14 @@ internal object ExplorePaging {
         },
     )
 
-    private fun pageItems(paging: SduiDataSource.Paging, value: JsonValue): List<JsonValue>? = (value.valueAt(paging.items) as? JsonValue.Array)?.items
+    private fun pageItems(paging: SduiDataSource.Paging, value: JsonValue): List<JsonValue>? = paging.items(value)
 
     /** `SduiDataSourceState.hasMore` と同じ決まり。 */
     private fun hasMore(paging: SduiDataSource.Paging, value: JsonValue, lastPageEmpty: Boolean): Boolean {
         val items = pageItems(paging, value) ?: return false
         if (items.size >= SduiDataSourceState.MAX_PAGED_ITEMS) return false
-        val more = paging.hasMore ?: return !lastPageEmpty
-        return value.valueAt(more) == JsonValue.Bool(true)
+        val more = paging.hasMore(value) ?: return !lastPageEmpty
+        return more == JsonValue.Bool(true)
     }
 
     /** [value] の [segments] の所を [new] にした値。途中がオブジェクトでない・キーが無ければ `null`。 */

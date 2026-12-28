@@ -116,7 +116,7 @@ public struct SduiDeepLinks: Sendable, Hashable {
         if segments == nil {
             issues.append(SduiIssue(.invalidApp, at: "\(location).pattern", "pattern must be a path like '/items/{id}'"))
         }
-        let route = f["route"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        let route = f["route"]?.nonEmptyString
         if route == nil {
             issues.append(SduiIssue(.invalidApp, at: "\(location).route", "a link needs a non-empty 'route'"))
         }

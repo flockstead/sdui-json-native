@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `text` の `spans`（部分ごとに装飾した文字。仕様 13 節）を、1 つの文字のかたまりとして描く。
@@ -25,7 +25,7 @@ struct SduiSpanText: View {
 
     var body: some View {
         spans.indices.reduce(SwiftUI.Text(verbatim: "")) { $0 + segment(at: $1) }
-            .sduiTextStyle(style, paintsGradient: true, shrinks: true)
+            .sduiTextStyle(style, paintsGradient: true, shrinks: true, largestSize: largestSize)
             .tint((linkColor ?? style.color)?.swiftUI ?? .primary)
             .environment(\.openURL, OpenURLAction { url in
                 guard url.scheme == Self.scheme, let index = Int(url.absoluteString.dropFirst(Self.scheme.count + 1)),
@@ -34,6 +34,11 @@ struct SduiSpanText: View {
                 return .handled
             })
             .modifier(SduiGroupedLinks(links: SduiTextSpan.links(in: spans), onLink: combined ? onLink : nil))
+    }
+
+    /// いちばん大きい部分の文字の大きさ。
+    private var largestSize: Double? {
+        spans.map { $0.style(base: style, linkColor: linkColor).fontSize ?? SduiTextStyle.defaultFontSize }.max()
     }
 
     private func segment(at index: Int) -> SwiftUI.Text {

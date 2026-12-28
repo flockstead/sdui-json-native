@@ -22,6 +22,8 @@ import io.github.flockstead.sdui.core.style.SduiStyle
  * @property bottom 下に重ねたものの高さ。
  * @property extendsRootBackground 上の分（[top]）を、画面のルートの `background` で塗るか。上のバーを隠した画面で、
  *   状態バーの帯をルートの背景にする（iOS と同じ。仕様 1.4 節）。
+ * @property isBottomPadded 下の分（[bottom]）は、渡す側がもう空けてあるか。真なら `SduiView` は中身を内側に置き直さず、
+ *   `ignoresSafeArea`・`backgroundIgnoresSafeArea` を書いたノードだけをその分まで広げる。
  */
 @Immutable
 public class SduiSafeArea(public val top: Dp = 0.dp, public val bottom: Dp = 0.dp) {
@@ -33,13 +35,24 @@ public class SduiSafeArea(public val top: Dp = 0.dp, public val bottom: Dp = 0.d
         this.extendsRootBackground = extendsRootBackground
     }
 
+    public var isBottomPadded: Boolean = false
+        private set
+
+    /** [isBottomPadded] も決める。 */
+    public constructor(top: Dp, bottom: Dp, extendsRootBackground: Boolean, isBottomPadded: Boolean) : this(top, bottom, extendsRootBackground) {
+        this.isBottomPadded = isBottomPadded
+    }
+
     // data class にしない（項目を足しても、アプリのバイナリを壊さない）。
     override fun equals(other: Any?): Boolean =
-        other is SduiSafeArea && other.top == top && other.bottom == bottom && other.extendsRootBackground == extendsRootBackground
+        other is SduiSafeArea && other.top == top && other.bottom == bottom &&
+            other.extendsRootBackground == extendsRootBackground && other.isBottomPadded == isBottomPadded
 
-    override fun hashCode(): Int = 31 * (31 * top.hashCode() + bottom.hashCode()) + extendsRootBackground.hashCode()
+    override fun hashCode(): Int =
+        31 * (31 * (31 * top.hashCode() + bottom.hashCode()) + extendsRootBackground.hashCode()) + isBottomPadded.hashCode()
 
-    override fun toString(): String = "SduiSafeArea(top=$top, bottom=$bottom, extendsRootBackground=$extendsRootBackground)"
+    override fun toString(): String =
+        "SduiSafeArea(top=$top, bottom=$bottom, extendsRootBackground=$extendsRootBackground, isBottomPadded=$isBottomPadded)"
 }
 
 /** 画面に重ねて描いたものの高さ（[SduiSafeArea]）。既定は 0。 */

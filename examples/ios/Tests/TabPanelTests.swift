@@ -1,5 +1,5 @@
-import SduiNative
-import SduiNativeCore
+@_spi(Renderer) import SduiNative
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 import UIKit
 import XCTest
@@ -26,9 +26,7 @@ final class TabPanelTests: XCTestCase {
         ]}}
         """.utf8))
         let other = try SduiDocument.parse(Data(#"{"version": 1, "body": {"type": "text", "props": {"text": "別の画面"}}}"#.utf8))
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
-            throw XCTSkip("窓の場面が無い（テストはアプリの中で回す）")
-        }
+        let scene = try Self.windowScene()
         let recorder = PanelRecorder()
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: SduiTabHost(app: app) { entry, nav in
@@ -40,17 +38,17 @@ final class TabPanelTests: XCTestCase {
             window.isHidden = true
             window.rootViewController = nil
         }
-        XCTAssertTrue(waitUntil { Self.presents(window.rootViewController) }, "パネルが開かない（\(edge)）")
+        XCTAssertTrue(Self.waitUntil(seconds: 10) { Self.presented(window.rootViewController) != nil }, "パネルが開かない（\(edge)）")
         let nav = try XCTUnwrap(recorder.navigator)
         // 2 回往復する（1 回目の閉じ終わりの合図が、2 回目に紛れない）。
         for round in 1...2 {
             XCTAssertTrue(nav.navigate("b", presentation: .root))
-            XCTAssertTrue(waitUntil { !Self.presents(window.rootViewController) }, "パネルが新しいタブの上に残った（\(edge)、\(round) 回目）")
+            XCTAssertTrue(Self.waitUntil(seconds: 10) { Self.presented(window.rootViewController) == nil }, "パネルが新しいタブの上に残った（\(edge)、\(round) 回目）")
             XCTAssertTrue(nav.navigate("a", presentation: .root))
-            XCTAssertTrue(waitUntil { Self.presents(window.rootViewController) }, "戻ったときにパネルが開き直さない（\(edge)、\(round) 回目）")
+            XCTAssertTrue(Self.waitUntil(seconds: 10) { Self.presented(window.rootViewController) != nil }, "戻ったときにパネルが開き直さない（\(edge)、\(round) 回目）")
             // 遅れて届く合図で閉じない。
             RunLoop.main.run(until: Date().addingTimeInterval(1.2))
-            XCTAssertTrue(Self.presents(window.rootViewController), "開き直したパネルが閉じた（\(edge)、\(round) 回目）")
+            XCTAssertTrue(Self.presented(window.rootViewController) != nil, "開き直したパネルが閉じた（\(edge)、\(round) 回目）")
         }
         XCTAssertEqual(recorder.names, [], "利用者が閉じていないのに onDismiss が走った（\(edge)）")
     }
@@ -67,9 +65,7 @@ final class TabPanelTests: XCTestCase {
            "children": [{"type": "text", "props": {"text": "メニュー"}}]}
         ]}}
         """.utf8))
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
-            throw XCTSkip("窓の場面が無い（テストはアプリの中で回す）")
-        }
+        let scene = try Self.windowScene()
         let recorder = PanelRecorder()
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(
@@ -80,24 +76,10 @@ final class TabPanelTests: XCTestCase {
             window.isHidden = true
             window.rootViewController = nil
         }
-        XCTAssertTrue(waitUntil { recorder.names.contains("reopened") }, "列が終わらない")
+        XCTAssertTrue(Self.waitUntil(seconds: 10) { recorder.names.contains("reopened") }, "列が終わらない")
         RunLoop.main.run(until: Date().addingTimeInterval(2.5))
-        XCTAssertTrue(Self.presents(window.rootViewController), "閉じる途中で開き直したパネルが出ない")
+        XCTAssertTrue(Self.presented(window.rootViewController) != nil, "閉じる途中で開き直したパネルが出ない")
         XCTAssertEqual(recorder.names, ["reopened"])
-    }
-
-    /// 重ねた画面（シート・全画面の重ね）を出しているか。
-    private static func presents(_ controller: UIViewController?) -> Bool {
-        guard let controller else { return false }
-        return controller.presentedViewController != nil || controller.children.contains { presents($0) }
-    }
-
-    private func waitUntil(_ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(10)
-        while !condition(), Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        }
-        return condition()
     }
 }
 

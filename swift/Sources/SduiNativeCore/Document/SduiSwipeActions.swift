@@ -2,7 +2,7 @@
 ///
 /// 効くのは縦の `list` の `template` のルート（行）だけで、ほかの所では書いても何もしない（`sticky` と同じ）。
 /// ボタンは ``SduiMenuItem`` と同じ形（`label`・`icon`・`role`・`onTap`）で、行の端に近い方から JSON の順に並べる。
-public struct SduiSwipeActions: Sendable, Hashable {
+@_spi(Renderer) public struct SduiSwipeActions: Sendable, Hashable {
     /// 行の始まりの側（左から右の言語では左）から払い出すボタン。端に近い方から JSON の順。
     public internal(set) var leading: [SduiMenuItem]
     /// 行の終わりの側（左から右の言語では右）から払い出すボタン。端に近い方から JSON の順。

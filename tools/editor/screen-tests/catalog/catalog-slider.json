@@ -1,0 +1,26 @@
+{
+  "screen": "catalog-slider",
+  "tests": [
+    {
+      "name": "value で映す入力は、選んだ値を onChange で送れる",
+      "steps": [
+        {
+          "input": {
+            "id": "saved-slider",
+            "value": 80
+          }
+        },
+        {
+          "expect": {
+            "text": {
+              "saved-text": "サーバにある明るさ: 80"
+            },
+            "state": {
+              "saved": 80
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

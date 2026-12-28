@@ -1,9 +1,9 @@
 /// 画面の状態をたどる検査（`SduiScreenExplorer`）が入力部品に入れる値の候補（仕様 `docs/spec/screen-explore.md` の「入力」）。
 /// 状態の数が増えすぎないように、部品ごとに少数に絞る。Kotlin の `ExploreInputs` と同じ。
 enum ExploreInputs {
-    /// 入れる値の候補と、書く先（Store の中のパス。部品が `state` を前に付けたもの）。
+    /// 入れる値の候補と、書く先（Store の中のパス。部品が `state` を前に付けたもの。`value` を映す入力は書かないので `nil`）。
     struct Input {
-        let bind: JsonPath
+        let bind: JsonPath?
         let values: [JsonValue]
     }
 
@@ -26,7 +26,7 @@ enum ExploreInputs {
     /// 文字の入力の候補：`baseTexts` に、画面の式が `==`・`!=` で比べた文字の定数（`compared`。クーポンの番号など）を足したもの。
     static func texts(_ compared: [String]) -> [String] {
         var out: [String] = []
-        for text in baseTexts + compared where !out.contains(where: { $0.unicodeScalars.elementsEqual(text.unicodeScalars) }) {
+        for text in baseTexts + compared where !out.contains(where: { sameText($0, text) }) {
             out.append(text)
         }
         return out
@@ -35,21 +35,21 @@ enum ExploreInputs {
     /// `type` の部品の評価済みの `props` から、入れる値の候補を返す。入力部品でない・`bind` が読めない・入れる値が無いなら `nil`。
     static func of(type: String, props: [String: JsonValue], location: String, compared: [String] = []) -> Input? {
         guard inputTypes.contains(type) else { return nil }
-        let bind: JsonPath
+        let bind: JsonPath?
         var values: [JsonValue]
         switch SduiComponent.resolve(type: type, props: props, location: location, report: nil) {
         case let .toggle(c):
-            guard let b = c.bind else { return nil }
-            bind = b
+            guard c.bind != nil || c.showsValue else { return nil }
+            bind = c.bind
             values = [.bool(true), .bool(false)]
         case let .picker(c):
-            guard let b = c.bind else { return nil }
-            bind = b
+            guard c.bind != nil || c.showsValue else { return nil }
+            bind = c.bind
             values = c.options.prefix(maxOptions).map(\.value)
         case let .slider(c):
             // 範囲の slider（`[下限, 上限]` を書く）は入れない。
-            guard !c.isRange, let b = c.bind else { return nil }
-            bind = b
+            guard !c.isRange, c.bind != nil || c.showsValue else { return nil }
+            bind = c.bind
             values = distinct([.number(c.min), .number(c.max)])
         case let .textField(c):
             guard let b = c.bind else { return nil }
@@ -60,8 +60,8 @@ enum ExploreInputs {
             if let limit, (1...maxTextLength).contains(limit) { candidates.append(String(repeating: "あ", count: limit)) }
             values = distinct(candidates.map { .string($0) })
         case let .datePicker(c):
-            guard let b = c.bind else { return nil }
-            bind = b
+            guard c.bind != nil || c.showsValue else { return nil }
+            bind = c.bind
             values = distinct([c.min, c.max].compactMap { $0 }.map { .string($0.description) })
         case let .calendar(c):
             // 範囲の calendar（`{start, end}` を書く。押す順で値が変わる）は入れない。

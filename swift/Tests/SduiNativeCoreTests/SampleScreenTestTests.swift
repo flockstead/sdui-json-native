@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// ライブラリ自身の見本の画面（`tools/editor/samples`）の画面のユニットテスト（`tools/editor/screen-tests`）を
 /// Swift のコアの実行器で回す。Kotlin は同じファイルを `sdui-test.jar` のコマンドで回す（`SampleScreenTestsTest`）。

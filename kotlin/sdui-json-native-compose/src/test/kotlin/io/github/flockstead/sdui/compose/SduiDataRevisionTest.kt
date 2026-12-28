@@ -57,7 +57,7 @@ class SduiDataRevisionTest {
             val feed = model.dataRevisions.read(readsFeed)
             val other = model.dataRevisions.read(readsOther)
             val all = model.dataRevisions.read(SduiStateReads.EVERYTHING)
-            model.reload("feed")
+            model.data.reload("feed", SduiDataScope())
             waitUntil { model.store.value(feedValue).stringValue == "か\u3099❤️ 2" }
             delay(50)
             assertTrue(model.dataRevisions.read(readsFeed) > feed)
@@ -98,12 +98,12 @@ class SduiDataRevisionTest {
             val readsFeed = reads("""{"type":"text","props":{"text":"${'$'}{data.feed}"}}""")
             val detail = model.dataRevisions.read(readsDetail)
             val feed = model.dataRevisions.read(readsFeed)
-            model.prepareNodeData("o", node.body.data, SduiDataScope(), emptyMap(), "body.data")
-            model.startNodeData("o")
+            model.data.prepareNode("o", node.body.data, SduiDataScope(), emptyMap(), "body.data")
+            model.data.startNode("o")
             val value = JsonPath.of("nodeData", "o", "detail", "value")
             waitUntil { model.store.value(value).stringValue == "詳細\u3099🌟 1" && model.dataRevisions.read(readsDetail) > detail }
             val loaded = model.dataRevisions.read(readsDetail)
-            model.reload("detail", SduiDataScope().entering("o", listOf("detail")))
+            model.data.reload("detail", SduiDataScope().entering("o", listOf("detail")))
             waitUntil { model.store.value(value).stringValue == "詳細\u3099🌟 2" && model.dataRevisions.read(readsDetail) > loaded }
             delay(50)
             assertEquals(feed, model.dataRevisions.read(readsFeed))
@@ -113,10 +113,41 @@ class SduiDataRevisionTest {
         }
     }
 
-    /** 条件が満たされるまで待つ。2 秒で時間切れにする（待ち続けるテストは壊れた実装で止まるだけになる）。 */
-    private suspend fun waitUntil(condition: () -> Boolean) {
-        withTimeout(2_000) {
-            while (!condition()) delay(10)
+    /** 式に付けた名前（`let`）の値だけが変わったら、取得し直さず次の取得から使う。項目が替わったら作り直してすぐ読む（仕様 11.1 節）。 */
+    @Test
+    fun aChangedLetDoesNotFetchAgain() = runBlocking {
+        val job = Job()
+        val scope = CoroutineScope(coroutineContext + job)
+        val seen = mutableListOf<String?>()
+        val fetcher = SduiDataFetcher { request ->
+            seen += request.stringValue
+            JsonValue.Null
+        }
+        val model = SduiScreenModel(
+            SduiDocument.parse("""{"body":{"type":"text"}}"""),
+            JsonValue.Object(emptyMap()),
+            scope,
+            services = SduiDataServices(dataFetcher = fetcher),
+        )
+        val node = SduiDocument.parse("""{"body":{"type":"column","data":{"s":{"request":"${'$'}{item}・${'$'}{let.name}"}}}}""")
+        fun prepare(item: String, name: String) {
+            val locals = mapOf("item" to JsonValue.Str(item), "let" to JsonValue.Object(mapOf("name" to JsonValue.Str(name))))
+            model.data.prepareNode("o", node.body.data, SduiDataScope(), locals, "body.data")
+        }
+        try {
+            prepare("か\u3099", "一")
+            model.data.startNode("o")
+            waitUntil { seen.size == 1 }
+            prepare("か\u3099", "二🌟")
+            delay(50)
+            assertEquals(listOf<String?>("か\u3099・一"), seen)
+            model.data.reload("s", SduiDataScope().entering("o", listOf("s")))
+            assertEquals(listOf<String?>("か\u3099・一", "か\u3099・二🌟"), seen)
+            prepare("別", "二🌟")
+            waitUntil { seen.size == 3 }
+            assertEquals("別・二🌟", seen.last())
+        } finally {
+            job.cancel()
         }
     }
 }

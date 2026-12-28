@@ -11,7 +11,7 @@ public enum SduiSwipeDirection: String, Sendable, Hashable, CaseIterable {
 extension SduiComponent {
     /// 指で左右に払って 1 枚ずつ選ぶ、重ねたカード（14.4 節）。いちばん上のカードの番号は `SduiSwipeDeck.top` で決め、払い切ったら
     /// 次の番号を `bind` に書いてから `onSwipeLeft` / `onSwipeRight` を実行する。残りのカードが無ければスロット `empty` を描く。
-    public struct SwipeCards: Sendable, Hashable {
+    @_spi(Renderer) public struct SwipeCards: Sendable, Hashable {
         /// 描く項目（1 項目が 1 枚）。
         public var entries: [SduiListEntry]
         /// いちばん上のカードの番号を読み書きする Store のパス（`state.` から始まる）。`nil` ならレンダラの中だけで持つ。
@@ -45,7 +45,7 @@ extension SduiComponent {
 
 /// `swipeCards`（仕様 14.4 節）の、指の動きから決めること。レンダラは指の動き・速さ・カードの幅を渡し、ここで決めた値で描く。
 /// Kotlin の `SduiSwipeDeck` と同じ。長さは pt / dp、速さは 1 秒あたりの pt / dp、角度は度。表は `schema/samples/swipe/deck.json`。
-public enum SduiSwipeDeck {
+@_spi(Renderer) public enum SduiSwipeDeck {
     /// 重ねて描く枚数の既定。
     public static let defaultVisibleCount = 3
     /// 重ねて描く枚数の上限。

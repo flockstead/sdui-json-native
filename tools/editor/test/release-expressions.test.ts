@@ -5,7 +5,10 @@ import { test } from "node:test";
 import type { Json } from "../src/json.ts";
 import { checkRelease, type CheckScreen } from "../src/release-check.ts";
 import { BUILTIN_FUNCTIONS, checkExpression, checkExpressions } from "../src/release-expressions.ts";
-import { evaluate, hasUnclosedExpression, MAX_LENGTH, previewFunctionNames, segments } from "../src/sample.ts";
+import { hasUnclosedExpression, segments } from "../src/embedded-text.ts";
+import { evaluate } from "../src/evaluate.ts";
+import { previewFunctionNames } from "../src/expression-functions.ts";
+import { MAX_LENGTH } from "../src/expression.ts";
 
 /** 共有の式の表で両実装のテストが登録するアプリの関数（SharedTableTest の testFunctions）。 */
 const APP_FUNCTIONS = new Set(["double", "append", "filter"]);
@@ -28,7 +31,7 @@ test("読めない式を知らせる（構文の誤り・長さの上限は cap 
 test("読めない式は、誤りの見つかった所と、よくある書き違いの手がかりを出す（#1482）", () => {
   const why = (source: string) => /を読めない（(.*)）。両 OS/.exec(checkExpression(source)[0]?.message ?? "")?.[1];
   // 配列のリテラル：添字の [ ではなく、?? の後の [ を指す。
-  assert.equal(why("state.xs ?? []"), "13 文字目の「[」で構文が誤っている。式に配列のリテラル `[…]` は書けない（`[` は添字 `a[i]` だけ）。空の既定値は書かず null のままにする（list の items は null なら項目なし）");
+  assert.equal(why("state.xs ?? []"), "13 文字目の「[」で構文が誤っている。式に配列のリテラル `[…]` は書けない（`[` は添字 `a[i]` だけ）。決まった並びは、ノードの let に `[\"a\", \"b\"]` と書いて let.名前 で読む（1 から n の数は range(1, n)）。空の既定値は書かず null のままにする（list の items は null なら項目なし）");
   assert.match(why("state.slots[state.date] ?? []") ?? "", /^28 文字目の「\[」/);
   assert.match(why("state.a ?? {}") ?? "", /^12 文字目の「\{」で構文が誤っている。式にオブジェクトのリテラル/);
   assert.match(why('state.a == "x"') ?? "", /^12 文字目の「"」.*`'` で囲む/);
@@ -46,11 +49,11 @@ test("読めない式は、誤りの見つかった所と、よくある書き�
 test("知らない関数を知らせる（アプリの関数を渡したら通す。同じ名前は 1 式に 1 回）", () => {
   assert.deepEqual(checkExpression("formatPrice(1) + formatPrice(2)"), [{ kind: "function", message: "formatPrice は組み込みの関数に無い（アプリが登録していなければ null）" }]);
   assert.deepEqual(checkExpression("formatPrice(1)", new Set(["formatPrice"])), []);
-  assert.deepEqual(checkExpression("formatPrce(1)", new Set(["formatPrice"])), [{ kind: "function", message: "formatPrce は組み込みの関数にもアプリの関数にも無い（いつも null）" }]);
+  assert.deepEqual(checkExpression("formatPrce(1)", new Set(["formatPrice"])), [{ kind: "function", message: "formatPrce は組み込みの関数にもアプリの関数にも無い（いつも null）（formatPrice の書き間違い？）" }]);
   // Object の組み込みの名前を関数の表と取り違えない。
   assert.deepEqual(checkExpression("toString(1)").map((i) => i.kind), ["function"]);
   // 評価しない枝の中も見る。
-  assert.deepEqual(checkExpression("true ? 1 : lenght(state.a)").map((i) => i.message), ["lenght は組み込みの関数に無い（アプリが登録していなければ null）"]);
+  assert.deepEqual(checkExpression("true ? 1 : lenght(state.a)").map((i) => i.message), ["lenght は組み込みの関数に無い（アプリが登録していなければ null）（length の書き間違い？）"]);
 });
 
 test("組み込みの関数の引数の数の違いを知らせる（下限-1・下限・上限・上限+1）", () => {
@@ -62,6 +65,24 @@ test("組み込みの関数の引数の数の違いを知らせる（下限-1・
   // t は上限なし。
   assert.deepEqual(checkExpression("t('k', 1, 2, 3, 4)"), []);
   assert.deepEqual(checkExpression("t()").map((i) => i.message), ["t を引数 0 個で呼んでいるが、引数は 1 個以上（いつも null）"]);
+});
+
+test("式の中の文字に書いた ${…} を知らせる（そのまま出る。#2080）", () => {
+  const found = (source: string): string[] => checkExpression(source).map((i) => i.message);
+  assert.match(found("state.left > 0 ? 'あと ${state.left} 点' : ''")[0] ?? "", /そのまま出る。.*formatNumber/);
+  assert.equal(found("concat(state.a, append(null, '${x}'))").length, 1, "引数の中も見る");
+  assert.deepEqual(found("'あと ' + formatNumber(state.left) + ' 点'"), []);
+  assert.deepEqual(found("replace(state.a, '${name}', state.b)"), [], "置き換える相手の文字は通す");
+  assert.deepEqual(found("'$' + state.price"), [], "$ だけは通す");
+});
+
+test("filter の比べ方の綴り違いを知らせる（決まった比べ方と、式で書いたものは通す）", () => {
+  assert.deepEqual(checkExpression("filter(state.a, 'stock', '=>', 1)").map((i) => i.message), ['filter の比べ方に書けるのは ==・!=・<・<=・>・>=・in・notIn・contains で、"=>" は読めない（いつも null）']);
+  assert.deepEqual(checkExpression("filter(state.a, 'stock', null, 1)").length, 1);
+  for (const op of ["==", "!=", "<", "<=", ">", ">=", "in", "notIn"]) assert.deepEqual(checkExpression(`filter(state.a, 'stock', '${op}', state.b)`), []);
+  assert.deepEqual(checkExpression("filter(state.a, 'stock', state.op, 1)"), []);
+  // 3 つの引数の形の 3 つ目は比べる値。
+  assert.deepEqual(checkExpression("filter(state.a, 'mark', '=>')"), []);
 });
 
 test("関数の引数・添字の中の括弧も入れ子の段に数える（254 段は読め、255 段は深すぎる。5.5 節）", () => {

@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import { box } from "./html-page.ts";
 
 type Node = { type?: string; props?: Record<string, unknown>; children?: Node[] };
-const box = (p: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...p });
 const label = (t: string, x: number): SnapshotBox => box({ kind: "text", tag: "a", name: "a", text: t, x, y: 28, width: 40, height: 16, style: { display: "block", "font-size": "12px" } });
 
 function page(justify: string, left: number): SnapshotBox {
@@ -55,9 +55,9 @@ function captioned(align: string): SnapshotBox {
   return box({ tag: "body", name: "body", height: 400, viewportWidth: 390, viewportHeight: 844, style: { display: "block" }, children: [hero] });
 }
 
-/** 見出しを重ねた層（寄せる向きを持つ stack）と、その中の板。 */
+/** 見出しを重ねた層（辺からの余白を持つ stack）と、その中の板。 */
 function caption(node: Node): [Node, Node] | null {
-  if (node.type === "stack" && node.props?.alignment !== undefined && JSON.stringify(node).includes("冬のおすすめ")) return [node.children![0]!, node];
+  if (node.type === "stack" && node.props?.padding !== undefined && JSON.stringify(node).includes("冬のおすすめ")) return [node.children![0]!, node];
   for (const c of node.children ?? []) {
     const found = caption(c);
     if (found !== null) return found;

@@ -2399,7 +2399,7 @@
     ]
    },
    "issues": [],
-   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><symbol id=\"s\" viewBox=\"0 0 10 10\" preserveAspectRatio=\"none\"><rect width=\"1\" height=\"1\"/></symbol><use href=\"#s\" width=\"10\" height=\"10\"/></svg>"
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><symbol overflow=\"visible\" id=\"s\" viewBox=\"0 0 10 10\" preserveAspectRatio=\"none\"><rect width=\"1\" height=\"1\"/></symbol><use href=\"#s\" width=\"10\" height=\"10\"/></svg>"
   },
   {
    "name": "id と class は正規化せずにバイトで比べる（NFC と NFD は別）",
@@ -2522,6 +2522,726 @@
    },
    "issues": [],
    "svg": "﻿<svg width=\"1\" height=\"1\"/>"
+  },
+  {
+   "name": "入れ子の svg の中の % は中の viewBox に対する割合で、枠で切る",
+   "expect": {
+    "children": [
+     {
+      "group": {
+       "transform": [
+        2,
+        0,
+        0,
+        2,
+        10,
+        0
+       ],
+       "clip": [
+        {
+         "path": [
+          "M",
+          0,
+          0,
+          "L",
+          10,
+          0,
+          "L",
+          10,
+          10,
+          "L",
+          0,
+          10,
+          "Z"
+         ],
+         "transform": [
+          1,
+          0,
+          0,
+          1,
+          0,
+          0
+         ],
+         "rule": "nonzero"
+        }
+       ],
+       "children": [
+        {
+         "path": [
+          "M",
+          5,
+          0,
+          "L",
+          10,
+          0,
+          "L",
+          10,
+          1,
+          "L",
+          5,
+          1,
+          "Z"
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "issues": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><svg x=\"10\" width=\"20\" height=\"20\" viewBox=\"0 0 10 10\"><rect x=\"50%\" width=\"50%\" height=\"1\"/></svg></svg>"
+  },
+  {
+   "name": "入れ子の svg の枠は、寄せて余った所・はみ出した所も含めた実際の枠",
+   "expect": {
+    "children": [
+     {
+      "group": {
+       "transform": [
+        1,
+        0,
+        0,
+        1,
+        5,
+        0
+       ],
+       "clip": [
+        {
+         "path": [
+          "M",
+          -5,
+          0,
+          "L",
+          15,
+          0,
+          "L",
+          15,
+          10,
+          "L",
+          -5,
+          10,
+          "Z"
+         ],
+         "transform": [
+          1,
+          0,
+          0,
+          1,
+          0,
+          0
+         ],
+         "rule": "nonzero"
+        }
+       ],
+       "children": [
+        {}
+       ]
+      }
+     },
+     {
+      "group": {
+       "transform": [
+        2,
+        0,
+        0,
+        2,
+        0,
+        -5
+       ],
+       "clip": [
+        {
+         "path": [
+          "M",
+          0,
+          2.5,
+          "L",
+          10,
+          2.5,
+          "L",
+          10,
+          7.5,
+          "L",
+          0,
+          7.5,
+          "Z"
+         ],
+         "transform": [
+          1,
+          0,
+          0,
+          1,
+          0,
+          0
+         ],
+         "rule": "nonzero"
+        }
+       ],
+       "children": [
+        {}
+       ]
+      }
+     }
+    ]
+   },
+   "issues": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><svg width=\"20\" height=\"10\" viewBox=\"0 0 10 10\"><rect width=\"1\" height=\"1\"/></svg><svg width=\"20\" height=\"10\" viewBox=\"0 0 10 10\" preserveAspectRatio=\"xMidYMid slice\"><rect width=\"1\" height=\"1\"/></svg></svg>"
+  },
+  {
+   "name": "入れ子の svg の overflow が visible・auto なら切らない",
+   "expect": {
+    "children": [
+     {
+      "path": [
+       "M",
+       0,
+       0,
+       "L",
+       1,
+       0,
+       "L",
+       1,
+       1,
+       "L",
+       0,
+       1,
+       "Z"
+      ]
+     },
+     {
+      "path": [
+       "M",
+       0,
+       0,
+       "L",
+       1,
+       0,
+       "L",
+       1,
+       1,
+       "L",
+       0,
+       1,
+       "Z"
+      ]
+     }
+    ]
+   },
+   "issues": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><svg width=\"20\" height=\"20\" overflow=\"visible\"><rect width=\"1\" height=\"1\"/></svg><svg width=\"20\" height=\"20\" style=\"overflow:auto\"><rect width=\"1\" height=\"1\"/></svg></svg>"
+  },
+  {
+   "name": "入れ子の svg の clip-path は、枠と別に切る",
+   "expect": {
+    "children": [
+     {
+      "group": {
+       "transform": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+       ],
+       "clip": [
+        {
+         "path": [
+          "M",
+          0,
+          0,
+          "L",
+          20,
+          0,
+          "L",
+          20,
+          20,
+          "L",
+          0,
+          20,
+          "Z"
+         ],
+         "transform": [
+          1,
+          0,
+          0,
+          1,
+          0,
+          0
+         ],
+         "rule": "nonzero"
+        }
+       ],
+       "children": [
+        {
+         "group": {
+          "transform": [
+           1,
+           0,
+           0,
+           1,
+           0,
+           0
+          ],
+          "clip": [
+           {
+            "path": [
+             "M",
+             0,
+             0,
+             "L",
+             5,
+             0,
+             "L",
+             5,
+             5,
+             "L",
+             0,
+             5,
+             "Z"
+            ],
+            "transform": [
+             1,
+             0,
+             0,
+             1,
+             0,
+             0
+            ],
+            "rule": "nonzero"
+           }
+          ],
+          "children": [
+           {
+            "path": [
+             "M",
+             0,
+             0,
+             "L",
+             1,
+             0,
+             "L",
+             1,
+             1,
+             "L",
+             0,
+             1,
+             "Z"
+            ]
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "issues": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><clipPath id=\"c\"><rect width=\"5\" height=\"5\"/></clipPath><svg width=\"20\" height=\"20\" clip-path=\"url(#c)\"><rect width=\"1\" height=\"1\"/></svg></svg>"
+  },
+  {
+   "name": "viewBox の無い symbol も use の大きさの枠で切る",
+   "expect": {
+    "children": [
+     {
+      "group": {
+       "transform": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+       ],
+       "clip": [
+        {
+         "path": [
+          "M",
+          0,
+          0,
+          "L",
+          20,
+          0,
+          "L",
+          20,
+          20,
+          "L",
+          0,
+          20,
+          "Z"
+         ],
+         "transform": [
+          1,
+          0,
+          0,
+          1,
+          0,
+          0
+         ],
+         "rule": "nonzero"
+        }
+       ],
+       "children": [
+        {
+         "path": [
+          "M",
+          0,
+          0,
+          "L",
+          30,
+          0,
+          "L",
+          30,
+          1,
+          "L",
+          0,
+          1,
+          "Z"
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "issues": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><symbol id=\"s\"><rect width=\"30\" height=\"1\"/></symbol><use href=\"#s\" width=\"20\" height=\"20\"/></svg>"
+  },
+  {
+   "name": "use が svg を指すとき、大きさは use のもの。中の svg には効かない",
+   "expect": {
+    "children": [
+     {
+      "group": {
+       "transform": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+       ],
+       "clip": [
+        {
+         "path": [
+          "M",
+          0,
+          0,
+          "L",
+          30,
+          0,
+          "L",
+          30,
+          10,
+          "L",
+          0,
+          10,
+          "Z"
+         ],
+         "transform": [
+          1,
+          0,
+          0,
+          1,
+          0,
+          0
+         ],
+         "rule": "nonzero"
+        }
+       ],
+       "children": [
+        {
+         "group": {
+          "transform": [
+           1,
+           0,
+           0,
+           1,
+           0,
+           0
+          ],
+          "clip": [
+           {
+            "path": [
+             "M",
+             0,
+             0,
+             "L",
+             5,
+             0,
+             "L",
+             5,
+             5,
+             "L",
+             0,
+             5,
+             "Z"
+            ],
+            "transform": [
+             1,
+             0,
+             0,
+             1,
+             0,
+             0
+            ],
+            "rule": "nonzero"
+           }
+          ],
+          "children": [
+           {}
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "issues": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><defs><svg id=\"a\" width=\"10\" height=\"10\"><svg width=\"5\" height=\"5\"><rect width=\"1\" height=\"1\"/></svg></svg></defs><use href=\"#a\" width=\"30\"/></svg>"
+  },
+  {
+   "name": "一番外の svg の transform は画像の真ん中が中心（左右の反転）",
+   "expect": {
+    "children": [
+     {
+      "group": {
+       "transform": [
+        -1,
+        0,
+        0,
+        1,
+        100,
+        0
+       ],
+       "clip": null,
+       "children": [
+        {}
+       ]
+      }
+     }
+    ]
+   },
+   "issues": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\" transform=\"matrix(-1,0,0,1,0,0)\"><rect width=\"1\" height=\"1\"/></svg>"
+  },
+  {
+   "name": "一番外の svg の transform は、viewBox を合わせた後の座標で効く",
+   "expect": {
+    "children": [
+     {
+      "group": {
+       "transform": [
+        0,
+        1,
+        -1,
+        0,
+        10,
+        0
+       ],
+       "clip": null,
+       "children": [
+        {}
+       ]
+      }
+     }
+    ]
+   },
+   "issues": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\" viewBox=\"0 0 10 10\" transform=\"rotate(90)\"><rect width=\"1\" height=\"1\"/></svg>"
+  },
+  {
+   "name": "一番外の svg の transform が決まらないほど極端な大きさなら、変換なし",
+   "expect": {
+    "children": [
+     {
+      "path": [
+       "M",
+       0,
+       0,
+       "L",
+       1,
+       0,
+       "L",
+       1,
+       1,
+       "L",
+       0,
+       1,
+       "Z"
+      ]
+     }
+    ]
+   },
+   "issues": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1e-300\" viewBox=\"0 0 1e300 1e300\" transform=\"scale(-1)\"><rect width=\"1\" height=\"1\"/></svg>"
+  },
+  {
+   "name": "枠が決まらないほど極端な大きさの入れ子の svg は切らない",
+   "expect": {
+    "children": [
+     {
+      "group": {
+       "clip": null
+      }
+     }
+    ]
+   },
+   "issues": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><svg width=\"1e300\" height=\"1e300\" viewBox=\"1 1 1e-300 1e-300\"><rect width=\"1\" height=\"1\"/></svg></svg>"
+  },
+  {
+   "name": "style の中の transform（px・deg・1 方向）は属性より強い",
+   "expect": {
+    "children": [
+     {
+      "transform": [
+       0,
+       1,
+       -1,
+       0,
+       5,
+       6
+      ]
+     },
+     {
+      "transform": [
+       1,
+       0,
+       0,
+       1,
+       0,
+       0
+      ]
+     },
+     {
+      "transform": [
+       -1,
+       0,
+       0,
+       2,
+       3,
+       4
+      ]
+     }
+    ]
+   },
+   "issues": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><rect width=\"1\" height=\"1\" transform=\"scale(9)\" style=\"transform: translate(5px, 6px) rotate(90deg)\"/><rect width=\"1\" height=\"1\" transform=\"scale(9)\" style=\"transform: none\"/><rect width=\"1\" height=\"1\" style=\"transform: translateX(3px) translateY(4px) scaleX(-1) scaleY(2)\"/></svg>"
+  },
+  {
+   "name": "style の中の transform が読めなければ報告し、属性を使う",
+   "expect": {
+    "children": [
+     {
+      "transform": [
+       1,
+       0,
+       0,
+       1,
+       5,
+       0
+      ]
+     }
+    ]
+   },
+   "issues": [
+    "invalidValue transform @ svg/rect[0]"
+   ],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><rect width=\"1\" height=\"1\" transform=\"translate(5)\" style=\"transform:translate(50%, 0)\"/></svg>"
+  },
+  {
+   "name": "transform-origin・mix-blend-mode は読まずに報告する（変換が無ければ transform-origin は報告しない）",
+   "expect": {
+    "children": [
+     {
+      "transform": [
+       1,
+       0,
+       0,
+       1,
+       0,
+       0
+      ]
+     },
+     {
+      "transform": [
+       2,
+       0,
+       0,
+       2,
+       0,
+       0
+      ]
+     }
+    ]
+   },
+   "issues": [
+    "unsupported mix-blend-mode @ svg/rect[1]",
+    "unsupported transform-origin @ svg/rect[1]"
+   ],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><rect width=\"1\" height=\"1\" transform-origin=\"center\"/><rect width=\"1\" height=\"1\" transform=\"scale(2)\" transform-origin=\"center\" style=\"mix-blend-mode:multiply\"/></svg>"
+  },
+  {
+   "name": "グラデーションの currentColor は一番外の svg の color",
+   "expect": {
+    "children": [
+     {
+      "fill": {
+       "paint": "#00FF00FF"
+      }
+     }
+    ]
+   },
+   "issues": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\" color=\"lime\"><linearGradient id=\"g\"><stop stop-color=\"currentColor\"/></linearGradient><rect width=\"1\" height=\"1\" fill=\"url(#g)\"/></svg>"
+  },
+  {
+   "name": "入れ子の svg から使っても、グラデーションと切り抜きの % は書いた所の大きさに対する割合",
+   "expect": {
+    "children": [
+     {
+      "group": {
+       "children": [
+        {
+         "fill": {
+          "paint": {
+           "linear": [
+            0,
+            0,
+            100,
+            0
+           ]
+          }
+         },
+         "clip": [
+          {
+           "path": [
+            "M",
+            0,
+            0,
+            "L",
+            50,
+            0,
+            "L",
+            50,
+            1,
+            "L",
+            0,
+            1,
+            "Z"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "issues": [],
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><linearGradient id=\"g\" gradientUnits=\"userSpaceOnUse\"><stop stop-color=\"red\"/><stop offset=\"1\" stop-color=\"blue\"/></linearGradient><clipPath id=\"c\"><rect width=\"50%\" height=\"1\"/></clipPath><svg width=\"20\" height=\"20\"><rect width=\"1\" height=\"1\" fill=\"url(#g)\" clip-path=\"url(#c)\"/></svg></svg>"
   }
  ]
 }

@@ -1,12 +1,11 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 共有の表 `schema/samples/table/columns.json`・`frozen.json`・`words.json`・`cells.json`。Kotlin 側（`TableLayoutTest`）と同じ表・同じ判定。
 final class TableLayoutTests: XCTestCase {
     func testColumnWidthsMatchTheSharedTable() throws {
-        let table = try Samples.load(Samples.root.appendingPathComponent("table/columns.json"))
-        let cases = try XCTUnwrap(table["cases"]?.arrayValue)
+        let cases = try Samples.rows("table/columns.json")
         XCTAssertGreaterThanOrEqual(cases.count, 10)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"
@@ -14,24 +13,17 @@ final class TableLayoutTests: XCTestCase {
             let fixed = try XCTUnwrap(c["fixed"]?.arrayValue, name).map(\.numberValue)
             let expect = try XCTUnwrap(c["expect"]?.arrayValue, name).compactMap(\.numberValue)
             let available = c["available"]?.numberValue
-            // words（途中で折り返せない語の幅）のある行は、語の幅を守る方で確かめる。
-            let words = c["words"]?.arrayValue?.map { $0.numberValue ?? .nan }
-            let widths = words.map { SduiTableLayout.columnWidths(natural: natural, words: $0, fixed: fixed, available: available) }
-                ?? SduiTableLayout.columnWidths(natural: natural, fixed: fixed, available: available)
+            let words = c["words"]?.arrayValue?.map { $0.numberValue ?? .nan } ?? []
+            let widths = SduiTableLayout.columnWidths(natural: natural, words: words, fixed: fixed, available: available)
             XCTAssertEqual(widths.count, expect.count, name)
             for (actual, expected) in zip(widths, expect) {
                 XCTAssertEqual(actual, expected, accuracy: 0.001, name)
-            }
-            if words == nil {
-                // 語が無ければ、語の幅を守る方も同じ幅になる。
-                XCTAssertEqual(SduiTableLayout.columnWidths(natural: natural, words: [], fixed: fixed, available: available), widths, name)
             }
         }
     }
 
     func testKeepsOneLineMatchesTheSharedTable() throws {
-        let table = try Samples.load(Samples.root.appendingPathComponent("table/words.json"))
-        let cases = try XCTUnwrap(table["cases"]?.arrayValue)
+        let cases = try Samples.rows("table/words.json")
         XCTAssertGreaterThanOrEqual(cases.count, 10)
         for c in cases {
             let text = try XCTUnwrap(c["text"]?.stringValue)
@@ -48,8 +40,7 @@ final class TableLayoutTests: XCTestCase {
     }
 
     func testFrozenColumnsMatchTheSharedTable() throws {
-        let table = try Samples.load(Samples.root.appendingPathComponent("table/frozen.json"))
-        let cases = try XCTUnwrap(table["cases"]?.arrayValue)
+        let cases = try Samples.rows("table/frozen.json")
         XCTAssertGreaterThanOrEqual(cases.count, 10)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"
@@ -75,7 +66,7 @@ final class TableLayoutTests: XCTestCase {
     }
 
     func testSortMatchesTheSharedTable() throws {
-        let table = try Samples.load(Samples.root.appendingPathComponent("table/sort.json"))
+        let table = try Samples.table("table/sort.json")
         let orders = try XCTUnwrap(table["order"]?.arrayValue)
         XCTAssertGreaterThanOrEqual(orders.count, 10)
         for c in orders {
@@ -121,13 +112,13 @@ final class TableLayoutTests: XCTestCase {
     }
 
     func testNaNAvailableIsUnbounded() {
-        XCTAssertEqual(SduiTableLayout.columnWidths(natural: [60, 40], fixed: [nil, nil], available: .nan), [60, 40])
-        XCTAssertEqual(SduiTableLayout.columnWidths(natural: [60, .nan], fixed: [nil, nil], available: .infinity), [60, 0])
-        XCTAssertEqual(SduiTableLayout.columnWidths(natural: [], fixed: [], available: 100), [])
+        XCTAssertEqual(SduiTableLayout.columnWidths(natural: [60, 40], words: [], fixed: [nil, nil], available: .nan), [60, 40])
+        XCTAssertEqual(SduiTableLayout.columnWidths(natural: [60, .nan], words: [], fixed: [nil, nil], available: .infinity), [60, 0])
+        XCTAssertEqual(SduiTableLayout.columnWidths(natural: [], words: [], fixed: [], available: 100), [])
     }
 
     func testCellAppearanceMatchesTheSharedTable() throws {
-        let table = try Samples.load(Samples.root.appendingPathComponent("table/cells.json"))
+        let table = try Samples.table("table/cells.json")
         let cases = try XCTUnwrap(table["cases"]?.arrayValue)
         XCTAssertGreaterThanOrEqual(cases.count, 8)
         for c in cases {

@@ -1,6 +1,5 @@
 package io.github.flockstead.sdui.compose
 
-import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,13 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.flockstead.sdui.core.component.SduiComponent
@@ -79,10 +76,7 @@ internal fun SduiSkeletonView(skeleton: SduiComponent.Skeleton, sizedHeight: Boo
 /** 今の明滅の不透明度を返す関数（描く段で読み、組み立て直しを毎フレーム起こさない）。 */
 @Composable
 private fun skeletonOpacity(): () -> Float {
-    val context = LocalContext.current
-    val reduceMotion = remember(context) {
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }
+    val reduceMotion = sduiReduceMotion()
     if (reduceMotion) return { 1f }
     val phase = sduiClockPhase(PULSE_PERIOD_MILLIS)
     return { SduiComponent.Skeleton.pulseOpacity(phase() / 1000.0, reduceMotion = false).toFloat() }

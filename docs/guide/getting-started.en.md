@@ -12,7 +12,7 @@ In Xcode, choose File > Add Package Dependencies…, enter `https://github.com/f
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/flockstead/sdui-json-native.git", from: "0.3.0"),
+    .package(url: "https://github.com/flockstead/sdui-json-native.git", from: "0.4.0"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [.product(name: "SduiNative", package: "sdui-json-native")]),
@@ -28,11 +28,40 @@ The library is on Maven Central.
 ```kotlin
 // app/build.gradle.kts
 dependencies {
-    implementation("io.github.ryusei1026:sdui-json-native-compose:0.3.0")
+    implementation("io.github.ryusei1026:sdui-json-native-compose:0.4.0")
 }
 ```
 
 Requires minSdk 24, `compileSdk` 37 or later, Android Gradle Plugin 9.1.0 or later, and Kotlin 2.2.0 or later. The build stops if a version is too old.
+
+If your app does not use Compose yet, or you start from an empty project, you also need the Compose compiler plugin and the Compose libraries that the code in this guide uses (`foundation` and `activity-compose`). The whole file looks like this. Add `android.useAndroidX=true` to `gradle.properties`.
+
+```kotlin
+// app/build.gradle.kts
+plugins {
+    id("com.android.application") version "9.4.0"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
+}
+
+android {
+    namespace = "com.example.hello"
+    compileSdk = 37
+    defaultConfig {
+        applicationId = "com.example.hello"
+        minSdk = 24
+        targetSdk = 37
+        versionCode = 1
+        versionName = "1.0"
+    }
+}
+
+dependencies {
+    implementation("io.github.ryusei1026:sdui-json-native-compose:0.4.0")
+    implementation(platform("androidx.compose:compose-bom:2026.08.00"))
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.activity:activity-compose:1.10.1")
+}
+```
 
 ## 2. Draw a screen
 
@@ -47,9 +76,10 @@ Start with JSON bundled in the app. Save this as `hello.json`. Each tap increase
     "props": { "padding": 24, "spacing": 16 },
     "children": [
       { "type": "text", "props": { "text": "Hello", "fontSize": 28, "fontWeight": "bold" } },
-      { "type": "text", "props": { "text": "Tapped ${state.count} times" } },
+      { "type": "text", "id": "count", "props": { "text": "Tapped ${state.count} times" } },
       {
         "type": "button",
+        "id": "plus",
         "props": { "title": "Tap" },
         "onTap": { "type": "setState", "path": "count", "value": "${state.count + 1}" }
       }
@@ -99,7 +129,49 @@ fun HelloScreen() {
 }
 ```
 
-Show `HelloScreen` as the first screen and run the app. On Android, if your app draws edge to edge (`enableEdgeToEdge()`, or `targetSdk` 35 and later), wrap it as `Box(Modifier.safeDrawingPadding()) { HelloScreen() }` so that it does not overlap the status bar.
+Show `HelloScreen` as the first screen and run the app. In an empty iOS project, the app's entry point looks like this. It replaces the `ContentView` that Xcode creates.
+
+```swift
+import SwiftUI
+
+@main
+struct HelloApp: App {
+    var body: some Scene {
+        WindowGroup { HelloScreen() }
+    }
+}
+```
+
+On Android, the activity looks like this. Put your own `package` line at the top and register the activity in `AndroidManifest.xml` with `android:windowSoftInputMode="adjustResize"`. Without it, text fields jump to the middle of the screen when the keyboard opens. If your app has no theme of its own, also add `android:theme="@android:style/Theme.Material.Light.NoActionBar"`; otherwise the system adds a title bar.
+
+```kotlin
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            // Text without a color turns black or white with the device theme, so the background follows it too.
+            val ground = if (isSystemInDarkTheme()) Color.Black else Color.White
+            // Apps that draw edge to edge (always with targetSdk 35 and later) need padding to stay clear of the status bar.
+            Box(Modifier.fillMaxSize().background(ground).safeDrawingPadding()) { HelloScreen() }
+        }
+    }
+}
+```
+
+You can also test the screen without starting the app; see [Checking screens](check-screens.md#画面のテストを書く) (in Japanese). The `id`s in `hello.json` are names that a test uses to point at a component.
 
 Parsing fails only when the text is not valid JSON or the root is not an object. Any other problem, such as an unknown `type`, is added to `issues`, and drawing continues with default values.
 
@@ -109,7 +181,7 @@ The library never makes HTTP calls and never navigates by itself. Your app provi
 
 | Role | iOS | Android |
 | --- | --- | --- |
-| Load `data` and `request` | `.sduiDataFetcher(_:)` | `dataFetcher =` |
+| Load `data` and `request` (on Android it may still be called after a rotation, so don't hold the Activity or its scope) | `.sduiDataFetcher(_:)` | `dataFetcher =` |
 | Handle `navigate`, `openURL`, `toast`, `alert`, `track`, `custom` and others | `.sduiActionHandler(_:)` | `actionHandler =` |
 | Draw images | `.sduiImageProvider(_:)` | `imageProvider =` |
 | Colors, spacing, typography and named styles | `.sduiTheme(_:)` | `theme =` |

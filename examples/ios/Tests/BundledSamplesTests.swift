@@ -1,3 +1,4 @@
+@_spi(Renderer) import SduiNativeCore
 import SduiNative
 import XCTest
 

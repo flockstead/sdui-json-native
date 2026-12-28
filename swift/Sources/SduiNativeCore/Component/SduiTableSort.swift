@@ -2,7 +2,7 @@ import Foundation
 
 /// 表の並べ替えの状態（`bind` の先に書く `{column, descending}`。仕様 13 節「表」の並べ替え）。決め方は共有の表
 /// `schema/samples/table/sort.json`（Kotlin の `SduiTableSort` と同じ）。
-public struct SduiTableSort: Sendable, Hashable {
+@_spi(Renderer) public struct SduiTableSort: Sendable, Hashable {
     /// 並べ替える列の番号（0 から。`sortable` の列）。
     public var column: Int
     /// 大きい順（降順）か。`false` なら小さい順（昇順）。

@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `cornerRadius` の形（仕様 12 節）。角ごとの半径で、左右は書字方向に従う（Compose の `RoundedCornerShape` の start・end と

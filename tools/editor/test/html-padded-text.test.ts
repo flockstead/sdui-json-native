@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import { box } from "./html-page.ts";
 
 type Node = { type?: string; props?: Record<string, unknown>; children?: Node[] };
-const box = (p: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...p });
 
 function bar(text: string, width: number, height: number): SnapshotBox {
   const p = box({ kind: "text", name: "div.p2", text, x: (390 - width) / 2, y: 8, width, height, style: { display: "block", "padding-left": "28px", "padding-right": "28px", "font-size": "14px", "line-height": "20px", "text-align": "center" } });

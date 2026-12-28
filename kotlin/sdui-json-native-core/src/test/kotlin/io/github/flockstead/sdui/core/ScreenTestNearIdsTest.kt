@@ -3,7 +3,6 @@ package io.github.flockstead.sdui.core
 import io.github.flockstead.sdui.core.testing.screenTestNearIds
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
@@ -13,8 +12,7 @@ import kotlin.test.fail
 class ScreenTestNearIdsTest {
     @Test
     fun nearIdsTable() {
-        val cases = Samples.load(Samples.files("screen-test-ids").single())["cases"]?.arrayValue ?: fail("no cases")
-        assertTrue(cases.isNotEmpty())
+        val cases = Samples.rows(Samples.files("screen-test-ids").single())
         val failures = cases.mapNotNull { c ->
             val target = c["target"]?.stringValue ?: fail("target")
             val ids = c["ids"]?.arrayValue.orEmpty().mapNotNull { it.stringValue }

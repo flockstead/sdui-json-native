@@ -1,34 +1,15 @@
 // 古いライブラリのアプリに読める版を返す。公開のときに中身ごとに要るライブラリの版（min_library）を記録し、
-// X-JsonUI-Library-Version を送るアプリには、その版で読める一番新しい公開済みの版を返す。
+// X-Sdui-Library-Version を送るアプリには、その版で読める一番新しい公開済みの版を返す。
 // 今の能力表は since がどれも 0.1.0 なので、新しい版を要る中身は D1 の列を直に書いて作る。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createApi } from "../src/api.ts";
 import { checkComponentLibrary, checkDocument, checkTheme } from "../src/document.ts";
-import { Store } from "../src/store.ts";
-import { createTestDatabase } from "./sqlite-d1.ts";
+import { testApi, ticking } from "./test-api.ts";
 
-const ORIGIN = "https://hosting.example";
 const doc = (text: string) => JSON.stringify({ body: { type: "text", props: { text } } });
 
 function setup() {
-  const db = createTestDatabase();
-  let now = Date.UTC(2026, 11, 11, 0, 0, 0);
-  const api = createApi({
-    store: new Store(db),
-    authenticate: async (request) => {
-      const user = request.headers.get("X-Test-User");
-      return user ? { ok: true, email: user } : { ok: false, reason: "Access の署名が無い" };
-    },
-    now: () => (now += 1000),
-    randomBytes: (length) => new Uint8Array(length).fill(1),
-  });
-  const call = (method: string, path: string, init: { body?: string; headers?: Record<string, string>; admin?: boolean } = {}) => {
-    const headers: Record<string, string> = { ...init.headers };
-    if (init.admin !== false) headers["X-Test-User"] = "me@example.com";
-    if (init.body !== undefined) headers["Content-Type"] = "application/json";
-    return api(new Request(`${ORIGIN}${path}`, { method, headers, body: init.body }));
-  };
+  const { db, call } = testApi({ now: ticking(Date.UTC(2026, 11, 11)) });
   /** 下書きを置いて公開し、その版の要るライブラリを minLibrary に書き換える（null は列を足す前の中身）。 */
   const publish = async (name: string, text: string, minLibrary: string | null): Promise<string> => {
     const put = await call("PUT", `/v1/admin/screens/${name}/draft`, { body: text });
@@ -39,10 +20,21 @@ function setup() {
     return hash;
   };
   const get = (name: string, library?: string) =>
-    call("GET", `/v1/screens/${name}`, { admin: false, headers: library === undefined ? {} : { "X-JsonUI-Library-Version": library } });
+    call("GET", `/v1/screens/${name}`, { user: null, headers: library === undefined ? {} : { "X-Sdui-Library-Version": library } });
   const text = async (response: Response) => ((await response.json()) as { body: { props: { text: string } } }).body.props.text;
   return { db, call, publish, get, text };
 }
+
+test("古い名前の見出し X-JsonUI-Library-Version でも、読める版を返す（1.0 まで）", async () => {
+  const { call, publish, text } = setup();
+  await publish("home", doc("前の版"), "0.1.0");
+  await publish("home", doc("新しい版"), "0.3.0");
+  const old = await call("GET", "/v1/screens/home", { user: null, headers: { "X-JsonUI-Library-Version": "0.2.0" } });
+  assert.equal(old.headers.get("X-JsonUI-Variant"), "fallback");
+  assert.equal(await text(old), "前の版");
+  const current = await call("GET", "/v1/screens/home", { user: null, headers: { "X-JsonUI-Library-Version": "0.3.0" } });
+  assert.equal(await text(current), "新しい版");
+});
 
 test("検査は中身ごとに要るライブラリの版を出す（今の能力表では 0.1.0）", async () => {
   const screen = await checkDocument(JSON.stringify({ body: { type: "toggle", props: { variant: "checkbox", bind: "state.on" } } }));
@@ -79,15 +71,15 @@ test("古いライブラリには読める一番新しい公開済みの版を�
   // 境界：同じ版なら読める。
   const same = await get("home", "0.3.0");
   assert.equal(await text(same), "0.3 の版");
-  assert.equal(same.headers.get("X-JsonUI-Variant"), "published");
+  assert.equal(same.headers.get("X-Sdui-Variant"), "published");
   const newer = await get("home", "0.10.0");
   assert.equal(await text(newer), "0.3 の版");
 
   const older = await get("home", "0.2.9");
   assert.equal(older.status, 200);
   assert.equal(await text(older), "0.2 の版");
-  assert.equal(older.headers.get("X-JsonUI-Variant"), "fallback");
-  assert.match(older.headers.get("Vary") ?? "", /X-JsonUI-Library-Version/);
+  assert.equal(older.headers.get("X-Sdui-Variant"), "fallback");
+  assert.match(older.headers.get("Vary") ?? "", /X-Sdui-Library-Version/);
 
   // 列を足す前の中身（null）は最初の版として読める。
   assert.equal(await text(await get("home", "0.1.0")), "最初");
@@ -122,8 +114,8 @@ test("下書きのプレビューは版で選ばない", async () => {
   db.raw.prepare("UPDATE blobs SET min_library = '0.9.0' WHERE hash = ?").run(hash);
   const token = ((await (await call("POST", "/v1/admin/preview-tokens", { body: "{}" })).json()) as { token: string }).token;
   const r = await call("GET", "/v1/screens/home?channel=draft", {
-    admin: false,
-    headers: { Authorization: `Bearer ${token}`, "X-JsonUI-Library-Version": "0.1.0" },
+    user: null,
+    headers: { Authorization: `Bearer ${token}`, "X-Sdui-Library-Version": "0.1.0" },
   });
   assert.equal(r.status, 200);
 });
@@ -138,8 +130,8 @@ test("試す版が読めない古いアプリには、読める公開中の版�
   assert.equal(await text(await get("home", "0.4.0")), "試す版");
   const old = await get("home", "0.3.0");
   assert.equal(await text(old), "公開中");
-  assert.equal(old.headers.get("X-JsonUI-Variant"), "fallback");
-  assert.match(old.headers.get("Vary") ?? "", /X-JsonUI-Bucket.*X-JsonUI-Library-Version/);
+  assert.equal(old.headers.get("X-Sdui-Variant"), "fallback");
+  assert.match(old.headers.get("Vary") ?? "", /X-Sdui-Bucket.*X-Sdui-Library-Version/);
 });
 
 test("部品の束も同じく選ぶ", async () => {
@@ -152,7 +144,7 @@ test("部品の束も同じく選ぶ", async () => {
   const h2 = ((await put2.json()) as { draftHash: string }).draftHash;
   db.raw.prepare("UPDATE blobs SET min_library = '0.7.0' WHERE hash = ?").run(h2);
   assert.equal((await call("POST", "/v1/admin/components/shop/publish", { body: JSON.stringify({ hash: h2 }) })).status, 200);
-  const r = await call("GET", "/v1/components/shop", { admin: false, headers: { "X-JsonUI-Library-Version": "0.6.0" } });
+  const r = await call("GET", "/v1/components/shop", { user: null, headers: { "X-Sdui-Library-Version": "0.6.0" } });
   assert.equal(r.status, 200);
   assert.equal(((await r.json()) as { components: { card: { body: { props: { text: string } } } } }).components.card.body.props.text, "前");
 });
@@ -184,13 +176,13 @@ test("fallback の版にも ETag と 304 が効き、見出しの無い取得に
   await publish("home", doc("B"), "0.9.0");
   const r = await get("home", "0.2.0");
   assert.equal(r.headers.get("ETag"), `"${a}"`);
-  const again = await call("GET", "/v1/screens/home", { admin: false, headers: { "X-JsonUI-Library-Version": "0.2.0", "If-None-Match": `"${a}"` } });
+  const again = await call("GET", "/v1/screens/home", { user: null, headers: { "X-Sdui-Library-Version": "0.2.0", "If-None-Match": `"${a}"` } });
   assert.equal(again.status, 304);
-  assert.match((await get("home")).headers.get("Vary") ?? "", /X-JsonUI-Library-Version/);
+  assert.match((await get("home")).headers.get("Vary") ?? "", /X-Sdui-Library-Version/);
   await publish("solo", doc("新しい"), "0.9.0");
   const none = await get("solo", "0.1.0");
   assert.equal(none.status, 406);
-  assert.equal(none.headers.get("X-JsonUI-Variant"), null);
+  assert.equal(none.headers.get("X-Sdui-Variant"), null);
 });
 
 // 古いライブラリのアプリに配る画面と部品の束を食い違わせない。
@@ -224,12 +216,12 @@ test("束が古い版に戻るアプリには、その束に無い部品を使�
   const old = await get("home", "0.1.0");
   assert.equal(old.status, 200);
   assert.equal(await firstText(old), "前");
-  assert.equal(old.headers.get("X-JsonUI-Variant"), "fallback");
+  assert.equal(old.headers.get("X-Sdui-Variant"), "fallback");
   // 束を今の版で読めるアプリ・見出しの無いアプリには今の画面。
   for (const library of ["0.2.0", undefined]) {
     const r = await get("home", library);
     assert.equal(await firstText(r), "後");
-    assert.equal(r.headers.get("X-JsonUI-Variant"), "published");
+    assert.equal(r.headers.get("X-Sdui-Variant"), "published");
   }
 });
 
@@ -267,7 +259,7 @@ test("画面の components にある名前・読める版の無い束は突き�
   const r = await get("home", "0.1.0");
   assert.equal(r.status, 200);
   assert.equal(await firstText(r), "自前の badge");
-  assert.equal(r.headers.get("X-JsonUI-Variant"), "published");
+  assert.equal(r.headers.get("X-Sdui-Variant"), "published");
   await publish("ribbon", screenUsing("ribbon", "ribbon"), "0.1.0");
   assert.equal((await get("ribbon", "0.1.0")).status, 406);
   assert.equal((await get("ribbon", "0.5.0")).status, 200);
@@ -285,5 +277,5 @@ test("配信の束が定義したことの無い部品（アプリが同梱し�
   await publish("other", screenUsing("同梱と card", "bundled", "card"), "0.1.0");
   const r = await get("other", "0.1.0");
   assert.equal(r.status, 200);
-  assert.equal(r.headers.get("X-JsonUI-Variant"), "published");
+  assert.equal(r.headers.get("X-Sdui-Variant"), "published");
 });

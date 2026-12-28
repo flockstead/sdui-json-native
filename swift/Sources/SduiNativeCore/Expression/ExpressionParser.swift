@@ -36,7 +36,7 @@ enum BinaryOperator: String, Sendable, Hashable {
 }
 
 /// 式の構文エラー。
-public struct SduiExpressionError: Error, Sendable, Hashable, CustomStringConvertible {
+@_spi(Renderer) public struct SduiExpressionError: Error, Sendable, Hashable, CustomStringConvertible {
     public let code: SduiIssue.Code
     public let message: String
     /// エラーの位置（式の先頭からの UTF-16 のオフセット）。

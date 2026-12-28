@@ -2,6 +2,7 @@ package io.github.flockstead.sdui.core
 
 import io.github.flockstead.sdui.core.component.SduiComponent
 import io.github.flockstead.sdui.core.document.SduiAction
+import io.github.flockstead.sdui.core.document.SduiDataSource
 import io.github.flockstead.sdui.core.expression.SduiArrayFunctions
 import io.github.flockstead.sdui.core.expression.SduiBinding
 import io.github.flockstead.sdui.core.expression.SduiBuiltinFunctions
@@ -21,14 +22,15 @@ import kotlin.test.fail
  * 「知らない関数」「引数の数の違い」を知らせるので、表と実装がずれると検査が嘘をつく。Swift 側（`CapabilitiesTests`）と同じ判定。
  */
 class CapabilitiesTest {
-    private fun functions(): List<JsonValue> =
-        Samples.load(File(Samples.root.parentFile, "capabilities.json"))["functions"]?.arrayValue ?: fail("capabilities.json: functions")
+    private val capabilities = File(Samples.root.parentFile, "capabilities.json")
+
+    private fun functions(): List<JsonValue> = Samples.rows(capabilities, "functions")
 
     @Test
     fun builtinFunctionNamesMatchTheTable() {
         val implemented = SduiBuiltinFunctions.TABLE.keys + SduiNumberFormat.TABLE.keys + SduiDateFunctions.TABLE.keys +
             SduiTimeFunctions.TABLE.keys + SduiArrayFunctions.TABLE.keys +
-            setOf(SduiBuiltinFunctions.MATCHES, SduiBuiltinFunctions.TRANSLATE, SduiBuiltinFunctions.REPLACE)
+            setOf(SduiBuiltinFunctions.MATCHES, SduiBuiltinFunctions.TRANSLATE, SduiBuiltinFunctions.REPLACE, SduiBuiltinFunctions.ENCODE_URL, SduiArrayFunctions.JOIN)
         val table = functions().map { it["name"]?.stringValue ?: fail("name: $it") }
         assertEquals(table.size, table.toSet().size, "capabilities.json に同じ名前が 2 回ある")
         assertEquals(implemented.sorted(), table.sorted())
@@ -40,7 +42,7 @@ class CapabilitiesTest {
      */
     @Test
     fun argumentCountsMatchTheTable() {
-        val table = Samples.load(File(Samples.root.parentFile, "capabilities.json"))
+        val table = Samples.load(capabilities)
         val example = table["exampleScope"]?.objectValue ?: fail("exampleScope")
         val strings = example["strings"]?.objectValue.orEmpty().mapValues { it.value.stringValue ?: fail("strings.${it.key}") }
         val scope = SduiScope(mapOf("state" to (example["state"] ?: JsonValue.Null)), strings = SduiStrings(strings))
@@ -70,7 +72,7 @@ class CapabilitiesTest {
     /** 能力表の部品の type は、どれも組み込みとして読める（カスタムコンポーネント扱いの Unknown にならない）。 */
     @Test
     fun builtinComponentsMatchTheTable() {
-        val table = Samples.load(File(Samples.root.parentFile, "capabilities.json"))["components"]?.arrayValue ?: fail("components")
+        val table = Samples.rows(capabilities, "components")
         val failures = table.mapNotNull { c ->
             val type = c["type"]?.stringValue ?: fail("type: $c")
             val resolved = SduiComponent.resolve(type, emptyMap(), "props", null, null)
@@ -86,7 +88,7 @@ class CapabilitiesTest {
     /** 能力表のアクションの見本は、報告なしに組み込みのアクションとして読める（アプリに渡す Unknown にならない）。 */
     @Test
     fun builtinActionsMatchTheTable() {
-        val table = Samples.load(File(Samples.root.parentFile, "capabilities.json"))["actions"]?.arrayValue ?: fail("actions")
+        val table = Samples.rows(capabilities, "actions")
         val failures = table.mapNotNull { a ->
             val type = a["type"]?.stringValue ?: fail("type: $a")
             val issues = mutableListOf<SduiIssue>()
@@ -95,7 +97,7 @@ class CapabilitiesTest {
         }
         assertEquals(emptyList(), failures)
         // 実装のアクションを足したら、スキーマと表も直す（件数で見張る）。
-        assertEquals(21, table.size)
+        assertEquals(22, table.size)
     }
 
     /**
@@ -106,7 +108,7 @@ class CapabilitiesTest {
      */
     @Test
     fun enumValuesAreReadWithoutReports() {
-        val table = Samples.load(File(Samples.root.parentFile, "capabilities.json"))
+        val table = Samples.load(capabilities)
         val examples = table["actions"]?.arrayValue.orEmpty().associate { (it["type"]?.stringValue ?: fail("type: $it")) to (it["example"]?.objectValue ?: fail("example: $it")) }
         val failures = mutableListOf<String>()
         for (e in table["enums"]?.arrayValue ?: fail("enums")) {
@@ -137,13 +139,35 @@ class CapabilitiesTest {
     /** 能力表の追加（additions）のアクションの見本は、報告なしに読める（since の版のライブラリが読めるという約束）。 */
     @Test
     fun actionAdditionsAreReadWithoutReports() {
-        val table = Samples.load(File(Samples.root.parentFile, "capabilities.json"))
-        val failures = (table["additions"]?.arrayValue ?: fail("additions")).filter { it["action"] != null }.mapNotNull { a ->
+        val failures = Samples.rows(capabilities, "additions").filter { it["action"] != null }.mapNotNull { a ->
             val issues = mutableListOf<SduiIssue>()
             val parsed = SduiAction.parse(a["example"] ?: fail("example: $a"), "a", issues)
             "$a → $parsed ${issues.map { it.key }}".takeIf { parsed == null || parsed is SduiAction.Unknown || issues.isNotEmpty() }
         }
         assertEquals(emptyList(), failures)
+    }
+
+    /** 能力表の追加（additions）のデータソースの paging の見本は、報告なしにページ送りとして読める。 */
+    @Test
+    fun pagingAdditionsAreReadWithoutReports() {
+        val failures = Samples.rows(capabilities, "additions").filter { it["paging"] != null }.mapNotNull { a ->
+            val issues = mutableListOf<SduiIssue>()
+            val paging = SduiDataSource.Paging.parse(a["example"] ?: fail("example: $a"), "p", issues)
+            "$a → $paging ${issues.map { it.key }}".takeIf { paging == null || issues.isNotEmpty() }
+        }
+        assertEquals(emptyList(), failures)
+    }
+
+    /** 能力表の追加（additions）の関数の引数の見本は、報告なしに読めて null でない。 */
+    @Test
+    fun functionAdditionsAreReadWithoutReports() {
+        val rows = Samples.rows(capabilities, "additions").filter { it["function"] != null }
+        assertTrue(rows.isNotEmpty())
+        for (a in rows) {
+            val args = (a["example"]?.arrayValue ?: fail("example: $a")).map { it.stringValue ?: fail("example: $a") }
+            val (value, issues) = call(a["function"]?.stringValue ?: fail("function: $a"), args, SduiScope())
+            assertTrue(value != JsonValue.Null && issues.isEmpty(), "$a → $value $issues")
+        }
     }
 
     private companion object {

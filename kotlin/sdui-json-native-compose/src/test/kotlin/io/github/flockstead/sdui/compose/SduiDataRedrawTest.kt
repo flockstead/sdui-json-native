@@ -1,14 +1,9 @@
 package io.github.flockstead.sdui.compose
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
-import io.github.flockstead.sdui.core.action.SduiDataFetcher
 import io.github.flockstead.sdui.core.document.SduiDocument
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -48,58 +43,25 @@ class SduiDataRedrawTest {
             ]}}
             """.trimIndent(),
         )
-        val seen = mutableListOf<String>()
-        var draws = 0
-        val counts = HashMap<String, Int>()
+        val log = DrawLog()
+        val seen = log.seen
+        val fetcher = PathCountingFetcher()
         val issues = mutableListOf<SduiIssue>()
-        // request.path ごとに数え、`<path> <回数>❤️` を返す。
-        val fetcher = SduiDataFetcher { request ->
-            val path = request["path"]?.stringValue ?: "?"
-            val n = synchronized(counts) {
-                val next = (counts[path] ?: 0) + 1
-                counts[path] = next
-                next
-            }
-            JsonValue.Str("$path $n❤️")
-        }
-        val probe: SduiComponentBuilder = { node -> node.props.string("label")?.let { seen += it } }
-        val counter: SduiComponentBuilder = {
-            draws += 1
-            BasicText("数える")
-        }
-        // 押すと onTap を実行する部品（SduiDataTest のボタンと同じく、押す操作から実行する）。
-        val tapper: SduiComponentBuilder = { node -> BasicText("読み直す", Modifier.clickable { node.fire("onTap") }) }
         rule.setContent {
-            SduiConfiguration(
-                dataFetcher = fetcher,
-                issueReporter = { issues += it },
-                components = SduiComponents(mapOf("probe" to probe, "counter" to counter, "trigger" to tapper)),
-            ) { SduiView(document) }
+            SduiConfiguration(dataFetcher = fetcher, issueReporter = { issues += it }, components = log.components) { SduiView(document) }
         }
-        // 毎回 waitForIdle で溜まった処理（取得・アクションの列）を流してから見る。rule.waitUntil は条件が描画を読まないと
-        // メインの Looper を回さないので、押した reload の列が走らない。時間切れのときは、描いた文字と取得の回数を出す。
-        fun waitFor(condition: () -> Boolean) {
-            val deadline = System.currentTimeMillis() + 2_000
-            while (true) {
-                rule.waitForIdle()
-                if (condition()) return
-                if (System.currentTimeMillis() > deadline) {
-                    throw AssertionError("seen=$seen counts=${synchronized(counts) { counts.toMap() }} issues=${issues.map { it.key }}")
-                }
-                Thread.sleep(10)
-            }
-        }
+        fun waitFor(condition: () -> Boolean) = rule.waitFor({ "seen=$seen counts=$fetcher issues=${issues.map { it.key }}" }, condition)
         waitFor { "feed: feed 1❤️" in seen && "other: other 1❤️" in seen && "中身" in seen && "中: feed 1❤️ / detail 1❤️" in seen }
         rule.waitForIdle()
-        val before = draws
-        val othersBefore = seen.count { it.startsWith("other: ") }
+        val before = log.draws
+        val othersBefore = log.count("other: ")
 
-        rule.onNodeWithText("読み直す").performClick()
+        rule.onNodeWithText("押す").performClick()
         // ノードの data の中の部品も、画面の feed を今の値で、ノードの detail はそのまま読む。
         waitFor { "feed: feed 2❤️" in seen && "中: feed 2❤️ / detail 1❤️" in seen }
         rule.waitForIdle()
-        assertEquals(before, draws)
-        assertEquals(othersBefore, seen.count { it.startsWith("other: ") })
+        assertEquals(before, log.draws)
+        assertEquals(othersBefore, log.count("other: "))
     }
 
     /**
@@ -124,53 +86,25 @@ class SduiDataRedrawTest {
             ]}}
             """.trimIndent(),
         )
-        val seen = mutableListOf<String>()
-        var draws = 0
-        val counts = HashMap<String, Int>()
-        val fetcher = SduiDataFetcher { request ->
-            val path = request["path"]?.stringValue ?: "?"
-            val n = synchronized(counts) {
-                val next = (counts[path] ?: 0) + 1
-                counts[path] = next
-                next
-            }
-            JsonValue.Str("$path $n❤️")
-        }
-        val probe: SduiComponentBuilder = { node -> node.props.string("label")?.let { seen += it } }
-        val counter: SduiComponentBuilder = {
-            draws += 1
-            BasicText("数える")
-        }
-        val tapper: SduiComponentBuilder = { node -> BasicText("読み直す", Modifier.clickable { node.fire("onTap") }) }
+        val log = DrawLog()
+        val seen = log.seen
+        val fetcher = PathCountingFetcher()
         rule.setContent {
-            SduiConfiguration(
-                dataFetcher = fetcher,
-                components = SduiComponents(mapOf("probe" to probe, "counter" to counter, "trigger" to tapper)),
-            ) { SduiView(document) }
+            SduiConfiguration(dataFetcher = fetcher, components = log.components) { SduiView(document) }
         }
-        fun waitFor(condition: () -> Boolean) {
-            val deadline = System.currentTimeMillis() + 2_000
-            while (true) {
-                rule.waitForIdle()
-                if (condition()) return
-                if (System.currentTimeMillis() > deadline) {
-                    throw AssertionError("seen=$seen counts=${synchronized(counts) { counts.toMap() }}")
-                }
-                Thread.sleep(10)
-            }
-        }
+        fun waitFor(condition: () -> Boolean) = rule.waitFor({ "seen=$seen counts=$fetcher" }, condition)
         waitFor { "feed: feed 1❤️" in seen && "中: detail 1❤️" in seen && "メモ: memo 1❤️" in seen && "中身" in seen }
         rule.waitForIdle()
-        val before = draws
-        val feedsBefore = seen.count { it.startsWith("feed: ") }
-        val memosBefore = seen.count { it.startsWith("メモ: ") }
+        val before = log.draws
+        val feedsBefore = log.count("feed: ")
+        val memosBefore = log.count("メモ: ")
 
-        rule.onNodeWithText("読み直す").performClick()
+        rule.onNodeWithText("押す").performClick()
         waitFor { "中: detail 2❤️" in seen }
         rule.waitForIdle()
-        assertEquals(before, draws)
-        assertEquals(feedsBefore, seen.count { it.startsWith("feed: ") })
-        assertEquals(memosBefore, seen.count { it.startsWith("メモ: ") })
+        assertEquals(before, log.draws)
+        assertEquals(feedsBefore, log.count("feed: "))
+        assertEquals(memosBefore, log.count("メモ: "))
     }
 
     /**
@@ -189,39 +123,16 @@ class SduiDataRedrawTest {
             ]}}
             """.trimIndent(),
         )
-        val seen = mutableListOf<String>()
-        val counts = HashMap<String, Int>()
-        val fetcher = SduiDataFetcher { request ->
-            val path = request["path"]?.stringValue ?: "?"
-            val n = synchronized(counts) {
-                val next = (counts[path] ?: 0) + 1
-                counts[path] = next
-                next
-            }
-            JsonValue.Str("$path $n❤️")
-        }
-        val probe: SduiComponentBuilder = { node -> node.props.string("label")?.let { seen += it } }
-        val tapper: SduiComponentBuilder = { node -> BasicText("出す", Modifier.clickable { node.fire("onTap") }) }
+        val log = DrawLog()
+        val seen = log.seen
+        val fetcher = PathCountingFetcher()
         rule.setContent {
-            SduiConfiguration(
-                dataFetcher = fetcher,
-                components = SduiComponents(mapOf("probe" to probe, "trigger" to tapper)),
-            ) { SduiView(document) }
+            SduiConfiguration(dataFetcher = fetcher, components = log.components) { SduiView(document) }
         }
-        fun waitFor(condition: () -> Boolean) {
-            val deadline = System.currentTimeMillis() + 2_000
-            while (true) {
-                rule.waitForIdle()
-                if (condition()) return
-                if (System.currentTimeMillis() > deadline) {
-                    throw AssertionError("seen=$seen counts=${synchronized(counts) { counts.toMap() }}")
-                }
-                Thread.sleep(10)
-            }
-        }
+        fun waitFor(condition: () -> Boolean) = rule.waitFor({ "seen=$seen counts=$fetcher" }, condition)
         rule.waitForIdle()
         assertEquals(false, seen.any { it.startsWith("中: ") })
-        rule.onNodeWithText("出す").performClick()
+        rule.onNodeWithText("押す").performClick()
         waitFor { "中: detail 1❤️" in seen }
     }
 }

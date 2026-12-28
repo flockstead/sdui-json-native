@@ -1,10 +1,10 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/locale/tags.json`。Kotlin 側（`LocaleTest`）と同じ表・同じ判定。
 final class LocaleTests: XCTestCase {
     func testTagsTable() throws {
-        let table = try Samples.load(Samples.root.appendingPathComponent("locale/tags.json"))
+        let table = try Samples.table("locale/tags.json")
         let rows = try XCTUnwrap(table["tags"]?.arrayValue)
         XCTAssertGreaterThan(rows.count, 30)
         for row in rows {

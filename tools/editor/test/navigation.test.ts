@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildGraph, presentationOf } from "../src/board.ts";
+import { buildGraph, presentationOf } from "../src/screen-links.ts";
 import type { Json, JsonObject } from "../src/json.ts";
 import {
   addNavigation,

@@ -1,6 +1,7 @@
 package io.github.flockstead.sdui.core.component
 
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.document.SduiNode
 import io.github.flockstead.sdui.core.expression.SduiScope
 
@@ -14,6 +15,7 @@ import io.github.flockstead.sdui.core.expression.SduiScope
  * @property header 貼り付く子の番号（`children` の添字）。最初の貼り付く子より前の子のかたまりでは `null`。
  * @property rows [header] に続く、貼り付かない子の番号（並びどおり）。空のこともある。
  */
+@SduiRendererApi
 @ConsistentCopyVisibility
 public data class SduiScrollSection internal constructor(val header: Int?, val rows: List<Int>) {
     public companion object {

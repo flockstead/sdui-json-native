@@ -1,9 +1,15 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `column` / `row` の子が、ほかの子を測った残りを分け合うか（`SduiComponent.stretches`）。ノードの View が付ける。
 struct SduiStretchKey: LayoutValueKey {
     static let defaultValue = false
+}
+
+/// 残りを分け合う子の比（`weight`。書かなければ 1）。
+struct SduiStretchWeightKey: LayoutValueKey {
+    static let defaultValue: CGFloat = 1
 }
 
 /// 残りを分け合う子の、主軸の長さの上限（`maxWidth` / `maxHeight`）。無ければ分けた長さちょうどにする。
@@ -41,7 +47,7 @@ struct SduiCrossFollowKey: LayoutValueKey {
 /// `column`（縦）・`row`（横）の並べ方（仕様 12・13 節）。Compose の `Column`・`Row` と同じ順に測る。
 ///
 /// 1. 残りを分け合わない子（`SduiStretchKey` が偽）を、前から順に「残りの長さ」を提案して測る。
-/// 2. 分け合う子（`spacer`・主軸の `fill`・入力系など）に、最後の残りを等分して渡す。
+/// 2. 分け合う子（`spacer`・主軸の `fill`・入力系など）に、最後の残りを `weight` の比で分けて渡す（書かなければ 1 で、全部同じなら等分）。
 ///
 /// 3. [hugsCross] が真なら、交わる向きをほかの子に合わせる子（`SduiCrossFollowKey`）を、ほかの子の交わる向きの
 ///    最大の長さで測り直す（自分の大きさでは並べ方を広げない。仕様 13 節）。
@@ -59,13 +65,16 @@ struct SduiLinearLayout: Layout {
     /// 交わる向きの長さが決まっていない（`row` の `height` が無い・`row` の直接の子の `column` の `width` が無い）か。真なら、`SduiCrossFollowKey` の子は並べ方を広げず、
     /// ほかの子で決まる長さに広がる。
     var hugsCross = false
-    /// `firstFit` の候補の中か。真なら、主軸に上限なしで測られたとき（入るかを見るとき）に、残りを分け合う子をいちばん長い子の長さで数える
-    /// （描くときは同じ長さになるので、どの子も中身が切れずに入る長さ。Compose の `SduiFitLinear` と同じ）。
+    /// `firstFit` の候補の中か。真なら、主軸に上限なしで測られたとき（入るかを見るとき）に、残りを分け合う子を、比 1 つ分の長さがいちばん長い子に
+    /// そろえた長さで数える（描くときは比どおりの長さになるので、どの子も中身が切れずに入る長さ。同じ比なら、いちばん長い子の長さ。Compose の `SduiFitLinear` と同じ）。
     var sharesEvenly = false
     /// 主軸に上限が無い所か（外側の `scroll`・`marquee` の中で、間に大きさの決まった枠が無い）。真なら、主軸に長さを提案されても上限と
     /// みなさない。SwiftUI は、上限なしで測った長さをそのまま提案して並べ直すので、みなすと、測ったときは中身の大きさだった `fill` の子が
     /// 並べるときだけ等分になり、並び全体が測った長さからはみ出す。
     var mainUnbounded = false
+    /// 上限なしで測った主軸の長さを、置くときに提案し直すか（横の `scroll` の中身）。真なら、幅の無い `column` の中の `divider`・`fill` の子が、
+    /// 測った幅まで広がる（`HStack` と同じ）。
+    var placesAtMeasuredMain = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let sizes = measure(proposal: proposal, subviews: subviews).sizes
@@ -89,7 +98,9 @@ struct SduiLinearLayout: Layout {
             // 測ったときと同じ提案で置く。測った大きさ（文字なら折り返した行のいちばん長い幅）を提案し直すと、文字は別の所で
             // 折り返して 1 行増えることがあり、測った高さに収まらず末尾が切れる（日本語と英字が混ざる説明文は、幅 370 で
             // 3 行・幅 349.67 だったのに、幅 350.67 では 4 行になった）。
-            subview.place(at: point, anchor: .topLeading, proposal: proposals[index])
+            var placed = proposals[index]
+            if placesAtMeasuredMain { if axis == .vertical { placed.height = size.height } else { placed.width = size.width } }
+            subview.place(at: point, anchor: .topLeading, proposal: placed)
             position += main(of: size) + spacing
         }
     }
@@ -124,14 +135,24 @@ struct SduiLinearLayout: Layout {
         }
         if sharesEvenly, mainLimit == nil {
             let sharing = subviews.indices.filter { subviews[$0][SduiStretchKey.self] && !subviews[$0][SduiOutOfFlowKey.self] }
-            let longest = sharing.map { main(of: sizes[$0]) }.max() ?? 0
+            let weight = { (index: Int) in subviews[index][SduiStretchWeightKey.self] }
+            let widest = sharing.max { main(of: sizes[$0]) / weight($0) < main(of: sizes[$1]) / weight($1) }
+            let reference = widest.map { (length: main(of: sizes[$0]), weight: weight($0)) } ?? (0, 1)
             for index in sharing {
+                // 比が違うときは割り算の誤差が出るので、1/1024 に切り捨てる（合計がちょうど入る長さを超えて、入らないと見ないため）。
+                let longest = weight(index) == reference.weight
+                    ? reference.length : (reference.length * weight(index) / reference.weight * 1_024 + 0.001).rounded(.down) / 1_024
                 sizes[index] = axis == .vertical ? CGSize(width: sizes[index].width, height: longest) : CGSize(width: longest, height: sizes[index].height)
             }
         }
         if !stretching.isEmpty, let left = remaining {
-            let share = left / CGFloat(stretching.count)
+            let total = stretching.reduce(0) { $0 + subviews[$1][SduiStretchWeightKey.self] }
+            let unit = left / total
+            // 比の割り算の誤差で、50 のはずの長さが 49.99… になると、中の firstFit が入らないと見るので、1/1024 に丸める。
+            let even = total == CGFloat(stretching.count)
             for index in stretching {
+                let exact = unit * subviews[index][SduiStretchWeightKey.self]
+                let share = even ? exact : (exact * 1_024).rounded() / 1_024
                 mainProposals[index] = share
                 proposals[index] = propose(main: share, cross: crossProposal)
                 let measured = subviews[index].sizeThatFits(proposals[index])
@@ -151,14 +172,16 @@ struct SduiLinearLayout: Layout {
         let crossLength = others.map { cross(of: sizes[$0]) }.max() ?? 0
         for index in followers {
             let measured = subviews[index].sizeThatFits(propose(main: mainProposals[index], cross: crossLength))
-            // 分け合う子の主軸は、分けた長さ（上限なしなら、いちばん長い子にそろえた長さ）のまま。
+            // 分け合う子の主軸は、分けた長さ（上限なしなら、いちばん長い子に比でそろえた長さ）のまま。
             let sharesEqually = sharesEvenly && mainLimit == nil && subviews[index][SduiStretchKey.self]
             let mainLength = stretching.contains(index) || sharesEqually ? main(of: sizes[index]) : main(of: measured)
             sizes[index] = axis == .vertical
                 ? CGSize(width: crossLength, height: mainLength)
                 : CGSize(width: mainLength, height: crossLength)
-            // 交わる向きをほかの子に合わせる子は、合わせた大きさちょうどで置く（今までどおり）。
-            proposals[index] = ProposedViewSize(sizes[index])
+            // 交わる向きは合わせた長さちょうどで置く。主軸は、分け合わない子なら測ったときの提案のまま（測った長さを提案し直すと、
+            // 中の `maxWidth` のある子が残した余りを、もう一度分け合って狭くなる）。
+            let keepsMain = !stretching.contains(index) && !sharesEqually
+            proposals[index] = propose(main: keepsMain ? mainProposals[index] ?? mainLength : mainLength, cross: crossLength)
         }
         return (sizes, proposals)
     }

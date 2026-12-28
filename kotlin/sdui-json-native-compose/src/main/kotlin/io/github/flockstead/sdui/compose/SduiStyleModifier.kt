@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
@@ -74,6 +75,7 @@ import io.github.flockstead.sdui.core.style.SduiColor
 import io.github.flockstead.sdui.core.style.SduiCornerRadii
 import io.github.flockstead.sdui.core.style.SduiFontFamily
 import io.github.flockstead.sdui.core.style.SduiGradient
+import io.github.flockstead.sdui.core.style.SduiLineHeightMode
 import io.github.flockstead.sdui.core.style.SduiMaterial
 import io.github.flockstead.sdui.core.style.SduiSafeAreaEdges
 import io.github.flockstead.sdui.core.style.SduiShadow
@@ -116,6 +118,8 @@ internal fun Modifier.sduiStyle(
     press: SduiPressIndication? = null,
     sizeMemory: SduiSizeKindMemory? = null,
     cappedAxis: SduiAxis? = null,
+    placesChildren: Boolean = false,
+    hugs: Boolean = false,
 ): Modifier {
     var m = this
     val opacity = (style.opacity?.toFloat() ?: 1f) * alpha
@@ -123,7 +127,7 @@ internal fun Modifier.sduiStyle(
     style.shadow?.let { m = m.sduiShadow(it, shape, opacity) }
     if (style.opacity != null || opacity < 1f) m = m.alpha(opacity)
     // 枠線は枠の内側に描く（SwiftUI の strokeBorder と同じ）。
-    style.border?.let { m = m.border(it.width.dp, it.color.compose, shape) }
+    style.border?.let { m = m.border(it.width.dp, it.color.compose, shape).then(BorderFrame) }
     // 角丸か blur を指定したときだけ切り抜く（どちらも無ければ、枠をはみ出す中身も切らない）。
     // blur は切り抜きの内側でぼかし、ぼかしを枠の外にはみ出させない（SwiftUI と同じ）。
     if (style.cornerRadii != null || style.blur != null) m = m.clip(shape)
@@ -159,10 +163,22 @@ internal fun Modifier.sduiStyle(
     }
     // 枠の中の置き場所（SwiftUI の frame の alignment と同じ）。
     val framed = style.width != null || style.height != null || style.minWidth != null || style.minHeight != null
-    if (framed) m = m.wrapContentSize(alignment)
+    // 子ごとに置き場所の違う stack（[placesChildren]）は、枠いっぱいの中で自分が子を置く。
+    // 中身の幅にする入力（[hugs]）は、幅の下限をそのまま受け取り、広げた枠の末尾に印を置いて全体を押せるようにする（13.1 節）。
+    if (framed && !placesChildren) m = if (hugs) m.wrapContentHeight(Alignment.Top) else m.wrapContentSize(alignment)
     style.aspectRatio?.let { m = m.sduiAspectRatio(it) }
     style.padding?.let { m = m.padding(start = it.start.dp, top = it.top.dp, end = it.end.dp, bottom = it.bottom.dp) }
     return m
+}
+
+/**
+ * 枠線のすぐ内側に置く、何も変えない枠。`Modifier.border` は描く形を覚えていて、すぐ内側の枠の大きさが変わったときだけ作り直す。
+ * `width`・`minHeight` などが外れてすぐ内側の枠が中身そのものに替わると、中身の大きさが同じなら変わったと気づかず、前の大きさの
+ * 枠線を描き続ける。いつも同じ枠を内側に置いて、大きさの変化が必ず届くようにする。
+ */
+private val BorderFrame: Modifier = Modifier.layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 /**
@@ -426,12 +442,14 @@ internal const val DEFAULT_FONT_SIZE: Double = 17.0
 /**
  * 文字の見た目。色の指定が無ければ [defaultColor]、大きさの指定が無ければ [DEFAULT_FONT_SIZE]。
  * 行どうしの揃えは画面の向き [layoutDirection] で決める（[lineAlign]）。`@font/<名前>` は [fonts] から引く（無ければ標準の書体）。
- * 行の高さは、1 行目の上と最後の行の下に足さない（SwiftUI の行の間隔と同じ形）。
+ * 行の高さは、1 行目の上と最後の行の下に足さない（SwiftUI の行の間隔と同じ形）。[boxes] が真（`text`・`button`）で
+ * `lineHeightMode: "box"` なら、1 行目の上と最後の行の下にも足す（1 行の文字も `lineHeight` の高さになる。仕様 12 節）。
  */
 internal fun SduiTextStyle.compose(
     defaultColor: Color,
     layoutDirection: LayoutDirection,
     fonts: Map<String, FontFamily> = emptyMap(),
+    boxes: Boolean = false,
 ): TextStyle = TextStyle(
     color = color?.compose ?: defaultColor,
     fontSize = (fontSize ?: DEFAULT_FONT_SIZE).sp,
@@ -449,7 +467,8 @@ internal fun SduiTextStyle.compose(
     lineHeight = lineHeight?.sp ?: TextUnit.Unspecified,
     // 書体の本来の行の高さより小さい値は詰めない（Mode.Minimum。SwiftUI が行の間隔を負にできないのに合わせる。仕様 12 節）。
     lineHeightStyle = lineHeight?.let {
-        LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both, LineHeightStyle.Mode.Minimum)
+        val trim = if (boxes && lineHeightMode == SduiLineHeightMode.BOX) LineHeightStyle.Trim.None else LineHeightStyle.Trim.Both
+        LineHeightStyle(LineHeightStyle.Alignment.Center, trim, LineHeightStyle.Mode.Minimum)
     },
     textDecoration = when (textDecoration) {
         SduiTextDecoration.UNDERLINE -> TextDecoration.Underline

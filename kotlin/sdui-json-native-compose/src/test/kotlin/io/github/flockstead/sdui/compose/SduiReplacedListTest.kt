@@ -41,18 +41,6 @@ class SduiReplacedListTest {
         JsonValue.Object(mapOf("items" to JsonValue.Array(items)))
     }
 
-    private fun shown(text: String): Boolean = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
-
-    /** 待つ間も Looper を回す（`waitUntil` は意味の木を読まないと回さない。.claude/rules/ui-tests.md）。 */
-    private fun waitFor(message: String, condition: () -> Boolean) {
-        repeat(200) {
-            rule.waitForIdle()
-            if (condition()) return
-            Thread.sleep(10)
-        }
-        throw AssertionError(message)
-    }
-
     private fun render(type: String, extra: String) {
         val document = SduiDocument.parse(
             """{"state":{"sort":"新着"},
@@ -70,21 +58,21 @@ class SduiReplacedListTest {
                 Box(Modifier.size(320.dp, 400.dp)) { SduiView(document, Modifier.fillMaxSize()) }
             }
         }
-        waitFor("最初の取得") { shown("新着 0") }
+        rule.waitFor("最初の取得") { rule.shown("新着 0") }
         rule.onNodeWithText("下へ").performClick()
-        waitFor("下へ動かない") { shown("新着 39") && !shown("新着 0") }
+        rule.waitFor("下へ動かない") { rule.shown("新着 39") && !rule.shown("新着 0") }
     }
 
     private fun check(type: String, extra: String = "") {
         render(type, extra)
         rule.onNodeWithText("読み直す").performClick()
-        waitFor("読み直しが走らない") { fetches == 2 }
-        assertFalse("同じ request の読み直しで先頭に戻った", shown("新着 0"))
-        assertTrue(shown("新着 39"))
+        rule.waitFor("読み直しが走らない") { fetches == 2 }
+        assertFalse("同じ request の読み直しで先頭に戻った", rule.shown("新着 0"))
+        assertTrue(rule.shown("新着 39"))
 
         rule.onNodeWithText("安い順").performClick()
-        waitFor("並べ替えた後に先頭が見えない") { shown("安い順 0") }
-        assertFalse(shown("安い順 39"))
+        rule.waitFor("並べ替えた後に先頭が見えない") { rule.shown("安い順 0") }
+        assertFalse(rule.shown("安い順 39"))
     }
 
     @Test

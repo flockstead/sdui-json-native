@@ -28,7 +28,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -78,7 +77,7 @@ internal fun reorderAction(
     return SduiReorder(rule, ::ready) { from, to ->
         val value = SduiListReorder.moved(current(), items, from, to) ?: return@SduiReorder false
         val written = context.model.commitInput(
-            value, rule.bind, null, location, gateKey(location, itemKeys, "onReorder"), at, locals, context.runner, context.report,
+            value, rule.bind, null, location, gateKey(location, itemKeys, "onReorder"), at, { locals }, context.runner, context.report,
         )
         // onReorder では、動かした項目と新しい番号を item・index で読める。
         if (written) fireEvent(node, "onReorder", location, itemKeys, locals + SduiListEntry(to, items[from], "").locals, context)
@@ -260,7 +259,7 @@ internal fun rememberSduiReorderState(
     reorder: SduiReorder?,
     entries: List<SduiListEntry>,
     listState: LazyListState,
-    echo: NestedScrollDispatcher?,
+    echo: SduiScrollEcho?,
     bottom: SduiBottomAnchorRunner?,
 ): SduiReorderState? {
     if (reorder == null) return null
@@ -334,29 +333,35 @@ internal fun Modifier.sduiReorder(state: SduiReorderState?, reorder: SduiReorder
 /**
  * 並べ替えられる行 1 つ。つかんでいる行は指に付けて手前に描き、ほかの行は入れ替わる先へ動かす。読み上げでは、行の操作の一覧から
  * 「上へ」「下へ」を選べる（払って出すボタンの操作と一緒に並べる）。
+ *
+ * [state] か [reorder] が無ければ（今は並べ替えられない）、包みだけを置く。
  */
 @Composable
 internal fun LazyItemScope.SduiReorderRow(
-    state: SduiReorderState,
-    reorder: SduiReorder,
+    state: SduiReorderState?,
+    reorder: SduiReorder?,
     entry: SduiListEntry,
     count: Int,
     rowLocation: String,
     content: @Composable () -> Unit,
 ) {
-    val lifted = state.held == entry.key || state.settling == entry.key
+    val lifted = state != null && (state.held == entry.key || state.settling == entry.key)
     val current by rememberUpdatedState(reorder)
-    val semantics = remember(rowLocation, entry.index, count, reorder.rule) {
-        fun move(label: String, to: Int) = CustomAccessibilityAction(label) { current.ready() && current.commit(entry.index, to) }
+    val rule = reorder?.rule
+    val semantics = remember(rowLocation, entry.index, count, rule) {
+        if (rule == null) return@remember null
+        fun move(label: String, to: Int) = CustomAccessibilityAction(label) { current?.let { it.ready() && it.commit(entry.index, to) } ?: false }
         SduiSwipeSemantics(
             rowLocation,
             listOfNotNull(
-                if (entry.index > 0) move(reorder.rule.moveUpLabel, entry.index - 1) else null,
-                if (entry.index < count - 1) move(reorder.rule.moveDownLabel, entry.index + 1) else null,
+                if (entry.index > 0) move(rule.moveUpLabel, entry.index - 1) else null,
+                if (entry.index < count - 1) move(rule.moveDownLabel, entry.index + 1) else null,
             ),
         )
     }
-    val modifier = if (lifted) {
+    val modifier = if (state == null) {
+        Modifier
+    } else if (lifted) {
         Modifier.zIndex(1f).graphicsLayer {
             translationY = state.shift(entry.key)
             if (state.held == entry.key) {
@@ -370,7 +375,7 @@ internal fun LazyItemScope.SduiReorderRow(
         Modifier.animateItem(fadeInSpec = null, placementSpec = placement, fadeOutSpec = null)
     }
     Box(modifier, propagateMinConstraints = true) {
-        CompositionLocalProvider(LocalSduiSwipeSemantics provides semantics, content = content)
+        CompositionLocalProvider(LocalSduiSwipeSemantics provides (semantics ?: LocalSduiSwipeSemantics.current), content = content)
     }
 }
 

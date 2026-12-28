@@ -10,7 +10,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.flockstead.sdui.core.JsonValue
-import io.github.flockstead.sdui.core.action.SduiDataFetcher
 import io.github.flockstead.sdui.core.document.SduiDocument
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -35,17 +34,7 @@ class SduiRedrawCountTest {
     fun oneChangeRedrawsOnlyItsReaders() {
         val document = SduiDocument.parse(RedrawCountScreen.json)
         val seen = mutableListOf<String>()
-        val counts = HashMap<String, Int>()
-        // request.path ごとに数え、`<path> <回数>❤️` を返す。
-        val fetcher = SduiDataFetcher { request ->
-            val path = request["path"]?.stringValue ?: "?"
-            val n = synchronized(counts) {
-                val next = (counts[path] ?: 0) + 1
-                counts[path] = next
-                next
-            }
-            JsonValue.Str("$path $n❤️")
-        }
+        val fetcher = PathCountingFetcher()
         // 遅延描画の項目が大きさを持つよう、文字を出す。
         val probe: SduiComponentBuilder = { node ->
             val label = node.props.string("label") ?: "nil"
@@ -62,18 +51,7 @@ class SduiRedrawCountTest {
                 components = SduiComponents(mapOf("probe" to probe, "trigger" to trigger)),
             ) { SduiView(document, env = JsonValue.Object(mapOf("locale" to JsonValue.Str(locale)))) }
         }
-        // 毎回 waitForIdle で溜まった処理を流してから見る（rule.waitUntil は条件が描画を読まないと Looper を回さない）。
-        fun waitFor(condition: () -> Boolean) {
-            val deadline = System.currentTimeMillis() + 2_000
-            while (true) {
-                rule.waitForIdle()
-                if (condition()) return
-                if (System.currentTimeMillis() > deadline) {
-                    throw AssertionError("seen=${seen.takeLast(20)} counts=${synchronized(counts) { counts.toMap() }}")
-                }
-                Thread.sleep(10)
-            }
-        }
+        fun waitFor(condition: () -> Boolean) = rule.waitFor({ "seen=${seen.takeLast(20)} counts=$fetcher" }, condition)
         waitFor { "feed: feed 1❤️" in seen && "詳細: detail 1❤️" in seen && "項目: ${RedrawCountScreen.items[0]} 1❤️" in seen }
         rule.waitForIdle()
 
@@ -96,6 +74,30 @@ class SduiRedrawCountTest {
         )
         // アプリが env を変えても、変わったキー（locale）を読む部品だけを評価し直す（ほかのキー・state・data を読む部品は描き直さない）。
         assertEquals(setOf("環境"), count("env.locale", { locale = "en" }) { "環境: en" in seen }.keys)
+    }
+
+    /** 並べ方の部品が `state` を読んで描き直しても、何も読まない中の部品は描き直さない（子に渡す置き場所を値で比べる）。 */
+    @Test
+    fun redrawingAParentKeepsItsChildren() {
+        val probe = """{"type":"probe","props":{"label":"固定❤️"}}"""
+        val document = SduiDocument.parse(
+            """
+            {"state":{"space":1},"body":{"type":"column","children":[
+              {"type":"text","props":{"text":"広げる"},"onTap":{"type":"setState","path":"space","value":9}},
+              {"type":"column","props":{"padding":"${'$'}{state.space}"},"children":[$probe]},
+              {"type":"row","props":{"padding":"${'$'}{state.space}"},"children":[$probe]},
+              {"type":"row","props":{"wrap":true,"padding":"${'$'}{state.space}"},"children":[$probe]},
+              {"type":"stack","props":{"padding":"${'$'}{state.space}"},"children":[$probe]}]}}
+            """,
+        )
+        var drawn = 0
+        val components = SduiComponents(mapOf("probe" to { node -> BasicText(node.props.string("label").orEmpty()).also { drawn += 1 } }))
+        rule.setContent { SduiConfiguration(components = components) { SduiView(document) } }
+        rule.waitForIdle()
+        assertEquals(4, drawn)
+        rule.onNodeWithText("広げる").performClick()
+        rule.waitForIdle()
+        assertEquals(4, drawn)
     }
 }
 

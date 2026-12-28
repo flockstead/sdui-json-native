@@ -1,0 +1,98 @@
+{
+  "description": "式で付いたり消えたりするスタイル・読み上げの値で、部品の中身を作り直さない（中の onAppear は 1 回だけ走る。#1930）。両 OS のテストが、値を付けるのと消すのを 1 つずつ本物の描画で確かめる。",
+  "theme": {"styles": {"marked": {"border": {"color": "#FF0000"}, "cornerRadius": 8}, "tall": {"minHeight": 60}, "sized": {"width": 100, "height": 60}}},
+  "screenDescription": "2 つ目は、交わる向きを隣の子に合わせる並べ方（仕様 13 節）。`skip` のキーはその画面では試さない（`width` は初めから書いてあり、押せない部品の選択中・見出しは iOS では読み方の構造が変わるので作り直してよい）。3 つ目は、幅の決まっていない縦の scroll（中身の幅を取る）、4 つ目は、大きさが付いたり消えたりする row の中の、高さを合わせる scroll。5 つ目は、幅が付いたり消えたりする column（row の中）の、幅を合わせる scroll。テストは KEY を cases の key に、\"FROM\"・\"TO\" を null と value（逆の向きも）に置き換えて描く。`ios` が false の行は iOS では試さない（iOS では、値が無い間も形を保つと、元から読まない絵などまで読み上げるため、作り直してよい）。",
+  "screens": [{
+    "state": {"on": false, "count": 0, "from": "FROM", "to": "TO"},
+    "body": {"type": "column", "props": {"padding": 60}, "children": [
+      {"type": "column", "props": {"KEY": "${state.on ? state.to : state.from}"}, "onTap": {"type": "setState", "path": "tapped", "value": true}, "children": [
+        {"type": "text", "props": {"text": "中身"}, "onAppear": [
+          {"type": "setState", "path": "on", "value": true},
+          {"type": "setState", "path": "count", "value": "${state.count + 1}"}
+        ]}
+      ]},
+      {"type": "text", "props": {"text": "on=${state.on} count=${state.count}"}}
+    ]}
+  }, {
+    "skip": ["width", "accessibilitySelected", "accessibilityHeading"],
+    "state": {"on": false, "count": 0, "from": "FROM", "to": "TO"},
+    "body": {"type": "row", "props": {"padding": 60}, "children": [
+      {"type": "scroll", "props": {"width": 120, "KEY": "${state.on ? state.to : state.from}"}, "children": [
+        {"type": "text", "props": {"text": "中身"}, "onAppear": [
+          {"type": "setState", "path": "on", "value": true},
+          {"type": "setState", "path": "count", "value": "${state.count + 1}"}
+        ]}
+      ]},
+      {"type": "text", "props": {"text": "on=${state.on} count=${state.count}"}}
+    ]}
+  }, {
+    "skip": ["accessibilitySelected", "accessibilityHeading"],
+    "state": {"on": false, "count": 0, "from": "FROM", "to": "TO"},
+    "body": {"type": "row", "props": {"padding": 60}, "children": [
+      {"type": "scroll", "props": {"KEY": "${state.on ? state.to : state.from}"}, "children": [
+        {"type": "text", "props": {"text": "中身"}, "onAppear": [
+          {"type": "setState", "path": "on", "value": true},
+          {"type": "setState", "path": "count", "value": "${state.count + 1}"}
+        ]}
+      ]},
+      {"type": "text", "props": {"text": "on=${state.on} count=${state.count}"}}
+    ]}
+  }, {
+    "skip": ["accessibilitySelected", "accessibilityHeading"],
+    "state": {"on": false, "count": 0, "from": "FROM", "to": "TO"},
+    "body": {"type": "column", "props": {"padding": 60}, "children": [
+      {"type": "row", "props": {"KEY": "${state.on ? state.to : state.from}"}, "children": [
+        {"type": "scroll", "props": {"width": 120}, "children": [
+          {"type": "text", "props": {"text": "中身"}, "onAppear": [
+          {"type": "setState", "path": "on", "value": true},
+          {"type": "setState", "path": "count", "value": "${state.count + 1}"}
+        ]}
+        ]},
+        {"type": "text", "props": {"text": "隣"}}
+      ]},
+      {"type": "text", "props": {"text": "on=${state.on} count=${state.count}"}}
+    ]}
+  }, {
+    "skip": ["accessibilitySelected", "accessibilityHeading"],
+    "state": {"on": false, "count": 0, "from": "FROM", "to": "TO"},
+    "body": {"type": "row", "props": {"padding": 60}, "children": [
+      {"type": "column", "props": {"KEY": "${state.on ? state.to : state.from}"}, "children": [
+        {"type": "scroll", "props": {"height": 60}, "children": [
+          {"type": "text", "props": {"text": "中身"}, "onAppear": [
+            {"type": "setState", "path": "on", "value": true},
+            {"type": "setState", "path": "count", "value": "${state.count + 1}"}
+          ]}
+        ]},
+        {"type": "text", "props": {"text": "隣"}}
+      ]},
+      {"type": "text", "props": {"text": "on=${state.on} count=${state.count}"}}
+    ]}
+  }],
+  "cases": [
+    {"key": "border", "value": {"width": 2, "color": "#FF0000"}},
+    {"key": "shadow", "value": {"blur": 8}},
+    {"key": "cornerRadius", "value": 12},
+    {"key": "blur", "value": 4},
+    {"key": "material", "value": "thin"},
+    {"key": "background", "value": "#EEEEEE"},
+    {"key": "opacity", "value": 0.5},
+    {"key": "padding", "value": 8},
+    {"key": "width", "value": 120},
+    {"key": "height", "value": 60},
+    {"key": "ignoresSafeArea", "value": "bottom"},
+    {"key": "offset", "value": {"y": 4}},
+    {"key": "rotation", "value": 8},
+    {"key": "aspectRatio", "value": 2},
+    {"key": "minHeight", "value": 60},
+    {"key": "maxHeight", "value": 100},
+    {"key": "maxWidth", "value": 80},
+    {"key": "textScaling", "value": "fixed"},
+    {"key": "accessibilityHidden", "value": true, "ios": false},
+    {"key": "accessibilitySelected", "value": true},
+    {"key": "accessibilityHeading", "value": true},
+    {"key": "style", "value": "@style/marked"},
+    {"key": "style", "value": "@style/tall"},
+    {"key": "style", "value": "@style/sized"},
+    {"key": "style", "value": ["@style/marked", "@style/sized"]}
+  ]
+}

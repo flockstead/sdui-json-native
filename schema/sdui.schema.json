@@ -78,6 +78,23 @@
             { "type": "null" }
           ]
         },
+        "confirmLeave": {
+          "description": "利用者がこの画面を閉じようとしたときに確かめる（書きかけの入力を失わないように。仕様 1.4 節）。戻る・× のボタン、端から払う・シートを払う操作、Android の戻る操作で効く。back アクションでは確かめない。",
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["when", "title", "leave", "stay"],
+              "properties": {
+                "when": { "not": { "type": "null" }, "description": "確かめるか。null・false の間は確かめない（visible と同じ読み方）。\"${state.draft != ''}\" のように書く。" },
+                "title": { "type": ["string", "number", "boolean"], "description": "確認の題。${式} を書ける。" },
+                "message": { "type": ["string", "number", "boolean", "null"], "description": "題の下の説明。${式} を書ける。省略・null・空文字は無し。" },
+                "leave": { "type": ["string", "number", "boolean"], "description": "閉じるボタンの文字（「破棄する」など）。${式} を書ける。" },
+                "stay": { "type": ["string", "number", "boolean"], "description": "この画面に残るボタンの文字（「編集に戻る」など）。${式} を書ける。" }
+              }
+            },
+            { "type": "null" }
+          ]
+        },
         "leadingActions": {
           "description": "バーの左側のボタン（戻る・閉じるボタンがあれば、その右に並べる）。形は actions と同じで、id は actions と合わせて一意にする。",
           "type": ["array", "null"],
@@ -146,6 +163,11 @@
         "transition": { "$ref": "#/$defs/transitionValue" },
         "appear": { "$ref": "#/$defs/transitionValue", "description": "初めて画面の見える範囲に入ったときに一度だけ動かす、出てくるときの動き（仕様 1.1 節「出現の動き」）。書き方は transition と同じ。どのノードにも書ける。縦・横それぞれで枠の 2 割（窓より大きい枠は窓の 2 割）が見えたら動く。同じ画面では一度動いたら繰り返さない。視差効果を減らす設定では動かさない。null は動かさない。" },
         "expiresAt": { "type": ["number", "string", "null"], "description": "締め切りの時刻（仕様 1.1 節「締め切りのイベント」）。env.now がこの時刻に届くと onExpire を 1 度だけ走らせる。ミリ秒の数か、時差付きの日時の文字列か ${式}。onExpire が無ければ何もしない。" },
+        "let": {
+          "description": "式に付けた名前（仕様 1.1 節「式に名前を付ける」）。名前 → 値（${式} を書ける）。値はこのノードの外側の範囲で評価し、並べた名前どうしも読める（自分と同じ名前は外側）。このノードの props・イベントと子孫の式から let.<名前> で読む。このノード自身の visible・sticky・swipeActions からは読めない。",
+          "type": ["object", "null"],
+          "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?![\\s\\S])" }
+        },
         "data": { "$ref": "#/$defs/dataSources" },
         "menu": {
           "description": "押すと開くメニュー（仕様 13 節）。button・icon だけに書ける。項目のあるメニューを持つノードの onTap・onLongPress は走らない。",
@@ -190,7 +212,7 @@
         { "if": { "properties": { "type": { "const": "button" } } }, "then": { "properties": { "props": { "$ref": "#/$defs/buttonProps" } } } },
         { "if": { "properties": { "type": { "const": "column" } } }, "then": { "properties": { "props": { "$ref": "#/$defs/linearProps" }, "template": { "anyOf": [{ "$ref": "#/$defs/node" }, { "type": "null" }], "description": "props.items の数だけ繰り返して並べるノード。中の式は item・index を読める。書いたときは children を書かない（仕様 13 節「並びの繰り返し」）。" } }, "allOf": [{ "if": { "required": ["template"], "properties": { "template": { "type": "object" } } }, "then": { "properties": { "children": { "type": ["null", "array"], "maxItems": 0 } } } }, { "if": { "required": ["props"], "properties": { "props": { "type": "object", "required": ["items"], "properties": { "items": { "not": { "type": "null" } } } } } }, "then": { "required": ["template"], "properties": { "template": { "type": "object" } } } }] } },
         { "if": { "properties": { "type": { "const": "row" } } }, "then": { "properties": { "props": { "$ref": "#/$defs/rowProps" }, "template": { "anyOf": [{ "$ref": "#/$defs/node" }, { "type": "null" }], "description": "props.items の数だけ繰り返して並べるノード。中の式は item・index を読める。書いたときは children を書かない（仕様 13 節「並びの繰り返し」）。" } }, "allOf": [{ "if": { "required": ["template"], "properties": { "template": { "type": "object" } } }, "then": { "properties": { "children": { "type": ["null", "array"], "maxItems": 0 } } } }, { "if": { "required": ["props"], "properties": { "props": { "type": "object", "required": ["items"], "properties": { "items": { "not": { "type": "null" } } } } } }, "then": { "required": ["template"], "properties": { "template": { "type": "object" } } } }] } },
-        { "if": { "properties": { "type": { "const": "stack" } } }, "then": { "properties": { "props": { "$ref": "#/$defs/stackProps" } } } },
+        { "if": { "properties": { "type": { "const": "stack" } } }, "then": { "properties": { "props": { "$ref": "#/$defs/stackProps" }, "template": { "anyOf": [{ "$ref": "#/$defs/node" }, { "type": "null" }], "description": "props.items の数だけ繰り返して重ねるノード。中の式は item・index を読める。書いたときは children を書かない（仕様 13 節「並びの繰り返し」）。" } }, "allOf": [{ "if": { "required": ["template"], "properties": { "template": { "type": "object" } } }, "then": { "properties": { "children": { "type": ["null", "array"], "maxItems": 0 } } } }, { "if": { "required": ["props"], "properties": { "props": { "type": "object", "required": ["items"], "properties": { "items": { "not": { "type": "null" } } } } } }, "then": { "required": ["template"], "properties": { "template": { "type": "object" } } } }] } },
         { "if": { "properties": { "type": { "const": "firstFit" } } }, "then": { "properties": { "props": { "$ref": "#/$defs/firstFitProps" } } } },
         { "if": { "properties": { "type": { "const": "spacer" } } }, "then": { "properties": { "props": { "$ref": "#/$defs/spacerProps" } } } },
         { "if": { "properties": { "type": { "const": "scroll" } } }, "then": { "properties": { "props": { "$ref": "#/$defs/scrollProps" } } } },
@@ -298,12 +320,14 @@
             }
           ]
         },
-        "width": { "anyOf": [{ "$ref": "#/$defs/lengthValue" }, { "const": "fill" }] },
+        "width": { "anyOf": [{ "$ref": "#/$defs/lengthValue" }, { "enum": ["fill", "hug"] }] },
         "height": { "anyOf": [{ "$ref": "#/$defs/lengthValue" }, { "const": "fill" }] },
         "minWidth": { "$ref": "#/$defs/lengthValue" },
         "maxWidth": { "$ref": "#/$defs/lengthValue" },
         "minHeight": { "$ref": "#/$defs/lengthValue" },
         "maxHeight": { "$ref": "#/$defs/lengthValue" },
+        "weight": { "anyOf": [{ "type": "number", "minimum": 0.001, "maximum": 1000 }, { "$ref": "#/$defs/unset" }] },
+        "stackAlignment": { "$ref": "#/$defs/stackPlaceValue" },
         "aspectRatio": { "anyOf": [{ "type": "number", "exclusiveMinimum": 0, "maximum": 1000 }, { "$ref": "#/$defs/unset" }] },
         "background": { "$ref": "#/$defs/backgroundValue" },
         "cornerRadius": { "$ref": "#/$defs/cornerRadiusValue" },
@@ -321,6 +345,10 @@
         "opacity": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "$ref": "#/$defs/unset" }] },
         "shadow": { "$ref": "#/$defs/shadowValue" },
         "offset": { "$ref": "#/$defs/offsetValue" },
+        "rotation": {
+          "description": "描いたものの傾き（度。時計回りが正。中心は枠の真ん中）。並びの大きさは変えず、描く所・押せる所・読み上げの枠だけを回す（仕様の 12 節）。",
+          "anyOf": [{ "type": "number", "minimum": -360, "maximum": 360 }, { "$ref": "#/$defs/unset" }]
+        },
         "animation": { "$ref": "#/$defs/animationValue" },
         "blur": {
           "description": "背景と中身を枠の中でぼかす量（0〜100。ぼかしの標準偏差はこの半分）。Android 11 以前はぼかさない（仕様の 8 節）。",
@@ -359,10 +387,11 @@
         "fontFamily": { "description": "書体（仕様の 12 節）。system・serif・monospace・rounded、またはアプリが登録した @font/名前。", "anyOf": [{ "enum": ["system", "serif", "monospace", "rounded"] }, { "type": "string", "pattern": "^@font/[\\s\\S]+" }, { "$ref": "#/$defs/unset" }] },
         "italic": { "anyOf": [{ "type": "boolean" }, { "$ref": "#/$defs/unset" }] },
         "lineHeight": { "description": "行の高さ（pt / sp）。", "anyOf": [{ "type": "number", "exclusiveMinimum": 0, "maximum": 1000 }, { "$ref": "#/$defs/unset" }] },
+        "lineHeightMode": { "description": "lineHeight の足し方（仕様の 12 節）。between は行と行の間だけ、box は 1 行だけの文字も含めてどの行も lineHeight の高さにする。text・button だけ。", "anyOf": [{ "enum": ["between", "box"] }, { "$ref": "#/$defs/unset" }] },
         "letterSpacing": { "description": "文字の間隔（pt / sp）。負で詰める。", "anyOf": [{ "type": "number", "minimum": -100, "maximum": 100 }, { "$ref": "#/$defs/unset" }] },
         "textDecoration": { "anyOf": [{ "enum": ["none", "underline", "strikethrough"] }, { "$ref": "#/$defs/unset" }] },
         "accessibilityLabel": {
-          "description": "読み上げる名前（仕様の 12.1 節）。付けたノードは子孫と合わせて 1 つの要素になり、子孫の文字の代わりにこの名前を読む。",
+          "description": "読み上げる名前（仕様の 12.1 節）。付けたノードは子孫と合わせて 1 つの要素になり、子孫の文字の代わりにこの名前を読む。入力（textField・toggle・picker・datePicker・slider）では欄の名前になり、値と操作はそのまま読む。",
           "anyOf": [{ "type": "string", "minLength": 1 }, { "$ref": "#/$defs/unset" }]
         },
         "accessibilityHint": {
@@ -500,6 +529,8 @@
     },
     "stackProps": {
       "properties": {
+        "items": { "anyOf": [{ "type": "array", "maxItems": 100 }, { "$ref": "#/$defs/unset" }], "description": "template を繰り返す項目。100 個まで（仕様 13 節「並びの繰り返し」）。" },
+        "key": { "anyOf": [{ "$ref": "#/$defs/path" }, { "type": "null" }], "description": "項目を見分けるキーのパス（list の key と同じ）。" },
         "alignment": {
           "anyOf": [
             { "enum": ["topStart", "top", "topEnd", "start", "center", "end", "bottomStart", "bottom", "bottomEnd"] },
@@ -568,10 +599,20 @@
         "edge": { "anyOf": [{ "enum": ["bottom", "start", "end"] }, { "$ref": "#/$defs/unset" }], "description": "出てくる辺。bottom（下から出るシート。既定）・start・end（書き始め側・書き終わり側から出る引き出し）。" }
       }
     },
+    "bindOrValue": {
+      "description": "bind か value のどちらかが要る。両方あれば bind を使い、value は使わない（仕様の 13.1 節「サーバの値を映す」）。",
+      "if": { "required": ["value"] },
+      "then": {
+        "if": { "required": ["bind"], "properties": { "bind": { "type": "string" } } },
+        "then": { "properties": { "value": { "type": "null" } } }
+      },
+      "else": { "required": ["bind"], "properties": { "bind": { "$ref": "#/$defs/bind" } } }
+    },
     "toggleProps": {
-      "required": ["bind"],
+      "allOf": [{ "$ref": "#/$defs/bindOrValue" }],
       "properties": {
-        "bind": { "$ref": "#/$defs/bind" },
+        "bind": { "anyOf": [{ "$ref": "#/$defs/bind" }, { "type": "null" }] },
+        "value": { "description": "bind の代わりに映す値（仕様の 13.1 節「サーバの値を映す」）。", "anyOf": [{ "type": "boolean" }, { "$ref": "#/$defs/unset" }] },
         "label": { "anyOf": [{ "type": ["string", "number", "boolean"] }, { "$ref": "#/$defs/unset" }] },
         "disabled": { "anyOf": [{ "type": "boolean" }, { "$ref": "#/$defs/unset" }] },
         "tint": { "description": "オンのときのスイッチ（チェックボックスならチェックの箱）の色（仕様の 13.1 節）。省略は OS の既定。", "$ref": "#/$defs/colorValue" },
@@ -579,9 +620,10 @@
       }
     },
     "sliderProps": {
-      "required": ["bind"],
+      "allOf": [{ "$ref": "#/$defs/bindOrValue" }],
       "properties": {
-        "bind": { "$ref": "#/$defs/bind", "description": "値を書く state の下のパス。range が偽なら数、真なら [下限, 上限]（仕様の 13.1 節）。" },
+        "bind": { "anyOf": [{ "$ref": "#/$defs/bind" }, { "type": "null" }], "description": "値を書く state の下のパス。range が偽なら数、真なら [下限, 上限]（仕様の 13.1 節）。" },
+        "value": { "description": "bind の代わりに映す値（仕様の 13.1 節「サーバの値を映す」）。", "anyOf": [{ "type": "number" }, { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }, { "$ref": "#/$defs/unset" }] },
         "min": { "anyOf": [{ "type": "number", "minimum": -1e15, "maximum": 1e15 }, { "$ref": "#/$defs/unset" }], "description": "選べる最小の値（-1e15〜1e15）。省略は 0。" },
         "max": { "anyOf": [{ "type": "number", "minimum": -1e15, "maximum": 1e15 }, { "$ref": "#/$defs/unset" }], "description": "選べる最大の値（min 以上、1e15 まで）。省略は 1。" },
         "step": { "anyOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "$ref": "#/$defs/unset" }], "description": "刻み（min から数える）。省略は刻まない。" },
@@ -591,9 +633,12 @@
       }
     },
     "pickerProps": {
-      "required": ["bind"],
+      "allOf": [{ "$ref": "#/$defs/bindOrValue" }],
+      "if": { "properties": { "valueKey": { "type": "null" } } },
+      "then": { "properties": { "options": { "items": { "required": ["value"] } } } },
       "properties": {
-        "bind": { "$ref": "#/$defs/bind" },
+        "bind": { "anyOf": [{ "$ref": "#/$defs/bind" }, { "type": "null" }] },
+        "value": { "description": "bind の代わりに映す値（仕様の 13.1 節「サーバの値を映す」）。", "anyOf": [{ "type": ["string", "number", "boolean"] }, { "$ref": "#/$defs/unset" }] },
         "options": {
           "description": "選択肢（仕様の 13.1 節）。value は選んだときに bind に書く値で、前の選択肢と式の == で等しいものは読まない。label が無ければ value を文字にして出す。",
           "anyOf": [
@@ -602,7 +647,6 @@
               "maxItems": 1000,
               "items": {
                 "type": "object",
-                "required": ["value"],
                 "properties": {
                   "value": { "type": ["string", "number", "boolean"] },
                   "label": { "type": ["string", "number", "boolean", "null"] }
@@ -612,6 +656,8 @@
             { "$ref": "#/$defs/unset" }
           ]
         },
+        "valueKey": { "anyOf": [{ "$ref": "#/$defs/path" }, { "$ref": "#/$defs/unset" }], "description": "データの一覧（{id, name} など）をそのまま選択肢にするとき、選んだ値を引くパス（既定は value）。" },
+        "labelKey": { "anyOf": [{ "$ref": "#/$defs/path" }, { "$ref": "#/$defs/unset" }], "description": "データの一覧をそのまま選択肢にするとき、出す文字を引くパス（既定は label）。" },
         "placeholder": { "anyOf": [{ "type": ["string", "number", "boolean"] }, { "$ref": "#/$defs/unset" }] },
         "disabled": { "anyOf": [{ "type": "boolean" }, { "$ref": "#/$defs/unset" }] }
       }
@@ -622,9 +668,10 @@
       "pattern": "^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
     },
     "datePickerProps": {
-      "required": ["bind"],
+      "allOf": [{ "$ref": "#/$defs/bindOrValue" }],
       "properties": {
-        "bind": { "$ref": "#/$defs/bind" },
+        "bind": { "anyOf": [{ "$ref": "#/$defs/bind" }, { "type": "null" }] },
+        "value": { "description": "bind の代わりに映す値（仕様の 13.1 節「サーバの値を映す」）。", "anyOf": [{ "$ref": "#/$defs/date" }, { "$ref": "#/$defs/unset" }] },
         "placeholder": { "anyOf": [{ "type": ["string", "number", "boolean"] }, { "$ref": "#/$defs/unset" }] },
         "min": { "anyOf": [{ "$ref": "#/$defs/date" }, { "$ref": "#/$defs/unset" }] },
         "max": { "anyOf": [{ "$ref": "#/$defs/date" }, { "$ref": "#/$defs/unset" }] },
@@ -761,7 +808,7 @@
         "items": { "anyOf": [{ "type": "array", "maxItems": 10000 }, { "$ref": "#/$defs/unset" }] },
         "key": { "anyOf": [{ "$ref": "#/$defs/path" }, { "type": "null" }] },
         "bind": { "anyOf": [{ "$ref": "#/$defs/bind" }, { "type": "null" }] },
-        "showsIndicator": { "anyOf": [{ "type": "boolean" }, { "$ref": "#/$defs/unset" }] },
+        "showsIndicators": { "anyOf": [{ "type": "boolean" }, { "$ref": "#/$defs/unset" }] },
         "indicatorColor": { "$ref": "#/$defs/colorValue" },
         "indicatorActiveColor": { "$ref": "#/$defs/colorValue" }
       }
@@ -864,8 +911,8 @@
         "stacked": { "anyOf": [{ "type": "boolean" }, { "$ref": "#/$defs/unset" }], "description": "棒・線・面を系列の順に積み上げるか（既定 false）。" },
         "min": { "anyOf": [{ "type": "number" }, { "$ref": "#/$defs/unset" }], "description": "縦の軸の下端（省略時は値から。棒・面は 0 を含める）。" },
         "max": { "anyOf": [{ "type": "number" }, { "$ref": "#/$defs/unset" }], "description": "縦の軸の上端（省略時は値から）。min より大きくする。" },
-        "showLegend": { "anyOf": [{ "type": "boolean" }, { "$ref": "#/$defs/unset" }], "description": "凡例を出すか（既定は円か系列が 2 つ以上なら true）。" },
-        "showGrid": { "anyOf": [{ "type": "boolean" }, { "$ref": "#/$defs/unset" }], "description": "目盛りの横の線を出すか（既定 true）。" },
+        "showsLegend": { "anyOf": [{ "type": "boolean" }, { "$ref": "#/$defs/unset" }], "description": "凡例を出すか（既定は円か系列が 2 つ以上なら true）。" },
+        "showsGrid": { "anyOf": [{ "type": "boolean" }, { "$ref": "#/$defs/unset" }], "description": "目盛りの横の線を出すか（既定 true）。" },
         "valuePrefix": { "anyOf": [{ "type": ["string", "number", "boolean"] }, { "$ref": "#/$defs/unset" }], "description": "目盛り・読み上げの値の前に付ける文字（¥ など）。" },
         "valueSuffix": { "anyOf": [{ "type": ["string", "number", "boolean"] }, { "$ref": "#/$defs/unset" }], "description": "目盛り・読み上げの値の後ろに付ける文字（% など）。" },
         "alt": { "anyOf": [{ "type": ["string", "number", "boolean"] }, { "$ref": "#/$defs/unset" }], "description": "読み上げの説明（省略時は「名前: 値」を並べたもの）。" },
@@ -1082,6 +1129,21 @@
         { "$ref": "#/$defs/unset" }
       ]
     },
+    "stackPlaceValue": {
+      "description": "stack の中の置き場所（仕様の 12 節）。名前か、割合の {x, y}（子の真ん中を、stack の幅の x・高さの y の所に置く。0〜1、x は書字方向によらず左から。省略した向きは 0.5）。",
+      "anyOf": [
+        { "enum": ["topStart", "top", "topEnd", "start", "center", "end", "bottomStart", "bottom", "bottomEnd"] },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "$ref": "#/$defs/unset" }] },
+            "y": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "$ref": "#/$defs/unset" }] }
+          }
+        },
+        { "$ref": "#/$defs/unset" }
+      ]
+    },
     "offsetValue": {
       "description": "描く位置のずらし（仕様の 12 節）。並びの大きさ・位置は変えず、描く所・押せる所・読み上げの枠だけを動かす。x の正は書き終わり側、y の正は下。省略したキーは 0。",
       "anyOf": [
@@ -1222,12 +1284,14 @@
                 "additionalProperties": false,
                 "properties": {
                   "padding": { "anyOf": [{ "$ref": "#/$defs/lengthValue" }, { "type": "object", "additionalProperties": false, "properties": { "top": { "$ref": "#/$defs/lengthValue" }, "bottom": { "$ref": "#/$defs/lengthValue" }, "start": { "$ref": "#/$defs/lengthValue" }, "end": { "$ref": "#/$defs/lengthValue" }, "horizontal": { "$ref": "#/$defs/lengthValue" }, "vertical": { "$ref": "#/$defs/lengthValue" } } }] },
-                  "width": { "anyOf": [{ "$ref": "#/$defs/lengthValue" }, { "const": "fill" }] },
+                  "width": { "anyOf": [{ "$ref": "#/$defs/lengthValue" }, { "enum": ["fill", "hug"] }] },
                   "height": { "anyOf": [{ "$ref": "#/$defs/lengthValue" }, { "const": "fill" }] },
                   "minWidth": { "$ref": "#/$defs/lengthValue" },
                   "maxWidth": { "$ref": "#/$defs/lengthValue" },
                   "minHeight": { "$ref": "#/$defs/lengthValue" },
                   "maxHeight": { "$ref": "#/$defs/lengthValue" },
+                  "weight": { "anyOf": [{ "type": "number", "minimum": 0.001, "maximum": 1000 }, { "$ref": "#/$defs/unset" }] },
+                  "stackAlignment": { "$ref": "#/$defs/stackPlaceValue" },
                   "aspectRatio": { "anyOf": [{ "type": "number", "exclusiveMinimum": 0, "maximum": 1000 }, { "$ref": "#/$defs/unset" }] },
                   "background": { "$ref": "#/$defs/backgroundValue" },
                   "cornerRadius": { "$ref": "#/$defs/cornerRadiusValue" },
@@ -1235,6 +1299,7 @@
                   "opacity": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "$ref": "#/$defs/unset" }] },
                   "shadow": { "$ref": "#/$defs/shadowValue" },
                   "offset": { "$ref": "#/$defs/offsetValue" },
+                  "rotation": { "anyOf": [{ "type": "number", "minimum": -360, "maximum": 360 }, { "$ref": "#/$defs/unset" }] },
                   "animation": { "$ref": "#/$defs/animationValue" },
                   "blur": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 100 }, { "$ref": "#/$defs/unset" }] },
                   "material": { "anyOf": [{ "enum": ["ultraThin", "thin", "regular", "thick"] }, { "$ref": "#/$defs/unset" }] },
@@ -1252,6 +1317,7 @@
                   "fontFamily": { "description": "書体（仕様の 12 節）。system・serif・monospace・rounded、またはアプリが登録した @font/名前。", "anyOf": [{ "enum": ["system", "serif", "monospace", "rounded"] }, { "type": "string", "pattern": "^@font/[\\s\\S]+" }, { "$ref": "#/$defs/unset" }] },
                   "italic": { "anyOf": [{ "type": "boolean" }, { "$ref": "#/$defs/unset" }] },
                   "lineHeight": { "description": "行の高さ（pt / sp）。", "anyOf": [{ "type": "number", "exclusiveMinimum": 0, "maximum": 1000 }, { "$ref": "#/$defs/unset" }] },
+                  "lineHeightMode": { "description": "lineHeight の足し方（仕様の 12 節）。between は行と行の間だけ、box は 1 行だけの文字も含めてどの行も lineHeight の高さにする。text・button だけ。", "anyOf": [{ "enum": ["between", "box"] }, { "$ref": "#/$defs/unset" }] },
                   "letterSpacing": { "description": "文字の間隔（pt / sp）。負で詰める。", "anyOf": [{ "type": "number", "minimum": -100, "maximum": 100 }, { "$ref": "#/$defs/unset" }] },
                   "textDecoration": { "anyOf": [{ "enum": ["none", "underline", "strikethrough"] }, { "$ref": "#/$defs/unset" }] }
                 }
@@ -1340,9 +1406,15 @@
           "required": ["items"],
           "additionalProperties": false,
           "properties": {
-            "items": { "type": "string", "pattern": "^([^.]+(\\.[^.]+)*)?$", "description": "項目の配列のパス。空文字なら応答そのものが配列。" },
-            "cursor": { "anyOf": [{ "$ref": "#/$defs/path" }, { "type": "null" }], "description": "次のページを指す値のパス（page.cursor に入る）。" },
-            "hasMore": { "anyOf": [{ "$ref": "#/$defs/path" }, { "type": "null" }], "description": "続きがあるかの真偽のパス。無ければ空のページが来るまで続きがあるとみなす。" },
+            "items": {
+              "anyOf": [
+                { "type": "string", "pattern": "^([^.]+(\\.[^.]+)*)?$" },
+                { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "string", "pattern": "^([^.]+(\\.[^.]+)*)?$" } }
+              ],
+              "description": "項目の配列のパス。空文字なら応答そのものが配列。読み方で答えの形が変わる API には候補のパスの配列（1〜8 個）も書け、値が配列の最初の候補を使う（ライブラリ 0.4.0 から）。"
+            },
+            "cursor": { "anyOf": [{ "$ref": "#/$defs/path" }, { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/$defs/path" } }, { "type": "null" }], "description": "次のページを指す値のパス（page.cursor に入る）。候補のパスの配列なら null でない最初の候補（ライブラリ 0.4.0 から）。" },
+            "hasMore": { "anyOf": [{ "$ref": "#/$defs/path" }, { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/$defs/path" } }, { "type": "null" }], "description": "続きがあるかの真偽のパス。無ければ空のページが来るまで続きがあるとみなす。候補のパスの配列なら null でない最初の候補（ライブラリ 0.4.0 から）。" },
             "direction": { "enum": ["append", "prepend", null], "default": "append", "description": "続きのページを足す向き。append は今の項目の後ろ、prepend は前（チャットの古いメッセージを上へ読み返す一覧）。" }
           }
         }
@@ -1424,6 +1496,7 @@
         { "if": { "properties": { "type": { "const": "setState" } } }, "then": { "required": ["path"], "properties": { "path": { "anyOf": [{ "$ref": "#/$defs/path" }, { "type": "string", "pattern": "\\$\\{" }] }, "value": {} } } },
         { "if": { "properties": { "type": { "const": "reload" } } }, "then": { "required": ["source"], "properties": { "source": { "type": "string", "minLength": 1 } } } },
         { "if": { "properties": { "type": { "const": "loadMore" } } }, "then": { "required": ["source"], "properties": { "source": { "type": "string", "minLength": 1 } } } },
+        { "if": { "properties": { "type": { "const": "setData" } } }, "then": { "required": ["source", "value"], "properties": { "source": { "type": "string", "minLength": 1 }, "value": { "description": "data.<名前>.value に入れる値（仕様 11.5 節）。データソースの応答と同じ形で書く。" } } } },
         { "if": { "properties": { "type": { "const": "request" } } }, "then": { "required": ["request"], "properties": { "request": { "not": { "type": "null" }, "description": "アプリの Fetcher に渡すリクエストの記述（データソースの request と同じ）。" }, "onSuccess": { "$ref": "#/$defs/actionList" }, "onFailure": { "$ref": "#/$defs/actionList" } } } },
         { "if": { "properties": { "type": { "const": "navigate" } } }, "then": { "required": ["route"], "properties": { "route": { "not": { "type": "null" } }, "params": {}, "presentation": { "enum": ["push", "modal", "sheet", "root", null] }, "detents": { "type": ["array", "null"], "items": { "enum": ["medium", "large"] } }, "transition": { "enum": ["standard", "none", "fade", null], "description": "画面の移り方（仕様 1.3 節）。standard（既定）は OS の標準、none は動かさない、fade はクロスフェード。push・modal のときだけ読む。戻るときは開いたときの逆（指に付いて動く OS の戻る操作は OS の動きのまま）。" }, "onResult": { "$ref": "#/$defs/actionList", "description": "開いた画面が back の result で値を返したときに、この画面で実行する列（一時スコープの result で値を読む。仕様 1.5 節）。root では走らないので、空の列か null だけ。" } }, "if": { "properties": { "presentation": { "const": "root" } }, "required": ["presentation"] }, "then": { "properties": { "onResult": { "anyOf": [{ "type": "null" }, { "type": "array", "maxItems": 0 }] } } } } },
         { "if": { "properties": { "type": { "const": "openURL" } } }, "then": { "required": ["url"], "properties": { "url": { "not": { "type": "null" } } } } },
@@ -1439,7 +1512,7 @@
         { "if": { "properties": { "type": { "const": "haptic" } } }, "then": { "description": "触覚の反応。アプリのハンドラが処理しなければ画面が OS の標準で鳴らす。", "properties": { "style": { "enum": ["light", "medium", "success", "warning", "error", null], "default": "medium" } } } },
         { "if": { "properties": { "type": { "const": "openSettings" } } }, "then": { "description": "OS のこのアプリの設定画面を開く。キーは要らない。アプリのハンドラが処理しなければ画面が OS の標準で開く。" } },
         { "if": { "properties": { "type": { "const": "requestReview" } } }, "then": { "description": "OS のレビュー依頼を出す（出すかは OS が決める）。キーは要らない。アプリのハンドラが処理しなければ、iOS は画面が OS の標準で頼み、Android は actionNotHandled を報告して続ける。" } },
-        { "if": { "properties": { "type": { "const": "focus" } } }, "then": { "required": ["id"], "properties": { "id": { "description": "フォーカスを移す textField のノードの id（${} で組み立てられる）。null ならフォーカスを外してキーボードを下げる（仕様の 9 節）。", "type": ["string", "null"], "minLength": 1 } } } },
+        { "if": { "properties": { "type": { "const": "focus" } } }, "then": { "required": ["target"], "properties": { "target": { "description": "フォーカスを移す textField のノードの id（${} で組み立てられる）。null ならフォーカスを外してキーボードを下げる（仕様の 9 節）。", "type": ["string", "null"], "minLength": 1 } } } },
         {
           "if": { "properties": { "type": { "const": "scrollTo" } } },
           "then": {

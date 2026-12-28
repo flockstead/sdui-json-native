@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import { trimBleedPadding } from "../src/html-bleed.ts";
-import type { JsonObject } from "../src/json.ts";
+import { box } from "./html-page.ts";
+import { nodes } from "./node-paths.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...partial });
 const CLIPPED = { "background-image": "linear-gradient(rgb(236, 208, 142), rgb(211, 172, 95))", "background-clip": "text", color: "rgba(0, 0, 0, 0)" };
 const BLEED = { "padding-top": "25px", "padding-right": "10px", "padding-bottom": "25px", "padding-left": "10px", "margin-top": "-25px", "margin-right": "-10px", "margin-bottom": "-25px", "margin-left": "-10px" };
 
@@ -60,16 +60,7 @@ test("取り込み：狭い列の中のにじみの余白の文字は、余白�
   const column = box({ tag: "span", name: "span.unit", x: 260, y: 350, width: 94, height: 149, style: { display: "flex", "flex-direction": "column" }, children: [percent()] });
   const root = box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children: [column] });
   const doc = htmlToDocument(root).document;
-  const texts: JsonObject[] = [];
-  const walk = (node: unknown): void => {
-    if (Array.isArray(node)) node.forEach(walk);
-    else if (node !== null && typeof node === "object") {
-      const n = node as JsonObject;
-      if (n.type === "text") texts.push(n);
-      Object.values(n).forEach(walk);
-    }
-  };
-  walk(doc);
+  const texts = nodes(doc).filter((n) => n.type === "text");
   assert.equal(texts.length, 1);
   const json = JSON.stringify(doc);
   assert.equal(/"(horizontal|vertical|top)":(10|25)\b/.test(json), false, `にじみの余白を書かない: ${json}`);

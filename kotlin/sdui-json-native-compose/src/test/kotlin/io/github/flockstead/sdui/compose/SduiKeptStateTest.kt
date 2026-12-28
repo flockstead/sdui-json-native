@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
@@ -156,6 +158,26 @@ class SduiKeptStateTest {
         list.performScrollToIndex(0)
         rule.waitForIdle()
         rule.onNodeWithText("い").assertIsDisplayed()
+    }
+
+    /** 列を止めた広い表は、横に送った所のまま（iOS は ScrollView が残る）。 */
+    @Test
+    fun aWideTableKeepsItsHorizontalPosition() {
+        show(
+            """
+            {"version": 1, "body": {"type": "table", "props": {"width": 300, "frozenColumns": 1, "items": [{"a": "甲", "b": "乙", "c": "丙"}],
+              "columns": [{"title": "名前", "value": "a", "width": 100}, {"title": "二", "value": "b", "width": 200},
+                {"title": "三", "value": "c", "width": 200}]}}}
+            """,
+        )
+        fun offset() = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange), useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].value()
+        rule.onRoot().performTouchInput { swipe(Offset(280f, 20f), Offset(180f, 20f), 200) }
+        rule.waitForIdle()
+        val scrolled = offset()
+        assertTrue("横に送れない（$scrolled）", scrolled > 50f)
+        leaveAndReturn()
+        assertEquals(scrolled, offset(), 0f)
     }
 
     /** 拡大した画像は、離れている間に別の画像に替わっていなければ、拡大したまま。 */

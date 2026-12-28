@@ -1,6 +1,7 @@
+@_spi(Renderer) import SduiNativeCore
 import Foundation
 import XCTest
-@testable import SduiNative
+@_spi(Renderer) @testable import SduiNative
 
 final class SduiNativeTests: XCTestCase {
     /// 版は SemVer で、Kotlin の版（`kotlin/gradle.properties` の `VERSION_NAME`）とそろっている（`scripts/version.sh`）。

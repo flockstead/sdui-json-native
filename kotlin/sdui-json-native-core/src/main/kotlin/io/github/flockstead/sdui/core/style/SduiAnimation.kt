@@ -1,8 +1,10 @@
 package io.github.flockstead.sdui.core.style
 
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 
 /** 動きの速さの変わり方（仕様 12 節の `animation`・`transition`）。 */
+@SduiRendererApi
 public enum class SduiAnimationCurve(
     /** JSON での書き方。 */
     public val rawValue: String,
@@ -24,6 +26,7 @@ public enum class SduiAnimationCurve(
 }
 
 /** 値が変わったときの動き（仕様 12 節の `animation`）。 */
+@SduiRendererApi
 public data class SduiAnimation(
     /** 長さ（ミリ秒。0 以上 10000 以下）。 */
     val duration: Double = DEFAULT_DURATION,
@@ -40,6 +43,7 @@ public data class SduiAnimation(
 }
 
 /** 出入りの動きの種類（仕様 1.1 節の `transition`）。 */
+@SduiRendererApi
 public enum class SduiTransitionKind(
     /** JSON での書き方。 */
     public val rawValue: String,
@@ -55,6 +59,7 @@ public enum class SduiTransitionKind(
 }
 
 /** 枠の辺。`start` / `end` は画面の向きで左右を決める。 */
+@SduiRendererApi
 public enum class SduiEdge(
     /** JSON での書き方。 */
     public val rawValue: String,
@@ -73,6 +78,7 @@ public enum class SduiEdge(
 }
 
 /** `visible` が変わって出入りするときの動き（仕様 1.1 節の `transition`）。 */
+@SduiRendererApi
 public data class SduiTransition(
     /** 動きの種類。 */
     val kind: SduiTransitionKind,
@@ -87,7 +93,7 @@ private const val KINDS = "fade, slide or scale"
 
 /** `{duration, curve}` を読む。省略・`null`・読めない値（報告する）は既定値。[extra] は動きのほかに読むキー。 */
 internal fun PropReader.animationFields(fields: Map<String, JsonValue>, at: String, extra: Set<String> = emptySet()): SduiAnimation {
-    reportUnknownKeysAt(fields, at, setOf("duration", "curve") + extra, "unknown animation key")
+    reportUnknownKeys(fields, at, setOf("duration", "curve") + extra, "unknown animation key")
     val duration = readAt(fields["duration"], "$at.duration", "a number of milliseconds from 0 to 10000") { v ->
         v.numberValue?.takeIf { it >= 0 && it <= SduiAnimation.MAX_DURATION }?.let { if (it == 0.0) 0.0 else it }
     }

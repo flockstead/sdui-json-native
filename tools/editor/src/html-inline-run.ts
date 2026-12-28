@@ -9,6 +9,8 @@ import type { FigmaNode } from "./layout-tree.ts";
 
 /** 子どうしがくっついているとみなす間（px）。字の箱の丸め。 */
 const TOUCH = 1;
+/** 子の箱が、描いた文字より広くてよい幅（px）。 */
+const WIDER = 4;
 
 /** 文字の子の見た目を、部分 1 つの見た目にする（計算済みのスタイルのまま）。 */
 function runOf(kid: SnapshotBox, text: string): SnapshotRun {
@@ -37,9 +39,10 @@ export function inlineRun(box: SnapshotBox): SnapshotBox | null {
   if (kids.length < 2 || kids.length !== box.children.length || cssGap(box) > 0) return null;
   if ((box.style["justify-content"] ?? "").includes("space-")) return null;
   // 子は文字だけ。見た目のある子・伸びる子（文字より広い箱で、隣を端へ押しやる）・隠した複製（sr-only の 1px）・アイコンフォントの字は対象外。
+  // 描いた文字より広い子（幅を決めた・割合で分けたタブ「WOMEN」「MEN」）も、箱がくっついているだけで文字は離れているので対象外。
   const plain = (k: SnapshotBox): boolean =>
     (k.kind === "text" || k.kind === "#text") && k.field === undefined && k.children.length === 0 && !hasBox(k.style) && (k.text ?? "").trim() !== "" &&
-    k.width >= 2 && k.height >= 2 && (Number.parseFloat(k.style["flex-grow"] ?? "0") || 0) === 0 && iconGlyph(k) === undefined;
+    k.width >= 2 && k.height >= 2 && (k.textWidth === undefined || k.width <= k.textWidth + WIDER) && (Number.parseFloat(k.style["flex-grow"] ?? "0") || 0) === 0 && iconGlyph(k) === undefined;
   if (!kids.every(plain)) return null;
   if (splitRows(kids.map((k) => ({ box: k }))).length !== 1) return null;
   const sorted = [...kids].sort((a, b) => a.x - b.x);

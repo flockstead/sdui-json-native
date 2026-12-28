@@ -99,7 +99,7 @@ private fun indeterminatePhase(): () -> Float {
 }
 
 /** 線の太さの半分だけ内側に、[start] 度から [sweep] 度の弧を描く（枠からはみ出さないように）。 */
-private fun DrawScope.ring(color: Color, start: Float, sweep: Float, stroke: Float) {
+internal fun DrawScope.ring(color: Color, start: Float, sweep: Float, stroke: Float) {
     drawArc(
         color = color,
         startAngle = start,

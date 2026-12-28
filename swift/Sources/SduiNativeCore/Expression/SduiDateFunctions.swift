@@ -5,6 +5,7 @@ import Foundation
 /// `formatDate(値, 書式)`・`formatDate(値, 書式, 言語)`・`formatDate(値, 書式, 言語, 時差)`。
 /// 端末のロケール・暦・タイムゾーンの表は使わない（同じ JSON と state なら iOS と Android で同じ文字列になるように）。
 /// 時差は `Z`・`UTC`・`±HH:MM` の決まった値だけで、夏時間の表は持たない。
+/// 値は日付・日時の文字列か、エポックからのミリ秒の数（`env.now`・`timestamp` の結果。`時差` が要る）。
 /// 引数の数・型が合わない・読めない値は、ほかの関数と同じく報告なしで `null`。
 enum SduiDateFunctions {
     static let table: [String: @Sendable ([JsonValue]) -> JsonValue] = [
@@ -12,8 +13,7 @@ enum SduiDateFunctions {
     ]
 
     static func formatDate(_ args: [JsonValue]) -> JsonValue {
-        guard (2...4).contains(args.count), case let .string(text) = args[0], case let .string(pattern) = args[1],
-              var moment = Moment(parsing: text) else { return .null }
+        guard (2...4).contains(args.count), case let .string(pattern) = args[1] else { return .null }
         var language = SduiDateFormat.Language.en
         if args.count >= 3 {
             switch args[2] {
@@ -23,17 +23,33 @@ enum SduiDateFunctions {
             default: return .null
             }
         }
+        var target: Int?
         if args.count == 4 {
             switch args[3] {
             case .null: break
             case let .string(zone):
-                guard let offset = offsetMinutes(zone), let shifted = moment.shifted(to: offset) else { return .null }
-                moment = shifted
+                guard let offset = offsetMinutes(zone) else { return .null }
+                target = offset
             default: return .null
             }
         }
-        guard let format = SduiDateFormat.parse(pattern, language: language, allowsTime: true) else { return .null }
+        guard let moment = moment(args[0], target: target), let format = SduiDateFormat.parse(pattern, language: language, allowsTime: true) else { return .null }
         return .string(format.format(moment.date, hour: moment.minutes / 60, minute: moment.minutes % 60, second: moment.second))
+    }
+
+    /// 整形する値の日時を、時差 `target`（分。書いていなければ `nil`）の時刻で。読めない・暦の外なら `nil`。
+    private static func moment(_ value: JsonValue, target: Int?) -> Moment? {
+        switch value {
+        case let .string(text):
+            guard let moment = Moment(parsing: text) else { return nil }
+            guard let target else { return moment }
+            return moment.shifted(to: target)
+        case let .number(millis):
+            // 数は時差を持たない。時差が無いと、どの日か決まらない。
+            guard let target else { return nil }
+            return Moment(millis: millis, offset: target)
+        default: return nil
+        }
     }
 
     /// `Z`・`UTC`・`±HH:MM`（時は 00〜23、分は 00〜59）の時差を分で。ほかは `nil`。
@@ -101,6 +117,16 @@ enum SduiDateFunctions {
             guard let zone = SduiDateFunctions.offsetMinutes(String(String.UnicodeScalarView(s[i...]))),
                   s[i] != "U" else { return nil }
             offset = zone
+        }
+
+        /// エポックからのミリ秒（`timestamp` が読む範囲。1 秒に満たない分は切り捨てる）を、時差 `offset`（分）の時刻で。暦の外なら `nil`。
+        init?(millis: Double, offset: Int) {
+            guard millis.isFinite, abs(millis) <= SduiTimeFunctions.maxMillis else { return nil }
+            let total = Int((millis / 1000).rounded(.down)) + offset * 60
+            let day = total >= 0 ? total / 86400 : -((-total + 86399) / 86400)
+            guard let date = SduiDateFunctions.date(days: day) else { return nil }
+            let rest = total - day * 86400
+            self.init(date: date, minutes: rest / 60, second: rest % 60, offset: offset)
         }
 
         /// 時差 `target`（分）の時刻にする。値に時差が無ければそのまま。暦の外（年が 1〜9999 の外）に出たら `nil`。

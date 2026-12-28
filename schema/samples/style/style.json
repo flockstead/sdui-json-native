@@ -47,7 +47,9 @@
         "material": null,
         "ignoresSafeArea": null,
         "offset": null,
-        "minimumScaleFactor": null
+        "minimumScaleFactor": null,
+        "weight": null,
+        "stackAlignment": null
       },
       "expect": {},
       "issues": []
@@ -3011,6 +3013,127 @@
       "issues": []
     },
     {
+      "name": "rotation: clockwise degrees",
+      "props": {
+        "rotation": -7.5
+      },
+      "expect": {
+        "rotation": -7.5
+      },
+      "issues": []
+    },
+    {
+      "name": "rotation: -360 is allowed",
+      "props": {
+        "rotation": -360
+      },
+      "expect": {
+        "rotation": -360
+      },
+      "issues": []
+    },
+    {
+      "name": "rotation: 359.999 is allowed",
+      "props": {
+        "rotation": 359.999
+      },
+      "expect": {
+        "rotation": 359.999
+      },
+      "issues": []
+    },
+    {
+      "name": "rotation: 360 is allowed and is not folded to 0",
+      "props": {
+        "rotation": 360
+      },
+      "expect": {
+        "rotation": 360
+      },
+      "issues": []
+    },
+    {
+      "name": "rotation: over 360 is reported",
+      "props": {
+        "rotation": 360.001
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.rotation"
+      ]
+    },
+    {
+      "name": "rotation: under -360 is reported",
+      "props": {
+        "rotation": -360.001
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.rotation"
+      ]
+    },
+    {
+      "name": "rotation: -0 is read as 0",
+      "props": {
+        "rotation": -0.0
+      },
+      "expect": {
+        "rotation": 0
+      },
+      "issues": []
+    },
+    {
+      "name": "rotation: null is not written",
+      "props": {
+        "rotation": null,
+        "opacity": 0.5
+      },
+      "expect": {
+        "opacity": 0.5
+      },
+      "issues": []
+    },
+    {
+      "name": "rotation: strings are reported (no units)",
+      "props": {
+        "rotation": "90"
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.rotation"
+      ]
+    },
+    {
+      "name": "rotation: objects are reported and the other keys stay",
+      "props": {
+        "rotation": {
+          "degrees": 90
+        },
+        "offset": {
+          "x": 4
+        }
+      },
+      "expect": {
+        "offset": {
+          "x": 4,
+          "y": 0
+        }
+      },
+      "issues": [
+        "invalidProp@props.rotation"
+      ]
+    },
+    {
+      "name": "rotation: a bool is reported",
+      "props": {
+        "rotation": true
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.rotation"
+      ]
+    },
+    {
       "name": "gradient: two colors, top to bottom by default, evenly spaced",
       "props": {
         "background": {
@@ -4984,6 +5107,78 @@
       "issues": []
     },
     {
+      "name": "lineHeightMode: between",
+      "props": {
+        "lineHeight": 20,
+        "lineHeightMode": "between"
+      },
+      "expect": {
+        "lineHeight": 20,
+        "lineHeightMode": "between"
+      },
+      "issues": []
+    },
+    {
+      "name": "lineHeightMode: box",
+      "props": {
+        "lineHeight": 20,
+        "lineHeightMode": "box"
+      },
+      "expect": {
+        "lineHeight": 20,
+        "lineHeightMode": "box"
+      },
+      "issues": []
+    },
+    {
+      "name": "lineHeightMode: without lineHeight it is read and does nothing",
+      "props": {
+        "lineHeightMode": "box"
+      },
+      "expect": {
+        "lineHeightMode": "box"
+      },
+      "issues": []
+    },
+    {
+      "name": "lineHeightMode: null means unset",
+      "props": {
+        "lineHeightMode": null
+      },
+      "expect": {},
+      "issues": []
+    },
+    {
+      "name": "lineHeightMode: the case matters",
+      "props": {
+        "lineHeightMode": "Box"
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.lineHeightMode"
+      ]
+    },
+    {
+      "name": "lineHeightMode: full-width and an emoji are reported",
+      "props": {
+        "lineHeightMode": "ｂｏｘ❤️"
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.lineHeightMode"
+      ]
+    },
+    {
+      "name": "lineHeightMode: a bool is reported",
+      "props": {
+        "lineHeightMode": true
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.lineHeightMode"
+      ]
+    },
+    {
       "name": "textScaling: system",
       "props": {
         "textScaling": "system"
@@ -6163,6 +6358,414 @@
           "tap": 44
         }
       }
+    },
+    {
+      "name": "weight: the share of what is left (#1943)",
+      "props": {
+        "width": "fill",
+        "weight": 2
+      },
+      "expect": {
+        "width": "fill",
+        "weight": 2
+      },
+      "issues": []
+    },
+    {
+      "name": "weight: a fraction and the lower bound (#1943)",
+      "props": {
+        "weight": 0.001
+      },
+      "expect": {
+        "weight": 0.001
+      },
+      "issues": []
+    },
+    {
+      "name": "weight: the upper bound (#1943)",
+      "props": {
+        "weight": 1000
+      },
+      "expect": {
+        "weight": 1000
+      },
+      "issues": []
+    },
+    {
+      "name": "weight: 0 is reported (#1943)",
+      "props": {
+        "weight": 0
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.weight"
+      ]
+    },
+    {
+      "name": "weight: 0.0009 is reported (#1943)",
+      "props": {
+        "weight": 0.0009
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.weight"
+      ]
+    },
+    {
+      "name": "weight: 1000.1 is reported (#1943)",
+      "props": {
+        "weight": 1000.1
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.weight"
+      ]
+    },
+    {
+      "name": "weight: -1 is reported (#1943)",
+      "props": {
+        "weight": -1
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.weight"
+      ]
+    },
+    {
+      "name": "weight: \"2\" is reported (#1943)",
+      "props": {
+        "weight": "2"
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.weight"
+      ]
+    },
+    {
+      "name": "weight: \"fill\" is reported (#1943)",
+      "props": {
+        "weight": "fill"
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.weight"
+      ]
+    },
+    {
+      "name": "weight: true is reported (#1943)",
+      "props": {
+        "weight": true
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.weight"
+      ]
+    },
+    {
+      "name": "stackAlignment: topStart (#1982)",
+      "props": {
+        "stackAlignment": "topStart"
+      },
+      "expect": {
+        "stackAlignment": "topStart"
+      },
+      "issues": []
+    },
+    {
+      "name": "stackAlignment: bottomEnd (#1982)",
+      "props": {
+        "stackAlignment": "bottomEnd"
+      },
+      "expect": {
+        "stackAlignment": "bottomEnd"
+      },
+      "issues": []
+    },
+    {
+      "name": "stackAlignment: center (#1982)",
+      "props": {
+        "stackAlignment": "center"
+      },
+      "expect": {
+        "stackAlignment": "center"
+      },
+      "issues": []
+    },
+    {
+      "name": "stackAlignment: \"BottomEnd\" is reported (#1982)",
+      "props": {
+        "stackAlignment": "BottomEnd"
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.stackAlignment"
+      ]
+    },
+    {
+      "name": "stackAlignment: \"leading\" is reported (#1982)",
+      "props": {
+        "stackAlignment": "leading"
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.stackAlignment"
+      ]
+    },
+    {
+      "name": "stackAlignment: \"\" is reported (#1982)",
+      "props": {
+        "stackAlignment": ""
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.stackAlignment"
+      ]
+    },
+    {
+      "name": "stackAlignment: 1 is reported (#1982)",
+      "props": {
+        "stackAlignment": 1
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.stackAlignment"
+      ]
+    },
+    {
+      "name": "stackAlignment: true is reported (#1982)",
+      "props": {
+        "stackAlignment": true
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.stackAlignment"
+      ]
+    },
+    {
+      "name": "stackAlignment: {\"x\": \"end\"} is reported (#1982)",
+      "props": {
+        "stackAlignment": {
+          "x": "end"
+        }
+      },
+      "expect": {
+        "stackAlignment": {
+          "x": 0.5,
+          "y": 0.5
+        }
+      },
+      "issues": [
+        "invalidProp@props.stackAlignment.x"
+      ]
+    },
+    {
+      "name": "stackAlignment: a point (#2065)",
+      "props": {
+        "stackAlignment": {
+          "x": 0.32,
+          "y": 0.41
+        }
+      },
+      "expect": {
+        "stackAlignment": {
+          "x": 0.32,
+          "y": 0.41
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "stackAlignment: a point at the corners of the range (#2065)",
+      "props": {
+        "stackAlignment": {
+          "x": 0,
+          "y": 1
+        }
+      },
+      "expect": {
+        "stackAlignment": {
+          "x": 0,
+          "y": 1
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "stackAlignment: a missing axis is the middle (#2065)",
+      "props": {
+        "stackAlignment": {
+          "y": 0.25
+        }
+      },
+      "expect": {
+        "stackAlignment": {
+          "x": 0.5,
+          "y": 0.25
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "stackAlignment: a null axis is the middle (#2065)",
+      "props": {
+        "stackAlignment": {
+          "x": null,
+          "y": 1
+        }
+      },
+      "expect": {
+        "stackAlignment": {
+          "x": 0.5,
+          "y": 1
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "stackAlignment: an empty object is the middle (#2065)",
+      "props": {
+        "stackAlignment": {}
+      },
+      "expect": {
+        "stackAlignment": {
+          "x": 0.5,
+          "y": 0.5
+        }
+      },
+      "issues": []
+    },
+    {
+      "name": "stackAlignment: a point just outside the range is reported (#2065)",
+      "props": {
+        "stackAlignment": {
+          "x": 1.001,
+          "y": -0.001
+        }
+      },
+      "expect": {
+        "stackAlignment": {
+          "x": 0.5,
+          "y": 0.5
+        }
+      },
+      "issues": [
+        "invalidProp@props.stackAlignment.x",
+        "invalidProp@props.stackAlignment.y"
+      ]
+    },
+    {
+      "name": "stackAlignment: a string axis is reported (#2065)",
+      "props": {
+        "stackAlignment": {
+          "x": "50%",
+          "y": 0.5
+        }
+      },
+      "expect": {
+        "stackAlignment": {
+          "x": 0.5,
+          "y": 0.5
+        }
+      },
+      "issues": [
+        "invalidProp@props.stackAlignment.x"
+      ]
+    },
+    {
+      "name": "stackAlignment: an unknown key is reported (#2065)",
+      "props": {
+        "stackAlignment": {
+          "x": 0.1,
+          "y": 0.2,
+          "z": 1
+        }
+      },
+      "expect": {
+        "stackAlignment": {
+          "x": 0.1,
+          "y": 0.2
+        }
+      },
+      "issues": [
+        "invalidProp@props.stackAlignment.z"
+      ]
+    },
+    {
+      "name": "stackAlignment: an array is reported (#2065)",
+      "props": {
+        "stackAlignment": [
+          0.1,
+          0.2
+        ]
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.stackAlignment"
+      ]
+    },
+    {
+      "name": "stackAlignment: a number is reported (#2065)",
+      "props": {
+        "stackAlignment": 0.5
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.stackAlignment"
+      ]
+    },
+    {
+      "name": "width: hug is a mark, not a length (#1980)",
+      "props": {
+        "width": "hug"
+      },
+      "expect": {
+        "hugsWidth": true
+      },
+      "issues": []
+    },
+    {
+      "name": "width: hug keeps the limits (#1980)",
+      "props": {
+        "width": "hug",
+        "minWidth": 80,
+        "maxWidth": 120
+      },
+      "expect": {
+        "hugsWidth": true,
+        "minWidth": 80,
+        "maxWidth": 120
+      },
+      "issues": []
+    },
+    {
+      "name": "width: \"Hug\" is reported (#1980)",
+      "props": {
+        "width": "Hug"
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.width"
+      ]
+    },
+    {
+      "name": "height has no hug (#1980)",
+      "props": {
+        "height": "hug"
+      },
+      "expect": {},
+      "issues": [
+        "invalidProp@props.height"
+      ]
+    },
+    {
+      "name": "width: a number does not hug (#1980)",
+      "props": {
+        "width": 10
+      },
+      "expect": {
+        "width": 10
+      },
+      "issues": []
     }
   ]
 }

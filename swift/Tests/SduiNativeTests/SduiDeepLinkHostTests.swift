@@ -1,9 +1,9 @@
 #if canImport(SwiftUI) && os(macOS)
 import AppKit
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 import XCTest
-@testable import SduiNative
+@_spi(Renderer) @testable import SduiNative
 
 /// ホストの `link`・`onLink`（仕様 18.2 節）。URL の読み方はコアの表で確かめるので、ここでは当てた行き先をホストの履歴に
 /// JSON の `navigate` と同じく当てること、`onLink` に開けたかを返すことを見る。Kotlin の `SduiDeepLinkHostTest` と同じこと。
@@ -63,21 +63,7 @@ final class SduiDeepLinkHostTests: XCTestCase {
     }
 
     private func host(_ view: some View) -> NSWindow {
-        let hosting = NSHostingView(rootView: AnyView(view))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
-        // close() で窓を解放させない（ARC が持つ窓を二重に解放して落ちる）。
-        window.isReleasedWhenClosed = false
-        window.contentView = hosting
-        window.orderFront(nil)
-        return window
-    }
-
-    /// 条件が満たされるまで（時間切れまで）待つ。メインアクターを手放して待つ。
-    private func wait(_ seconds: TimeInterval, until condition: () -> Bool) async {
-        let deadline = Date().addingTimeInterval(seconds)
-        while !condition(), Date() < deadline {
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
+        openWindow(NSHostingView(rootView: AnyView(view)))
     }
 
     /// アプリと同じ持ち方（`@State` の URL を `onLink` で消す）。外から URL を入れる口と、届いた結果を持つ。
@@ -146,17 +132,17 @@ final class SduiDeepLinkHostTests: XCTestCase {
         inbox.link = "sdui-example://inbox"
         let window = host(TabApp(inbox: inbox, app: try makeApp()))
         defer { window.close() }
-        await wait(5) { !inbox.results.isEmpty }
+        await waitUp(to: 5) { !inbox.results.isEmpty }
         XCTAssertEqual(inbox.results, ["sdui-example://inbox true"])
         XCTAssertNil(inbox.link)
-        await wait(5) { inbox.routes.contains("受信") }
+        await waitUp(to: 5) { inbox.routes.contains("受信") }
         XCTAssertTrue(inbox.routes.contains("受信"))
 
         // 当たらない・canOpen が断った URL は false。同じ URL を 2 回送っても、消してあるので 2 回とも届き、2 回積む。
         for url in ["sdui-example://nowhere", "sdui-example://secret", "sdui-example://items/1", "sdui-example://items/1"] {
             let count = inbox.results.count
             inbox.link = url
-            await wait(5) { inbox.results.count > count }
+            await waitUp(to: 5) { inbox.results.count > count }
         }
         XCTAssertEqual(inbox.results, [
             "sdui-example://inbox true",
@@ -165,7 +151,7 @@ final class SduiDeepLinkHostTests: XCTestCase {
             "sdui-example://items/1 true",
             "sdui-example://items/1 true",
         ])
-        await wait(5) { inbox.stack("受信").count == 3 }
+        await waitUp(to: 5) { inbox.stack("受信").count == 3 }
         XCTAssertEqual(inbox.stack("受信"), ["受信", "item", "item"])
     }
 
@@ -176,14 +162,14 @@ final class SduiDeepLinkHostTests: XCTestCase {
         let holder = AppHolder(first)
         let window = host(SwitchingTabApp(inbox: inbox, holder: holder))
         defer { window.close() }
-        await wait(5) { inbox.navigators["home"] != nil }
+        await waitUp(to: 5) { inbox.navigators["home"] != nil }
         inbox.link = "/items/1"
-        await wait(5) { inbox.stack("home").count == 2 }
+        await waitUp(to: 5) { inbox.stack("home").count == 2 }
         XCTAssertEqual(inbox.results, ["/items/1 true"])
 
         // 消していない URL のまま描き直す・ほかの引数（canOpen）を変えても、開き直さない。
         inbox.tick += 1
-        await wait(0.5) { inbox.results.count > 1 }
+        await waitUp(to: 0.5) { inbox.results.count > 1 }
         XCTAssertEqual(inbox.results, ["/items/1 true"])
         XCTAssertEqual(inbox.stack("home"), ["home", "item"])
 
@@ -193,16 +179,16 @@ final class SduiDeepLinkHostTests: XCTestCase {
         {"tabs":[{"id":"home","label":"ホーム","route":"home"},{"id":"more","label":"ほか","route":"more"}],
          "links":[{"pattern":"/items/{id}","route":"item","params":{"id":"{id}"}}]}
         """#)
-        await wait(5) { inbox.routes.count > routesBefore }
-        await wait(0.5) { inbox.results.count > 1 }
+        await waitUp(to: 5) { inbox.routes.count > routesBefore }
+        await waitUp(to: 0.5) { inbox.results.count > 1 }
         XCTAssertEqual(inbox.results, ["/items/1 true"])
         XCTAssertEqual(inbox.stack("home"), ["home"])
 
         // null にして忘れさせたら、同じ URL をまた開く。
         inbox.link = nil
-        await wait(0.3) { false }
+        await waitUp(to: 0.3) { false }
         inbox.link = "/items/1"
-        await wait(5) { inbox.results.count > 1 }
+        await waitUp(to: 5) { inbox.results.count > 1 }
         XCTAssertEqual(inbox.results, ["/items/1 true", "/items/1 true"])
         XCTAssertEqual(inbox.stack("home"), ["home", "item"])
     }
@@ -211,12 +197,12 @@ final class SduiDeepLinkHostTests: XCTestCase {
         let inbox = Inbox()
         let window = host(TabApp(inbox: inbox, app: try makeApp()))
         defer { window.close() }
-        await wait(5) { inbox.navigators["home"] != nil }
+        await waitUp(to: 5) { inbox.navigators["home"] != nil }
         // URL が来る前に onLink を差し替えたら、新しい方が呼ばれる。
         inbox.tag = "new:"
-        await wait(0.3) { false }
+        await waitUp(to: 0.3) { false }
         inbox.link = "/items/1"
-        await wait(5) { !inbox.results.isEmpty }
+        await waitUp(to: 5) { !inbox.results.isEmpty }
         XCTAssertEqual(inbox.results, ["new:/items/1 true"])
     }
 
@@ -241,8 +227,8 @@ final class SduiDeepLinkHostTests: XCTestCase {
         inbox.link = "/items/42"
         let window = host(StackApp(links: try makeApp().links, inbox: inbox))
         defer { window.close() }
-        await wait(5) { !inbox.results.isEmpty }
-        await wait(5) { inbox.routes.contains("item") }
+        await waitUp(to: 5) { !inbox.results.isEmpty }
+        await waitUp(to: 5) { inbox.routes.contains("item") }
         XCTAssertEqual(inbox.results, ["/items/42 true"])
         XCTAssertTrue(inbox.routes.contains("item"))
 
@@ -250,7 +236,7 @@ final class SduiDeepLinkHostTests: XCTestCase {
         for url in ["/secret", "/nowhere", "/items/42"] {
             let count = inbox.results.count
             inbox.link = url
-            await wait(5) { inbox.results.count > count }
+            await waitUp(to: 5) { inbox.results.count > count }
         }
         XCTAssertEqual(inbox.results, ["/items/42 true", "/secret false", "/nowhere false", "/items/42 true"])
         XCTAssertEqual(inbox.stack("home"), ["home", "item", "item"])
@@ -261,8 +247,8 @@ final class SduiDeepLinkHostTests: XCTestCase {
         inbox.link = "/news"
         let window = host(StackApp(links: try makeApp().links, inbox: inbox))
         defer { window.close() }
-        await wait(5) { !inbox.results.isEmpty }
-        await wait(5) { inbox.navigators["home"] != nil }
+        await waitUp(to: 5) { !inbox.results.isEmpty }
+        await waitUp(to: 5) { inbox.navigators["home"] != nil }
         XCTAssertEqual(inbox.results, ["/news true"])
         XCTAssertEqual(inbox.stack("home"), ["home", "news"])
         XCTAssertEqual(inbox.navigators["home"]?.stack.entries.last?.modal, true)
@@ -274,11 +260,11 @@ final class SduiDeepLinkHostTests: XCTestCase {
         inbox.link = "/items/1"
         let window = host(StackApp(links: try makeApp().links, inbox: inbox))
         defer { window.close() }
-        await wait(5) { !inbox.results.isEmpty }
-        await wait(5) { inbox.navigators["home"] != nil }
+        await waitUp(to: 5) { !inbox.results.isEmpty }
+        await waitUp(to: 5) { inbox.navigators["home"] != nil }
         inbox.tick += 1
         inbox.tag = "again:"
-        await wait(0.5) { inbox.results.count > 1 }
+        await waitUp(to: 0.5) { inbox.results.count > 1 }
         XCTAssertEqual(inbox.results, ["/items/1 true"])
         XCTAssertEqual(inbox.stack("home"), ["home", "item"])
     }

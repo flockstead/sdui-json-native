@@ -1,8 +1,8 @@
 #if canImport(SwiftUI)
 import SwiftUI
 import XCTest
-@testable import SduiNative
-import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) import SduiNativeCore
 
 /// `calendar` の選んだ日の丸の上の文字の色（仕様 13.1 節）。塗りの明るさで黒か白にする（Compose と同じ）。
 @MainActor

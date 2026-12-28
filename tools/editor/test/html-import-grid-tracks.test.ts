@@ -3,31 +3,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
-import { gridAlign, gridAreaWidth, gridTracks, hugsInGrid, overflowingGrid, packedGrid, packedInset } from "../src/html-grid.ts";
+import { fillTracks, gridAlign, gridAreaWidth, gridTracks, hugsInGrid, overflowingGrid, packedGrid, packedInset } from "../src/html-grid.ts";
+import type { FigmaNode } from "../src/layout-tree.ts";
 import type { JsonObject } from "../src/json.ts";
+import { body, box } from "./html-page.ts";
+import { objects, props } from "./node-paths.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
 const label = (t: string, x: number, y: number, width: number): SnapshotBox =>
   box({ kind: "text", tag: "span", name: "span", text: t, x, y, width, height: 16, style: { display: "block", "font-size": "12px", "line-height": "15.6px" } });
 const grid = (x: number, width: number, columns: string, children: SnapshotBox[], extra: Record<string, string> = {}): SnapshotBox =>
   box({ name: "div.grid", x, y: 0, width, height: 44, style: { display: "grid", "grid-template-columns": columns, ...extra } as SnapshotBox["style"], children });
 
-function find(document: unknown, pred: (n: JsonObject) => boolean): JsonObject | undefined {
-  let found: JsonObject | undefined;
-  const walk = (n: unknown): void => {
-    if (found !== undefined) return;
-    if (Array.isArray(n)) n.forEach(walk);
-    else if (n !== null && typeof n === "object") {
-      if (pred(n as JsonObject)) found = n as JsonObject;
-      else Object.values(n as JsonObject).forEach(walk);
-    }
-  };
-  walk(document);
-  return found;
-}
-const props = (n: JsonObject | undefined): JsonObject => (n?.props as JsonObject | undefined) ?? {};
-const textNode = (document: unknown, t: string): JsonObject | undefined => find(document, (n) => n.type === "text" && props(n).text === t);
+const textNode = (document: unknown, t: string): JsonObject | undefined => objects(document).find((n) => n.type === "text" && props(n).text === t);
 
 // 「期限」の行：外の grid（中身の幅 338、列 101＋20＋130＝251 を真ん中に寄せる）の左のセルが、2 列の小さな grid。
 function deadlineRow(): SnapshotBox {
@@ -104,8 +91,8 @@ test("真ん中に寄せた期限の行は、真ん中に並べ、文字のセ�
   assert.equal(props(date).width, undefined, JSON.stringify(date));
   assert.equal(props(today).width, undefined, JSON.stringify(today));
   // 真ん中に寄せた横並びは、両側に spacer を置いた row になる。
-  const centered = find(document, (n) => n.type === "row" && Array.isArray(n.children) && (n.children as JsonObject[]).length === 3 && (n.children as JsonObject[])[0]!.type === "spacer" && (n.children as JsonObject[])[2]!.type === "spacer");
-  assert.ok(centered !== undefined && find(centered, (n) => props(n).text === "登録する") !== undefined, JSON.stringify(document));
+  const centered = objects(document).find((n) => n.type === "row" && Array.isArray(n.children) && (n.children as JsonObject[]).length === 3 && (n.children as JsonObject[])[0]!.type === "spacer" && (n.children as JsonObject[])[2]!.type === "spacer");
+  assert.ok(centered !== undefined && objects(centered).find((n) => props(n).text === "登録する") !== undefined, JSON.stringify(document));
 });
 
 test("両端に配る grid（space-between）は今までどおり、左を列の幅に固め右の端まで届くセルに残りを取らせる", () => {
@@ -122,9 +109,9 @@ test("何行もある寄せた grid は列の幅に固めて左から並べ、�
   g.height = 36;
   const { document } = htmlToDocument(body([g]));
   for (const t of ["一つ目", "二つ目", "四つ目"]) assert.equal(props(textNode(document, t)).width, 100, t);
-  const column = find(document, (n) => n.type === "column" && find(n, (d) => props(d).text === "四つ目") !== undefined && Array.isArray(n.children) && (n.children as JsonObject[]).length === 2);
+  const column = objects(document).find((n) => n.type === "column" && objects(n).find((d) => props(d).text === "四つ目") !== undefined && Array.isArray(n.children) && (n.children as JsonObject[]).length === 2);
   assert.deepEqual(props(column).padding, { start: 45 }, JSON.stringify(column));
-  assert.equal(find(document, (n) => n.type === "spacer"), undefined);
+  assert.equal(objects(document).find((n) => n.type === "spacer"), undefined);
 });
 
 test("左右に margin のあるセルは、列の領域より狭くても列いっぱい（1fr 1fr の等分のまま）", () => {
@@ -142,7 +129,7 @@ test("Chromium の flow-end も右へ寄せた grid とみなす", () => {
 
 test("1 行の寄せた grid のセル（ボタン）は中身に合わせ、描いた幅に固めない", () => {
   const { document } = htmlToDocument(body([deadlineRow()]));
-  const cta = find(document, (n) => n.type === "column" && find(n, (d) => props(d).text === "登録する") !== undefined && find(n, (d) => props(d).text === "10/4（日）") === undefined);
+  const cta = objects(document).find((n) => n.type === "column" && objects(n).find((d) => props(d).text === "登録する") !== undefined && objects(n).find((d) => props(d).text === "10/4（日）") === undefined);
   assert.ok(cta !== undefined, JSON.stringify(document));
   assert.equal(props(cta).width, undefined, JSON.stringify(cta));
 });
@@ -186,11 +173,11 @@ test("列が枠の右へはみ出す何行もの grid（縦に詰めたアイコ
   for (let c = 0; c < 8; c++) for (let r = 0; r < 3; r++) cells.push(box({ tag: "li", name: "li", x: 20 + c * 82.8, y: r * 123, width: 72.8, height: 113, style: { display: "block", "text-align": "center" }, children: [label(`札${c}-${r}`, 20 + c * 82.8, r * 123 + 98, 72.8)] }));
   const shelf = box({ tag: "ul", name: "ul", x: 20, y: 0, width: 351, height: 368, style: { display: "grid", "grid-template-columns": Array.from({ length: 8 }, () => "72.8px").join(" "), "column-gap": "10px", "row-gap": "10px" } as SnapshotBox["style"], children: cells });
   const document = htmlToDocument(body([box({ height: 368, style: { display: "block", "padding-left": "20px", "padding-right": "19px" }, children: [shelf] })])).document;
-  const scroll = find(document, (n) => n.type === "scroll" && props(n).axis === "horizontal");
+  const scroll = objects(document).find((n) => n.type === "scroll" && props(n).axis === "horizontal");
   assert.ok(scroll !== undefined, JSON.stringify(document));
-  const cell = find(scroll, (n) => n.type === "column" && props(n).width === 72.8);
+  const cell = objects(scroll).find((n) => n.type === "column" && props(n).width === 72.8);
   assert.ok(cell !== undefined, "セルは描いた幅のまま（枠に押し込めて縮めない）");
-  const row = find(scroll, (n) => n.type === "row");
+  const row = objects(scroll).find((n) => n.type === "row");
   assert.equal(props(row).width, undefined, "行は中身なり");
 });
 
@@ -199,7 +186,61 @@ test("枠より広い何行もの grid（幅 440 の 2 列 × 2 行が幅 390 �
   for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) cells.push(box({ name: "div.item", x: 15 + c * 220, y: r * 180, width: 220, height: 179, children: [label(`記事${r}${c}`, 20 + c * 220, r * 180 + 150, 205)] }));
   const wide = box({ name: "div.scroll", x: 15, y: 0, width: 440, height: 360, style: { display: "grid", "grid-template-columns": "220px 220px", "margin-left": "15px", "margin-right": "15px" } as SnapshotBox["style"], children: cells });
   const document = htmlToDocument(body([box({ name: "div.items", height: 360, children: [wide] })])).document;
-  const scroll = find(document, (n) => n.type === "scroll" && props(n).axis === "horizontal");
+  const scroll = objects(document).find((n) => n.type === "scroll" && props(n).axis === "horizontal");
   assert.ok(scroll !== undefined, JSON.stringify(document));
-  assert.ok(find(scroll, (n) => props(n).width === 440) !== undefined, "grid は描いた幅のまま");
+  assert.equal(objects(scroll).filter((n) => props(n).width === 220).length, 4, "どのカードも描いた幅のまま");
+});
+
+test("列より狭い子（真ん中・右に寄せたボタン）は、列の幅の枠の中で寄せる", () => {
+  const cell = (t: string, x: number, width: number, style: Record<string, string> = {}): SnapshotBox => ({ ...label(t, x, 0, width), style: { display: "block", "font-size": "12px", ...style } });
+  const wrapped = (x: number): { cells: JsonObject[]; own: Record<string, unknown> } => {
+    const { document } = htmlToDocument(body([grid(0, 390, "191px 191px", [cell("左の列", 0, 191), cell("寄せた", x, 60)], { "column-gap": "8px" })]));
+    const row = objects(document).find((n) => n.type === "row")!;
+    return { cells: row.children as JsonObject[], own: props((row.children as JsonObject[])[1]) };
+  };
+  for (const [x, alignment] of [[199, undefined], [264.5, "center"], [330, "end"]] as const) {
+    const { cells, own } = wrapped(x);
+    assert.equal(cells.length, 2, `${x}: 空きの枠を挟まない`);
+    assert.deepEqual([props(cells[0]).width, own.width, own.alignment], ["fill", "fill", alignment], String(x));
+  }
+  // どちらにも寄っていない子は、描いた左の空きを余白にする。
+  assert.deepEqual(wrapped(219).own.padding, { start: 20 });
+});
+
+test("fillTracks は、1 列の grid・列の組を寄せた grid・重なる子をそのままにする", () => {
+  const kid = (x: number, width: number, y = 0) => ({ box: label("子", x, y, width), node: { type: "TEXT", name: "子", width, height: 16 } as FigmaNode });
+  const wraps = (tracks: string, kids: Array<ReturnType<typeof kid>>, style: Record<string, string> = {}): boolean[] => fillTracks(kids, grid(0, 390, tracks, kids.map((k) => k.box), style), () => {}).map((k, i) => k !== kids[i]);
+  assert.deepEqual(wraps("195px 195px", [kid(0, 195), kid(195, 60)]), [false, true]);
+  assert.deepEqual(wraps("195px 195px", [kid(0, 195), kid(195, 193.5)]), [false, false]); // 丸めの許し
+  assert.deepEqual(wraps("195px 195px", [kid(0, 195), kid(195, 193)]), [false, true]);
+  assert.deepEqual(wraps("390px", [kid(0, 60), kid(0, 60, 20)]), [false, false]);
+  assert.deepEqual(wraps("100px 100px", [kid(95, 60), kid(195, 60)], { "justify-content": "center" }), [false, false]);
+  assert.deepEqual(wraps("195px 195px", [kid(195, 60), kid(260, 60)]), [false, false]); // 同じマスに横に並んだ子
+  assert.deepEqual(wraps("none", [kid(0, 60), kid(60, 60)]), [false, false]);
+});
+
+test("fr の列がある 1 行の grid は、読んだ列の決め方のとおり：fr は残り、px は描いた幅、中身なりの列は中身の幅", () => {
+  const cell = (t: string, x: number, width: number, track: "fraction" | "fixed" | "content"): SnapshotBox => ({ ...label(t, x, 0, width), textLines: 1, textWidth: 16, written: { track, ...(track === "fraction" ? { width: "ratio" as const } : {}) } });
+  const widths = (columns: string, cells: SnapshotBox[]): unknown[] => {
+    const { document } = htmlToDocument(body([grid(0, 390, columns, cells)]));
+    const row = objects(document).find((n) => n.type === "row");
+    return (row!.children as JsonObject[]).map((k) => props(k).width ?? null);
+  };
+  assert.deepEqual(widths("24px 316px 50px", [cell("印", 0, 24, "fixed"), cell("説明", 24, 316, "fraction"), cell("¥1,200", 340, 50, "content")]), [24, "fill", null]);
+  assert.deepEqual(widths("40px 310px 40px", [cell("戻る", 0, 40, "fixed"), cell("題名", 40, 310, "fraction"), cell("編集", 350, 40, "fixed")]), [40, "fill", 40]);
+});
+
+test("マスの幅の枠で包んだ 1 行の文字は中身なり。CSS で決めた幅・何行かの文字は変えない", () => {
+  const wrapped = (more: Partial<SnapshotBox>): unknown => {
+    const small: SnapshotBox = { ...label("見出し", 0, 0, 48), textLines: 1, textWidth: 48, ...more };
+    const node = { type: "TEXT", name: "span", width: 48, height: 72, layoutSizingHorizontal: "FIXED" } as FigmaNode;
+    const other = label("説明", 199, 0, 191);
+    const parent = grid(0, 390, "191px 191px", [small, other], { "column-gap": "8px", "align-items": "start" });
+    const [first] = fillTracks([{ box: small, node }, { box: other, node: { type: "TEXT", name: "span", width: 191, height: 72, layoutSizingHorizontal: "FIXED" } as FigmaNode }], parent, () => {});
+    assert.notEqual(first!.node, node, "枠で包む");
+    return node.layoutSizingHorizontal;
+  };
+  assert.equal(wrapped({}), "HUG");
+  assert.equal(wrapped({ textLines: 2 }), "FIXED");
+  assert.equal(wrapped({ written: { width: "fixed" } }), "FIXED");
 });

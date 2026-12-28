@@ -3,7 +3,7 @@
 /// 画像の大きさは JSON だけで決め、読み込んだ画像の大きさ・アプリの画像ローダーの描き方では変えない（読み込みの前後と OS で
 /// 大きさが変わらないように）。`width` も `aspectRatio` も無ければ幅を 0、`height` も `aspectRatio` も無ければ高さを 0 にする。
 /// 0 にした向きは `invalidProp`（`<props>.width`・`<props>.height`）を報告する。
-public struct SduiImageFrame: Sendable, Hashable {
+@_spi(Renderer) public struct SduiImageFrame: Sendable, Hashable {
     /// 幅を 0 にするか。
     public var zeroWidth: Bool
     /// 高さを 0 にするか。

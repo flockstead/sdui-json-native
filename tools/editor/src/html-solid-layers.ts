@@ -5,9 +5,7 @@
 // 層がみな単色で、枠を覆う（100% 以上）か大きさ 0（見えない）なら、いちばん上の見える層の色を background-color にする。
 import type { SnapshotBox, SnapshotStyle } from "./html-snapshot-types.ts";
 import { parseColor, splitTopLevel } from "./html-style.ts";
-
-/** 木をたどる深さの上限。 */
-const MAX_DEPTH = 512;
+import { MAX_DEPTH, mapChildren } from "./html-walk.ts";
 
 const COLOR = /rgba?\([^)]*\)/g;
 
@@ -79,15 +77,7 @@ function flatten(box: SnapshotBox): SnapshotBox {
 
 function visit(box: SnapshotBox, depth: number): SnapshotBox {
   if (depth > MAX_DEPTH) return box;
-  let changed = false;
-  const children = box.children.map((child) => {
-    const next = visit(child, depth + 1);
-    if (next !== child) changed = true;
-    return next;
-  });
-  const own = flatten(box);
-  if (own === box && !changed) return box;
-  return { ...own, children };
+  return flatten(mapChildren(box, (child) => visit(child, depth + 1)));
 }
 
 /** 単色のグラデーションの層を重ねた背景を background-color に直した木を返す（変わらなければ同じ箱）。 */

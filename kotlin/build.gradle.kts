@@ -146,7 +146,7 @@ subprojects {
 // - Central は Javadoc の jar を求めるが、Kotlin のソースには Javadoc が無いので、案内の 1 枚と LICENSE・NOTICE を入れた jar を付ける。
 // - 署名の鍵は環境変数 JSONUI_SIGNING_KEY（ASCII armor の秘密鍵）・JSONUI_SIGNING_PASSWORD から読む。無ければ署名しない
 //   （publishToMavenLocal は今までどおり署名なしで動く）。鍵はリポジトリに置かない。
-// - publishAllPublicationsToCentralStagingRepository が build/central-staging に Maven の並びで書き出し（md5・sha1 も付く）、
+// - publishAllPublicationsToCentralStagingRepository が build/central-staging に Maven の並びで書き出し（チェックサムも付く）、
 //   ./gradlew centralBundle がそれを 1 つの zip にする。zip を Central Portal に上げるのは scripts/publish-central.sh（docs/maintainers/publishing.md）。
 val centralStaging = layout.buildDirectory.dir("central-staging")
 val pomLicenseName = providers.gradleProperty("POM_LICENSE_NAME")
@@ -225,7 +225,8 @@ tasks.register<Zip>("centralBundle") {
     dependsOn("cleanCentralStaging")
     archiveFileName.set("central-bundle.zip")
     destinationDirectory.set(layout.buildDirectory.dir("distributions"))
-    from(centralStaging) { exclude("**/maven-metadata*") }
+    // Central は 1 か月に出せるファイルの数を数える。求めるのは md5・sha1 だけなので、任意の sha256・sha512 は入れない（270 → 180 ファイル）。
+    from(centralStaging) { exclude("**/maven-metadata*", "**/*.sha256", "**/*.sha512") }
     val licenseName = pomLicenseName
     val signed = signingKey
     doFirst {

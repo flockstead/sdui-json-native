@@ -5,13 +5,13 @@
 // 余白が見えない箱（地の色・枠線・影が無い。背景の画像は文字で切り抜くときだけ）に限り、margin で打ち消された分の余白を外し、箱を中身の大きさにする。
 import type { SnapshotBox, SnapshotStyle } from "./html-snapshot-types.ts";
 import { border, px } from "./html-style.ts";
+import { MAX_DEPTH, mapChildren } from "./html-walk.ts";
 
 const SIDES = ["top", "right", "bottom", "left"] as const;
 type Side = (typeof SIDES)[number];
 
 /** これより小さい打ち消しは無視する（px）。 */
 const MIN_TRIM = 0.5;
-const MAX_DEPTH = 512;
 
 /** 余白に何も描かない箱か（地の色・影が無く、背景の画像は文字で切り抜くときだけ）。枠線は辺ごとに見る。 */
 function blankPadding(style: SnapshotStyle): boolean {
@@ -52,13 +52,7 @@ function trimmed(box: SnapshotBox): SnapshotBox {
 function visit(box: SnapshotBox, depth: number): SnapshotBox {
   const self = trimmed(box);
   if (depth > MAX_DEPTH || box.children.length === 0) return self;
-  let changed = self !== box;
-  const children = box.children.map((child) => {
-    const next = visit(child, depth + 1);
-    if (next !== child) changed = true;
-    return next;
-  });
-  return changed ? { ...self, children } : box;
+  return mapChildren(self, (child) => visit(child, depth + 1));
 }
 
 /** 余白を負の margin で打ち消した箱を、余白の無い（中身の大きさの）箱にする。入力は変えず、変わった所だけ作り直した木を返す。 */

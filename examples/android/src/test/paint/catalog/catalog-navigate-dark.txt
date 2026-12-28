@@ -1,5 +1,5 @@
 body scroll @0,64 360x656 w=fill h=fill bg=#1C1814 fill=#1C1814 tl=#1C1814
-body.children.0 column @0,64 360x1283 pad=12,16,32,16 w=fill
+body.children.0 column @0,64 360x1485 pad=12,16,32,16 w=fill
 body.children.0.children.0 column @16,76 328x333 w=fill
 body.children.0.children.0.children.0 text @16,76 63x19 | font=13 weight=600 color=#A89C8F
 body.children.0.children.0.children.1 column @16,103 328x178 pad=16,16,16,16 w=fill bg=#26211C r=12 fill=#26211C tl=#1C1814
@@ -29,14 +29,24 @@ body.children.0.children.3.children.1 column @16,1101 328x73 pad=16,16,16,16 w=f
 body.children.0.children.3.children.1.children.0 text @32,1117 285x41 | font=14 color=#EDE6DC
 body.children.0.children.3.children.2 text @16,1183 328x70 pad=8,10,8,10 w=fill bg=#332C25 r=8 | font=12 family=monospace color=#A89C8F
 body.children.0.children.3.children.3 text @16,1261 318x54 | font=12 color=#A89C8F
+body.children.0.children.4 column @16,1339 328x178 w=fill
+body.children.0.children.4.children.0 text @16,1339 279x19 | font=13 weight=600 color=#A89C8F
+body.children.0.children.4.children.1 column @16,1365 328x125 pad=16,16,16,16 w=fill bg=#26211C r=12
+body.children.0.children.4.children.1.children.0 button @32,1381 296x41 pad=10,24,10,24 w=fill bg=#6750A4 r=20 | font=14 weight=500 color=#FFFFFF align=center
+body.children.0.children.4.children.1.children.1 button @32,1434 296x41 pad=10,24,10,24 w=fill bg=#6750A4 r=20 | font=14 weight=500 color=#FFFFFF align=center
+body.children.0.children.4.children.2 text @16,1499 323x18 | font=12 color=#A89C8F
 text "\"navigation\": { \"title\": \"画面の移動\", \"actio…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=3
 text "{ \"type\": \"navigate\", \"route\": \"catalog-…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=4
 text "この画面の右上の共有のボタンは、画面の JSON の navigation.ac…" @0,0 0x0 size=14 color=#EDE6DC align=Left lines=2
+text "シートで開く（書きかけなら確認）" @0,0 0x0 size=14 weight=500 color=#FFFFFF align=Center lines=1
 text "タイトル・戻るボタン・右のボタンを、iOS は NavigationStack、…" @0,0 0x0 size=12 color=#A89C8F align=Left lines=3
 text "上のバー（navigation）" @0,0 0x0 size=13 weight=600 color=#A89C8F align=Left lines=1
+text "書きかけの入力がある間だけ、閉じる前に確認を出します。" @0,0 0x0 size=12 color=#A89C8F align=Left lines=1
 text "果物を選ぶ" @0,0 0x0 size=14 weight=500 color=#FFFFFF align=Center lines=1
+text "積んで開く（書きかけなら確認）" @0,0 0x0 size=14 weight=500 color=#FFFFFF align=Center lines=1
 text "選んだ果物: まだ選んでいません" @0,0 0x0 size=15 color=#EDE6DC align=Left lines=1
 text "選んで戻る（onResult・result）" @0,0 0x0 size=13 weight=600 color=#A89C8F align=Left lines=1
+text "閉じる前に確かめる（navigation.confirmLeave）" @0,0 0x0 size=13 weight=600 color=#A89C8F align=Left lines=1
 text "開いた画面が back の result で値を返すと、開いた側の onResu…" @0,0 0x0 size=12 color=#A89C8F align=Left lines=3
 text "画面の移動" @56,15 61x33 size=22 weight=400 family=FontFamily.SansSerif color=#E6E0E9 lh=28 ls=0 lines=1
 text "3" @337,18 7x16 size=11 weight=500 family=FontFamily.SansSerif color=#601410 lh=16 ls=0.5 lines=1

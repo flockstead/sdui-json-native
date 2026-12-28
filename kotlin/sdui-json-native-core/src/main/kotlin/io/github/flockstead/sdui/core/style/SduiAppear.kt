@@ -1,5 +1,6 @@
 package io.github.flockstead.sdui.core.style
 
+import io.github.flockstead.sdui.core.SduiRendererApi
 import kotlin.math.max
 import kotlin.math.min
 
@@ -8,6 +9,7 @@ import kotlin.math.min
  * 真になった最初の 1 回だけ [start] の見た目から元の見た目へ動かす。
  * 窓のうちノードを見せている範囲（スクロールの見えている範囲など）は [viewport] で決める。表は `schema/samples/appear/visibility.json`。
  */
+@SduiRendererApi
 public object SduiAppear {
     /** 見えたとみなす割合。縦・横それぞれで、窓に入っている長さが「枠の長さと窓の長さの小さい方」のこの割合以上なら見えた。 */
     public const val THRESHOLD: Double = 0.2

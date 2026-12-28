@@ -5,8 +5,9 @@ import { test } from "node:test";
 import { overlapRatio, stackGridCells } from "../src/html-grid-stack.ts";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import type { JsonObject } from "../src/json.ts";
+import { box } from "./html-page.ts";
+import { nodes } from "./node-paths.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...partial });
 const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 900, viewportWidth: 390, viewportHeight: 800, children });
 
 /** 写真の枠と文字の枠を同じセルに重ねたヒーロー。 */
@@ -36,16 +37,7 @@ test("取り込むと、文字の枠は写真の枠に重なる（縦に積ま�
   const document = htmlToDocument(body([hero()])).document;
   const json = JSON.stringify(document);
   // 写真の枠と文字の枠を縦に積む column にせず、重ねる stack にする（文字の枠は写真の枠の高さの層）。
-  const stacks: JsonObject[] = [];
-  const walk = (n: unknown): void => {
-    if (Array.isArray(n)) n.forEach(walk);
-    else if (n !== null && typeof n === "object") {
-      const o = n as JsonObject;
-      if (o.type === "stack" && ((o.children as JsonObject[] | undefined) ?? []).length === 2) stacks.push(o);
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk((document as JsonObject).body);
+  const stacks = nodes((document as JsonObject).body).filter((o) => o.type === "stack" && ((o.children as JsonObject[] | undefined) ?? []).length === 2);
   assert.equal(stacks.length, 1, json.slice(0, 600));
   assert.ok(json.includes("見出し"));
 });

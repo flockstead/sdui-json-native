@@ -1,17 +1,19 @@
 // 公開する前に、押しても移らない入口（行き先をまだ選んでいないバナー・ボタン）と、お客さんがたどり着けない新しい画面を見つける。
 // どちらも画面は正しく描けるので、公開の前の検査（release-check.ts）には掛からず、公開してから気づきやすい。React・通信に触れない。
 
+import { withOpenTemplate } from "./open-template.ts";
 import { BAR_BUTTON_KEYS } from "./screen-bar.ts";
 import { unchosenMediaArgs } from "./blank-component.ts";
-import { componentName } from "./components.ts";
 import { repeatOf } from "./repeat-items.ts";
+import { iconLabel } from "./icon-labels.ts";
 import { isUnchosenMedia } from "./sample-media.ts";
-import { scanNavigations, valueAt, type NavigationScan } from "./board.ts";
+import { scanNavigations, valueAt, type NavigationScan } from "./screen-links.ts";
 import { withoutHidden } from "./hidden-visible.ts";
-import { escapeToken, isObject, put, type Json, type JsonObject } from "./json.ts";
+import { childrenOf, escapeToken, isExpression, isObject, type Json, type JsonObject, propsOf, put, visitObjects } from "./json.ts";
 import { navigationOrigins } from "./navigation.ts";
 import { usedComponents } from "./release.ts";
 import { UNSET_ROUTE, type CheckIssue } from "./release-check.ts";
+import { componentName } from "./component-type.ts";
 
 export interface UnchosenTarget {
   screen: string;
@@ -20,8 +22,6 @@ export interface UnchosenTarget {
   /** 部品の場所（JSON Pointer）。直しに行くのに使う。 */
   at: string;
 }
-
-const isExpression = (value: Json | undefined): boolean => typeof value === "string" && value.includes("${");
 
 /** 行き先を選んでいない（空・書いていない）部品。式で決まる行き先は、選んであるものとして数えない。同じ画面・部品は 1 つ。 */
 export function unchosenTargets(screens: ReadonlyArray<{ name: string; draft: Json | null }>, library: JsonObject | null = null): UnchosenTarget[] {
@@ -47,6 +47,31 @@ export function withoutUnchosen<T extends Pick<CheckIssue, "screen" | "message">
   return issues.filter((issue) => issue.message !== UNSET_ROUTE || issue.screen === null || !told.has(issue.screen));
 }
 
+/** スクロールで隠れるヘッダーの行が出る条件。データで決まるものではないので、中のボタンも見る。 */
+const SCROLL_SHOWN = /^\$\{\s*!?state\.\w+\.(?:direction|scrolled)(?: *[!=]= *'\w+')?\s*\}$/;
+
+/** 「押せるようにする」だけを入れて、手順をまだ足していない部品の呼び名。押せそうに見えるもの（文字・絵・「›」の付いた行）だけ。 */
+function idlePart(node: JsonObject): string | null {
+  if (!Array.isArray(node.onTap) || node.onTap.length > 0 || [node.menu, node.onLongPress].some((value) => value !== undefined && value !== null)) return null;
+  const props = propsOf(node);
+  if (node.type === "text") return typeof props.text === "string" && props.text !== "" && !isExpression(props.text) ? `文字「${props.text.length > 20 ? `${[...props.text].slice(0, 20).join("")}…` : props.text}」` : null;
+  if (node.type === "icon") return typeof props.name === "string" && !isExpression(props.name) ? `アイコン「${iconLabel(props.name)}」` : null;
+  if (node.type === "image") return "写真";
+  const children = childrenOf(node);
+  if (node.type !== "row" || !children.some((child) => isObject(child) && child.type === "icon" && isObject(child.props) && typeof child.props.name === "string" && child.props.name.startsWith("chevron"))) return null;
+  const words = firstWords(children);
+  return words === null ? "「›」の付いた行" : `行「${words}」`;
+}
+
+/** 中の初めの文字。 */
+function firstWords(value: Json, depth = 0): string | null {
+  if (depth > 32) return null;
+  if (Array.isArray(value)) return value.reduce<string | null>((found, child) => found ?? firstWords(child, depth + 1), null);
+  if (!isObject(value)) return null;
+  const text = value.type === "text" && isObject(value.props) ? value.props.text : undefined;
+  return typeof text === "string" && text !== "" && !isExpression(text) ? text : firstWords((value.children as Json | undefined) ?? null, depth + 1);
+}
+
 /**
  * タップしても何も起きないボタン（呼び名で。画面の中の順）。押せなくしてあるもの・メニューを開くもの・文字か出す条件が
  * データで決まるもの（「売り切れ」「送っています…」の表示など）と、押せる箱の中のものは、わざとそうしていることがあるので数えない。
@@ -61,11 +86,13 @@ export function idleButtons(screens: ReadonlyArray<{ name: string; draft: Json |
       if (Array.isArray(value)) return value.forEach((child, i) => visit(child, `${at}/${i}`, depth + 1));
       if (!isObject(value)) return;
       const typed = typeof value.type === "string";
-      if (typed && (steps(value.onTap) || steps(value.onRowTap) || (value.visible !== undefined && value.visible !== null))) return;
+      if (typed && (steps(value.onTap) || steps(value.onRowTap) || (value.visible !== undefined && value.visible !== null && !(typeof value.visible === "string" && SCROLL_SHOWN.test(value.visible))))) return;
+      const part = idlePart(value);
+      if (part !== null) return void out.push({ screen: name, origin: part, at });
       if (value.type === "button") {
-        const props = isObject(value.props) ? value.props : {};
+        const props = propsOf(value);
         const off = props.disabled !== undefined && props.disabled !== null && props.disabled !== false;
-        if (!off && !steps(value.menu) && !steps(value.onLongPress) && typeof props.title === "string" && !isExpression(props.title)) out.push({ screen: name, origin: `ボタン「${props.title}」`, at });
+        if (!off && !steps(value.menu) && !steps(value.onLongPress) && typeof props.title === "string" && !isExpression(props.title)) out.push({ screen: name, origin: props.title.trim() === "" ? "文字の無いボタン" : `ボタン「${props.title}」`, at });
         return;
       }
       for (const [key, child] of Object.entries(value)) visit(child as Json, `${at}/${escapeToken(key)}`, depth + 1);
@@ -88,24 +115,28 @@ export function idleButtons(screens: ReadonlyArray<{ name: string; draft: Json |
  * まだ選んでいない写真・動画（置いたときの見本のまま・URL が空）の数と、初めの場所を、画面ごとに。無い画面は出さない。
  * [definitionOf] は画面で使うコンポーネントの定義を引く（渡せば、コンポーネントに渡す写真も数える）。
  */
-export function unchosenMedia(screens: ReadonlyArray<{ name: string; draft: Json | null }>, definitionOf: (draft: Json, component: string) => Json | undefined = () => undefined): Array<{ screen: string; count: number; at: string }> {
-  return screens.flatMap(({ name, draft: written }) => {
-    const draft = written === null ? null : withoutHidden(written);
-    const places: string[] = [];
-    const visit = (value: Json, at: string, depth: number): void => {
-      if (depth > 256) return;
-      if (Array.isArray(value)) return value.forEach((child, i) => visit(child, `${at}/${i}`, depth + 1));
-      if (!isObject(value)) return;
-      if ((value.type === "image" || value.type === "video") && isObject(value.props) && isUnchosenMedia(value.props.url)) places.push(at);
-      const component = draft === null ? null : componentName(value.type);
-      if (component !== null) for (let n = unchosenMediaArgs(definitionOf(draft as Json, component), value); n > 0; n--) places.push(at);
-      const repeat = repeatOf(value);
-      if (repeat !== null) for (const { key } of repeat.fields.filter((field) => field.use === "image")) for (const row of repeat.rows) if (isUnchosenMedia(row[key] ?? undefined)) places.push(at);
-      for (const [key, child] of Object.entries(value)) visit(child as Json, `${at}/${escapeToken(key)}`, depth + 1);
-    };
-    if (draft !== null) visit(draft, "", 0);
+export function unchosenMedia(screens: ReadonlyArray<{ name: string; draft: Json | null }>, definitionOf: DefinitionOf = () => undefined): Array<{ screen: string; count: number; at: string }> {
+  return screens.flatMap(({ name, draft }) => {
+    const places = unchosenMediaPlaces(draft, definitionOf);
     return places.length === 0 ? [] : [{ screen: name, count: places.length, at: places[0] as string }];
   });
+}
+
+type DefinitionOf = (draft: Json, component: string) => Json | undefined;
+
+/** 1 つの画面の、まだ選んでいない写真・動画の場所（1 つの部品に何枚もあれば、同じ場所を枚数だけ）。 */
+export function unchosenMediaPlaces(written: Json | null, definitionOf: DefinitionOf = () => undefined): string[] {
+  const draft = written === null ? null : withoutHidden(written);
+  const places: string[] = [];
+  const visit = (value: JsonObject, at: string): void => {
+    if ((value.type === "image" || value.type === "video") && isObject(value.props) && isUnchosenMedia(value.props.url)) places.push(at);
+    const component = draft === null ? null : componentName(value.type);
+    if (component !== null) for (let n = unchosenMediaArgs(definitionOf(draft as Json, component), value); n > 0; n--) places.push(at);
+    const repeat = repeatOf(withOpenTemplate(value, (name) => definitionOf(draft as Json, name)));
+    if (repeat !== null) for (const { key } of repeat.fields.filter((field) => field.use === "image")) for (const row of repeat.rows) if (isUnchosenMedia(row[key] ?? undefined)) places.push(at);
+  };
+  if (draft !== null) visitObjects(draft, visit);
+  return places;
 }
 
 /** 新しい画面へ移る入口の様子。none: どこにも無い。waiting: 入口のある画面（sources）に、まだ出していない変更がある（入口がその変更で付けたものかは分からない）。 */

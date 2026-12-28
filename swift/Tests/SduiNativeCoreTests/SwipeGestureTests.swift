@@ -1,23 +1,10 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 共有の表 `schema/samples/lists/swipe.json`（行を横に払う操作の判定）。Kotlin の `SwipeGestureTest` と同じ。
 final class SwipeGestureTests: XCTestCase {
-    /// 数か、"Infinity" / "-Infinity" / "NaN" と書いた数。
-    private func number(_ value: JsonValue?) throws -> Double {
-        switch value {
-        case let .number(n): return n
-        case .string("Infinity"): return .infinity
-        case .string("-Infinity"): return -.infinity
-        case .string("NaN"): return .nan
-        default: throw NSError(domain: "SwipeGestureTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "not a number: \(String(describing: value))"])
-        }
-    }
-
     func testSwipeTable() throws {
-        let file = try XCTUnwrap(Samples.files("lists").first { $0.lastPathComponent == "swipe.json" })
-        let rows = try XCTUnwrap(try Samples.load(file)["rows"]?.arrayValue)
-        XCTAssertFalse(rows.isEmpty)
+        let rows = try Samples.rows("lists/swipe.json", "rows")
         for row in rows {
             let name = row["name"]?.stringValue ?? ""
             if row["kind"]?.stringValue == "widths" {

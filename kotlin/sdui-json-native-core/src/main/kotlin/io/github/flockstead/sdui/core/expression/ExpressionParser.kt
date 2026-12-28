@@ -2,6 +2,7 @@ package io.github.flockstead.sdui.core.expression
 
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
+import io.github.flockstead.sdui.core.SduiRendererApi
 
 /** 式の構文木。 */
 internal sealed interface ExpressionNode {
@@ -53,6 +54,7 @@ internal enum class BinaryOperator(val symbol: String) {
 }
 
 /** 式の構文エラー。[offset] は式の先頭からの UTF-16 のオフセット。 */
+@SduiRendererApi
 public class SduiExpressionException(
     public val code: SduiIssue.Code,
     message: String,

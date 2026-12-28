@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { BUILTIN_TYPES } from "../src/catalog.ts";
 import type { Json, JsonObject } from "../src/json.ts";
-import { contentFields, isLength, numberGate } from "../src/panel.ts";
+import { contentFields, numberGate } from "../src/panel-content.ts";
+import { isLength } from "../src/panel-size.ts";
 import { newNode } from "../src/tree.ts";
-import { createValidator } from "../src/validate.ts";
-
-const validate = createValidator(JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", "schema", "sdui.schema.json"), "utf8")) as Json);
+import { validate } from "./schema.ts";
 
 /** 部品の欄に 1 つの値を書いた画面が、スキーマに通るか。 */
 function passes(type: string, key: string, value: Json): boolean {

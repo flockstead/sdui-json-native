@@ -4,6 +4,7 @@
 import type { DragEvent } from "react";
 import { isObject } from "./json.ts";
 import { canInsert, isInside, type Drop, type Path } from "./tree.ts";
+import { scrollWhileDragging } from "./drag-scroll.ts";
 import { nearestDrop, type PartBox } from "./drop.ts";
 import type { Json } from "./json.ts";
 import type { DragPayload } from "./workspace.ts";
@@ -19,13 +20,23 @@ const PAGE = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 
 /** 今つかんで動かしている部品（ドラッグ中は中身を読めないので、ここで覚えておく。自分の中に入れる印を出さないため）。 */
 let moving: { screen: string; path: Path } | null = null;
+/** 今つかんでいる、これから足す部品が、横並びの中ではつぶれるものか。 */
+let wide = false;
+/** 同じく、それだけで画面の 1 区切りになるものか。 */
+let alone = false;
 if (typeof window !== "undefined") {
   // つかんだ部品が消えると dragend が届かないことがあるので、落としたときも忘れる。
   for (const name of ["dragend", "drop"]) window.addEventListener(name, () => (moving = null));
+  scrollWhileDragging();
 }
 
-/** 運ぶものを載せる。 */
-export function startDrag(event: DragEvent, payload: DragPayload): void {
+/** 画面 [screen] の中で、今つかんで動かしている部品。無ければ null。 */
+export const movingIn = (screen: string): Path | null => (moving?.screen === screen ? moving.path : null);
+
+/** 運ぶものを載せる。[squeezed] は、横並びの中ではつぶれる部品か（placing.ts の squeezedInRow）、[section] は、それだけで画面の 1 区切りになるものか（同じ standsAlone）。 */
+export function startDrag(event: DragEvent, payload: DragPayload, squeezed = false, section = false): void {
+  wide = squeezed;
+  alone = section;
   moving = payload.kind === "move" ? { screen: payload.screen, path: payload.path } : null;
   event.dataTransfer.setData(PART_TYPE, JSON.stringify(payload.kind === "move" ? { ...payload, page: PAGE } : payload));
   event.dataTransfer.effectAllowed = payload.kind === "new" ? "copy" : "move";
@@ -100,8 +111,7 @@ export function targetIn(root: Json, frame: HTMLElement, x: number, y: number, o
     const rect = element.getBoundingClientRect();
     boxes.push({ path, rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } });
   }
-  const self = moving !== null && moving.screen === screen ? moving.path : null;
-  const found = nearestDrop(root, boxes, x, y, self);
+  const found = nearestDrop(root, boxes, x, y, movingIn(screen), wide, alone);
   return found === null ? null : { hint: found.hint, target: found.target };
 }
 /** 行（レイヤーの木）の上で、上から何割の所を指しているか。 */

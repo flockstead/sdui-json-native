@@ -1,15 +1,11 @@
 // 読み込む JSON は信用できない入力。入れ子の深い画面でも、スキーマの検査は投げない
 // （検査は描くたびに呼ぶので、投げるとエディタごと落ちる。JSON.parse は深い入れ子も読める）。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import type { Json, JsonObject } from "../src/json.ts";
-import { createValidator, type SchemaProblem } from "../src/validate.ts";
-import { DraftSaver } from "../src/workspace.ts";
-
-const repo = join(import.meta.dirname, "..", "..", "..");
-const validate = createValidator(JSON.parse(readFileSync(join(repo, "schema", "sdui.schema.json"), "utf8")) as Json);
+import { type SchemaProblem } from "../src/validate.ts";
+import { DraftSaver } from "../src/draft-saver.ts";
+import { validate } from "./schema.ts";
 
 /** 部品を depth 段だけ入れ子にした画面の JSON の文字列（ファイルから読み込む形）。 */
 function nestedText(depth: number, open: string, close: string): string {

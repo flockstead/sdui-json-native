@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Json, JsonObject } from "../src/json.ts";
-import { countDate, datesAt, hasAfter, keepSeconds, pastCountdowns, replaceDate, staleDayTexts, staleDays, writtenDates } from "../src/written-dates.ts";
+import { countDate, datesAt, hasAfter, keepSeconds, pastCountdown, pastCountdowns, replaceDate, staleDayTexts, staleDays, writtenDates } from "../src/written-dates.ts";
 import { COUNTDOWN_END } from "../src/templates.ts";
 import { placedNode } from "../src/tree.ts";
+import { at } from "./node-paths.ts";
 
 const END = "2026-12-31T23:59:59+09:00";
 const NEXT = "2027-03-10T23:59:59+09:00";
@@ -50,6 +51,16 @@ test("もう過ぎたカウントダウンを、画面ごとに 1 つ知らせ�
   assert.deepEqual(run({ ...(part as object), visible: `\${env.now < timestamp('${END}')}` } as Json, end), []);
 });
 
+test("選んだまとまりの中だけでも、過ぎた残り時間が分かる", () => {
+  const end = Date.parse(END);
+  const part: Json = { type: "column", children: [{ type: "text", props: { text: countdown } }] };
+  assert.equal(pastCountdown(part, end - 1), null);
+  assert.deepEqual(pastCountdown(part, end), { at: "/children/0", stamp: END });
+  assert.equal(pastCountdown(part, end, [NEXT]), null);
+  assert.equal(pastCountdown(part, end, [END])?.stamp, END);
+  assert.equal(pastCountdown({ ...(part as object), visible: false } as Json, end), null);
+});
+
 test("終わりの日を書いた文字が、残り時間の終わりと違うものだけを知らせる", () => {
   const zone = "Asia/Tokyo";
   const run = (texts: string[], end = NEXT) => staleDayTexts({ body: { type: "column", children: [...texts.map((text) => ({ type: "text", props: { text } })), { type: "text", props: { text: countdown.replaceAll(END, end) } }] } }, zone).map(({ text }) => text);
@@ -61,7 +72,7 @@ test("終わりの日を書いた文字が、残り時間の終わりと違う�
   // 残り時間の無い画面では何も言わない。
   assert.deepEqual(staleDayTexts({ body: { type: "text", props: { text: old[0] as string } } }, zone), []);
   const draft: Json = { body: { type: "column", children: [{ type: "text", props: { text: old[0] as string } }, { type: "text", props: { text: old[1] as string } }, { type: "text", props: { text: countdown.replaceAll(END, NEXT) } }] } };
-  const [found, ...rest] = staleDays([{ name: "spring", draft }, { name: "broken", draft: null }], zone, () => "春");
+  const [found, ...rest] = staleDays([{ name: "spring", draft }, { name: "broken", draft: null }], zone, () => "春", Date.parse("2026-12-24T00:00:00+09:00"));
   assert.equal(rest.length, 0);
   assert.equal(found?.at, "/body/children/0/props/text");
   assert.match(found?.text ?? "", /「春」の「12\.31.*など 2 か所/);
@@ -75,8 +86,6 @@ test("部品の締め切り（expiresAt）も同じ日時なら一緒に替え�
   assert.equal(next.body.children[0]?.props.expiresAt, END);
   assert.equal(countDate(at(END), END), 2);
 });
-
-const at = (...indexes: number[]) => indexes.map((index) => ({ slot: "children", index }));
 
 test("カウントダウンは、外の枠・中の文字のどれを選んでも、まとまりごと終わりを選び直せる", () => {
   const countdown = placedNode("template:countdown");

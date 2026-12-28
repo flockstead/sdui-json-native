@@ -1,0 +1,48 @@
+{
+  "screen": "catalog-components",
+  "tests": [
+    {
+      "name": "let で付けた名前は、数を変えるたびに計算し直す",
+      "steps": [
+        {
+          "expect": {
+            "text": {
+              "let-total": "合計 1,620 円",
+              "let-note": "あと少しで送料無料"
+            }
+          }
+        },
+        {
+          "tap": "let-more"
+        },
+        {
+          "expect": {
+            "text": {
+              "let-total": "合計 2,160 円",
+              "let-note": "送料無料です 🎉"
+            }
+          }
+        },
+        {
+          "tap": "let-less"
+        },
+        {
+          "tap": "let-less"
+        },
+        {
+          "tap": "let-less"
+        },
+        {
+          "expect": {
+            "state": {
+              "count": 1
+            },
+            "text": {
+              "let-total": "合計 540 円"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

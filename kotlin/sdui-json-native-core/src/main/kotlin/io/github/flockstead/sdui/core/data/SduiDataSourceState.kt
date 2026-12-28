@@ -1,6 +1,7 @@
 package io.github.flockstead.sdui.core.data
 
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.action.SduiError
 import io.github.flockstead.sdui.core.component.SduiComponent
 import io.github.flockstead.sdui.core.document.SduiDataSource
@@ -14,6 +15,7 @@ import io.github.flockstead.sdui.core.valueAt
  * 取得の開始・取り消しの指示を返すだけの型です。取得そのものは [SduiDataSources] が行います。
  * 決まりは `docs/spec/schema-v1.md` の 11 節と、共有の表 `schema/samples/data/` にあります。メインスレッドから呼んでください。
  */
+@SduiRendererApi
 public class SduiDataSourceState(source: SduiDataSource) {
     /** 読み込みの状態。`data.<名前>.status` に出す文字列と同じ。 */
     public enum class Status(public val rawValue: String) {
@@ -77,8 +79,11 @@ public class SduiDataSourceState(source: SduiDataSource) {
     /** 今の取得の番号。値を流している間（購読中）も、終わるまで持つ。 */
     private var inFlight: Long? = null
 
-    /** 値を流している途中の購読を [stop] で止めた。次の [start] で購読し直す。 */
+    /** [stop] で取得を途中で止めた。次の [start] で取得し直す（`manual` は、値を受け取る前に止めたときだけ）。 */
     private var interrupted = false
+
+    /** 今の取得の結果を `reload` アクションが待っている。[stop] で止めない（仕様 11 節）。 */
+    private var awaited = false
     private var lastId = 0L
 
     /** 続きのページの取得の番号。 */
@@ -137,21 +142,21 @@ public class SduiDataSourceState(source: SduiDataSource) {
         get() {
             val p = paging ?: return false
             if (pages <= 0) return false
-            val items = (value.valueAt(p.items) as? JsonValue.Array)?.items ?: return false
+            val items = p.items(value) ?: return false
             if (items.size >= MAX_PAGED_ITEMS) return false
-            val more = p.hasMore ?: return !lastPageEmpty
-            return value.valueAt(more) == JsonValue.Bool(true)
+            val more = p.hasMore(value) ?: return !lastPageEmpty
+            return more == JsonValue.Bool(true)
         }
 
     /**
      * 番号 [id] の取得の `request` に渡す `page`（`{"index", "cursor"}`）。
      *
      * 続きのページの取得なら、`index` は読んだページの数（0 から数えた次のページの番号）、`cursor` は今の値の
-     * `paging.cursor` のパスの値。1 ページ目の取得なら `{"index": 0, "cursor": null}`。
+     * `paging.cursor` のパス（候補なら `null` でない最初のもの）の値。1 ページ目の取得なら `{"index": 0, "cursor": null}`。
      */
     public fun page(id: Long): JsonValue {
         if (id != moreInFlight) return JsonValue.Object(mapOf("index" to JsonValue.Number(0.0), "cursor" to JsonValue.Null))
-        val cursor = paging?.cursor?.let { value.valueAt(it) } ?: JsonValue.Null
+        val cursor = paging?.cursor(value) ?: JsonValue.Null
         return JsonValue.Object(mapOf("index" to JsonValue.Number(pages.toDouble()), "cursor" to cursor))
     }
 
@@ -171,33 +176,37 @@ public class SduiDataSourceState(source: SduiDataSource) {
             )
         }
 
-    /** 表示された。`onAppear` で、まだ読んでいない・読み込みが途中で止まった・購読が途中で止まったなら読む。 */
+    /** 表示された。読み込みが途中で止まったか、`onAppear` でまだ読んでいない・購読が途中で止まったなら読む。 */
     public fun start(): List<Effect> = start(changedWhileStopped = false)
 
     /**
-     * 表示された。[changedWhileStopped] は、消えている間（`stop` から今まで）に `reloadOn` のどれかが変わったか。
+     * 表示された。[changedWhileStopped] は、今出している値を取り始めた後に `reloadOn` のどれかが変わったか。
      * 変わっていて、自分では読み始めず、一度でも読み始めていたなら、1 回取得し直す（仕様 11 節。出直した後も前の
      * `request` の結果を出し続けない）。
      */
     public fun start(changedWhileStopped: Boolean): List<Effect> {
         active = true
+        if (status == Status.IDLE && interrupted) return fetch()
         if (load == SduiDataSource.Load.ON_APPEAR && (status == Status.IDLE || interrupted)) return fetch()
         if (!changedWhileStopped || status == Status.IDLE) return emptyList()
         return fetch()
     }
 
     /**
-     * 消えた。取得中なら取り消す。値をまだ受け取っていなければ `idle` に戻し、
-     * 値を流している途中の購読なら、受け取った値を残して次の [start] で購読し直す。
+     * 消えた。取得中なら取り消し、次の [start] で取得し直す。値をまだ受け取っていなければ `idle` に戻し、
+     * 値を流している途中の購読なら、受け取った値を残す。
+     *
+     * `reload`・`loadMore` アクションが待っている取得は、結果が届くまで続ける（待つ列を途中で切ると、送信を終えた後の
+     * 片付け（送信中の印を消すなど）が走らず、戻ってもボタンが押せないままになる）。
      */
     public fun stop(): List<Effect> {
         active = false
-        val effects = cancelMore()
-        val id = inFlight ?: return effects
+        val id = inFlight ?: return emptyList()
+        if (status == Status.LOADING && awaited) return emptyList()
         inFlight = null
-        if (status == Status.LOADING) status = Status.IDLE else interrupted = true
-        effects += Effect.Cancel(id)
-        return effects
+        interrupted = true
+        if (status == Status.LOADING) status = Status.IDLE
+        return listOf(Effect.Cancel(id))
     }
 
     /**
@@ -214,7 +223,7 @@ public class SduiDataSourceState(source: SduiDataSource) {
         return listOf(Effect.Fetch(lastId))
     }
 
-    /** 続きのページの取得を取り消す（1 ページ目から読み直すとき・消えたとき）。 */
+    /** 続きのページの取得を取り消す（1 ページ目から読み直すとき）。 */
     private fun cancelMore(): MutableList<Effect> {
         val id = moreInFlight ?: return mutableListOf()
         moreInFlight = null
@@ -224,13 +233,15 @@ public class SduiDataSourceState(source: SduiDataSource) {
     /**
      * 続きのページが届いた。項目の配列を今の値の後ろ（`paging.direction` が `prepend` なら前）につなぎ、
      * ほかの所（カーソル・`hasMore`）は新しいページのものにする。
-     * どちらかの項目が配列でなければ、`invalid page` の失敗にして値を残す。
+     * 項目の場所は今の値で決める（候補なら、配列の最初の候補）。新しいページの同じ場所も配列でなければ、
+     * `invalid page` の失敗にして値を残す。
      */
     private fun appendPage(page: JsonValue) {
         moreInFlight = null
         val p = paging ?: return
-        val old = (value.valueAt(p.items) as? JsonValue.Array)?.items
-        val new = (page.valueAt(p.items) as? JsonValue.Array)?.items
+        val path = p.itemsPath(value)
+        val old = (value.valueAt(path) as? JsonValue.Array)?.items
+        val new = (page.valueAt(path) as? JsonValue.Array)?.items
         if (old == null || new == null) {
             moreError = SduiError(INVALID_PAGE_MESSAGE)
             pageInvalid = true
@@ -238,7 +249,7 @@ public class SduiDataSourceState(source: SduiDataSource) {
         }
         // items のパスは page の中に配列としてあるので、書き込みは失敗しない（失敗したら invalid page にする）。
         val merged = if (p.direction == SduiDataSource.Paging.Direction.PREPEND) new + old else old + new
-        value = runCatching { page.setting(JsonValue.Array(merged), p.items) }.getOrElse {
+        value = runCatching { page.setting(JsonValue.Array(merged), path) }.getOrElse {
             moreError = SduiError(INVALID_PAGE_MESSAGE)
             pageInvalid = true
             return
@@ -254,11 +265,35 @@ public class SduiDataSourceState(source: SduiDataSource) {
         failures = 0
         val p = paging ?: return
         pages = 1
-        lastPageEmpty = (value.valueAt(p.items) as? JsonValue.Array)?.items?.isEmpty() ?: true
+        lastPageEmpty = p.items(value)?.isEmpty() ?: true
     }
 
     /** `reload` アクション。取得中なら取り消して、取得し直す。 */
-    public fun reload(): List<Effect> = fetch()
+    public fun reload(): List<Effect> {
+        val effects = fetch()
+        awaited = true
+        return effects
+    }
+
+    /**
+     * `setData` アクション（仕様 11.5 節）。値を [value] に替え、読み終えた形（`success`・失敗は無し）にする。
+     *
+     * 1 ページ目を取得中なら、その結果は書き込みより前の値かもしれないので、取り消して取得し直す（待っている `reload` は、その結果を
+     * 待つ）。値を流している途中の購読・続きのページの取得は、そのまま続ける。読んだページの数は変えない。
+     */
+    public fun write(value: JsonValue): List<Effect> {
+        val pages = pages
+        val empty = lastPageEmpty
+        firstPage(value)
+        if (pages > 0) {
+            this.pages = pages
+            lastPageEmpty = empty
+        }
+        if (status == Status.LOADING) return fetch()
+        status = Status.SUCCESS
+        settledCount++
+        return emptyList()
+    }
 
     /** `refreshInterval` の時が来た。取得し直すのを待っている（[refreshDelay] が `null` でない）ときだけ取得し直す。 */
     public fun refresh(): List<Effect> {
@@ -295,6 +330,7 @@ public class SduiDataSourceState(source: SduiDataSource) {
         appendProblem = null
         if (inFlight != id) return emptyList()
         status = Status.SUCCESS
+        awaited = false
         if (mode == SduiDataSource.Mode.APPEND) {
             val base = if (appendingId == id) this.value else initial
             appendingId = id
@@ -346,6 +382,8 @@ public class SduiDataSourceState(source: SduiDataSource) {
         // 1 ページ目から読み直すので、続きのページの取得はやめる。
         val effects = cancelMore()
         moreError = null
+        // 前の取得・続きのページを待っていた列は、この取得の結果を待つ。
+        if (inFlight == null) awaited = effects.isNotEmpty()
         inFlight?.let { effects += Effect.Cancel(it) }
         lastId++
         inFlight = lastId
@@ -358,6 +396,12 @@ public class SduiDataSourceState(source: SduiDataSource) {
     public companion object {
         /** 足していった項目の数の上限（`list` の項目の上限と同じ）。ここまで来たら続きは読まない。 */
         public const val MAX_PAGED_ITEMS: Int = SduiComponent.List.MAX_ITEMS
+
+        /** `data.<名前>` に出ている値 [published] に、`setData` で [value] を書いた形（取得の無い画面のテストで使う。仕様 11.5 節）。 */
+        internal fun written(value: JsonValue, published: JsonValue): JsonValue = JsonValue.Object(
+            published.objectValue.orEmpty() +
+                mapOf("status" to JsonValue.Str(Status.SUCCESS.rawValue), "value" to value, "error" to JsonValue.Null),
+        )
 
         /** 続きのページの項目が配列でなかったときの `moreError.message`。 */
         internal const val INVALID_PAGE_MESSAGE: String = "invalid page"

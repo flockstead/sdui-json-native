@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `progress`（進み具合のバー・円。仕様 13 節）。大きさは決まっていて（バーは高さ 4 で幅いっぱい、円は 40×40）、
@@ -60,6 +60,8 @@ struct SduiProgressView: View {
                     .stroke(tint, style: StrokeStyle(lineWidth: SduiProgressView.ringStroke, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }
+            // 右から左の画面でも、真上から時計回りに進む（`rotationEffect` は書字方向で回る向きが変わる。Compose と同じ形にする）。
+            .environment(\.layoutDirection, .leftToRight)
             .padding(SduiProgressView.ringStroke / 2)
         } else {
             ProgressView().progressViewStyle(.circular).tint(tint)

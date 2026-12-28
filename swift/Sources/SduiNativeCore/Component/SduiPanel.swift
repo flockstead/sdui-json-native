@@ -2,7 +2,7 @@ extension SduiComponent {
     /// 画面の中に重ねるパネル（横から出る引き出し・下から出るシート。13 節）。子はパネルの中身で、`column` と同じに縦に並べる。
     /// 開いているかは `bind` の Store の値（bool）で決め、置いた場所では場所を取らない。利用者が閉じたら（幕を押す・払う・
     /// 戻る操作）`false` を書いてから `onDismiss` を実行する。
-    public struct Panel: Sendable, Hashable {
+    @_spi(Renderer) public struct Panel: Sendable, Hashable {
         /// 引き出しの幅の上限（pt / dp）。窓が狭ければ、窓の幅から ``drawerMargin`` を引いた幅にする。
         public static let drawerMaxWidth: Double = 320
         /// 引き出しの外に残す、幕の見える幅（pt / dp）。
@@ -46,7 +46,7 @@ extension SduiComponent {
 }
 
 /// パネルが出てくる辺。左右は書字方向に従う（`start` は書き始め側）。
-public enum SduiPanelEdge: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiPanelEdge: String, Sendable, Hashable, CaseIterable {
     /// 下から出るシート（既定）。
     case bottom
     /// 書き始め側から出る引き出し。

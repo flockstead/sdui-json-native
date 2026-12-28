@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -77,12 +76,12 @@ internal fun sduiReachedProbe(enabled: Boolean, onReached: () -> Unit): Modifier
     val window = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current.density
     return Modifier.onGloballyPositioned { coordinates ->
-        val position = coordinates.positionInWindow()
+        val box = coordinates.unclippedBoundsInWindow()
         val frame = SduiAppear.Rect(
-            (position.x / density).toDouble(),
-            (position.y / density).toDouble(),
-            (coordinates.size.width / density).toDouble(),
-            (coordinates.size.height / density).toDouble(),
+            (box.left / density).toDouble(),
+            (box.top / density).toDouble(),
+            (box.width / density).toDouble(),
+            (box.height / density).toDouble(),
         )
         // 窓の大きさが取れなければ、枠を窓とみなす（見えたことにする。描かないままにしない。iOS と同じ）。
         val bounds = if (window.width > 0 && window.height > 0) {

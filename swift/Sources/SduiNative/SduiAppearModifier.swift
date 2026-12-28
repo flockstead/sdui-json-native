@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
@@ -28,6 +28,9 @@ enum SduiAppearViewport: Equatable {
     case rect(CGRect)
 }
 
+/// スクロールの枠の座標の名前（``SduiAppearViewportModifier`` が付ける。いちばん内側のスクロールを指す）。
+let sduiScrollBoundsSpace = "sdui.scrollBounds"
+
 private struct SduiAppearViewportKey: EnvironmentKey {
     static let defaultValue: SduiAppearViewport = .none
 }
@@ -52,6 +55,7 @@ struct SduiAppearViewportModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         insetsReader(content)
+            .coordinateSpace(name: sduiScrollBoundsSpace)
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame = $0 }
             .environment(\.sduiAppearViewport, combined)
             .environment(\.sduiScrollBounds, frame)
@@ -167,37 +171,93 @@ private struct SduiScrollBoundsKey: EnvironmentKey {
     static let defaultValue: CGRect? = nil
 }
 
+private struct SduiScreenCoveredKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// この画面の上に、同じ並び（`NavigationStack`）の画面が積まれているか。もう履歴に無い画面も真（``SduiScreenOverlaidModifier``）。
+    var sduiScreenCovered: Bool {
+        get { self[SduiScreenCoveredKey.self] }
+        set { self[SduiScreenCoveredKey.self] = newValue }
+    }
+}
+
 /// 描かれていて（`onAppear` から `onDisappear` の間）、かつ ``EnvironmentValues/sduiRowShown`` が真の間を「出ている」とみなし、
 /// 出たら `appear`、出なくなったら `disappear` を呼ぶ（組むことと見えることを分ける）。
+///
+/// SwiftUI の `onAppear`・`onDisappear` は、画面の履歴を一度に変えると、見えていない画面にも来る。そのまま信じると、隠れた画面が
+/// 取得を始めてそのまま続ける。
+/// - 選んでいないタブの画面は、出ていない（画面を積んだタブから別のタブへ移ると、最初の画面へ戻した側の `onAppear` が来る）。
+/// - 上に画面が積まれていれば、出始めない（続けて 2 つ積むと、間の画面の `onAppear` だけが来る）。出ていた画面は、積む動きが終わって
+///   `onDisappear` が来るまで出ている。スワイプで戻る間の下の画面は、戻り終えて履歴が縮んだときに出る（途中でやめたら出ない）。
+/// - 消えてすぐ（``SduiShownLife/settleTime`` の間に）出直したら、出たまま（履歴を `root` で入れ替えると来る。`onAppear` の列を 2 回始めない）。
+///
+/// `inPlace` が偽の間も、出ていないとみなす（場所を別に測る項目。``SduiEndReachedRow``）。
 struct SduiShownLifecycle: ViewModifier {
+    var inPlace = true
+    /// 前もって組んだだけの間（``EnvironmentValues/sduiRowShown`` が偽）を、出ていないとみなすか。
+    var waitsForRow = true
+    /// 消えたら待たずに `disappear` を呼ぶか（消えた行と新しい行の順番を見る ``SduiEndReachedRow``）。
+    var leavesAtOnce = false
     let appear: () -> Void
     let disappear: () -> Void
-    @Environment(\.sduiRowShown) private var shown
-    @State private var drawn = false
-    @State private var fired = false
-    /// 今の描画の `appear`・`disappear`（`onChange` の閉包は前の描画の `self` を持つ）。
-    @State private var latest = SduiLastMeasured<(appear: () -> Void, disappear: () -> Void)>()
+    @Environment(\.sduiRowShown) private var rowShown
+    @Environment(\.sduiTabSelected) private var tabSelected
+    @Environment(\.sduiScreenCovered) private var covered
+    @State private var life = SduiShownLife()
 
     func body(content: Content) -> some View {
-        let _ = (latest.value = (appear, disappear))
+        let _ = (life.latest = (appear, disappear))
+        let gate = SduiShownLife.Gate(visible: (rowShown || !waitsForRow) && inPlace && tabSelected, covered: covered)
         content
             .onAppear {
-                drawn = true
-                update(drawn: true, shown: shown)
+                life.drawn = true
+                life.update(gate)
             }
             .onDisappear {
-                drawn = false
-                update(drawn: false, shown: shown)
+                life.drawn = false
+                guard !leavesAtOnce else { return life.update(life.gate) }
+                Task { @MainActor [life] in
+                    try? await Task.sleep(nanoseconds: SduiShownLife.settleTime)
+                    life.update(life.gate)
+                }
             }
             // 新しい値は引数から取る（iOS 16 の `onChange` の閉包は前の描画の `self` を持つ）。
-            .onChange(of: shown) { update(drawn: drawn, shown: $0) }
+            .onChange(of: gate) { life.update($0) }
+    }
+}
+
+/// ``SduiShownLifecycle`` の覚え書き。描く値ではないので、変わっても描き直さない（ビューが消えた後の `disappear` にも要る）。
+@MainActor
+final class SduiShownLife {
+    struct Gate: Equatable {
+        /// 見える所にあるか。
+        var visible = false
+        /// 上に画面が積まれているか（出始めるのだけを止める）。
+        var covered = false
     }
 
-    private func update(drawn: Bool, shown: Bool) {
-        let now = drawn && shown
-        guard now != fired else { return }
-        fired = now
-        if now { latest.value?.appear() } else { latest.value?.disappear() }
+    /// 消えたとみなすまで、出直すのを待つ時間（ナノ秒。``SduiPanelLife`` と同じ長さ）。
+    nonisolated static let settleTime: UInt64 = 50_000_000
+
+    var drawn = false
+    /// 今の描画の `appear`・`disappear`（`onChange` の閉包は前の描画の `self` を持つ）。
+    var latest: (appear: () -> Void, disappear: () -> Void)?
+    private(set) var gate = Gate()
+    private var fired = false
+
+    func update(_ gate: Gate) {
+        self.gate = gate
+        if fired {
+            guard !drawn || !gate.visible else { return }
+            fired = false
+            latest?.disappear()
+        } else {
+            guard drawn, gate.visible, !gate.covered else { return }
+            fired = true
+            latest?.appear()
+        }
     }
 }
 

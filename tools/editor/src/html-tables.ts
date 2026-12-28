@@ -1,6 +1,6 @@
 // HTML の取り込みで使う表と決まった文言（読み飛ばす要素・入力欄の対応・埋めた画像の上限など）。
 
-import type { JsonObject } from "./json.ts";
+import { type JsonObject, keysOfBoth } from "./json.ts";
 
 /** 写すときに読み飛ばす（中身を描かない）要素。 */
 export const UNSUPPORTED: ReadonlyMap<string, string> = new Map([
@@ -42,9 +42,7 @@ export const CONTENT_TYPES: ReadonlyMap<string, string> = new Map([
 
 /** 2 つの部分が、文字のほかは同じ見た目とリンクか。 */
 export function sameLook(a: JsonObject, b: JsonObject): boolean {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-  keys.delete("text");
-  return [...keys].every((k) => a[k] === b[k]);
+  return keysOfBoth(a, b).every((k) => k === "text" || a[k] === b[k]);
 }
 
 export const SVG = "インラインの svg が大きすぎる（3 万字を超える）ので、url の無い画像にした（画像にして url を埋めるか、icon にする）";

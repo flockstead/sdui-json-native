@@ -23,10 +23,10 @@ structure Inv (s : St) : Prop where
   moreLe : ∀ id, s.moreInFlight = some id → id ≤ s.lastID
   /-- `loading` なら必ず取得が走っている（取り消し忘れで `loading` のまま止まらない）。 -/
   loading : s.status = .loading → s.inFlight ≠ none
-  /-- 続きの取得が走るのは、表示中で 1 ページ目を読み終えている（`success`）ときだけ。 -/
-  more : s.moreInFlight ≠ none → s.active = true ∧ s.status = .success
-  /-- 購読を止めた印が付くのは、取得が走っておらず、値を受け取っている（`success`）ときだけ。 -/
-  interrupted : s.interrupted = true → s.inFlight = none ∧ s.status = .success
+  /-- 続きの取得が走るのは、1 ページ目を読み終えている（`success`）ときだけ。 -/
+  more : s.moreInFlight ≠ none → s.status = .success
+  /-- 途中で止めた印が付くのは、取得が走っておらず、値を受け取っている（`success`）か、読む前に戻した（`idle`）ときだけ。 -/
+  interrupted : s.interrupted = true → s.inFlight = none ∧ (s.status = .success ∨ s.status = .idle)
   /-- 取得が走っている間は `loading` か、購読が値を流している `success`。 -/
   inFlightStatus : s.inFlight ≠ none → s.status = .loading ∨ s.status = .success
 
@@ -45,8 +45,18 @@ variable (src : Source) (s : St) (v : Json)
   unfold firstPage; split <;> rfl
 @[simp] theorem firstPage_interrupted : (firstPage src s v).interrupted = s.interrupted := by
   unfold firstPage; split <;> rfl
+@[simp] theorem firstPage_value : (firstPage src s v).value = v := by
+  unfold firstPage; split <;> rfl
+@[simp] theorem firstPage_error : (firstPage src s v).error = none := by
+  unfold firstPage; split <;> rfl
 @[simp] theorem firstPage_lastID : (firstPage src s v).lastID = s.lastID := by
   unfold firstPage; split <;> rfl
+@[simp] theorem written_status : (written src s v).status = s.status := by simp [written]
+@[simp] theorem written_active : (written src s v).active = s.active := by simp [written]
+@[simp] theorem written_inFlight : (written src s v).inFlight = s.inFlight := by simp [written]
+@[simp] theorem written_more : (written src s v).moreInFlight = s.moreInFlight := by simp [written]
+@[simp] theorem written_interrupted : (written src s v).interrupted = s.interrupted := by simp [written]
+@[simp] theorem written_lastID : (written src s v).lastID = s.lastID := by simp [written]
 
 @[simp] theorem appendPage_status : (appendPage src s v).status = s.status := by
   unfold appendPage; split <;> rfl
@@ -101,26 +111,23 @@ theorem inv_step (src : Source) (s : St) (e : Event) (h : Inv s) : Inv (step src
     · exact inv_fetch _
     split
     · exact inv_fetch _
-    exact ⟨hx, hi, hm, hl, fun h => ⟨rfl, (hmo h).2⟩, hint, his⟩
+    split
+    · exact inv_fetch _
+    exact ⟨hx, hi, hm, hl, hmo, hint, his⟩
   | stop =>
     simp only [step]
     split
-    · next hn =>
-      refine ⟨by simp, by simp_all, by simp, by simp_all, by simp, ?_, by simp_all⟩
-      intro h'; exact ⟨hn, (hint h').2⟩
+    · exact ⟨hx, hi, hm, hl, hmo, hint, his⟩
     · next id hn =>
-      have hnot : s.interrupted = false := by
-        cases hb : s.interrupted
-        · rfl
+      have hmn : s.moreInFlight = none := by
+        rcases hx with h' | h'
         · simp_all
+        · exact h'
       split
-      · next hld => constructor <;> simp_all
-      · next hld =>
-        have : s.status = .success := by
-          rcases his (by simp [hn]) with h' | h'
-          · simp_all
-          · exact h'
-        constructor <;> simp_all
+      · exact ⟨hx, hi, hm, hl, hmo, hint, his⟩
+      · rcases his (by simp [hn]) with h' | h'
+        · constructor <;> simp_all
+        · constructor <;> simp_all
   | loadMore =>
     simp only [step]
     split
@@ -129,7 +136,9 @@ theorem inv_step (src : Source) (s : St) (e : Event) (h : Inv s) : Inv (step src
       obtain ⟨⟨⟨⟨⟨_, ha⟩, hs⟩, hn⟩, _⟩, _⟩ := hg
       constructor <;> simp_all
     · exact ⟨hx, hi, hm, hl, hmo, hint, his⟩
-  | reload => exact inv_fetch _
+  | reload =>
+    simp only [step]
+    constructor <;> simp
   | refresh =>
     simp only [step]; split
     · exact inv_fetch _
@@ -138,6 +147,11 @@ theorem inv_step (src : Source) (s : St) (e : Event) (h : Inv s) : Inv (step src
     simp only [step]; split
     · exact inv_fetch _
     · exact ⟨hx, hi, hm, hl, hmo, hint, his⟩
+  | write v =>
+    simp only [step]
+    split
+    · exact inv_fetch _
+    · constructor <;> simp_all
   | succeeded id v =>
     simp only [step]
     split
@@ -286,6 +300,15 @@ theorem loadMore_once (src : Source) (s : St) :
   · left; simp
   · right; rfl
 
+/-- `setData` は書いた値を必ず見せる。取得中（`loading`）でなければ、取得も取り消しもせずに `success` にする。 -/
+theorem write_shows (src : Source) (s : St) (v : Json) :
+    (step src s (.write v)).1.value = v ∧ (step src s (.write v)).1.error = none ∧
+      (s.status ≠ .loading → (step src s (.write v)).2 = [] ∧ (step src s (.write v)).1.status = .success) := by
+  simp only [step]
+  split
+  · simp_all [fetch, written]
+  · simp_all [written]
+
 /-- 1 ページ目を読む前は、続きは無い。 -/
 theorem hasMore_before_first_page (src : Source) (s : St) (h : s.pages = 0) : s.hasMore src = false := by
   unfold St.hasMore; split
@@ -321,10 +344,40 @@ theorem start_twice (src : Source) (s : St) :
     (step src (step src s (.start false)).1 (.start false)).2 = [] := by
   simp only [step]
   split
-  · next h1 => simp_all
-  · next h1 =>
-    split
-    · simp at *
+  · simp_all
+  split
+  · simp_all
+  split
+  · simp at *
+  · simp_all
+
+/-- アクションが待っている取得（`reload`）は、消えても止めずに続ける。 -/
+theorem reload_survives_stop (src : Source) (s : St) :
+    (step src (step src s .reload).1 .stop).2 = [] ∧
+      (step src (step src s .reload).1 .stop).1.inFlight = (step src s .reload).1.inFlight := by
+  simp [step]
+
+/-- 続きのページの取得も、消えても止めない。 -/
+theorem more_survives_stop (src : Source) (s : St) (id : Nat) (hm : s.moreInFlight = some id) (h : Inv s) :
+    (step src s .stop).2 = [] ∧ (step src s .stop).1.moreInFlight = some id := by
+  have hn : s.inFlight = none := by
+    rcases h.exclusive with h' | h'
+    · exact h'
     · simp_all
+  simp [step, hn, hm]
+
+/-- 値を受け取る前に `stop` で止めた取得は、`load` が `manual` でも、次の `start` で必ず取得し直す
+  （読み込み中の表示のまま残らない）。 -/
+theorem stopped_loading_resumes (src : Source) (s : St) (c : Bool) (id : Nat)
+    (hl : s.status = .loading) (h : Effect.cancel id ∈ (step src s .stop).2) :
+    (step src (step src s .stop).1 (.start c)).1.status = .loading ∧
+      (step src (step src s .stop).1 (.start c)).1.inFlight = some (s.lastID + 1) := by
+  simp only [step] at h ⊢
+  split at h
+  · simp at h
+  · next hn =>
+    split at h
+    · simp at h
+    · next ha => simp_all
 
 end SduiDataModel

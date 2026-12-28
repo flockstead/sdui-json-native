@@ -1,11 +1,10 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/screen/state-reads.json`（と模型の表 `reads-model-random.json`）。Kotlin 側（`StateReadsTest`）と同じ表・同じ判定。
 final class StateReadsTests: XCTestCase {
     private func table(_ name: String = "state-reads.json") throws -> JsonValue {
-        let file = try XCTUnwrap(Samples.files("screen").first { $0.lastPathComponent == name }, "\(name) is missing")
-        return try Samples.load(file)
+        try Samples.table("screen/\(name)")
     }
 
     /// 読む範囲を表の形（キーの並びか "all"）にする。

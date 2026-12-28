@@ -81,7 +81,7 @@ internal fun SduiHtmlTableView(
                     SduiSpanText(
                         cell.spans,
                         markdown.linkColor,
-                        style.copy(textAlign = align, minimumScaleFactor = null),
+                        style.copy(textAlign = align, minimumScaleFactor = null, lineHeightMode = null),
                         defaultColor,
                         // 文字のノードに付ける（TalkBack が読む所。リンクは子の要素のまま残す）。
                         Modifier.semantics {

@@ -1,6 +1,6 @@
 import Foundation
-import SduiNative
-import SduiNativeCore
+@_spi(Renderer) import SduiNative
+@_spi(Renderer) import SduiNativeCore
 
 /// 描画の記録（Android の `PaintRecord` と同じ）。見本の画面で、部品が実際に使った大きさ・位置・塗り・角丸・枠線・
 /// 余白・文字の見た目を、絵でなく文字で書き出し、前に書き出したもの（`examples/ios/paint/<アプリ>/<画面>.txt`）と比べる。
@@ -177,6 +177,7 @@ enum PaintRecord {
         if let b = style.blur { parts.append("blur=\(num(b))") }
         if let m = style.material { parts.append("material=\(m.rawValue)") }
         if let o = style.offset { parts.append("offset=\(num(o.x)),\(num(o.y))") }
+        if let r = style.rotation { parts.append("rotation=\(num(r))") }
         if let e = style.ignoresSafeArea { parts.append("ignoresSafeArea=\(e.rawValue)") }
         if let e = style.backgroundIgnoresSafeArea { parts.append("backgroundIgnoresSafeArea=\(e.rawValue)") }
         return parts.joined(separator: " ")

@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 能力表 `schema/capabilities.json`と、コアの組み込み関数の表が一致することを確かめる。公開前の検査は能力表で
 /// 「知らない関数」「引数の数の違い」を知らせるので、表と実装がずれると検査が嘘をつく。Kotlin 側（`CapabilitiesTest`）と同じ判定。
@@ -22,6 +22,8 @@ final class CapabilitiesTests: XCTestCase {
         implemented.insert(SduiBuiltinFunctions.matchesName)
         implemented.insert(SduiBuiltinFunctions.translateName)
         implemented.insert(SduiBuiltinFunctions.replaceName)
+        implemented.insert(SduiBuiltinFunctions.encodeUrlName)
+        implemented.insert(SduiArrayFunctions.joinName)
         let names = try functions().map { try XCTUnwrap($0["name"]?.stringValue, "name: \($0)") }
         XCTAssertEqual(names.count, Set(names).count, "capabilities.json に同じ名前が 2 回ある")
         XCTAssertEqual(implemented.sorted(), names.sorted())
@@ -91,7 +93,7 @@ final class CapabilitiesTests: XCTestCase {
         }
         XCTAssertEqual(failures, [])
         // 実装のアクションを足したら、スキーマと表も直す（件数で見張る。Kotlin と同じ）。
-        XCTAssertEqual(table.count, 21)
+        XCTAssertEqual(table.count, 22)
     }
 
     /// 能力表の列挙（enums）の値は、どれも報告なしに読める。アクションはパラメータに値を入れた見本、部品は props に値だけを
@@ -144,6 +146,29 @@ final class CapabilitiesTests: XCTestCase {
             if bad { failures.append("\(a) → \(String(describing: parsed)) \(issues.map(\.key))") }
         }
         XCTAssertEqual(failures, [])
+    }
+
+    /// 能力表の追加（additions）のデータソースの paging の見本は、報告なしにページ送りとして読める。Kotlin と同じ判定。
+    func testPagingAdditionsAreReadWithoutReports() throws {
+        var failures: [String] = []
+        for a in try XCTUnwrap(table()["additions"]?.arrayValue, "additions") where a["paging"] != nil {
+            let example = try XCTUnwrap(a["example"], "example: \(a)")
+            var issues: [SduiIssue] = []
+            let paging = SduiDataSource.Paging.parse(example, location: "p", issues: &issues)
+            if paging == nil || !issues.isEmpty { failures.append("\(a) → \(String(describing: paging)) \(issues.map(\.key))") }
+        }
+        XCTAssertEqual(failures, [])
+    }
+
+    /// 能力表の追加（additions）の関数の引数の見本は、報告なしに読めて null でない。Kotlin と同じ判定。
+    func testFunctionAdditionsAreReadWithoutReports() throws {
+        let rows = try XCTUnwrap(table()["additions"]?.arrayValue, "additions").filter { $0["function"] != nil }
+        XCTAssertFalse(rows.isEmpty)
+        for a in rows {
+            let args = try XCTUnwrap(a["example"]?.arrayValue, "example: \(a)").map { try XCTUnwrap($0.stringValue, "example: \(a)") }
+            let (value, codes) = call(try XCTUnwrap(a["function"]?.stringValue, "function: \(a)"), args, SduiScope())
+            XCTAssertTrue(value != .null && codes.isEmpty, "\(a) → \(value) \(codes)")
+        }
     }
 
     private func call(_ name: String, _ args: [String], _ scope: SduiScope) -> (JsonValue, [String]) {

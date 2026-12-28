@@ -131,6 +131,7 @@ private fun writeQuoted(s: String, out: StringBuilder) {
  * 指数表記は JavaScript の `Number#toString` と同じ規則（絶対値が 10^-6 未満か 10^21 以上のときだけ指数表記）に
  * 揃えます。Swift 側の `JsonNumberFormat` と同じ結果になります。
  */
+@SduiRendererApi
 public object JsonNumberFormat {
     private const val MAX_SAFE_INTEGER = 9_007_199_254_740_992.0
 
@@ -204,3 +205,6 @@ public object JsonNumberFormat {
         return if (negative) "-$result" else result
     }
 }
+
+/** 空でない文字列。 */
+internal val JsonValue.nonEmptyString: String? get() = stringValue?.takeIf { it.isNotEmpty() }

@@ -68,11 +68,11 @@ internal fun publishedClientHeaders(context: Context): Map<String, String> {
         info.versionName
     }.onFailure { android.util.Log.w("SduiNative", "cannot read the app version", it) }.getOrNull()
     return buildMap {
-        put("X-JsonUI-Bucket", bucket)
-        put("X-JsonUI-Platform", "android")
+        put("X-Sdui-Bucket", bucket)
+        put("X-Sdui-Platform", "android")
         // ライブラリの版。配信はこの版で読めない新しい画面の代わりに、読める一番新しい公開済みの版を返す。
-        put("X-JsonUI-Library-Version", SduiNative.VERSION)
-        version?.let { put("X-JsonUI-App-Version", it) }
+        put("X-Sdui-Library-Version", SduiNative.VERSION)
+        version?.let { put("X-Sdui-App-Version", it) }
         // 端末の言語。配信は画面に言語の版があれば、合う版を返す（無ければ元の日本語の画面。#1626・仕様 16 節）。
         put(SduiLocale.HEADER_NAME, SduiLocale.device().tag)
     }

@@ -13,15 +13,6 @@ import kotlin.test.assertTrue
 class ContractCommandTest {
     private val contract = File(System.getProperty("sdui.dataContract"))
 
-    private class Run(val code: Int, val out: String, val err: String)
-
-    private fun run(vararg args: String): Run {
-        val out = ByteArrayOutputStream()
-        val err = ByteArrayOutputStream()
-        val code = SduiTestCli.run(listOf("contract") + args, PrintStream(out, true, "UTF-8"), PrintStream(err, true, "UTF-8"))
-        return Run(code, out.toString("UTF-8"), err.toString("UTF-8"))
-    }
-
     private fun json(text: String): JsonValue = JsonValue.parse(text.toByteArray())
 
     private fun differences(sample: String, actual: String): List<String> =
@@ -103,7 +94,7 @@ class ContractCommandTest {
         assertTrue(entries.size >= 5, "$entries")
         val dir = Files.createTempDirectory("sdui-contract").toFile()
         val file = write(dir, "demo.json", JsonValue.Array(entries).canonicalJson)
-        val result = run(contract.path, file.path)
+        val result = runCli("contract", contract.path, file.path)
         assertEquals(SduiTestCli.PASSED, result.code, result.out + result.err)
         assertTrue(result.out.contains("${entries.size} 件中 ${entries.size} 件が見本と同じ形"), result.out)
     }
@@ -113,13 +104,13 @@ class ContractCommandTest {
         val dir = Files.createTempDirectory("sdui-contract").toFile()
         write(dir, "responses/a.json", """{"request": {"endpoint": "product"}, "response": {"name": "x", "stock": "3"}}""")
         write(dir, "responses/b.json", """[{"request": {"endpoint": "nothing"}, "response": {}}, {"request": {"endpoint": "signup"}, "response": {}}]""")
-        val result = run(contract.path, File(dir, "responses").path)
+        val result = runCli("contract", contract.path, File(dir, "responses").path)
         assertEquals(SduiTestCli.FAILED, result.code, result.out + result.err)
         assertTrue(result.out.contains("$.stock: 数のはずが文字（\"3\"）"), result.out)
         assertTrue(result.out.contains("契約に当たる見本が無い"), result.out)
         assertTrue(result.out.contains("3 件中 1 件が見本と同じ形で、2 件が違った"), result.out)
 
-        val asJson = run(contract.path, File(dir, "responses").path, "--json")
+        val asJson = runCli("contract", contract.path, File(dir, "responses").path, "--json")
         assertEquals(SduiTestCli.FAILED, asJson.code)
         val results = json(asJson.out)["results"]?.arrayValue.orEmpty()
         assertEquals(listOf(true, false, true), results.map { it["matched"] == JsonValue.Bool(true) })
@@ -129,18 +120,18 @@ class ContractCommandTest {
     @Test
     fun badArgumentsAndFilesExitWithTwo() {
         val dir = Files.createTempDirectory("sdui-contract").toFile()
-        assertEquals(SduiTestCli.USAGE, run(contract.path).code)
-        assertEquals(SduiTestCli.USAGE, run(contract.path, File(dir, "none.json").path).code)
-        assertEquals(SduiTestCli.USAGE, run(contract.path, write(dir, "bad.json", """{"response": 1}""").path).code)
-        assertEquals(SduiTestCli.USAGE, run(contract.path, write(dir, "bad-request.json", """{"request": "x", "response": 1}""").path).code)
+        assertEquals(SduiTestCli.USAGE, runCli("contract", contract.path).code)
+        assertEquals(SduiTestCli.USAGE, runCli("contract", contract.path, File(dir, "none.json").path).code)
+        assertEquals(SduiTestCli.USAGE, runCli("contract", contract.path, write(dir, "bad.json", """{"response": 1}""").path).code)
+        assertEquals(SduiTestCli.USAGE, runCli("contract", contract.path, write(dir, "bad-request.json", """{"request": "x", "response": 1}""").path).code)
         // 空のフォルダは、ほかに応答のあるフォルダと並べても 2（保存先の誤りを黙って緑にしない）。
         val empty = File(dir, "empty").apply { mkdirs() }
         val good = write(dir, "good/a.json", """{"request": {"endpoint": "signup"}, "response": {}}""").parentFile
-        assertEquals(SduiTestCli.PASSED, run(contract.path, good.path).code)
-        assertEquals(SduiTestCli.USAGE, run(contract.path, empty.path).code)
-        assertEquals(SduiTestCli.USAGE, run(contract.path, good.path, empty.path).code)
-        assertEquals(SduiTestCli.USAGE, run(contract.path, write(dir, "broken.json", "{").path).code)
-        assertEquals(SduiTestCli.USAGE, run(contract.path, dir.path, "--nope").code)
-        assertEquals(SduiTestCli.USAGE, run(write(dir, "contract/c.json", """{"responses": [{"match": {}, "sample": 1}]}""").path, dir.path).code)
+        assertEquals(SduiTestCli.PASSED, runCli("contract", contract.path, good.path).code)
+        assertEquals(SduiTestCli.USAGE, runCli("contract", contract.path, empty.path).code)
+        assertEquals(SduiTestCli.USAGE, runCli("contract", contract.path, good.path, empty.path).code)
+        assertEquals(SduiTestCli.USAGE, runCli("contract", contract.path, write(dir, "broken.json", "{").path).code)
+        assertEquals(SduiTestCli.USAGE, runCli("contract", contract.path, dir.path, "--nope").code)
+        assertEquals(SduiTestCli.USAGE, runCli("contract", write(dir, "contract/c.json", """{"responses": [{"match": {}, "sample": 1}]}""").path, dir.path).code)
     }
 }

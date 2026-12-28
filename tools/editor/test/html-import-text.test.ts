@@ -1,33 +1,13 @@
 // 実在のページを一括で取り込んで見つけた、文字の写し方の規則を架空の箱で確かめる（ブラウザで描いた形と、取り込んだ形が合うか）。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
-import type { Json, JsonObject } from "../src/json.ts";
-import { createValidator } from "../src/validate.ts";
+import { plainBody as body, plainBox as box } from "./html-page.ts";
+import { nodes, props } from "./node-paths.ts";
+import { validate } from "./schema.ts";
 
-const repo = join(import.meta.dirname, "..", "..", "..");
-const validate = createValidator(JSON.parse(readFileSync(join(repo, "schema", "sdui.schema.json"), "utf8")) as Json);
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
 const text = (t: string, x: number, y: number, width: number, extra: Partial<SnapshotBox> = {}): SnapshotBox =>
   box({ kind: "text", tag: "span", name: "span", text: t, x, y, width, height: 20, style: { "font-size": "16px" }, ...extra });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
-const props = (n: JsonObject | undefined): JsonObject => (n?.props ?? {}) as JsonObject;
-
-function nodes(value: unknown): JsonObject[] {
-  const out: JsonObject[] = [];
-  const walk = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v !== null && typeof v === "object") {
-      const o = v as JsonObject;
-      if (typeof o.type === "string") out.push(o);
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk(value);
-  return out;
-}
 
 test("1 行で「…」に省略する文字は 1 行に限り、描いた幅に決める（端末で全文に伸びて隣を押し出さない）", () => {
   const name = text("とても長い名前のアカウント｜説明の続きがまだある", 16, 0, 280, { style: { "font-size": "14px", "text-overflow": "ellipsis", "overflow-x": "hidden" } });

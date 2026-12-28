@@ -9,7 +9,7 @@
 // 空の列・null は書いていないのと同じ。式で書いた値は決められないので見ない。登録部品は自分で fire できるので見ない。React に触れない。
 
 import capabilities from "../../../schema/capabilities.json" with { type: "json" };
-import { isObject, type Json } from "./json.ts";
+import { isObject, type Json, propsOf, unset } from "./json.ts";
 import { walkDocument } from "./release-types.ts";
 
 export interface EventIssue {
@@ -50,20 +50,18 @@ function written(value: Json | undefined): boolean {
   return !Array.isArray(value) || value.length > 0;
 }
 
-const missing = (value: Json | undefined): boolean => value === undefined || value === null;
-
 /** 2 以上の行数を書いているか（式は決められないので false）。 */
 const severalRows = (value: Json | undefined): boolean => typeof value === "number" && value >= 2;
 
 /** リンクの部分が無いと決まっている text か（spans の link も format も無い。式で書いたものは決められないので false）。 */
 function neverLinks(props: Readonly<Record<string, Json>>): boolean {
-  if (!missing(props.format)) return false;
-  if (missing(props.spans)) return true;
-  return Array.isArray(props.spans) && props.spans.every((span) => isObject(span) && missing(span.link));
+  if (!unset(props.format)) return false;
+  if (unset(props.spans)) return true;
+  return Array.isArray(props.spans) && props.spans.every((span) => isObject(span) && unset(span.link));
 }
 
 /** 見出しを押せないと決まっている列か（式で書いた列・sortable は決められないので false。文字の列は見出しだけ）。 */
-const neverSorts = (column: Json): boolean => typeof column === "string" ? !column.includes("${") : !isObject(column) || missing(column.sortable) || column.sortable === false;
+const neverSorts = (column: Json): boolean => typeof column === "string" ? !column.includes("${") : !isObject(column) || unset(column.sortable) || column.sortable === false;
 
 /** 画面ドキュメント（か骨格・部品の束）の中の、走らないイベントを返す。 */
 export function checkEvents(document: Json): EventIssue[] {
@@ -78,23 +76,23 @@ export function checkEvents(document: Json): EventIssue[] {
         const hint = pressing ? (OWN_TOUCH.has(type) ? `${type} は自分で触る操作を受ける` : "押せるのは button・text・image・icon・column・row・stack。中の部品か、囲む stack に書く") : `走るのは ${types.join("・")} だけ`;
         issues.push({ path: `${path}/${event}`, message: `${type} の ${event} は走らない（${hint}）` });
       }
-      const props = isObject(node.props) ? node.props : {};
+      const props = propsOf(node);
       if (type === "text" && written(node.onLink) && neverLinks(props)) {
         issues.push({ path: `${path}/onLink`, message: "リンクの無い text の onLink は走らない（spans の link か format: markdown で書く。文字全体を押すなら onTap）" });
       }
-      if (type === "textField" && written(node.onSubmit) && (missing(props.secure) || props.secure === false) && missing(props.submitLabel) && (severalRows(props.minRows) || severalRows(props.maxRows))) {
+      if (type === "textField" && written(node.onSubmit) && (unset(props.secure) || props.secure === false) && unset(props.submitLabel) && (severalRows(props.minRows) || severalRows(props.maxRows))) {
         issues.push({ path: `${path}/onSubmit`, message: "複数行の textField の onSubmit は、submitLabel を書かないと走らない（確定キーは改行を入れる。send などを書く）" });
       }
-      if ((type === "pager" || type === "table") && written(node.onChange) && missing(props.bind)) {
+      if ((type === "pager" || type === "table") && written(node.onChange) && unset(props.bind)) {
         issues.push({ path: `${path}/onChange`, message: `bind の無い ${type} の onChange は走らない（props.bind に書き込む先の state を書く）` });
       }
-      if (type === "list" && written(node.onReorder) && missing(props.reorder)) {
+      if (type === "list" && written(node.onReorder) && unset(props.reorder)) {
         issues.push({ path: `${path}/onReorder`, message: "reorder の無い list の onReorder は走らない（props.reorder.bind に items と同じ配列の state を書く）" });
       }
-      if (type === "table" && written(node.onChange) && !missing(props.bind) && Array.isArray(props.columns) && props.columns.every(neverSorts)) {
+      if (type === "table" && written(node.onChange) && !unset(props.bind) && Array.isArray(props.columns) && props.columns.every(neverSorts)) {
         issues.push({ path: `${path}/onChange`, message: "sortable の列が無い table の onChange は走らない（並べ替えたときに走る。押せるようにする列に sortable: true を書く）" });
       }
-      if (type === "table" && missing(props.bind) && Array.isArray(props.columns)) {
+      if (type === "table" && unset(props.bind) && Array.isArray(props.columns)) {
         props.columns.forEach((column, index) => {
           if (!isObject(column) || column.sortable !== true) return;
           issues.push({ path: `${path}/props/columns/${index}/sortable`, message: "bind の無い table の sortable は効かない（見出しを押せない。props.bind に並べ替えを持つ state を書く）" });

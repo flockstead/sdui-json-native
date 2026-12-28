@@ -15,7 +15,7 @@ class StreamAppendTest {
     fun appendTable() {
         val files = Samples.files("stream").filter { it.name in setOf("append.json", "append-model-random.json") }
         assertEquals(2, files.size)
-        val cases = files.flatMap { Samples.load(it)["cases"]?.arrayValue.orEmpty() }
+        val cases = files.flatMap { Samples.rows(it) }
         assertTrue(cases.size > 300)
         for (c in cases) {
             val name = c["name"]?.stringValue

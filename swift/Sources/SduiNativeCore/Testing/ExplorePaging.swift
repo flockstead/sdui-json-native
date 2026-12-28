@@ -24,11 +24,13 @@ enum ExplorePaging {
         failed["loadingMore"] = .bool(false)
         failed["moreError"] = failure
         var out: [JsonValue] = [.object(loading), .object(failed)]
-        guard successes.contains(where: { $0.strictlyEquals(value) }), let now = pageItems(paging, value) else { return out }
+        // 足す場所は今の値で決める（ライブラリの appendPage と同じ。届いたページのそこが配列でなければ invalid page で足さない）。
+        let path = paging.itemsPath(in: value)
+        guard successes.contains(where: { $0.strictlyEquals(value) }), case let .array(now)? = value.value(at: path) else { return out }
         for sample in successes {
-            guard let added = pageItems(paging, sample), !added.isEmpty else { continue }
+            guard case let .array(added)? = sample.value(at: path), !added.isEmpty else { continue }
             let joined = paging.direction == .prepend ? added + now : now + added
-            guard let next = replaced(sample, paging.items.segments[...], with: .array(joined)) else { continue }
+            guard let next = replaced(sample, path.segments[...], with: .array(joined)) else { continue }
             out.append(page(base, next, hasMore: hasMore(paging, next, lastPageEmpty: false)))
         }
         return out
@@ -46,14 +48,13 @@ enum ExplorePaging {
     }
 
     private static func pageItems(_ paging: SduiDataSource.Paging, _ value: JsonValue) -> [JsonValue]? {
-        if case let .array(items)? = value.value(at: paging.items) { return items }
-        return nil
+        paging.items(in: value)
     }
 
     /// `SduiDataSourceState.hasMore` と同じ決まり。
     private static func hasMore(_ paging: SduiDataSource.Paging, _ value: JsonValue, lastPageEmpty: Bool) -> Bool {
         guard let items = pageItems(paging, value), items.count < SduiDataSourceState.maxPagedItems else { return false }
-        if let path = paging.hasMore { return value.value(at: path) == .bool(true) }
+        if let more = paging.hasMore(in: value) { return more == .bool(true) }
         return !lastPageEmpty
     }
 

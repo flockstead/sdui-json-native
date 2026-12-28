@@ -103,23 +103,7 @@ internal fun SduiBasicText(
     autoSize: TextAutoSize? = null,
     clips: Boolean = false,
 ) {
-    val fill = rememberSduiTextGradient(gradient)
-    // 折り返した文字の枠は、いちばん長い行の幅に詰める（SwiftUI と同じ。SduiTextHug）。
-    val hug = rememberSduiTextHug()
-    val clip = rememberSduiTextLineClip(clips)
-    BasicText(
-        text,
-        modifier.then(hug.modifier).then(clip?.modifier ?: Modifier),
-        style = style.withGradient(fill),
-        onTextLayout = { layout ->
-            hug.onTextLayout(layout)
-            fill?.onTextLayout(layout)
-            clip?.onTextLayout(layout)
-        },
-        overflow = if (clips) TextOverflow.Clip else overflow,
-        maxLines = maxLines,
-        autoSize = autoSize,
-    )
+    SduiBasicText(AnnotatedString(text), modifier, style, gradient, overflow, maxLines, autoSize, clips)
 }
 
 /**

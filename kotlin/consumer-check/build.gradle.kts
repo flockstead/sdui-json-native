@@ -71,7 +71,7 @@ val compileWithFloorKotlin = tasks.register<JavaExec>("compileWithFloorKotlin") 
                 "-no-reflect",
                 "-no-jdk",
                 "-jvm-target",
-                "17",
+                "11",
                 *plugins.files.map { "-Xplugin=$it" }.toTypedArray(),
                 "-classpath",
                 jars.joinToString(File.pathSeparator),

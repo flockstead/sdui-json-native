@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// 前に項目が入っても、見ている項目の位置を保つ（`onStartReached` を持つ縦の `list`・`grid`。仕様 14.1 節）。

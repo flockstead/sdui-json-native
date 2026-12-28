@@ -18,6 +18,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Velocity
 import io.github.flockstead.sdui.core.document.SduiNode
 import io.github.flockstead.sdui.core.document.SduiScrollEffect
@@ -80,19 +81,25 @@ internal class SduiScrollPull(private val resistance: Float) {
     var distance by mutableFloatStateOf(0f)
         private set
 
+    /** 指が触れているか。読み上げの送りなどは離したことが届かないので、引っ張りにしない（伸びたまま残る）。 */
+    private var touched = false
+
     /** 離して元へ戻している動き。また触ったら止める。 */
     private var release: Job? = null
 
     /** 外側（画面のバーなど）へ先に渡すための送り手。 */
-    val dispatcher = NestedScrollDispatcher()
+    private val dispatcher = NestedScrollDispatcher()
 
     /** 中身の層に付ける。引っ張った分だけ下へずらす。 */
     val contentModifier: Modifier = Modifier.graphicsLayer { translationY = distance }
 
-    /** スクロールの外側に付ける。先頭で下へ引っ張った残りを受け取り（端の効果に渡さない）、上へ戻すときは先に縮める。 */
-    val connection = object : NestedScrollConnection {
+    /** スクロールの外側に付ける受け手一式。 */
+    val modifier: Modifier get() = Modifier.sduiTouched { touched = it }.nestedScroll(connection, dispatcher)
+
+    /** 先頭で下へ引っ張った残りを受け取り（端の効果に渡さない）、上へ戻すときは先に縮める。 */
+    private val connection = object : NestedScrollConnection {
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-            if (source != NestedScrollSource.UserInput) return Offset.Zero
+            if (source != NestedScrollSource.UserInput || !touched) return Offset.Zero
             // 戻している途中で掴み直したら、戻す動きを止めて指に任せる。
             release?.cancel()
             // 引っ張っている間に上へ戻す指の動きは、スクロールより先に引っ張りを縮めるのに使う。
@@ -103,7 +110,7 @@ internal class SduiScrollPull(private val resistance: Float) {
         }
 
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-            if (source != NestedScrollSource.UserInput) return Offset.Zero
+            if (source != NestedScrollSource.UserInput || !touched) return Offset.Zero
             release?.cancel()
             // 先頭でスクロールしきれなかった下向きの指の動きは、先に外側へ渡し（縮んだ大きなタイトルを広げるなど）、
             // 外側が取らなかった分だけを引っ張りにする（端の効果に行くはずだった分）。
@@ -140,13 +147,13 @@ internal fun rememberSduiScrollPull(enabled: Boolean, lazy: Boolean): SduiScroll
 
 /** [pull] があれば、スクロールの外側にその受け手を付ける。 */
 internal fun Modifier.sduiScrollPull(pull: SduiScrollPull?): Modifier =
-    if (pull != null) nestedScroll(pull.connection, pull.dispatcher) else this
+    if (pull != null) then(pull.modifier) else this
 
-/** 端末の「アニメーションを削除」（アニメーションの長さの倍率が 0）。skeleton・confetti と同じ読み方。 */
+/** 端末の「アニメーションを削除」（アニメーションの長さの倍率が 0）。設定を変えて戻ってきたら（窓が前に来たら）読み直す。 */
 @Composable
 internal fun sduiReduceMotion(): Boolean {
     val context = LocalContext.current
-    return remember(context) {
+    return remember(context, LocalWindowInfo.current.isWindowFocused) {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
 }

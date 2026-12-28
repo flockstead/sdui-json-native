@@ -13,20 +13,15 @@
 // `args` を丸ごと・式の添字で読む部品・アクションは、どのキーも読むとみなす。部品の引数の既定値の `${}` は評価しないので見ない。
 
 import { argTypesOf, argValueProblem, missingArg } from "./arg-types.ts";
-import { isObject, type Json } from "./json.ts";
-import { segments } from "./sample.ts";
+import { escapeToken, isObject, type Json, objectOf, visitValues } from "./json.ts";
+import { expressionsIn } from "./embedded-text.ts";
 import { memberChains } from "./expression-reads.ts";
+import { componentName } from "./component-type.ts";
 
 export interface ArgsIssue {
   path: string;
   message: string;
 }
-
-/** 木をたどる深さの上限（壊れた入力でも止まる）。 */
-const MAX_DEPTH = 256;
-const PREFIX = "@component/";
-
-const pointerKey = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");
 
 /** `args` を読む所の持ち主。 */
 type Owner = { kind: "component"; name: string } | { kind: "action"; name: string } | { kind: "none" };
@@ -57,36 +52,30 @@ function readsOf(collected: Collected, owner: Owner): Reads {
   return found;
 }
 
-function walk(value: Json, path: string, owner: Owner, out: Collected, depth: number): void {
-  if (depth > MAX_DEPTH) return;
-  if (typeof value === "string") {
-    if (!value.includes("${")) return;
-    for (const part of segments(value)) {
-      if (part.kind !== "expression") continue;
-      for (const chain of memberChains(part.source, ["args"])) {
-        if (owner.kind === "none") {
-          out.stray.push(path);
-          continue;
+function walk(within: Json, at: string, owner: Owner, out: Collected): void {
+  visitValues(within, (value, path) => {
+    if (typeof value === "string") {
+      for (const source of expressionsIn(value)) {
+        for (const chain of memberChains(source, ["args"])) {
+          if (owner.kind === "none") {
+            out.stray.push(path);
+            continue;
+          }
+          const reads = readsOf(out, owner);
+          const first = chain.steps[0];
+          if (first === undefined || first === null || !("key" in first)) reads.whole = true;
+          else if (!reads.keys.has(first.key)) reads.keys.set(first.key, path);
         }
-        const reads = readsOf(out, owner);
-        const first = chain.steps[0];
-        if (first === undefined || first === null || !("key" in first)) reads.whole = true;
-        else if (!reads.keys.has(first.key)) reads.keys.set(first.key, path);
       }
+      return;
     }
-    return;
-  }
-  if (Array.isArray(value)) {
-    value.forEach((item, i) => walk(item, `${path}/${i}`, owner, out, depth + 1));
-    return;
-  }
-  if (!isObject(value)) return;
-  if (typeof value.type === "string" && value.type.startsWith(PREFIX)) out.uses.push({ name: value.type.slice(PREFIX.length), args: value.args, path });
-  if (value.type === "call" && typeof value.name === "string") {
-    const args = value.args;
-    out.calls.push({ name: value.name, keys: args === undefined || args === null ? [] : isObject(args) ? Object.keys(args) : null, path });
-  }
-  for (const [key, child] of Object.entries(value)) walk(child as Json, `${path}/${pointerKey(key)}`, owner, out, depth + 1);
+    const name = componentName(value.type);
+    if (name !== null) out.uses.push({ name, args: value.args, path });
+    if (value.type === "call" && typeof value.name === "string") {
+      const args = value.args;
+      out.calls.push({ name: value.name, keys: args === undefined || args === null ? [] : isObject(args) ? Object.keys(args) : null, path });
+    }
+  }, undefined, at);
 }
 
 /** ドキュメント（画面か部品の束）を集める。components の中身と actions の中は、それぞれを持ち主にする。 */
@@ -94,20 +83,20 @@ function collect(document: Json): Collected {
   const out: Collected = { reads: new Map(), stray: [], uses: [], calls: [] };
   if (!isObject(document)) return out;
   for (const [key, child] of Object.entries(document)) {
-    const path = `/${pointerKey(key)}`;
+    const path = `/${escapeToken(key)}`;
     if (key === "components" && isObject(child)) {
       for (const [name, definition] of Object.entries(child)) {
         if (isObject(definition) && definition.body !== undefined) {
-          walk(definition.body as Json, `${path}/${pointerKey(name)}/body`, { kind: "component", name }, out, 0);
+          walk(definition.body as Json, `${path}/${escapeToken(name)}/body`, { kind: "component", name }, out);
         }
       }
       continue;
     }
     if (key === "actions" && isObject(child)) {
-      for (const [name, list] of Object.entries(child)) walk(list as Json, `${path}/${pointerKey(name)}`, { kind: "action", name }, out, 0);
+      for (const [name, list] of Object.entries(child)) walk(list as Json, `${path}/${escapeToken(name)}`, { kind: "action", name }, out);
       continue;
     }
-    walk(child as Json, path, { kind: "none" }, out, 0);
+    walk(child as Json, path, { kind: "none" }, out);
   }
   return out;
 }
@@ -148,7 +137,7 @@ function componentIssues(
     }
     if (names === null || !isObject(use.args)) continue;
     for (const arg of Object.keys(use.args)) {
-      if (!names.has(arg)) issues.push({ path: `${prefix}${use.path}/args/${pointerKey(arg)}`, message: `部品 ${use.name} は引数 ${arg} を宣言していない（渡しても中身からは見えない）` });
+      if (!names.has(arg)) issues.push({ path: `${prefix}${use.path}/args/${escapeToken(arg)}`, message: `部品 ${use.name} は引数 ${arg} を宣言していない（渡しても中身からは見えない）` });
     }
   }
   return issues;
@@ -157,32 +146,32 @@ function componentIssues(
 /** 引数の種類の宣言（argTypes）と、既定値・使う所で渡す固定の値を比べる。own はこの JSON の部品、definitionOf は使う所の名前から定義を引く。 */
 function typeIssues(found: Collected, own: Json | undefined, definitionOf: (name: string) => Json | undefined, prefix: string): ArgsIssue[] {
   const issues: ArgsIssue[] = [];
-  const defaults = (definition: Json | undefined) => (isObject(definition) && isObject(definition.args) ? definition.args : {});
+  const defaults = (definition: Json | undefined) => objectOf(objectOf(definition).args);
   const shown = (name: string, label: string | undefined) => (label === undefined ? name : `${name}（${label}）`);
-  for (const [name, definition] of Object.entries(isObject(own) ? own : {})) {
+  for (const [name, definition] of Object.entries(objectOf(own))) {
     const args = defaults(definition as Json);
     for (const [arg, type] of argTypesOf(definition as Json)) {
-      const at = `${prefix}/components/${pointerKey(name)}`;
+      const at = `${prefix}/components/${escapeToken(name)}`;
       if (!Object.hasOwn(args, arg)) {
-        issues.push({ path: `${at}/argTypes/${pointerKey(arg)}`, message: `部品 ${name} の args に引数 ${arg} が無い（種類だけを宣言しても、渡した値は中身から見えない）` });
+        issues.push({ path: `${at}/argTypes/${escapeToken(arg)}`, message: `部品 ${name} の args に引数 ${arg} が無い（種類だけを宣言しても、渡した値は中身から見えない）` });
         continue;
       }
       const problem = args[arg] === "" ? null : argValueProblem(type, args[arg]);
-      if (problem !== null) issues.push({ path: `${at}/args/${pointerKey(arg)}`, message: `部品 ${name} の引数 ${shown(arg, type.label)} の既定値が、宣言した種類に合わない：${problem}` });
+      if (problem !== null) issues.push({ path: `${at}/args/${escapeToken(arg)}`, message: `部品 ${name} の引数 ${shown(arg, type.label)} の既定値が、宣言した種類に合わない：${problem}` });
     }
   }
   for (const use of found.uses) {
     const definition = definitionOf(use.name);
     // args が式 1 つなど、オブジェクトでない使い方は見ない（読み飛ばされて既定値になることは、パースの報告に出る）。
     if (definition === undefined || (use.args !== undefined && use.args !== null && !isObject(use.args))) continue;
-    const given = isObject(use.args) ? use.args : {};
+    const given = objectOf(use.args);
     const args = defaults(definition);
     for (const [arg, type] of argTypesOf(definition)) {
       if (!Object.hasOwn(args, arg)) continue;
       const value = Object.hasOwn(given, arg) ? given[arg] : undefined;
       const problem = missingArg(type, value, args[arg]) ? "必須なのに空のまま" : argValueProblem(type, value);
       if (problem === null) continue;
-      const path = value === undefined ? use.path : `${use.path}/args/${pointerKey(arg)}`;
+      const path = value === undefined ? use.path : `${use.path}/args/${escapeToken(arg)}`;
       issues.push({ path: `${prefix}${path}`, message: `部品 ${use.name} の引数 ${shown(arg, type.label)}：${problem}` });
     }
   }
@@ -204,7 +193,7 @@ export function checkArgs(document: Json, library: Json | null = null): ArgsIssu
   const issues = componentIssues(found, document.components, lookup, isObject(library), "");
   issues.push(...typeIssues(found, document.components, (name) => definitionIn(document.components, name) ?? definitionIn(libraryComponents, name), ""));
   for (const path of found.stray) issues.push({ path, message: "部品の中でも actions の中でもない所で args を読んでいる（いつも null）" });
-  const actions = isObject(document.actions) ? document.actions : {};
+  const actions = objectOf(document.actions);
   const libraryCalls = new Set(isObject(library) ? collect(library).calls.map((c) => c.name) : []);
   for (const call of found.calls) {
     if (!Object.hasOwn(actions, call.name)) issues.push({ path: `${call.path}/name`, message: `call の ${call.name} が画面の actions に無い（何もしない）` });

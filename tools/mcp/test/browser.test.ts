@@ -1,5 +1,4 @@
-// ページを Chromium で描いて読む部分（browser.ts）。Chromium が無い環境（CI の Linux VM など）では飛ばす。
-// 手元では SDUI_MCP_CHROMIUM に実行ファイルの場所を渡すか、Playwright の Chromium・Chrome を入れて回す（root で動くコンテナは SDUI_MCP_NO_SANDBOX=1 も）。
+// ページを Chromium で描いて読む部分（browser.ts）。ブラウザの用意は open-browser.ts。
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -9,18 +8,16 @@ import { after, before, test } from "node:test";
 import type { Browser } from "playwright-core";
 import { htmlToDocument, SNAPSHOT_STYLES, type SnapshotBox } from "../../editor/src/html-import.ts";
 import { SNAPSHOT_WIDTH, snapshotBody } from "../../editor/src/html-snapshot.ts";
-import { readWiderColumns } from "../../editor/src/html-snapshot-columns.ts";
-import { launchBrowser, pageTexts, renderSnapshot, type RenderRequest } from "../src/browser.ts";
+import { straightenTilts } from "../../editor/src/html-snapshot-tilt.ts";
+import { readWritten } from "../../editor/src/html-snapshot-written.ts";
+import { pageTexts, renderSnapshot, type RenderRequest } from "../src/browser.ts";
 import { importSnapshot, parseSnapshotJson } from "../src/convert.ts";
+import { openBrowser } from "./open-browser.ts";
 
 let browser: Browser | null = null;
 let skip: string | false = false;
 before(async () => {
-  try {
-    browser = await launchBrowser();
-  } catch (e) {
-    skip = `Chromium が立ち上がらないので飛ばす（${String(e).split("\n")[0]}）`;
-  }
+  ({ browser, skip } = await openBrowser());
 });
 after(async () => {
   await browser?.close();
@@ -53,12 +50,112 @@ test("エディタの見本の HTML は、エディタの見本の読み取り�
       const html = readFileSync(join(samples, file), "utf8");
       const { outcome } = await render({ html });
       await page.setContent(html, { waitUntil: "load" });
-      const editor = (await page.evaluate(`(${snapshotBody.toString()})(document, ${JSON.stringify(SNAPSHOT_STYLES)}, ${readWiderColumns.toString()})`)) as SnapshotBox;
+      const editor = (await page.evaluate(`(${snapshotBody.toString()})(document, ${JSON.stringify(SNAPSHOT_STYLES)}, ${readWritten.toString()}, ${straightenTilts.toString()})`)) as SnapshotBox;
       assert.deepEqual(outcome.document, htmlToDocument(editor).document, file);
     }
   } finally {
     await page.close();
   }
+});
+
+test("割合で書いた幅（flex: 2・1fr 2fr・40%）は、残りを比で分ける。px の幅とマスの中の % はそのまま", { timeout: 60_000 }, async (t) => {
+  if (skip) return t.skip(skip);
+  const cell = (style: string): string => `<div style="background:#eee;${style}">あ</div>`;
+  const weights = async (style: string, cells: string[]): Promise<string[]> => {
+    const { outcome } = await render({ html: `<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0"><div style="${style}">${cells.join("")}</div></body>` });
+    const row = /"type":"row".*/.exec(JSON.stringify(outcome.document))?.[0] ?? "";
+    return [...row.matchAll(/"weight":([\d.]+)/g)].map((found) => found[1]!);
+  };
+  assert.deepEqual(await weights("display:flex", [cell("flex:1"), cell("flex:2")]), ["2"]);
+  assert.deepEqual(await weights("display:flex", [cell("flex:1 1 0px"), cell("flex:3 1 0px")]), ["3"]);
+  assert.deepEqual(await weights("display:grid;grid-template-columns:1fr minmax(0, 2fr)", [cell(""), cell("")]), ["2"]);
+  assert.deepEqual(await weights("display:flex", [cell("width:40%")]), ["2", "3"]);
+  assert.deepEqual(await weights("display:flex", [cell("width:130px"), cell("width:260px")]), []);
+  assert.deepEqual(await weights("display:grid;grid-template-columns:130px 260px", [cell("width:50%"), cell("")]), []);
+});
+
+test("fr の列がある grid の子は、自分の列の決め方で幅を決める", { timeout: 60_000 }, async (t) => {
+  if (skip) return t.skip(skip);
+  const widths = async (columns: string, cells = 3, style = ""): Promise<unknown[]> => {
+    const words = ["印", "説明", "¥1,200"].slice(0, cells).map((word) => `<div>${word}</div>`).join("");
+    const { outcome } = await render({ html: `<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0;font-size:16px"><div style="display:grid;grid-template-columns:${columns};${style}">${words}</div></body>` });
+    const row = (node: Record<string, any>): Record<string, any> | undefined => (node.type === "row" ? node : (node.children ?? []).map(row).find((n: unknown) => n !== undefined));
+    return row((outcome.document as Record<string, any>).body)!.children.map((n: Record<string, any>) => n.props.width ?? null);
+  };
+  assert.deepEqual(await widths("24px 1fr auto"), [24, "fill", null]);
+  assert.deepEqual(await widths("24px 1fr auto", 3, "column-gap:8px;padding:0 16px"), [24, "fill", null]);
+  assert.deepEqual(await widths("40px 1fr 60px"), [40, "fill", 60]);
+  assert.deepEqual(await widths("auto 1fr", 2), [null, "fill"]);
+});
+
+test("回した要素は、回す前の大きさと角度で読む。直角の棒・SVG のアイコン・裏返しはそのまま", { timeout: 60_000 }, async (t) => {
+  if (skip) return t.skip(skip);
+  const page = (body: string): string => `<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0;font-size:16px">${body}</body>`;
+  const found = async (style: string, inner = "札"): Promise<Array<[number, number | undefined]>> => {
+    const { outcome } = await render({ html: page(`<div style="padding:40px;height:200px;background:#eee"><div style="width:100px;height:40px;background:#c00;${style}">${inner}</div></div>`) });
+    const all = (node: Record<string, any>): Array<Record<string, any>> => [node, ...(node.children ?? []).flatMap(all)];
+    return all((outcome.document as Record<string, any>).body).filter((n) => n.props?.rotation !== undefined).map((n) => [n.props.rotation, n.props.width]);
+  };
+  const turned = [[-8, 100]];
+  assert.deepEqual(await found("transform:rotate(-8deg)"), turned);
+  assert.deepEqual(await found("rotate:-8deg"), turned);
+  // 進んでいる途中の transition・別の指定の拡大・動かした分があっても、角度と大きさは同じ。
+  assert.deepEqual(await found("transform:rotate(-8deg);transition:transform 9s"), turned);
+  assert.deepEqual((await found("transform:translate(10px, 0) rotate(-8deg)")).map((n) => n[0]), [-8]);
+  assert.deepEqual(await found("rotate:-8deg;scale:1.5"), [[-8, 150]]);
+  // 入れ子の回転は、それぞれの親の中の角度で書く。
+  assert.deepEqual((await found("transform:rotate(10deg)", `<p style="margin:0;width:60px;background:#fff;transform:rotate(-10deg)">中</p>`)).map((n) => n[0]), [10, -10]);
+  for (const style of ["transform:rotate(90deg)", "transform:scaleX(-1)", "transform:skewX(10deg)", "transform:rotate(0.2deg)", "transform:rotateY(40deg)"]) {
+    assert.deepEqual(await found(style, style === "transform:rotate(90deg)" ? "" : "札"), [], style);
+  }
+  // 絵が ::before だけのアイコンも、地のある箱に入れた SVG も、箱ごと回す。
+  assert.deepEqual((await found("transform:rotate(180deg);background:none", `<style>i::before{content:"\\25BC"}</style><i style="display:inline-block;transform:rotate(180deg)"></i>`)).at(-1), [180, undefined]);
+  assert.deepEqual(await found("transform:rotate(-8deg)", `<svg width="20" height="20" viewBox="0 0 20 20"><path d="M5 2l8 8-8 8"/></svg>`), turned);
+  // 縦書きを回したものは写せないので、回さずに知らせる。
+  const upright = await render({ html: page(`<div style="writing-mode:vertical-rl;transform:rotate(180deg)">SCROLL</div>`) });
+  assert.doesNotMatch(JSON.stringify(upright.outcome.document), /"rotation"/);
+  assert.match(JSON.stringify(upright.outcome), /回転は取り込めない/);
+  assert.deepEqual(await found("transform:rotate(180deg);background:none", `<svg width="20" height="20" viewBox="0 0 20 20"><path d="M5 2l8 8-8 8"/></svg>`), []);
+});
+
+test("文の中の部分の左右の余白は、近い幅の空白にする。端の余白・狭い余白・空白を残す書き方では足さない", { timeout: 60_000 }, async (t) => {
+  if (skip) return t.skip(skip);
+  const spansOf = async (body: string): Promise<string[]> => {
+    const { outcome } = await render({ html: `<!doctype html><style>p{margin:0;font-size:16px}</style>${body}` });
+    const found: string[] = [];
+    const walk = (value: unknown): void => {
+      if (Array.isArray(value)) value.forEach(walk);
+      else if (value !== null && typeof value === "object") {
+        const spans = (value as { spans?: Array<{ text: string }> }).spans;
+        if (spans !== undefined) found.push(spans.map((span) => span.text).join("|"));
+        Object.values(value).forEach(walk);
+      }
+    };
+    walk(outcome.document);
+    return found;
+  };
+  // 4px は 0.25 字でふつうの空白、8px は半字、16px は 1 字。取り消し線の付いた値段の余白に線を引かない。
+  assert.deepEqual(await spansOf(`<p><s style="margin-right:4px">¥2,500</s><b>¥750</b></p>`), ["¥2,500| |¥750"]);
+  assert.deepEqual(await spansOf(`<p><s style="margin-right:8px">¥2,500</s><b>¥750</b></p>`), ["¥2,500|\u2002|¥750"]);
+  assert.deepEqual(await spansOf(`<p><s>¥2,500</s><b style="padding-left:16px">¥750</b></p>`), ["¥2,500|\u2003|¥750"]);
+  // 書いた空白があれば 1 つにまとめ、行の端の余白は文字にしない。
+  assert.deepEqual(await spansOf(`<p><s style="margin-right:4px">¥2,500</s> <b>¥750</b></p>`), ["¥2,500| |¥750"]);
+  assert.deepEqual(await spansOf(`<p><s style="margin-left:16px">¥2,500</s><b style="margin-right:16px">¥750</b></p>`), ["¥2,500|¥750"]);
+  // 1 つのリンクの中の余白は、リンクのまま（押せない切れ目を作らない）。
+  assert.deepEqual(await spansOf(`<p>送料は<a href="https://shop.example/a">ご利用<span style="margin-left:4px">ガイド</span></a>へ</p>`), ["送料は|ご利用 ガイド|へ"]);
+  assert.deepEqual(await spansOf(`<p>冬の<b style="padding:0 2px">コート</b></p>`), ["冬の|コート"]);
+  assert.deepEqual(await spansOf(`<p style="white-space:pre-wrap">冬の<b style="margin:0 8px">コート</b></p>`), ["冬の|コート"]);
+});
+
+test("文字を描いた行の数は、中のリンク・部分の箱を二重に数えず、段組みは 1 列分。全部見えている文は行の数で切らない", { timeout: 60_000 }, async (t) => {
+  if (skip) return t.skip(skip);
+  const clip = "overflow:hidden;margin:0;font-size:16px;line-height:24px";
+  const long = "The winter collection of coats and scarves is made for long cold evenings, and every order ships free until the holidays end";
+  const maxLines = async (body: string): Promise<string[]> => textOf((await render({ html: `<!doctype html>${body}` })).outcome.document).match(/"maxLines":\d+/g) ?? [];
+  assert.deepEqual(await maxLines(`<p style="${clip}">Read: <a href="https://shop.example/a">${long}</a></p>`), []);
+  assert.deepEqual(await maxLines(`<p style="${clip}"><span>${long}</span></p>`), []);
+  assert.deepEqual(await maxLines(`<p style="${clip};column-count:2">${"冬の新しいコートが届きました。".repeat(8)}</p>`), []);
+  assert.deepEqual(await maxLines(`<p style="${clip};height:48px">Read: <a href="https://shop.example/a">${long}</a></p>`), ['"maxLines":2']);
 });
 
 test("JS ありならページの JS が入れた中身も読み、JS 無しなら読まない", { timeout: 60_000 }, async (t) => {

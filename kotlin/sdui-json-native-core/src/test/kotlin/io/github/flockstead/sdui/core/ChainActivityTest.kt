@@ -6,7 +6,6 @@ import io.github.flockstead.sdui.core.document.SduiActionList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -19,9 +18,7 @@ class ChainActivityTest {
 
     @Test
     fun chainActivityTable() {
-        val table = Samples.load(File(Samples.root, "events/activity.json"))
-        val cases = table["cases"]?.arrayValue.orEmpty()
-        assertTrue(cases.isNotEmpty())
+        val cases = Samples.rows("events/activity.json")
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"
             val activity = SduiChainActivity()
@@ -35,6 +32,19 @@ class ChainActivityTest {
                     own != null -> assertEquals(step["expected"]?.boolValue, activity.outside(mark, own, path(step, name)), "$name step $i")
                     else -> fail("$name: unknown step $step")
                 }
+            }
+        }
+    }
+
+    /** `schema/samples/events/unfinished.json`（と、でたらめに作った `unfinished-walks.json`）：保存する `state` から、実行中・取り消した列の途中の値を外す。 */
+    @Test
+    fun unfinishedTables() {
+        for (c in Samples.rows("events/unfinished.json") + Samples.rows("events/unfinished-walks.json")) {
+            val name = c["name"]?.stringValue ?: "?"
+            ChainWalk(name, c["state"] ?: fail(name), c["actions"]?.objectValue.orEmpty()).use { walk ->
+                c["steps"]?.arrayValue.orEmpty().forEach(walk::apply)
+                assertEquals(c["live"], walk.live, "$name: live")
+                assertEquals(c["saved"], walk.saved, "$name: saved")
             }
         }
     }

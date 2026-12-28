@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 private enum WideAction: SduiAppAction, Equatable {
     case setId(id: Int64)

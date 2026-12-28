@@ -2,14 +2,13 @@
 // 画面が使う束の部品（画面の components に無い "@component/名前"）と、束が持つ部品の名前を本文から読む。
 // 公開の時には記録しない（古いライブラリのアプリで何かが古い版に戻るときだけ要るので、そのときに本文から読む）。
 
-import { isRecord } from "../../editor/src/json.ts";
-
-const COMPONENT_TYPE_PREFIX = "@component/";
+import { libraryComponentsUsedBy as usedBy } from "../../editor/src/component-type.ts";
+import { isRecord, type Json } from "../../editor/src/json.ts";
 
 /** 読めない本文は null（中身の検査を通して置いた本文なので、ふつうは起きない）。 */
-function parse(body: string): unknown {
+function parse(body: string): Json {
   try {
-    return JSON.parse(body);
+    return JSON.parse(body) as Json;
   } catch {
     return null;
   }
@@ -21,24 +20,7 @@ function parse(body: string): unknown {
  */
 export function libraryComponentsUsedBy(body: string): Set<string> | null {
   const parsed = parse(body);
-  if (parsed === null) return null;
-  const own = isRecord(parsed) && isRecord(parsed.components) ? new Set(Object.keys(parsed.components)) : new Set<string>();
-  const used = new Set<string>();
-  const stack: unknown[] = [parsed];
-  while (stack.length > 0) {
-    const current = stack.pop();
-    if (Array.isArray(current)) {
-      for (const child of current) stack.push(child);
-    } else if (isRecord(current)) {
-      const type = current.type;
-      if (typeof type === "string" && type.startsWith(COMPONENT_TYPE_PREFIX)) {
-        const name = type.slice(COMPONENT_TYPE_PREFIX.length);
-        if (!own.has(name)) used.add(name);
-      }
-      for (const child of Object.values(current)) stack.push(child);
-    }
-  }
-  return used;
+  return parsed === null ? null : usedBy(parsed);
 }
 
 /** 部品の束の本文が持つ部品の名前。読めない本文は null。 */

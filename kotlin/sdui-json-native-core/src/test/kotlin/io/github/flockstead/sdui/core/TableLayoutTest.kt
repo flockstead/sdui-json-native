@@ -9,7 +9,6 @@ import io.github.flockstead.sdui.core.component.SduiTableRowSource
 import io.github.flockstead.sdui.core.component.SduiTableSort
 import io.github.flockstead.sdui.core.component.lines
 import io.github.flockstead.sdui.core.component.sorted
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -19,8 +18,7 @@ import kotlin.test.fail
 class TableLayoutTest {
     @Test
     fun columnWidthsMatchTheSharedTable() {
-        val table = JsonValue.parse(File(Samples.root, "table/columns.json").readBytes())
-        val cases = table["cases"]?.arrayValue ?: fail("cases are missing")
+        val cases = Samples.rows("table/columns.json")
         assertTrue(cases.size >= 10)
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"
@@ -28,24 +26,16 @@ class TableLayoutTest {
             val fixed = c["fixed"]?.arrayValue?.map { it.numberValue } ?: fail("$name: fixed")
             val expect = c["expect"]?.arrayValue?.mapNotNull { it.numberValue } ?: fail("$name: expect")
             val available = c["available"]?.numberValue
-            // words（途中で折り返せない語の幅）のある行は、語の幅を守る方で確かめる。
-            val words = c["words"]?.arrayValue?.map { it.numberValue ?: Double.NaN }
-            val widths = if (words != null) {
-                SduiTableLayout.columnWidths(natural, words, fixed, available)
-            } else {
-                SduiTableLayout.columnWidths(natural, fixed, available)
-            }
+            val words = c["words"]?.arrayValue?.map { it.numberValue ?: Double.NaN }.orEmpty()
+            val widths = SduiTableLayout.columnWidths(natural, words, fixed, available)
             assertEquals(expect.size, widths.size, name)
             expect.zip(widths).forEach { (e, a) -> assertEquals(e, a, 0.001, name) }
-            // 語が無ければ、語の幅を守る方も同じ幅になる。
-            if (words == null) assertEquals(widths, SduiTableLayout.columnWidths(natural, emptyList(), fixed, available), name)
         }
     }
 
     @Test
     fun keepsOneLineMatchesTheSharedTable() {
-        val table = JsonValue.parse(File(Samples.root, "table/words.json").readBytes())
-        val cases = table["cases"]?.arrayValue ?: fail("cases are missing")
+        val cases = Samples.rows("table/words.json")
         assertTrue(cases.size >= 10)
         for (c in cases) {
             val text = c["text"]?.stringValue ?: fail("text is missing")
@@ -55,8 +45,7 @@ class TableLayoutTest {
 
     @Test
     fun frozenColumnsMatchTheSharedTable() {
-        val table = JsonValue.parse(File(Samples.root, "table/frozen.json").readBytes())
-        val cases = table["cases"]?.arrayValue ?: fail("cases are missing")
+        val cases = Samples.rows("table/frozen.json")
         assertTrue(cases.size >= 10)
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"
@@ -85,7 +74,7 @@ class TableLayoutTest {
 
     @Test
     fun sortMatchesTheSharedTable() {
-        val table = JsonValue.parse(File(Samples.root, "table/sort.json").readBytes())
+        val table = Samples.table("table/sort.json")
         val orders = table["order"]?.arrayValue ?: fail("order is missing")
         assertTrue(orders.size >= 10)
         for (c in orders) {
@@ -139,14 +128,14 @@ class TableLayoutTest {
 
     @Test
     fun nanAvailableIsUnbounded() {
-        assertEquals(listOf(60.0, 40.0), SduiTableLayout.columnWidths(listOf(60.0, 40.0), listOf(null, null), Double.NaN))
-        assertEquals(listOf(60.0, 0.0), SduiTableLayout.columnWidths(listOf(60.0, Double.NaN), listOf(null, null), Double.POSITIVE_INFINITY))
-        assertEquals(emptyList(), SduiTableLayout.columnWidths(emptyList(), emptyList(), 100.0))
+        assertEquals(listOf(60.0, 40.0), SduiTableLayout.columnWidths(listOf(60.0, 40.0), emptyList(), listOf(null, null), Double.NaN))
+        assertEquals(listOf(60.0, 0.0), SduiTableLayout.columnWidths(listOf(60.0, Double.NaN), emptyList(), listOf(null, null), Double.POSITIVE_INFINITY))
+        assertEquals(emptyList(), SduiTableLayout.columnWidths(emptyList(), emptyList(), emptyList(), 100.0))
     }
 
     @Test
     fun cellAppearanceMatchesTheSharedTable() {
-        val table = JsonValue.parse(File(Samples.root, "table/cells.json").readBytes())
+        val table = Samples.table("table/cells.json")
         val cases = table["cases"]?.arrayValue ?: fail("cases are missing")
         assertTrue(cases.size >= 8)
         for (c in cases) {

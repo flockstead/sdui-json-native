@@ -1,26 +1,14 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 共有の表 `schema/samples/scroll-effect/transform.json`（`scrollEffect` の見た目の変化）。Kotlin の `ScrollEffectTest` と同じ。
 final class ScrollEffectTests: XCTestCase {
     func testTransformTable() throws {
-        let file = try XCTUnwrap(Samples.files("scroll-effect").first { $0.lastPathComponent == "transform.json" })
-        let rows = try XCTUnwrap(try Samples.load(file)["rows"]?.arrayValue)
-        XCTAssertFalse(rows.isEmpty)
-        /// 数か、"Infinity" / "-Infinity" / "NaN" と書いた数。
-        func number(_ value: JsonValue?) throws -> Double {
-            switch value {
-            case let .number(n): return n
-            case .string("Infinity"): return .infinity
-            case .string("-Infinity"): return -.infinity
-            case .string("NaN"): return .nan
-            default: throw NSError(domain: "ScrollEffectTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "not a number: \(String(describing: value))"])
-            }
-        }
+        let rows = try Samples.rows("scroll-effect/transform.json", "rows")
         for row in rows {
             let e = try XCTUnwrap(row["effect"])
             let effect = SduiScrollEffect(
-                stretch: e["stretch"]?.boolValue ?? false, parallax: try e["parallax"].map(number) ?? 0, fade: e["fade"]?.boolValue ?? false
+                stretch: e["stretch"]?.boolValue ?? false, parallax: try e["parallax"].map { try number($0) } ?? 0, fade: e["fade"]?.boolValue ?? false
             )
             let actual = effect.transform(
                 scrolled: try number(row["scrolled"]), pulled: try number(row["pulled"]), height: try number(row["height"]),
@@ -34,9 +22,7 @@ final class ScrollEffectTests: XCTestCase {
 
     /// 共有の表 `schema/samples/scroll-effect/stretch.json`（引き伸ばす子の決め方）。
     func testStretchIndexTable() throws {
-        let file = try XCTUnwrap(Samples.files("scroll-effect").first { $0.lastPathComponent == "stretch.json" })
-        let rows = try XCTUnwrap(try Samples.load(file)["rows"]?.arrayValue)
-        XCTAssertFalse(rows.isEmpty)
+        let rows = try Samples.rows("scroll-effect/stretch.json", "rows")
         for row in rows {
             let document = try SduiDocument.parse(try XCTUnwrap(row["document"]))
             let shown = try XCTUnwrap(row["shown"]?.arrayValue).map { $0.boolValue ?? false }

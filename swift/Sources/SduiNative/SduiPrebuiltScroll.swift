@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import Foundation
 import SwiftUI
 
@@ -33,27 +34,11 @@ struct SduiPrebuiltScrollContent<Row: View>: View {
     @Environment(\.sduiAppearViewport) private var viewport
     @Environment(\.sduiScrollBounds) private var bounds
     @State private var built = 0
-    /// `scrollTo` の行き先の子（その子と下の 1 画面分を組み終えたら ``Track/done`` を呼ぶ）。
+    /// `scrollTo` の行き先の子（その子と下の 1 画面分を組み終えたら ``SduiPrebuiltTrack/done`` を呼ぶ）。
     @State private var pending: Int?
-    @State private var track = Track()
+    @State private var track = SduiPrebuiltTrack()
 
-    /// 描き直しの合図にしない測った値。
-    @MainActor
-    final class Track {
-        /// 今の見える範囲と子の数。後で走る閉包は作られたときの描画の `self` を持つので、`self` でなくここから読む。
-        var viewport: SduiAppearViewport = .pending
-        var count = 0
-        var top: CGFloat?
-        var end: CGFloat?
-        var moved: TimeInterval = 0
-        var scheduled = false
-        /// ``pending`` の子の上端（測れたら）。
-        var targetTop: CGFloat?
-        /// ``pending`` の子の高さ（測れたら）。
-        var targetHeight: CGFloat?
-        /// ``pending`` を組み終えたら、その子の高さを渡して呼ぶ。
-        var done: (@MainActor (CGFloat?) -> Void)?
-    }
+    private var steps: SduiPrebuiltSteps { SduiPrebuiltSteps(built: $built, pending: $pending, track: track) }
 
     var body: some View {
         VStack(alignment: alignment.horizontal, spacing: 0) {
@@ -66,13 +51,13 @@ struct SduiPrebuiltScrollContent<Row: View>: View {
                 SduiPrebuiltRow(viewport: viewport, bounds: bounds, reportsTop: index == pending, onTop: { y, height in
                     track.targetTop = y
                     track.targetHeight = height
-                    step()
+                    steps.step()
                 }) { row(index) }
             }
             Color.clear.frame(width: 0, height: 0)
                 .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { y in
                     track.end = y
-                    step()
+                    steps.step()
                 }
             SduiScrollAnchor.marker(owner: owner, .bottom)
         }
@@ -80,30 +65,64 @@ struct SduiPrebuiltScrollContent<Row: View>: View {
         .onAppear {
             track.viewport = viewport
             track.count = count
-            stops.prebuild = { index, done in
-                guard track.count > 0 else { return false }
+            // 長く残る関数なので、`self` を捕まえない（``SduiPrebuiltSteps``）。`track` も弱く持つ（行き先まで組むのを待つ
+            // ``SduiPrebuiltTrack/done`` が `stops` を持つので、待つ間に画面を閉じると輪が残る）。
+            let built = $built
+            let pending = $pending
+            stops.prebuild = { [weak track] index, done in
+                guard let track, track.count > 0 else { return false }
                 // 前の行き先は待たずに終える（新しい行き先へ動かす）。
                 track.done = done
                 track.targetTop = nil
                 track.targetHeight = nil
-                pending = min(index, track.count - 1)
-                DispatchQueue.main.async { step() }
+                pending.wrappedValue = min(index, track.count - 1)
+                let steps = SduiPrebuiltSteps(built: built, pending: pending, track: track)
+                DispatchQueue.main.async { steps.step() }
                 return true
             }
-            step()
+            steps.step()
         }
         .onChange(of: viewport) {
             track.viewport = $0
-            step()
+            steps.step()
         }
         .onChange(of: count) {
             track.count = $0
-            step()
+            steps.step()
         }
     }
+}
+
+/// ``SduiPrebuiltScrollContent`` の、描き直しの合図にしない測った値。
+@MainActor
+private final class SduiPrebuiltTrack {
+    /// 今の見える範囲と子の数。後で走る閉包は作られたときの描画の `self` を持つので、`self` でなくここから読む。
+    var viewport: SduiAppearViewport = .pending
+    var count = 0
+    var top: CGFloat?
+    var end: CGFloat?
+    var moved: TimeInterval = 0
+    var scheduled = false
+    /// `pending` の子の上端（測れたら）。
+    var targetTop: CGFloat?
+    /// `pending` の子の高さ（測れたら）。
+    var targetHeight: CGFloat?
+    /// `pending` を組み終えたら、その子の高さを渡して呼ぶ。
+    var done: (@MainActor (CGFloat?) -> Void)?
+}
+
+/// 組み足しの判定。描く側（``SduiPrebuiltScrollContent``）の値を持たない：``SduiStickyStops/prebuild`` のように長く残る関数が
+/// 描く側の `self` を捕まえると、`stops` と輪になり、閉じた画面のモデルと中身がいつまでも解放されない。
+@MainActor
+private struct SduiPrebuiltSteps {
+    typealias Content = SduiPrebuiltScrollContent<EmptyView>
+
+    @Binding var built: Int
+    @Binding var pending: Int?
+    let track: SduiPrebuiltTrack
 
     /// 次の子を組むか決める。
-    private func step() {
+    func step() {
         if let target = pending {
             fill(target)
             return
@@ -114,16 +133,16 @@ struct SduiPrebuiltScrollContent<Row: View>: View {
             if built == 0 { built = 1 }
             return
         }
-        if end < view.maxY + view.height * Self.needScreens {
+        if end < view.maxY + view.height * Content.needScreens {
             built += 1
             // 組んだ子の高さが 0 だと下端が動かず、測り直しが来ない。次の回で見直す。
             DispatchQueue.main.async { step() }
-        } else if end < view.maxY + view.height * Self.aheadScreens {
+        } else if end < view.maxY + view.height * Content.aheadScreens {
             scheduleAhead()
         }
     }
 
-    /// `scrollTo` の行き先 [target] の子と、その下に見えている枠 1 つ分の子を組む。組み終えたら描いた後に ``Track/done`` を呼ぶ。
+    /// `scrollTo` の行き先 [target] の子と、その下に見えている枠 1 つ分の子を組む。組み終えたら描いた後に ``SduiPrebuiltTrack/done`` を呼ぶ。
     private func fill(_ target: Int) {
         if built <= target {
             built = target + 1
@@ -164,7 +183,7 @@ struct SduiPrebuiltScrollContent<Row: View>: View {
         track.scheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
             track.scheduled = false
-            if ProcessInfo.processInfo.systemUptime - track.moved >= Self.idleSeconds, built < track.count {
+            if ProcessInfo.processInfo.systemUptime - track.moved >= Content.idleSeconds, built < track.count {
                 built += 1
                 // 下端の測り直しで続きを決める（高さ 0 の子でも止まらないように、少し後にもう一度見る）。
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { step() }
@@ -173,6 +192,15 @@ struct SduiPrebuiltScrollContent<Row: View>: View {
             }
         }
     }
+}
+
+/// `SduiPrebuiltRow` が毎コマ測る値（見える範囲・スクロールの枠と重なっているか、行き先なら上端）。変わったときだけ受ける。
+/// 測るクロージャは主スレッドの外でも呼ばれうるので、行の型（`Content`）を一緒に捕まえないように外に置く。
+private struct SduiPrebuiltRowProbe: Equatable {
+    var shown: Bool
+    var inBounds: Bool
+    var top: CGFloat?
+    var height: CGFloat?
 }
 
 /// 前もって組んだ子を 1 つ包み、見える範囲と重なっているかを ``EnvironmentValues/sduiRowShown`` で中へ渡す。
@@ -189,27 +217,22 @@ private struct SduiPrebuiltRow<Content: View>: View {
     /// スクロールの枠と重なっているか（初めは偽。測った最初の値で決まる）。
     @State private var inBounds = false
 
-    /// 毎コマ測る値（見える範囲・スクロールの枠と重なっているか、行き先なら上端）。変わったときだけ受ける。
-    private struct Probe: Equatable {
-        var shown: Bool
-        var inBounds: Bool
-        var top: CGFloat?
-        var height: CGFloat?
-    }
-
     var body: some View {
         content()
             .environment(\.sduiRowShown, shown)
             .environment(\.sduiRowInBounds, inBounds)
-            .onGeometryChange(for: Probe.self, of: { proxy in
-                let frame = proxy.frame(in: .global)
+            .onGeometryChange(for: SduiPrebuiltRowProbe.self, of: { [bounds, viewport, reportsTop] proxy in
+                // 範囲（[viewport]・[bounds]）は 1 つ前の描画で測った値。スクロールの枠ごと動いたコマ（上のお知らせが消えたなど）で、今の画面の
+                // 位置と比べると、見えたままの子を見えていないとみなし、`onAppear` がもう一度走る。スクロールの中での位置で比べる。
+                let global = proxy.frame(in: .global)
+                let frame = bounds.map { proxy.frame(in: .named(sduiScrollBoundsSpace)).offsetBy(dx: $0.minX, dy: $0.minY) } ?? global
                 // 高さ 0 の子も、範囲の中にあれば重なるとみなす（`intersects` は空の枠を偽にする）。
                 let overlaps = { (rect: CGRect) in frame.maxY >= rect.minY && frame.minY <= rect.maxY }
                 // 枠が測れていない（高さ 0）あいだは重なるとみなす（見える範囲と同じ）。
                 let inBounds = bounds.flatMap { $0.height > 0 ? overlaps($0) : nil } ?? true
                 let shown: Bool
                 if case let .rect(view) = viewport, view.height > 0 { shown = overlaps(view) } else { shown = true }
-                return Probe(shown: shown, inBounds: inBounds, top: reportsTop ? frame.minY : nil, height: reportsTop ? frame.height : nil)
+                return SduiPrebuiltRowProbe(shown: shown, inBounds: inBounds, top: reportsTop ? global.minY : nil, height: reportsTop ? global.height : nil)
             }) { probe in
                 if shown != probe.shown { shown = probe.shown }
                 if inBounds != probe.inBounds { inBounds = probe.inBounds }

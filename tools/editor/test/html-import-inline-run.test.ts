@@ -1,14 +1,13 @@
 // flex の中でくっついて 1 行に並ぶ文字だけの子を、部分（spans）を持つ 1 つの文字にする。
 // test/html/inline-run.html を Chromium で描いた結果（inline-run.snapshot.json）で確かめる。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import { inlineRun } from "../src/html-inline-run.ts";
+import { readSnapshot } from "./html-page.ts";
 
 type Node = { type: string; props?: Record<string, unknown>; children?: Node[] };
-const snapshot = JSON.parse(readFileSync(join(import.meta.dirname, "html", "inline-run.snapshot.json"), "utf8")) as SnapshotBox;
+const snapshot = readSnapshot("inline-run");
 const [grid, accordion, split] = (htmlToDocument(snapshot).document.body as unknown as Node).children![0]!.children!;
 const texts = (node: Node): Node[] => (node.type === "text" ? [node] : (node.children ?? []).flatMap(texts));
 

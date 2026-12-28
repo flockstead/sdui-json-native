@@ -716,7 +716,7 @@
                           "opacity": 0.8,
                           "padding": {
                             "horizontal": 16,
-                            "bottom": 16
+                            "bottom": 24
                           }
                         },
                         "visible": "${state.faq == true}"
@@ -777,7 +777,7 @@
                           "opacity": 0.8,
                           "padding": {
                             "horizontal": 16,
-                            "bottom": 16
+                            "bottom": 24
                           }
                         },
                         "visible": "${state.faq2 == true}"
@@ -838,7 +838,7 @@
                           "opacity": 0.8,
                           "padding": {
                             "horizontal": 16,
-                            "bottom": 16
+                            "bottom": 24
                           }
                         },
                         "visible": "${state.faq3 == true}"

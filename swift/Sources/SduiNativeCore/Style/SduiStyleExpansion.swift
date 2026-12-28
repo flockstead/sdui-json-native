@@ -1,11 +1,11 @@
-extension SduiStyle {
+@_spi(Renderer) extension SduiStyle {
     /// 名前付きのスタイルを参照する `props` のキー（仕様 15.1 節）。
     static let styleKey = "style"
     /// 名前付きのスタイルに書けるキー（12 節のスタイル）。
     static let styleKeys = [
-        "padding", "width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight", "aspectRatio", "background", "cornerRadius", "border", "opacity", "shadow", "offset", "blur", "material", "ignoresSafeArea", "backgroundIgnoresSafeArea", "animation",
+        "padding", "width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight", "weight", "stackAlignment", "aspectRatio", "background", "cornerRadius", "border", "opacity", "shadow", "offset", "rotation", "blur", "material", "ignoresSafeArea", "backgroundIgnoresSafeArea", "animation",
         "typography", "fontSize", "fontWeight", "color", "textAlign", "maxLines", "minimumScaleFactor", "textOverflow", "textScaling",
-        "fontFamily", "italic", "lineHeight", "letterSpacing", "textDecoration",
+        "fontFamily", "italic", "lineHeight", "lineHeightMode", "letterSpacing", "textDecoration",
     ]
     /// ノードか `props.style` に書くと、組み込みの既定の文字の大きさ・太さを重ねなくなる面の見た目のキー（仕様 15.2 節）。
     static let standardDropTriggers = ["background", "border", "material"]
@@ -50,7 +50,7 @@ extension SduiStyle {
             for key in ["fontSize", "fontWeight"] where !fromReferences.contains(key) { merged.removeValue(forKey: key) }
         }
         for (key, value) in props {
-            if references != nil, key.unicodeScalars.elementsEqual(styleKey.unicodeScalars) { continue }
+            if references != nil, sameText(key, styleKey) { continue }
             if value.isNull, merged.exactValue(forKey: key) != nil { continue }
             merged[key] = value
         }

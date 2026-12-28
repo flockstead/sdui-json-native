@@ -8,6 +8,8 @@
 import json
 import sys
 
+from table_rows import write_table
+
 
 def pub(status, value=None, error=None):
     return {"status": status, "value": value, "error": error}
@@ -312,6 +314,76 @@ cases.append({
     ],
 })
 cases.append({
+    "name": "setData replaces the value without fetching, also after an error",
+    "source": {"load": "onAppear"},
+    "initial": pub("idle"),
+    "steps": [
+        step("start", ["fetch 1"], pub("loading")),
+        step({"succeeded": 1, "value": {"count": 1}}, [], pub("success", {"count": 1})),
+        step({"write": {"count": 2}}, [], pub("success", {"count": 2})),
+        step("reload", ["fetch 2"], pub("loading", {"count": 2})),
+        step({"failed": 2, "message": "圏外です"}, [], pub("error", {"count": 2}, err("圏外です"))),
+        step({"write": {"count": 3}}, [], pub("success", {"count": 3})),
+        step("start", [], pub("success", {"count": 3})),
+        step({"write": None}, [], pub("success")),
+    ],
+})
+cases.append({
+    "name": "setData while loading fetches again: the running result may be older than the write",
+    "source": {"load": "onAppear"},
+    "initial": pub("idle"),
+    "steps": [
+        step("start", ["fetch 1"], pub("loading")),
+        step({"write": "書いた値"}, ["cancel 1", "fetch 2"], pub("loading", "書いた値")),
+        step({"succeeded": 1, "value": "old"}, [], pub("loading", "書いた値")),
+        step({"succeeded": 2, "value": "new"}, [], pub("success", "new")),
+    ],
+})
+cases.append({
+    "name": "setData before loading counts as loaded: start does not fetch, changed does",
+    "source": {"load": "onAppear", "reloadOn": ["state.sort"], "initial": 0},
+    "initial": pub("idle", 0),
+    "steps": [
+        step({"write": 1}, [], pub("success", 1)),
+        step("start", [], pub("success", 1)),
+        step("changed", ["fetch 1"], pub("loading", 1)),
+    ],
+})
+cases.append({
+    "name": "setData after stop interrupted the first load: the next start still fetches",
+    "source": {"load": "onAppear"},
+    "initial": pub("idle"),
+    "steps": [
+        step("start", ["fetch 1"], pub("loading")),
+        step("stop", ["cancel 1"], pub("idle")),
+        step({"write": 1}, [], pub("success", 1)),
+        step("start", ["fetch 2"], pub("loading", 1)),
+    ],
+})
+cases.append({
+    "name": "setData while a subscription streams: the subscription goes on",
+    "source": {"load": "onAppear"},
+    "initial": pub("idle"),
+    "steps": [
+        step("start", ["fetch 1"], pub("loading")),
+        step({"received": 1, "value": 1}, [], pub("success", 1)),
+        step({"write": 5}, [], pub("success", 5)),
+        step({"received": 1, "value": 6}, [], pub("success", 6)),
+        step("stop", ["cancel 1"], pub("success", 6)),
+    ],
+})
+cases.append({
+    "name": "setData in append mode: the next value is added to the written one",
+    "source": {"load": "onAppear", "mode": "append"},
+    "initial": pub("idle"),
+    "steps": [
+        step("start", ["fetch 1"], pub("loading")),
+        step({"received": 1, "value": [1, 2]}, [], pub("success", [1, 2])),
+        step({"write": [9]}, [], pub("success", [9])),
+        step({"received": 1, "value": [3]}, [], pub("success", [9, 3])),
+    ],
+})
+cases.append({
     "name": "no events",
     "source": {},
     "initial": pub("idle"),
@@ -325,11 +397,8 @@ doc = {
         "event は start（表示された）・stop（消えた）・reload・changed（reloadOn のどれかが変わった）・"
         "{succeeded: N, value} / {failed: N, message, data}（N 番目の取得の結果）・"
         "{received: N, value}（N 番目の取得が値を 1 つ流した。取得は続く）・{finished: N}（N 番目の取得が値を流し終えた）。"
-        "succeeded は 1 回きりの取得、received・finished は購読型の取得の出来事。取得の番号は 1 から"
+        "{write: value}（setData アクション。11.5 節）。succeeded は 1 回きりの取得、received・finished は購読型の取得の出来事。取得の番号は 1 から"
     ),
     "cases": cases,
 }
-with open(sys.argv[1], "w", encoding="utf-8") as f:
-    json.dump(doc, f, ensure_ascii=False, indent=2)
-    f.write("\n")
-print(len(cases), "cases written")
+write_table(sys.argv[1], doc)

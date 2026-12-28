@@ -3,6 +3,7 @@
 
 import { argLabel, dataLabel, envLabel } from "./arg-labels.ts";
 import type { Json } from "./json.ts";
+import { writtenConditions } from "./written-conditions.ts";
 import { periodOf } from "./period.ts";
 import { allTexts, readable, writtenTexts } from "./written-texts.ts";
 
@@ -14,7 +15,7 @@ export function expressionWords(value: Json | undefined): string | null {
   if (typeof value !== "string" || !value.includes("${")) return null;
   const words: string[] = [];
   for (const body of value.matchAll(/\$\{([^}]*)\}/g)) {
-    for (const match of (body[1] ?? "").matchAll(/(?<![\w.])(item|index|data|state|env|args)((?:\.[A-Za-z_$][\w$]*)*)/g)) {
+    for (const match of (body[1] ?? "").matchAll(/(?<![\w.])(item|index|data|state|env|args|let)((?:\.[A-Za-z_$][\w$]*)*)/g)) {
       const word = wordOf(match[1] ?? "", (match[2] ?? "").split(".").filter((s) => s !== ""));
       if (word !== null && !words.includes(word)) words.push(word);
     }
@@ -26,6 +27,14 @@ export function expressionWords(value: Json | undefined): string | null {
 /** 値が式で、お客さんに見える決まった文字（記号のほか）を含まないか（アプリで表示するときに入る値だけ）。 */
 export function isAutoValue(value: Json | undefined): value is string {
   return typeof value === "string" && allTexts(value).every((written) => !readable(written.text)) && allTexts(value).length > 0;
+}
+
+/** 値が、直しているコンポーネントの引数そのものか（`${args.title}`。置いた所ごとに決まる）。 */
+export const isPlacedValue = (value: Json | undefined): boolean => placedKey(value) !== null;
+
+/** 値が、直しているコンポーネントの引数そのものなら、その引数の名前。 */
+export function placedKey(value: Json | undefined): string | null {
+  return typeof value === "string" ? (/^\$\{\s*args\.(?!(?:item|index)\s*\})(\w+)\s*\}$/.exec(value)?.[1] ?? null) : null;
 }
 
 /** 欄の下に添える一言（「一覧の各行の名前で決まる」）。式でなければ null。 */
@@ -53,7 +62,7 @@ export function readableText(text: string): string {
     }
   }
   return text.replace(COUNTDOWN, "‹残り時間›").replace(/\$\{([^}]*)\}/g, (_, body: string) => {
-    const match = /(?<![\w.])(?:item|data|state|env|args)((?:\.[A-Za-z_$][\w$]*)+)/.exec(body);
+    const match = /(?<![\w.])(?:item|data|state|env|args|let)((?:\.[A-Za-z_$][\w$]*)+)/.exec(body);
     // アプリが渡す値（カートの数・今の日時など）は、その呼び名で言う。
     const env = /(?<![\w.])env\.([A-Za-z_$][\w$]*)/.exec(match?.[0] ?? "")?.[1];
     const app = env === undefined ? null : envLabel(env);
@@ -107,6 +116,8 @@ export function conditionNote(visible: Json | undefined): string | null {
   if (visible === false || visible === null) return "今は、いつも出さない設定です。";
   const period = periodOf(visible);
   if (period !== null && period.rest === null) return null;
+  const written = writtenConditions(visible);
+  if (written !== null) return `${written.map(({ words }) => words).join("、")}出ます。`;
   const words = expressionWords(period === null ? visible : `\${${period.rest}}`);
   return words === null ? "開発する人が付けた条件に合うときだけ出ます。" : `いつも出るとは限りません。出るかどうかは「${words}」で決まります。`;
 }

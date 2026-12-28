@@ -2,6 +2,7 @@ package io.github.flockstead.sdui.core.document
 
 import io.github.flockstead.sdui.core.JsonPath
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.SduiStore
 import io.github.flockstead.sdui.core.expression.ExpressionNode
 import io.github.flockstead.sdui.core.expression.SduiBinding
@@ -22,6 +23,7 @@ import io.github.flockstead.sdui.core.expression.SduiTemplate
  * 同じ形で、ノードが読む `data` のすぐ下のキー（データソースの名前）と `env` のすぐ下のキーも表す（[SduiNode.dataReads]・
  * [SduiNode.envReads]。[of] の `scope`）。
  */
+@SduiRendererApi
 public class SduiStateReads internal constructor(
     /** 読む `state` のすぐ下のキー（[all] なら空）。 */
     private val keySet: Set<String>,
@@ -122,7 +124,7 @@ public class SduiStateReads internal constructor(
          * （[SduiNode.dataReads]。仕様 2.2 節）、`env` なら読む `env` のすぐ下のキー（[SduiNode.envReads]）。
          *
          * 見るのは [SduiNowClock.reads] と同じ所（そのノードの `props`・`visible`・`sticky`・`menu` と `swipeActions` の見出し・ほかのキー・
-         * 部品の `args` と、子とスロットの `visible`・`sticky`）と、締め切りのイベントを持つノードの `expiresAt`（描いている間に判定する）。
+         * 部品の `args`・`let` と、子とスロットの `visible`・`sticky`）と、締め切りのイベントを持つノードの `expiresAt`（描いている間に判定する）。
          * `state` なら `props` の `bind`、`data` なら `source`（`async` がその名前のデータソースの値で描くスロットを決める）も見る。
          * イベントのアクション列と `data` の `request` は描くときに評価しないので見ない。
          */
@@ -142,6 +144,7 @@ public class SduiStateReads internal constructor(
             for (item in node.menu + node.swipeActions?.buttons.orEmpty()) reads = reads.union(of(item.label, scope))
             for (value in node.fields.values) reads = reads.union(of(value, scope))
             node.componentArgs?.let { reads = reads.union(of(it.binding, scope)) }
+            node.letBinding?.let { reads = reads.union(of(it, scope)) }
             for (child in node.children + node.slots.values) {
                 child.visible?.let { reads = reads.union(of(it, scope)) }
                 child.sticky?.let { reads = reads.union(of(it, scope)) }
@@ -150,6 +153,7 @@ public class SduiStateReads internal constructor(
             node.slots["empty"]?.let { empty ->
                 reads = reads.union(of(empty.propsBinding, scope))
                 empty.componentArgs?.let { reads = reads.union(of(it.binding, scope)) }
+                empty.letBinding?.let { reads = reads.union(of(it, scope)) }
             }
             return reads
         }
@@ -167,16 +171,29 @@ public class SduiStateReads internal constructor(
             return key(first)
         }
 
-        private fun of(binding: SduiBinding, scope: String): SduiStateReads = when (binding) {
+        /** [binding] の式が読む [scope]（`state`・`data`・`env`・`let`）のすぐ下のキー。 */
+        internal fun of(binding: SduiBinding, scope: String): SduiStateReads = when (binding) {
             is SduiBinding.Constant -> NONE
             is SduiBinding.Template -> of(binding.template, scope)
-            is SduiBinding.Array -> binding.items.fold(NONE) { reads, item -> reads.union(of(item, scope)) }
-            is SduiBinding.Object -> binding.fields.values.fold(NONE) { reads, item -> reads.union(of(item, scope)) }
+            is SduiBinding.Array -> of(binding.items, scope)
+            is SduiBinding.Object -> of(binding.fields.values, scope)
+        }
+
+        /** 値の多い配列・オブジェクトで集合を何度も写さないように、キーを集めてから 1 回で作る。 */
+        private fun of(items: Collection<SduiBinding>, scope: String): SduiStateReads {
+            val keys = HashSet<String>()
+            for (item in items) {
+                val reads = of(item, scope)
+                if (reads.all) return EVERYTHING
+                keys += reads.keySet
+            }
+            return if (keys.isEmpty()) NONE else SduiStateReads(keys, false)
         }
 
         private fun of(template: SduiTemplate, scope: String): SduiStateReads = when (scope) {
             SduiStore.DATA_SCOPE -> template.dataReads
             SduiStore.ENV_SCOPE -> template.envReads
+            SduiLet.SCOPE -> of(template.parts, scope)
             else -> template.stateReads
         }
 
@@ -229,6 +246,7 @@ public class SduiStateReads internal constructor(
 }
 
 /** アプリが渡す `env` が変わったときに描き直すもの（[SduiStateReads.envChange]）。 */
+@SduiRendererApi
 public data class SduiEnvChange(
     /** `now` を読むノード（[SduiNode.readsNow]。締め切りのイベントを持つノードを含む）を描き直すか。 */
     val now: Boolean,

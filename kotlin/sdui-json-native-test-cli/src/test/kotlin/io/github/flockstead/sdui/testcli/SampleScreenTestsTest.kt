@@ -20,15 +20,6 @@ class SampleScreenTestsTest {
 
     private fun property(name: String): String = checkNotNull(System.getProperty(name)) { "$name が無い（Gradle の :sdui-json-native-test-cli:test から回す）" }
 
-    private class Run(val code: Int, val out: String, val err: String)
-
-    private fun run(vararg args: String): Run {
-        val out = ByteArrayOutputStream()
-        val err = ByteArrayOutputStream()
-        val code = SduiTestCli.run(args.toList(), PrintStream(out, true, "UTF-8"), PrintStream(err, true, "UTF-8"))
-        return Run(code, out.toString("UTF-8"), err.toString("UTF-8"))
-    }
-
     @Test
     fun librarySampleScreensPassTheirTests() {
         val apps = screenTests.listFiles().orEmpty().filter { it.isDirectory }.sortedBy { it.name }
@@ -38,7 +29,7 @@ class SampleScreenTestsTest {
             val library = File(editorSamples, "${app.name}.components.json")
             val args = listOf(File(editorSamples, app.name).path, app.path, "--data", contract.path) +
                 (if (library.isFile) listOf("--component-library", library.path) else emptyList())
-            val result = run(*args.toTypedArray())
+            val result = runCli(*args.toTypedArray())
             assertEquals(SduiTestCli.PASSED, result.code, "${app.name}:\n${result.out}${result.err}")
             // 画面の読み込みの報告（知らない部品など）が出たら、テストが見ている画面が描くものと違う。
             assertTrue((result.out + result.err).lines().none { it.startsWith("注意 ") }, "${app.name}:\n${result.out}${result.err}")
@@ -62,25 +53,25 @@ class SampleScreenTestsTest {
             writeText("""{"version":1,"components":{"badge":{"args":{"label":""},"body":{"type":"row","children":[{"type":"text","id":"inner","props":{"text":"${'$'}{args.label}"}}]}}}}""")
         }
         // 束なしでは知らない部品（読み込みの注意）で、中のノードが無い。
-        val without = run(screens.path, tests.path)
+        val without = runCli(screens.path, tests.path)
         assertEquals(SduiTestCli.FAILED, without.code, without.out + without.err)
         assertTrue("注意 s" in without.out, without.out)
-        val with = run(screens.path, tests.path, "--component-library", library.path)
+        val with = runCli(screens.path, tests.path, "--component-library", library.path)
         assertEquals(SduiTestCli.PASSED, with.code, with.out + with.err)
         // 束の中身の誤りは注意として出す（落ちにはしない）。
         val odd = File(root, "odd.json").apply {
             writeText("""{"version":1,"extra":1,"components":{"badge":{"args":{"label":""},"body":{"type":"row","children":[{"type":"text","id":"inner","props":{"text":"${'$'}{args.label}"}}]}}}}""")
         }
-        val warned = run(screens.path, tests.path, "--component-library", odd.path)
+        val warned = runCli(screens.path, tests.path, "--component-library", odd.path)
         assertEquals(SduiTestCli.PASSED, warned.code, warned.out + warned.err)
         assertTrue(warned.err.lines().any { it.startsWith("注意 部品の束") }, warned.err)
         // 束が無い・読めない・ルートが違う・2 回書いた・値が無い。
         val notJson = File(root, "x.json").apply { writeText("{") }
         val notObject = File(root, "y.json").apply { writeText("[]") }
         for (path in listOf(File(root, "none.json").path, notJson.path, notObject.path)) {
-            assertEquals(SduiTestCli.USAGE, run(screens.path, tests.path, "--component-library", path).code, path)
+            assertEquals(SduiTestCli.USAGE, runCli(screens.path, tests.path, "--component-library", path).code, path)
         }
-        assertEquals(SduiTestCli.USAGE, run(screens.path, tests.path, "--component-library", library.path, "--component-library", library.path).code)
-        assertEquals(SduiTestCli.USAGE, run(screens.path, tests.path, "--component-library").code)
+        assertEquals(SduiTestCli.USAGE, runCli(screens.path, tests.path, "--component-library", library.path, "--component-library", library.path).code)
+        assertEquals(SduiTestCli.USAGE, runCli(screens.path, tests.path, "--component-library").code)
     }
 }

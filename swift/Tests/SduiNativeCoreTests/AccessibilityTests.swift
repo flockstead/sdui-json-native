@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/accessibility/` の表。Kotlin 側（`AccessibilityTest`）と同じ表・同じ判定。
 final class AccessibilityTests: XCTestCase {
@@ -8,7 +8,7 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertFalse(files.isEmpty, "accessibility tables are missing")
         var total = 0
         for file in files {
-            let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue, file.lastPathComponent)
+            let cases = try Samples.rows(file)
             for c in cases {
                 total += 1
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "?")"
@@ -29,8 +29,7 @@ final class AccessibilityTests: XCTestCase {
 
     /// `schema/samples/accessibility/applied.json`: type のノードに実際に掛けるもの。
     func testAppliedTable() throws {
-        let file = try XCTUnwrap(Samples.files("accessibility").first { $0.lastPathComponent == "applied.json" })
-        let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue)
+        let cases = try Samples.rows("accessibility/applied.json")
         XCTAssertGreaterThan(cases.count, 5)
         for c in cases {
             let name = "applied.json: \(c["name"]?.stringValue ?? "?")"

@@ -4,7 +4,7 @@
 import type { FigmaNode, FigmaPaint } from "./layout-tree.ts";
 import type { JsonObject } from "./json.ts";
 import { clipsText, corners, paints, radius } from "./html-style.ts";
-import { absoluteUrl, isRelativeUrl } from "./html-geometry.ts";
+import { absoluteUrl, isRelativeUrl } from "./html-url.ts";
 import { COLOR_FUNCTION } from "./html-color.ts";
 import type { LimitContext } from "./html-limits.ts";
 import type { EdgeLines } from "./html-edges.ts";
@@ -63,7 +63,7 @@ export class MapperBase {
   /** 縦にまとめた列（`column`）の描いた範囲。横並びの残りの幅を測るのに使う。 */
   protected readonly drawn = new Map<FigmaNode, Rect>();
   /** 大きさの上下限・折り返しを写す後始末（html-limits.ts の applyLimits）に渡すもの。 */
-  readonly limits: LimitContext = { boxOf: (node) => this.sources.get(node), later: (node, change) => this.later(node, change) };
+  readonly limits: LimitContext = { boxOf: (node) => this.sources.get(node), later: (node, change) => this.later(node, change), columns: true };
   protected detailsCount = 0;
   /** ページを読んだ時刻（body の capturedAt）と、カウントダウンの文字を置き換える式。 */
   protected capturedAt: number | undefined;

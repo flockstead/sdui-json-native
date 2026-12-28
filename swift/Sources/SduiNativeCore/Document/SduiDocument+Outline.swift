@@ -4,7 +4,7 @@ extension SduiDocument {
     ///
     /// - `version 1`
     /// - `state {"a":1}`（正規化した JSON）
-    /// - `data.<名前> <load> reloadOn=<パス,…>`（`paging` があれば ` paging=<items>,<cursor>,<hasMore>`、前に足すなら後ろに `,prepend`。空のパスは `.`。`refreshInterval` があれば ` refresh=<秒>`、式なら ` refresh=expr`）
+    /// - `data.<名前> <load> reloadOn=<パス,…>`（`paging` があれば ` paging=<items>,<cursor>,<hasMore>`（候補は `|` でつなぐ）、前に足すなら後ろに `,prepend`。空のパスは `.`。`refreshInterval` があれば ` refresh=<秒>`、式なら ` refresh=expr`）
     /// - `actions.<名前> <アクション列>`
     /// - `<場所> <type>[ #id][ visible][ transition=<種類>/<辺>/<ミリ秒>/<速さの変わり方>][ appear=<種類>/<辺>/<ミリ秒>/<速さの変わり方>][ sticky][ scrollEffect=<stretch,parallax:<数>,fade のうち書いたもの>][ component=<名前>]`（ノード。子 → スロットの順で深さ優先）
     /// - `<場所>.<イベント> <アクション列>`
@@ -38,8 +38,9 @@ extension SduiDocument {
             var line = "\(location).\(key) \(source.load.rawValue) reloadOn=\(reloadOn)"
             if let p = source.paging {
                 // 値そのもの（空のパス）は "." と書く。
-                func show(_ path: JsonPath?) -> String { path.map { $0.isRoot ? "." : $0.description } ?? "" }
-                line += " paging=\(show(p.items)),\(show(p.cursor)),\(show(p.hasMore))"
+                // 候補が複数なら "|" でつなぐ。
+                func show(_ paths: [JsonPath]) -> String { paths.map { $0.isRoot ? "." : $0.description }.joined(separator: "|") }
+                line += " paging=\(show(p.itemsCandidates)),\(show(p.cursorCandidates)),\(show(p.hasMoreCandidates))"
                 if p.direction == .prepend { line += ",prepend" }
             }
             if let r = source.refreshInterval { line += " refresh=\(JsonNumberFormat.canonical(r))" }
@@ -65,6 +66,7 @@ extension SduiDocument {
             line += " scrollEffect=\(parts.joined(separator: ","))"
         }
         if let args = node.componentArgs { line += " component=\(args.name)" }
+        if let named = node.letBinding { line += " let=\(SduiLet.names(of: named).joined(separator: ","))" }
         lines.append(line)
         outlineData(node.data, location: "\(location).data", into: &lines)
         for key in node.events.keys.sorted(by: JsonValue.utf16Less) {

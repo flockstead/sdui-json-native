@@ -33,13 +33,33 @@ enum ScreenTestEvents {
         return false
     }
 
+    /// 押したもの（地図のピン・表の行）の `item`・`index` を読むイベントか。
+    private static func picksElement(_ event: String) -> Bool { event == "onPinTap" || event == "onRowTap" }
+
+    /// 組み込みの地図のピン・表の行を押したときに読める `item`・`index`。`item` は `pins`・`rows` の中の番号で、`nil` なら描いているもののうち番号がいちばん小さいもの。
+    /// その番号のピン・行を描いていなければ `nil`。ほかの部品・イベントは空（`item` を書いていれば `nil`）。
+    static func picked(_ event: String, on type: String, props: [String: JsonValue], item: JsonValue?) -> [String: JsonValue]? {
+        let shown: [[String: JsonValue]]
+        switch picksElement(event) ? SduiComponent.resolve(type: type, props: props, location: "", report: nil) : nil {
+        case let .map(map)?:
+            shown = map.pins.map(SduiComponent.Map.locals(of:))
+        case let .table(table)?:
+            shown = table.rowSources.indices.compactMap(table.locals(ofRow:))
+        default:
+            return item == nil ? [:] : nil
+        }
+        guard let item else { return shown.first }
+        return shown.first { $0["index"] == item }
+    }
+
     /// 評価した `props` の `type` の部品で、`event` が走らないか。
     static func isSilent(_ event: String, on type: String, props: [String: JsonValue]) -> Bool {
         guard runs(event, on: type) else { return true }
         // 組み込みでない部品と、どの部品でも走るイベント。
         guard let runsOn = types[event], runsOn.contains(type) else { return false }
         // 書く先（bind）の読めない入力は使えず、panel は開かない。
-        if writing.contains(event), props["bind"]?.stringValue.flatMap(JsonPath.init(statePath:)) == nil { return true }
+        if writing.contains(event), props["bind"]?.stringValue.flatMap(JsonPath.init(statePath:)) == nil,
+            SduiComponent.shownInputValue(type: type, props: props) == nil { return true }
         switch (type, event) {
         case ("image", "onTap"), ("image", "onLongPress"):
             return props["zoomable"] == .bool(true)

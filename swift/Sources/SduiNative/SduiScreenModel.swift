@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import Foundation
 import SwiftUI
 
@@ -13,7 +14,7 @@ import SwiftUI
 ///   （``SduiNode/dataReads``）の合図（`dataTickers`）だけを進める（取得のたび・`append` の流し込みのたびに、大きな画面をまるごと
 ///   評価し直さない）。ノードの `data`（nodeData）も、変わったデータソースの名前（持ち主をまたいで合わせる）の合図を進める。どれも Kotlin と同じ。
 /// - 購読は画面が見えている間だけ張る（`start` / `stop`）。実行中のアクション列は、上に別の画面を押した・タブを
-///   切り替えたなどで隠れただけでは止めず、画面（このモデル）が破棄されたときに取り消す。
+///   切り替えたなどで隠れただけでは止めず、画面が閉じた（``close()``）・このモデルが破棄されたときに取り消す。
 /// - 画面の式が `env.now` を読むなら（`SduiDocument.readsNow`）、見えていてアプリが前面にいる間、`env.now` を秒の切れ目ごとに
 ///   進める（`SduiNowClock`。仕様 5.4 節）。アプリが `env` に `now` を入れていれば進めない。
 /// - 画面の `data` のデータソースを持つ。初めて描くときに作り（`initial` は最初の描画から見える）、出るたびに `start`、
@@ -54,7 +55,7 @@ final class SduiScreenModel: ObservableObject {
     }
     /// 購読する Store の場所（`start` が張り、描いたときの値と比べる）。nodeData は式からは見えないが、ノードの data の値の
     /// 置き場所なので、変われば、変わった名前を読むノードを描き直す（仕様 11.1 節）。
-    private static let observedScopes = [SduiStore.stateScope, SduiStore.dataScope, SduiStore.envScope, SduiStore.nodeDataScope]
+    private static let observedScopes = [SduiStore.nodeDataScope, SduiStore.dataScope, SduiStore.envScope, SduiStore.stateScope]
     /// 描いた画面が映している Store の値（場所ごと）。描いたとき（`markDrawn`）と、購読が描き直しの合図を出したとき・
     /// `catchUp` のときに書く。購読を張り直すときに今の値と比べる（隠れている間に変わって元に戻った値も、
     /// 見えている間に合図を出した値と比べるので落とさない）。
@@ -84,45 +85,30 @@ final class SduiScreenModel: ObservableObject {
             revision &+= 1
             return
         }
-        func pair(_ scope: String) -> (JsonValue, JsonValue) { (before[scope] ?? .null, now[scope] ?? .null) }
-        let data = pair(SduiStore.dataScope), nodeData = pair(SduiStore.nodeDataScope)
-        let env = pair(SduiStore.envScope), state = pair(SduiStore.stateScope)
-        if !nodeData.0.strictlyEquals(nodeData.1) {
-            guard let changed = SduiStateReads.changedNodeDataNames(from: nodeData.0, to: nodeData.1) else {
-                revision &+= 1
-                return
-            }
-            dataTickers.advance(changed)
-        }
-        if !data.0.strictlyEquals(data.1) {
-            guard let changed = SduiStateReads.changedKeys(from: data.0, to: data.1) else {
-                revision &+= 1
-                return
-            }
-            dataTickers.advance(changed)
-        }
-        if !env.0.strictlyEquals(env.1) {
-            guard envChanged(from: env.0, to: env.1) else {
-                revision &+= 1
-                return
-            }
-        }
-        if !state.0.strictlyEquals(state.1) {
-            if let changed = SduiStateReads.changedKeys(from: state.0, to: state.1) {
-                stateTickers.advance(changed)
-            } else {
-                revision &+= 1
-            }
+        for scope in Self.observedScopes {
+            let (old, new) = (before[scope] ?? .null, now[scope] ?? .null)
+            // 画面ごと描き直すなら、残りの合図は要らない。
+            if !old.strictlyEquals(new), !advance(scope, from: old, to: new) { return }
         }
     }
-    /// `env` が `old` から `new` に変わったときの合図を進める。`now` だけなら `nowTicker`、ほかは変わったキーの合図（`now` も変わったなら
-    /// `nowTicker` も。`env.now` を読むノードには、式の外で読むもの（締め切りのイベント）がある）。どちらかがオブジェクトでなければ
-    /// 何もせず `false`（画面ごと描き直す）。
-    private func envChanged(from old: JsonValue, to new: JsonValue) -> Bool {
-        guard let change = SduiStateReads.envChange(from: old, to: new) else { return false }
-        envTickers.advance(change.keys)
-        if change.now { nowTicker.advance() }
-        return true
+
+    /// `scope` の値が `old` から `new` に変わったときの合図を進める。変わったキー（データソースの名前）を読むノードだけを描き直し、
+    /// どちらかがオブジェクトでなければ画面ごと描き直して（`revision`）`false` を返す。Compose と同じ。
+    @discardableResult
+    private func advance(_ scope: String, from old: JsonValue, to new: JsonValue) -> Bool {
+        if scope == SduiStore.envScope {
+            if let change = SduiStateReads.envChange(from: old, to: new) {
+                envTickers.advance(change.keys)
+                // 時刻だけが進んだなら nowTicker だけ。ほかのキーと一緒に変わったときも進める（`env.now` を読むノードには、式の外で読むもの（締め切りのイベント）がある）。
+                if change.now { nowTicker.advance() }
+                return true
+            }
+        } else if let changed = scope == SduiStore.nodeDataScope ? SduiStateReads.changedNodeDataNames(from: old, to: new) : SduiStateReads.changedKeys(from: old, to: new) {
+            (scope == SduiStore.stateScope ? stateTickers : dataTickers).advance(changed)
+            return true
+        }
+        revision &+= 1
+        return false
     }
 
     /// データソースが呼ぶアプリの fetcher・文言の表・報告先。描くたびに今のものに差し替える。
@@ -140,33 +126,20 @@ final class SduiScreenModel: ObservableObject {
     /// `appear` の動きを済ませたノード（``SduiDataScope/owner(location:itemKeys:)`` の名前）。同じ画面では一度動いたら繰り返さない
     /// （遅延描画の項目を作り直しても動かさない。仕様 1.1 節「出現の動き」）。描き直しの合図ではない。
     var appeared: Set<String> = []
-    /// 画面の `data` のデータソース（`data` が無ければ作らない）。初めて描くときに作る。
-    private var dataSources: SduiDataSources?
-    private var dataSourcesCreated = false
-    /// `refreshInterval` の取得し直しを止めているか（後から作るデータソースにも渡す）。
-    private var refreshPaused = false
-    /// ノードに書いた `data` のデータソース（持ち主のノードごと。初めて描くときに作り、作り直さない。仕様 11.1 節）。
-    private var nodeDataSources: [String: (sources: SduiDataSources, locals: [String: JsonValue])] = [:]
-    /// 出ているノード（`startNodeData` から `stopNodeData` まで）と、出ている数。`transition` の消える途中で出し直すと、
-    /// 消えていく古いビューと新しいビューが同時にあるので数える（古い方が消えたときに止めない）。
-    private var shownNodeData: [String: Int] = [:]
-    /// データソースの `request` を評価する関数（初めて描いたときのもの）。
-    private var dataFunctions = SduiFunctions()
+    /// 画面とノードの `data` のデータソース。
+    let data: SduiScreenData
 
     private var subscriptions: [Task<Void, Never>] = []
-    private var gates: [String: SduiEventGate] = [:]
-    /// 一覧の末尾の判定（`onEndReached`。キーはイベントのゲートと同じ）。
-    private var endReachedGates: [String: SduiEndReachedGate] = [:]
     /// 締め切りのイベントの判定の印（ノード・項目ごと。``checkExpiry(owner:expiresAt:now:location:report:)``）。
     private var expiryMarks: [String: SduiExpiry.Mark] = [:]
-    /// 実行中の列とタイマー。破棄（deinit）から取り消せるよう、メインアクターの外からも触れる箱に入れる。
-    private let tasks = SduiTaskBox()
     /// 列と入力欄の `state` への書き込み（キーはゲートのキー）。入力欄が変換中に値を合わせるかを決めるのに使う（仕様 13.1 節）。
     let activity = SduiChainActivity()
-    /// 画面を閉じても取り消さない列（`onDisappear`。仕様 1.1 節）。閉じた画面の計測（`track`）を最後まで送るため。
-    private let lastingTasks = SduiTaskBox()
-    private let clock = ContinuousClock()
-    private let origin: ContinuousClock.Instant
+    /// イベントの列を走らせる所。
+    let events: SduiScreenEvents
+    /// 保存する `state`（仕様 2.1 節）。
+    var settledState: JsonValue { activity.settled(store.value(at: JsonPath([SduiStore.stateScope]))) }
+    /// この画面を読んだ ``SduiScreenView`` の読み込み役に、利用者が触ったことを伝える（触った画面を、後から届いた版で作り直さないため）。
+    var screenTouch: SduiScreenTouch?
     private let issues = SduiIssueBuffer()
     private var parseIssuesReported = false
     /// 保存した state を戻すかを見終えたか（`restorationID` のある画面は、見終えるまで中身を描かない）。
@@ -175,7 +148,7 @@ final class SduiScreenModel: ObservableObject {
     private var appEnv: JsonValue
     /// `env.now` を進める Task。見えていて（`start` から `stop` まで）前面にいる間だけ回す。
     private var nowTask: Task<Void, Never>?
-    private var shown = false
+    private(set) var shown = false
     private var active = true
 
     init(document: SduiDocument, env: JsonValue) {
@@ -184,7 +157,9 @@ final class SduiScreenModel: ObservableObject {
         self.appEnv = env
         // 最初の描画から env.now が見えるよう、作るときに入れる。
         self.store = SduiStore(state: document.state, env: SduiNowClock.env(env, readsNow: document.readsNow, now: Self.wallClock()))
-        self.origin = clock.now
+        self.data = SduiScreenData(store: store, screen: document.data, services: services, resets: dataResets)
+        self.events = SduiScreenEvents(activity: activity)
+        events.touched = { [weak self] in self?.screenTouch?.touched() }
     }
 
     /// 今の時刻（エポックからのミリ秒）。
@@ -192,8 +167,11 @@ final class SduiScreenModel: ObservableObject {
         Date().timeIntervalSince1970 * 1000
     }
 
-    deinit {
-        tasks.cancelAll()
+    /// 画面を閉じた（履歴から消えて、見えなくなった）。破棄と同じく、実行中の列（`onDisappear` を除く）と取得を止める。
+    /// SwiftUI は閉じた画面のモデルを持ち続けることがあるので、破棄だけに頼らない（``SduiScreenHistory``）。
+    func close() {
+        events.close()
+        data.close()
     }
 
     /// プロセスの作り直しの後に、保存した state を戻す（仕様 2.1 節）。画面ごとに 1 回だけ見る（2 回目からは何もしない）。
@@ -204,29 +182,11 @@ final class SduiScreenModel: ObservableObject {
         guard let text, let state = SduiStateSnapshot.decode(text, initial: document.state, report: report) else { return }
         do {
             try store.set(state, at: JsonPath([SduiStore.stateScope]))
+            // 初めの値と違う state を戻した画面は、触った後の画面として始める（取得し直した版で作り直すと、戻した入力が消える）。
+            if !state.strictlyEquals(document.state) { screenTouch?.touched() }
         } catch {
             report?(SduiIssue(.invalidState, at: SduiStore.stateScope, "the saved state could not be restored: \(error)"))
         }
-    }
-
-    /// 画面の `data` のデータソースを作り、取得前の値（`initial`）を書く。初めて描くときに呼ぶ（2 回目からは何もしない）。
-    /// `functions` はデータソースの `request` を評価する関数（このとき渡したものを使い続ける）。購読の前なので、書いても描き直さない。
-    func prepareDataSources(functions: SduiFunctions) {
-        guard !dataSourcesCreated else { return }
-        dataSourcesCreated = true
-        dataFunctions = functions
-        guard !document.data.isEmpty else { return }
-        let services = self.services
-        dataSources = SduiDataSources(
-            store: store,
-            sources: document.data,
-            currentFetcher: { services.fetcher },
-            functions: functions,
-            report: services.forwardingReport,
-            strings: services.strings
-        )
-        dataSources?.refreshPaused = refreshPaused
-        dataSources?.onReplaced = { [weak self] name in self?.dataResets.advance([name]) }
     }
 
     /// 画面が出たときに購読を始め、データソースを読む（`onAppear` のもの）。何度呼んでもよい。
@@ -250,30 +210,7 @@ final class SduiScreenModel: ObservableObject {
                     guard let self else { return }
                     let previous = last
                     last = value
-                    if scope == SduiStore.envScope, self.envChanged(from: previous, to: value) {
-                        // 時刻だけが進んだなら env.now を読むノードだけ、ほかは変わったキーを読むノードだけを描き直す（仕様 2.2・5.4 節）。
-                        self.signaled(scope, value)
-                        continue
-                    }
-                    if scope == SduiStore.stateScope, let changed = SduiStateReads.changedKeys(from: previous, to: value) {
-                        // 変わったキーを読むノードだけを描き直す（流れは最新の 1 つだけを残すので、前に描いた値と比べる）。
-                        self.stateTickers.advance(changed)
-                        self.signaled(scope, value)
-                        continue
-                    }
-                    if scope == SduiStore.dataScope, let changed = SduiStateReads.changedKeys(from: previous, to: value) {
-                        // 画面の data も、変わったデータソースの名前を読むノードだけを描き直す（仕様 2.2 節）。
-                        self.dataTickers.advance(changed)
-                        self.signaled(scope, value)
-                        continue
-                    }
-                    if scope == SduiStore.nodeDataScope, let changed = SduiStateReads.changedNodeDataNames(from: previous, to: value) {
-                        // ノードの data も、変わったデータソースの名前を読むノードだけを描き直す（持ち主は分けない）。
-                        self.dataTickers.advance(changed)
-                        self.signaled(scope, value)
-                        continue
-                    }
-                    self.revision &+= 1
+                    self.advance(scope, from: previous, to: value)
                     self.signaled(scope, value)
                 }
             })
@@ -281,7 +218,7 @@ final class SduiScreenModel: ObservableObject {
         // 隠れていた間（描いてから購読を張るまで）の変化を描く。描いたときの値と比べ、変わった所の合図だけを進める
         // （何も変わっていなければ描き直さない。出た直後に画面をまるごと描き直さないため）。
         catchUp()
-        dataSources?.start()
+        data.start()
         shown = true
         updateNowTask()
         videos.setShown(true)
@@ -295,15 +232,8 @@ final class SduiScreenModel: ObservableObject {
         videos.setForeground(active)
         #if os(iOS)
         // macOS の窓は後ろに回っても見えているので止めない。
-        pauseRefresh(!active)
+        data.refreshPaused = !active
         #endif
-    }
-
-    /// `refreshInterval` の取得し直しを止める・再開する（仕様 11.3 節。画面の `data` とノードの `data`）。
-    func pauseRefresh(_ paused: Bool) {
-        refreshPaused = paused
-        dataSources?.refreshPaused = paused
-        for entry in nodeDataSources.values { entry.sources.refreshPaused = paused }
     }
 
     /// `env.now` を進めるかを見直す。進め始めるときは、止まっていた間の分をすぐに入れる。
@@ -340,95 +270,7 @@ final class SduiScreenModel: ObservableObject {
         shown = false
         updateNowTask()
         videos.setShown(false)
-        dataSources?.stop()
-        // 中のノードの data も止める（出直したら、ノードの onAppear が読み直す）。
-        for owner in shownNodeData.keys { nodeDataSources[owner]?.sources.stop() }
-        shownNodeData = [:]
-    }
-
-    /// `reload` アクション。画面の `data` に無い名前なら `notHandled`。
-    func reload(_ name: String) async -> SduiActionResult {
-        guard let dataSources else { return .notHandled }
-        return await dataSources.reload(name)
-    }
-
-    /// `reload` アクションを、その場所から見える `data` の範囲（`dataScope`）で引く。見つからない・隠された名前なら `notHandled`。
-    func reload(_ name: String, in dataScope: SduiDataScope) async -> SduiActionResult {
-        switch dataScope.target(of: name) {
-        case nil:
-            return .notHandled
-        case .screen:
-            return await reload(name)
-        case let .node(owner, sourceName):
-            guard let entry = nodeDataSources[owner] else { return .notHandled }
-            return await entry.sources.reload(sourceName)
-        }
-    }
-
-    /// 既定のプレースホルダの「もう一度」。``reload(_:in:)`` を走らせ、結果は待たない（失敗はデータソースの `error` に出る）。
-    func retry(_ name: String, in dataScope: SduiDataScope) {
-        Task { [weak self] in _ = await self?.reload(name, in: dataScope) }
-    }
-
-    /// `loadMore` アクションを、その場所から見える `data` の範囲で引く（`reload` と同じ引き方。仕様 11.2 節）。
-    func loadMore(_ name: String, in dataScope: SduiDataScope) async -> SduiActionResult {
-        switch dataScope.target(of: name) {
-        case nil:
-            return .notHandled
-        case .screen:
-            guard let dataSources else { return .notHandled }
-            return await dataSources.loadMore(name)
-        case let .node(owner, sourceName):
-            guard let entry = nodeDataSources[owner] else { return .notHandled }
-            return await entry.sources.loadMore(sourceName)
-        }
-    }
-
-    /// `owner` のノードの `data` のデータソースを作り、取得前の値を書く。`request` はそのノードの外側の範囲（`outer`）と
-    /// 一時スコープ（`locals`）で評価する。報告の場所は `<location>.<名前>`。
-    /// 同じ `locals` なら 2 回目からは何もしない。項目（`item`・`index`）が替わったら作り直し、出ていればすぐ読む（仕様 11.1 節）。
-    /// 購読を始めた後に初めて描いたノードは、取得前の値を書いたことで、その名前を読むノードを 1 回描き直す（同じノードでは繰り返さない）。
-    func prepareNodeData(
-        owner: String, sources: [String: SduiDataSource], outer: SduiDataScope, locals: [String: JsonValue], location: String
-    ) {
-        guard !sources.isEmpty else { return }
-        if let current = nodeDataSources[owner] {
-            if JsonValue.object(current.locals).strictlyEquals(.object(locals)) { return }
-            current.sources.stop()
-        }
-        let services = self.services
-        let created = SduiDataSources(
-            store: store,
-            sources: sources,
-            currentFetcher: { services.fetcher },
-            functions: dataFunctions,
-            report: services.forwardingReport,
-            owner: owner,
-            dataScope: outer,
-            locals: locals,
-            location: location,
-            strings: services.strings
-        )
-        created.refreshPaused = refreshPaused
-        nodeDataSources[owner] = (created, locals)
-        if shownNodeData[owner] != nil { created.start() }
-    }
-
-    /// `owner` のノードが出た。
-    func startNodeData(_ owner: String) {
-        shownNodeData[owner, default: 0] += 1
-        nodeDataSources[owner]?.sources.start()
-    }
-
-    /// `owner` のノードが消えた（読み終えた結果は残す）。
-    func stopNodeData(_ owner: String) {
-        guard let count = shownNodeData[owner] else { return }
-        if count > 1 {
-            shownNodeData[owner] = count - 1
-            return
-        }
-        shownNodeData[owner] = nil
-        nodeDataSources[owner]?.sources.stop()
+        data.stop()
     }
 
     /// 描画中の報告を受ける関数。同じ報告（`code@location` と説明）は画面ごとに 1 回だけにし、
@@ -448,6 +290,11 @@ final class SduiScreenModel: ObservableObject {
         return !parseIssuesReported
     }
 
+    /// アプリが渡した `env` を、前と違えば入れる（``SduiView`` が描くたびに呼ぶ）。
+    func receiveEnv(_ env: JsonValue) {
+        if !env.strictlyEquals(appEnv) { updateEnv(env) }
+    }
+
     func updateEnv(_ env: JsonValue) {
         appEnv = env
         store.updateEnv(SduiNowClock.env(env, readsNow: document.readsNow, now: Self.wallClock()))
@@ -457,6 +304,7 @@ final class SduiScreenModel: ObservableObject {
 
     /// 入力を `bind` に書き、その後で `onChange` を実行する（仕様 13.1 節。受け付けるかは呼ぶ前にコアで決める）。
     /// `location` はノードの場所。書けたかを返す（書けなければ報告し、`onChange` は実行しない）。
+    /// `locals` は列が読む一時スコープ（書いた後に読む）。
     @discardableResult
     func commitInput(
         _ value: JsonValue,
@@ -465,7 +313,7 @@ final class SduiScreenModel: ObservableObject {
         at location: String,
         gateKey: String,
         propsLocation: String,
-        locals: [String: JsonValue],
+        locals: @autoclosure () -> [String: JsonValue],
         runner: SduiActionRunner,
         report: SduiIssueReporter?
     ) -> Bool {
@@ -473,13 +321,14 @@ final class SduiScreenModel: ObservableObject {
             try store.set(value, at: path)
             // 欄の入力は、その欄の onChange と同じキーで残す（自分の入力の流れの書き込み）。
             activity.record(gateKey, path: path)
+            screenTouch?.touched()
         } catch {
             // bind は state の下のパスに読むので、ここには来ない想定。来たら報告して onChange は実行しない。
             report?(SduiIssue(.invalidProp, at: "\(propsLocation).bind", "could not write the input: \(error)"))
             return false
         }
         guard let onChange, !onChange.isEmpty else { return true }
-        trigger(onChange, at: "\(location).onChange", gateKey: gateKey, locals: locals, runner: runner)
+        events.trigger(onChange, at: "\(location).onChange", gateKey: gateKey, locals: locals(), runner: runner)
         return true
     }
 
@@ -506,39 +355,14 @@ final class SduiScreenModel: ObservableObject {
     func triggerNavigationSearch(_ list: SduiActionList, event: String, runner: SduiActionRunner) {
         guard !list.isEmpty else { return }
         let at = "\(SduiNavigationBar.Search.location).\(event)"
-        trigger(list, at: at, gateKey: at, locals: [:], runner: runner)
+        events.trigger(list, at: at, gateKey: at, locals: [:], runner: runner)
     }
 
     /// 画面のバーのボタン（仕様 1.4 節）が押された。`onTap` を `navigation.actions.<添字>.onTap`（左は `leadingActions`）の場所として実行する
     /// （ゲートもその場所ごと）。`onTap` が空なら何もしない。
     func triggerNavigationItem(_ item: SduiNavigationBar.Item, runner: SduiActionRunner) {
         guard !item.onTap.isEmpty else { return }
-        trigger(item.onTap, at: item.onTapLocation, gateKey: item.onTapLocation, locals: [:], runner: runner)
-    }
-
-    /// 一覧の項目が描かれた。末尾（`edge` が `.start` なら先頭）に近づいたら（`SduiEndReachedGate`）
-    /// `onEndReached`（`onStartReached`）の列を実行する（仕様 14.1 節）。
-    func itemAppeared(
-        index: Int, count: Int, threshold: Int, edge: SduiEndReachedGate.Edge,
-        list: SduiActionList, at location: String, gateKey key: String, locals: [String: JsonValue], runner: SduiActionRunner
-    ) {
-        var gate = endReachedGates[key].flatMap { $0.threshold == threshold && $0.edge == edge ? $0 : nil }
-            ?? SduiEndReachedGate(threshold: threshold, edge: edge)
-        let fire = gate.appeared(index: index, count: count)
-        endReachedGates[key] = gate
-        if fire { fireEndReached(list, at: location, gateKey: key, locals: locals, runner: runner) }
-    }
-
-    /// `onEndReached` の列をイベントのゲートに渡す。捨てられたら（前の列がまだ走っている）、末尾の判定に伝えて、
-    /// 列が終わったときに見直させる（`finished`）。`debounceMs` があれば捨てるのは期限のとき（タイマーの側で伝える）。
-    private func fireEndReached(
-        _ list: SduiActionList, at location: String, gateKey key: String, locals: [String: JsonValue], runner: SduiActionRunner
-    ) {
-        var gate = gates[key] ?? SduiEventGate(for: list)
-        let effects = gate.trigger(now: now())
-        gates[key] = gate
-        if gate.droppedLast { endReachedGates[key]?.dropped() }
-        apply(effects, list: list, at: location, key: key, locals: locals, runner: runner)
+        events.trigger(item.onTap, at: item.onTapLocation, gateKey: item.onTapLocation, locals: [:], runner: runner)
     }
 
     /// 締め切りのイベント（`onExpire`。仕様 1.1 節）を今走らせるか。`owner` のノード（項目）の前の判定の印を渡して判定し、
@@ -547,166 +371,6 @@ final class SduiScreenModel: ObservableObject {
         let decision = SduiExpiry.decide(expiresAt: expiresAt, now: now, mark: expiryMarks[owner], location: location, report: report)
         expiryMarks[owner] = decision.mark
         return decision.fires
-    }
-
-    /// 一覧の項目が消えた。
-    func itemDisappeared(index: Int, count: Int, gateKey key: String) {
-        endReachedGates[key]?.disappeared(index: index, count: count)
-    }
-
-    /// イベント（`location` は `body.children.0.onTap`）が来た。`concurrency`・`debounceMs` に従って実行する。
-    /// `gateKey` はゲートと実行中の列を見分けるキー（テンプレートの項目ごとに別。`location` は報告の場所）。
-    func trigger(
-        _ list: SduiActionList,
-        at location: String,
-        gateKey key: String,
-        locals: [String: JsonValue],
-        runner: SduiActionRunner
-    ) {
-        var gate = gates[key] ?? SduiEventGate(for: list)
-        let effects = gate.trigger(now: now())
-        gates[key] = gate
-        apply(effects, list: list, at: location, key: key, locals: locals, runner: runner)
-    }
-
-    /// 引っ張って更新（`onRefresh`。仕様 14.1 節）の処理を作る。ふつうのイベントと同じゲートで列を実行し、そのゲートが空くまで
-    /// （実行中の列と debounce の待ちが無くなるまで）待つ。インジケータはこの間出し続ける。実行中にもう一度引っ張っても、
-    /// `concurrency` に従う（既定の `drop` なら何もせず、今の実行が終わるまで待つ）。
-    /// - 待ちは短い間隔で見に行く（列の終わりはゲートの外の Task で決まるので、終わりの通知を足すより単純にする）。
-    /// - モデルは弱く持つ。待っている間に画面を閉じてモデルを手放したら、待つのをやめる（列はモデルの破棄で取り消される）。
-    /// - 呼んだ側の Task が取り消されても待つのをやめる。列はモデルが持つので、そのときは取り消さない。
-    static func refreshAction(
-        model: SduiScreenModel,
-        list: SduiActionList,
-        at location: String,
-        gateKey key: String,
-        locals: [String: JsonValue],
-        runner: SduiActionRunner
-    ) -> @Sendable () async -> Void {
-        { @MainActor [weak model] in
-            model?.trigger(list, at: location, gateKey: key, locals: locals, runner: runner)
-            while model?.isBusy(gateKey: key) == true {
-                do {
-                    try await Task.sleep(for: .milliseconds(50))
-                } catch {
-                    return
-                }
-            }
-        }
-    }
-
-    /// `key` のゲートに、実行中の列か debounce の待ちがあるか。
-    func isBusy(gateKey key: String) -> Bool {
-        gates[key]?.isBusy == true
-    }
-
-    private func apply(
-        _ effects: [SduiEventGate.Effect],
-        list: SduiActionList,
-        at location: String,
-        key: String,
-        locals: [String: JsonValue],
-        runner: SduiActionRunner
-    ) {
-        for effect in effects {
-            switch effect {
-            case let .start(id):
-                let writer = SduiChainActivity.Writer(activity: activity, chain: key)
-                (Self.outlivesScreen(key) ? lastingTasks : tasks).set("\(key)#\(id)", Task { [weak self] in
-                    // 入力欄が「ほかのアクションが書いた値か」を見分けるため、この列の書き込みをキーで残す（仕様 13.1 節）。
-                    await SduiChainActivity.$writer.withValue(writer) {
-                        _ = await runner.run(list, at: location, locals: locals)
-                    }
-                    self?.finished(id: id, list: list, at: location, key: key, locals: locals, runner: runner)
-                })
-            case let .cancel(id):
-                tasks.cancel("\(key)#\(id)")
-                lastingTasks.cancel("\(key)#\(id)")
-            case let .schedule(at):
-                let delay = max(at - now(), 0)
-                tasks.set("\(key)#timer", Task { [weak self] in
-                    do {
-                        try await Task.sleep(for: .milliseconds(delay))
-                    } catch {
-                        return  // 取り消された（次の予約で置き換わった・画面が破棄された）。
-                    }
-                    guard let self else { return }
-                    var gate = self.gates[key] ?? SduiEventGate(for: list)
-                    let effects = gate.tick(now: self.now())
-                    self.gates[key] = gate
-                    // `debounceMs` のある `onEndReached` は期限で捨てられる。捨てたら末尾の判定に伝え、列が終わったら見直させる。
-                    if gate.droppedLast { self.endReachedGates[key]?.dropped() }
-                    self.apply(effects, list: list, at: location, key: key, locals: locals, runner: runner)
-                })
-            }
-        }
-    }
-
-    private func finished(
-        id: Int, list: SduiActionList, at location: String, key: String, locals: [String: JsonValue],
-        runner: SduiActionRunner
-    ) {
-        tasks.remove("\(key)#\(id)")
-        lastingTasks.remove("\(key)#\(id)")
-        guard var gate = gates[key] else { return }
-        let effects = gate.finished(id: id)
-        gates[key] = gate
-        apply(effects, list: list, at: location, key: key, locals: locals, runner: runner)
-        // 末尾で捨てられた `onEndReached` があれば、まだ末尾が描かれているうちに実行し直す。
-        if endReachedGates[key]?.idle() == true {
-            fireEndReached(list, at: location, gateKey: key, locals: locals, runner: runner)
-        }
-    }
-
-    /// 画面を閉じても取り消さない列か（`onDisappear` のゲート。キーの終わりはイベントの名前）。
-    /// 走り出した列だけで、`debounceMs` で待っている間に閉じたものは捨てる。
-    private static func outlivesScreen(_ key: String) -> Bool { key.hasSuffix("#onDisappear") }
-
-    /// ゲートに渡す、単調な時計のミリ秒。
-    private func now() -> Int {
-        let elapsed = clock.now - origin
-        return Int(elapsed.components.seconds) * 1000 + Int(elapsed.components.attoseconds / 1_000_000_000_000_000)
-    }
-}
-
-/// 実行中の Task を名前で持つ。同じ名前で入れると前のものを取り消す。どのスレッドからも触れる。
-final class SduiTaskBox: @unchecked Sendable {
-    // 不変条件: `tasks` は `lock` を持っている間だけ読み書きする。
-    private let lock = NSLock()
-    private var tasks: [String: Task<Void, Never>] = [:]
-
-    func set(_ key: String, _ task: Task<Void, Never>) {
-        lock.lock()
-        let previous = tasks.updateValue(task, forKey: key)
-        lock.unlock()
-        previous?.cancel()
-    }
-
-    func cancel(_ key: String) {
-        lock.lock()
-        let task = tasks.removeValue(forKey: key)
-        lock.unlock()
-        task?.cancel()
-    }
-
-    func remove(_ key: String) {
-        lock.lock()
-        tasks.removeValue(forKey: key)
-        lock.unlock()
-    }
-
-    func cancelAll() {
-        lock.lock()
-        let all = tasks.values
-        tasks = [:]
-        lock.unlock()
-        all.forEach { $0.cancel() }
-    }
-
-    var count: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return tasks.count
     }
 }
 

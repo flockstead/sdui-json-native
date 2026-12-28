@@ -7,8 +7,8 @@
 - アクションは action の `type` ごとの決まりから、type とパラメータのキーと、検査を通る最小の見本（example）。
 - 列挙（enums）は、部品の props（共通の見た目は component "*"）とアクションのパラメータのうち、値を列挙で決めるもの。
 - `since`（その能力が入ったライブラリの版）は、今の表の値を残す。無ければ BASE_VERSION（最初の公開の版）。
-- 関数（functions）・exampleScope・追加（additions。type より細かい能力の since。props のキー・値の形・パラメータ・列挙の値・navigation のキー）は手で書くので、
-  そのまま残す。追加が指す部品・props・アクション・パラメータ・列挙の値がスキーマに無ければ落とす（--check も同じ）。
+- 関数（functions）・exampleScope・追加（additions。type より細かい能力の since。props のキー・値の形・パラメータ・列挙の値・navigation のキー・ノードの直下のキー）は手で書くので、
+  そのまま残す。追加が指す部品・props・アクション・パラメータ・列挙の値がスキーマに（アイコンの名前は icons.json に）無ければ落とす（--check も同じ）。
 """
 import json
 import os
@@ -18,6 +18,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA_PATH = os.path.join(HERE, "..", "sdui.schema.json")
 TABLE_PATH = os.path.join(HERE, "..", "capabilities.json")
+ICONS_PATH = os.path.join(HERE, "..", "icons.json")
 BASE_VERSION = "0.1.0"
 # ライブラリの版の形（エディタの release-library.ts の parseLibraryVersion と同じ）。
 VERSION = re.compile(r"\d{1,9}\.\d{1,9}\.\d{1,9}")
@@ -92,6 +93,9 @@ def check_additions(schema, table):
     for e in table["enums"]:
         kind = "component" if "component" in e else "action"
         enums[(kind, e[kind], e.get("prop") or e.get("param"))] = e["values"]
+    # アイコンの名前はスキーマの列挙ではなく、組み込みの表（icons.json）で決まる。
+    with open(ICONS_PATH, encoding="utf-8") as f:
+        enums[("component", "icon", "name")] = [n + tail for n in json.load(f)["icons"] for tail in ("", ".fill")]
     navigation = set(defs["navigation"]["properties"].keys())
     out = []
     for i, item in enumerate(table.get("additions", [])):
@@ -102,12 +106,31 @@ def check_additions(schema, table):
             if item["navigation"] not in navigation:
                 out.append(f"{where}: navigation.{item['navigation']} がスキーマに無い")
             continue
+        if "paging" in item:
+            paging = defs["dataSource"]["properties"]["paging"]["properties"]
+            if item["paging"] not in paging:
+                out.append(f"{where}: データソースの paging.{item['paging']} がスキーマに無い")
+            if item.get("shape") not in (None, "array", "string"):
+                out.append(f"{where}: paging の shape は array か string")
+            continue
+        if "node" in item:
+            if item["node"] not in defs["node"]["properties"]:
+                out.append(f"{where}: ノードの {item['node']} がスキーマに無い")
+            continue
+        if "function" in item:
+            limits = {f["name"]: f["maxArgs"] for f in table["functions"]}
+            arg, name = item.get("arg"), item["function"]
+            if name not in limits or not isinstance(arg, int) or arg < 0 or (limits[name] is not None and arg >= limits[name]):
+                out.append(f"{where}: 関数 {name} の {arg} 番目の引数が表に無い")
+            if item.get("shape", "number") != "number":
+                out.append(f"{where}: 関数の引数の shape は number だけ（省けば、その引数を書いたとき）")
+            continue
         if "component" in item:
             owner, key, known = item["component"], item.get("prop"), props
         elif "action" in item:
             owner, key, known = item["action"], item.get("param"), params
         else:
-            out.append(f"{where}: component か action か navigation が要る")
+            out.append(f"{where}: component か action か function か navigation か node か paging が要る")
             continue
         if owner not in known or key not in known[owner]:
             out.append(f"{where}: {owner}.{key} がスキーマに無い")

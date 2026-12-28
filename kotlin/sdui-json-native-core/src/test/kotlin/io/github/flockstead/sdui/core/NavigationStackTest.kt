@@ -20,7 +20,7 @@ class NavigationStackTest {
         assertTrue(files.isNotEmpty(), "navigation-stack tables are missing")
         var total = 0
         for (file in files) {
-            for (c in Samples.load(file)["cases"]?.arrayValue ?: fail("${file.name}: cases are missing")) {
+            for (c in Samples.rows(file)) {
                 val name = "${file.name}: ${c["name"]?.stringValue}"
                 var stack = SduiNavigationStack(c["root"]?.stringValue ?: fail("$name: root"), c["params"] ?: JsonValue.Null)
                 check(name, stack, c["initial"] ?: fail("$name: initial"))

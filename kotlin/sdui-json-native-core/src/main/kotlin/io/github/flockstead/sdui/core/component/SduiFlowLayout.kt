@@ -1,5 +1,6 @@
 package io.github.flockstead.sdui.core.component
 
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.SduiSize
 import io.github.flockstead.sdui.core.style.SduiStyle
 import kotlin.math.floor
@@ -14,6 +15,7 @@ import kotlin.math.floor
  * 右から左の画面ではレンダラが左右を入れ替える。表は `schema/samples/layout/flow.json`。Swift の `SduiFlowLayout` と同じ。
  * 1 列の最小の幅（`minColumnWidth`）があれば、子を同じ幅の列に並べる（[columns]。`grid` の列の数も同じ関数で決める）。
  */
+@SduiRendererApi
 public object SduiFlowLayout {
     /** 入るかを決めるときに許す、はみ出し（pt / dp）。 */
     public const val TOLERANCE: Double = 0.5
@@ -140,5 +142,6 @@ public object SduiFlowLayout {
  * （行の幅を親から決めるため。仕様 13 節「折り返しの並び」）。ほかはそのまま。両方のレンダラが、描く前のスタイルにこれを掛ける。
  * Swift の `SduiComponent.layoutStyle(_:)` と同じ。
  */
+@SduiRendererApi
 public fun SduiComponent.layoutStyle(style: SduiStyle): SduiStyle =
     if (this is SduiComponent.Row && wrap && style.width == null && style.aspectRatio == null) style.copy(width = SduiSize.Fill) else style

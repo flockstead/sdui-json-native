@@ -6,25 +6,14 @@ import io.github.flockstead.sdui.core.document.SduiDocument
 import io.github.flockstead.sdui.core.document.SduiScrollEffect
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /** 共有の表 `schema/samples/scroll-effect/transform.json`（`scrollEffect` の見た目の変化）。Swift の `ScrollEffectTests` と同じ。 */
 class ScrollEffectTest {
     @Test
     fun transformTable() {
-        val file = Samples.files("scroll-effect").first { it.name == "transform.json" }
-        val rows = Samples.load(file)["rows"]?.arrayValue ?: fail("rows")
-        assertTrue(rows.isNotEmpty(), "rows")
+        val rows = Samples.rows("scroll-effect/transform.json", "rows")
 
-        // 数か、"Infinity" / "-Infinity" / "NaN" と書いた数。
-        fun number(value: JsonValue?): Double = when (value) {
-            is JsonValue.Number -> value.value
-            JsonValue.Str("Infinity") -> Double.POSITIVE_INFINITY
-            JsonValue.Str("-Infinity") -> Double.NEGATIVE_INFINITY
-            JsonValue.Str("NaN") -> Double.NaN
-            else -> fail("not a number: $value")
-        }
         for (row in rows) {
             val e = row["effect"] ?: fail("effect")
             val effect = SduiScrollEffect(
@@ -47,9 +36,7 @@ class ScrollEffectTest {
     /** 共有の表 `schema/samples/scroll-effect/stretch.json`（引き伸ばす子の決め方）。 */
     @Test
     fun stretchIndexTable() {
-        val file = Samples.files("scroll-effect").first { it.name == "stretch.json" }
-        val rows = Samples.load(file)["rows"]?.arrayValue ?: fail("rows")
-        assertTrue(rows.isNotEmpty(), "rows")
+        val rows = Samples.rows("scroll-effect/stretch.json", "rows")
         for (row in rows) {
             val document = SduiDocument.parse(row["document"] ?: fail("document"))
             val shown = (row["shown"]?.arrayValue ?: fail("shown")).map { it.boolValue ?: false }

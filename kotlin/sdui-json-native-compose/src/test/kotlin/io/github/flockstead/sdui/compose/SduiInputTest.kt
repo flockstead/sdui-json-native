@@ -76,7 +76,7 @@ class SduiInputTest {
     fun commitWritesThenRunsOnChange() = screen { document, model, issues ->
         model.commitInput(
             JsonValue.Str("が"), JsonPath.of("state", "text"), document.body.events["onChange"],
-            "body", "body#onChange", "body.props", emptyMap(), SduiActionRunner(model.store, document.actions), issues::add,
+            "body", "body#onChange", "body.props", { emptyMap() }, SduiActionRunner(model.store, document.actions), issues::add,
         )
         assertEquals(JsonValue.Str("が"), model.store.value(JsonPath.of("state", "text")))
         waitUntil { model.store.value(JsonPath.of("state", "copy")) == JsonValue.Str("が") }
@@ -90,13 +90,13 @@ class SduiInputTest {
         for (path in listOf(JsonPath.of("data", "x"), JsonPath.of("state", "a", "b"))) {
             model.commitInput(
                 JsonValue.Str("x"), path, document.body.events["onChange"],
-                "body", "body#onChange", "body.props", emptyMap(), runner, issues::add,
+                "body", "body#onChange", "body.props", { emptyMap() }, runner, issues::add,
             )
         }
         assertEquals(listOf("body.props.bind", "body.props.bind"), issues.map { it.location })
         assertTrue(issues.all { it.code == SduiIssue.Code.INVALID_PROP })
         delay(50)
-        assertEquals(0, model.runningCount)
+        assertEquals(0, model.events.runningCount)
         assertNull(model.store.value(JsonPath.of("state", "copy")).stringValue)
     }
 
@@ -108,13 +108,6 @@ class SduiInputTest {
             body(document, model, mutableListOf())
         } finally {
             job.cancel()
-        }
-    }
-
-    /** 条件が満たされるまで待つ。2 秒で時間切れにする。 */
-    private suspend fun waitUntil(condition: () -> Boolean) {
-        withTimeout(2_000) {
-            while (!condition()) delay(10)
         }
     }
 

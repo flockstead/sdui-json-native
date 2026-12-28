@@ -373,7 +373,100 @@
       "issues": []
     },
     {
-      "name": "markdown: author URLs are used as written",
+      "name": "markdown: a closing parenthesis from a value stays in the url",
+      "type": "text",
+      "props": {
+        "text": "[a](/x(${state.v}))",
+        "format": "markdown"
+      },
+      "expect": {
+        "component": "text",
+        "text": "a",
+        "spans": [
+          {
+            "text": "a",
+            "fontSize": null,
+            "fontWeight": null,
+            "color": "#007AFFFF",
+            "backgroundColor": null,
+            "italic": null,
+            "fontFamily": null,
+            "textDecoration": null,
+            "link": "/x())",
+            "isLink": true
+          }
+        ],
+        "linkColor": "#007AFFFF"
+      },
+      "issues": [],
+      "state": {
+        "v": ")"
+      }
+    },
+    {
+      "name": "markdown: an opening parenthesis from a value does not nest",
+      "type": "text",
+      "props": {
+        "text": "[a](/${state.v})",
+        "format": "markdown"
+      },
+      "expect": {
+        "component": "text",
+        "text": "a",
+        "spans": [
+          {
+            "text": "a",
+            "fontSize": null,
+            "fontWeight": null,
+            "color": "#007AFFFF",
+            "backgroundColor": null,
+            "italic": null,
+            "fontFamily": null,
+            "textDecoration": null,
+            "link": "/(",
+            "isLink": true
+          }
+        ],
+        "linkColor": "#007AFFFF"
+      },
+      "issues": [],
+      "state": {
+        "v": "("
+      }
+    },
+    {
+      "name": "markdown: a backslash from a value does not escape",
+      "type": "text",
+      "props": {
+        "text": "[a](/${state.v})",
+        "format": "markdown"
+      },
+      "expect": {
+        "component": "text",
+        "text": "a",
+        "spans": [
+          {
+            "text": "a",
+            "fontSize": null,
+            "fontWeight": null,
+            "color": "#007AFFFF",
+            "backgroundColor": null,
+            "italic": null,
+            "fontFamily": null,
+            "textDecoration": null,
+            "link": "/\\",
+            "isLink": true
+          }
+        ],
+        "linkColor": "#007AFFFF"
+      },
+      "issues": [],
+      "state": {
+        "v": "\\"
+      }
+    },
+    {
+      "name": "markdown: escapes in author URLs are removed",
       "type": "text",
       "props": {
         "text": "[a](u\\_v)",
@@ -392,7 +485,7 @@
             "italic": null,
             "fontFamily": null,
             "textDecoration": null,
-            "link": "u\\_v",
+            "link": "u_v",
             "isLink": true
           }
         ],

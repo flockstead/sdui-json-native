@@ -93,9 +93,7 @@ final class DisabledInputTests: XCTestCase {
     /// 画面を窓に出し、描き終わるまで待つ。
     private func show(_ json: String) throws -> UIWindow {
         let document = try SduiDocument.parse(Data(json.utf8))
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
-            throw XCTSkip("窓の場面が無い（テストはアプリの中で回す）")
-        }
+        let scene = try Self.windowScene()
         let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = .light
         window.rootViewController = UIHostingController(rootView: SduiView(document: document))

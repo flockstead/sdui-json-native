@@ -69,7 +69,11 @@ theorem cacheLoaded_inv (s : State) (e : Option CacheEntry) (h : inv s) : inv (s
 theorem succeeded_inv (s : State) (id doc : Nat) (h : inv s) : inv (s.succeeded id doc).1 := by
   unfold State.succeeded; (try dsimp only); split
   · exact h
-  · intro i hi; simp at hi
+  · split <;> (intro i hi; simp at hi)
+
+theorem touched_inv (s : State) (h : inv s) : inv s.touched.1 := h
+
+theorem fingerDown_inv (s : State) (h : inv s) : inv s.fingerDown.1 := h
 
 theorem failed_inv (s : State) (id err : Nat) (h : inv s) : inv (s.failed id err).1 := by
   unfold State.failed; (try dsimp only); split
@@ -85,6 +89,8 @@ theorem step_inv (s : State) (e : Event) (h : inv s) : inv (s.step e).1 := by
   | start => exact start_inv s h
   | stop => exact stop_inv s h
   | refresh => exact refresh_inv s h
+  | touched => exact touched_inv s h
+  | fingerDown => exact fingerDown_inv s h
   | cacheLoaded x => exact cacheLoaded_inv s x h
   | succeeded i d => exact succeeded_inv s i d h
   | failed i d => exact failed_inv s i d h
@@ -99,8 +105,35 @@ theorem run_inv (s : State) (es : List Event) (h : inv s) : inv (run s es).1 := 
 theorem succeeded_writes_newest (s : State) (id doc : Nat) (h : inv s)
     (hw : (s.succeeded id doc).2 ≠ []) : id = s.lastId ∧ (s.succeeded id doc).2 = [.writeCache doc] := by
   by_cases hin : s.inFlight = some id
-  · exact ⟨h id hin, by simp [State.succeeded, hin]⟩
+  · exact ⟨h id hin, by
+      by_cases hh : s.holds doc = true <;> simp [State.succeeded, hin, hh]⟩
   · exact absurd (by simp [State.succeeded, hin]) hw
+
+/-- 触った画面は、頼んでいない取得の結果では替わらない。 -/
+theorem touched_is_kept (s : State) (id doc shown : Nat) (hd : s.document = some shown)
+    (ht : s.isTouched = true) (ha : s.asked = false) : (s.succeeded id doc).1.document = some shown := by
+  unfold State.succeeded
+  split
+  · exact hd
+  · split
+    · exact hd
+    · next hh =>
+      simp [State.holds, hd, ht, ha] at hh
+      simp [hh]
+
+/-- 指が触れただけの画面は、違うドキュメントが届いても替わらず、次に表示されたときに取得し直す。 -/
+theorem finger_waits_for_next_start (s : State) (id doc shown : Nat) (hd : s.document = some shown) (hne : shown ≠ doc)
+    (hi : s.inFlight = some id) (hp : s.phase = .ready) (ht : s.isTouched = false) (hf : s.fingerSeen = true) (ha : s.asked = false)
+    (hr : s.readingCache = false) :
+    (s.succeeded id doc).1.document = some shown ∧
+      (s.succeeded id doc).1.stop.1.start.2 = [.fetch (s.lastId + 1)] := by
+  simp [State.succeeded, State.holds, State.stop, State.start, State.fetch, hd, hne, hi, hp, ht, hf, ha, hr,
+    (by decide : (Phase.ready == Phase.idle) = false)]
+
+/-- 頼んだ取得し直しの結果は、触った画面でも替える。 -/
+theorem asked_replaces (s : State) (id doc : Nat) (hi : s.inFlight = some id) (ha : s.asked = true) :
+    (s.succeeded id doc).1.document = some doc := by
+  simp [State.succeeded, State.holds, hi, ha]
 
 /-- 失敗はキャッシュに触らない。 -/
 theorem failed_no_effects (s : State) (id err : Nat) : (s.failed id err).2 = [] := by
@@ -135,6 +168,8 @@ theorem step_lastId (s : State) (e : Event) : s.lastId ≤ (s.step e).1.lastId :
     split
     · simp
     · exact fetch_lastId_of _ _ rfl
+  | touched => simp [State.step, State.touched]
+  | fingerDown => simp [State.step, State.fingerDown]
   | cacheLoaded x =>
     simp only [State.step, State.cacheLoaded]; (try dsimp only); (try dsimp only)
     split
@@ -145,7 +180,10 @@ theorem step_lastId (s : State) (e : Event) : s.lastId ≤ (s.step e).1.lastId :
         · exact fetch_lastId_of _ _ rfl
       · exact fetch_lastId_of _ _ rfl
   | succeeded i d =>
-    simp only [State.step, State.succeeded]; (try dsimp only); split <;> simp
+    simp only [State.step, State.succeeded]; (try dsimp only)
+    split
+    · simp
+    · split <;> simp
   | failed i d =>
     simp only [State.step, State.failed]; (try dsimp only); (try dsimp only)
     split

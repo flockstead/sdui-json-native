@@ -1,12 +1,14 @@
 package io.github.flockstead.sdui.core.component
 
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 
 /**
  * 表の並べ替えの状態（`bind` の先に書く `{column, descending}`。仕様 13 節「表」の並べ替え）。決め方は共有の表
  * `schema/samples/table/sort.json`（Swift の `SduiTableSort` と同じ）。[column] は並べ替える列の番号（0 から。`sortable` の列）、
  * [descending] は大きい順（降順）か。
  */
+@SduiRendererApi
 public data class SduiTableSort(val column: Int, val descending: Boolean = false) {
     /** 読んだ結果。[sort] が `null` で [problem] があれば報告する。 */
     public data class Read(val sort: SduiTableSort?, val problem: String?)
@@ -102,6 +104,7 @@ public data class SduiTableSort(val column: Int, val descending: Boolean = false
  * [sort] の順に並べ替えた表（`rows` と `rowSources` を一緒に入れ替える。`onRowTap` の `index` は書いた位置のまま）。
  * `null`・出どころの数が行と合わない表はそのまま。
  */
+@SduiRendererApi
 public fun SduiComponent.Table.sorted(sort: SduiTableSort?): SduiComponent.Table {
     if (sort == null || rowSources.size != rows.size || sort.column !in columns.indices) return this
     val order = SduiTableSort.order(rowSources.map { it.values.getOrNull(sort.column) }, sort.descending)

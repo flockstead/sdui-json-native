@@ -1,8 +1,8 @@
 #if canImport(SwiftUI)
 import SwiftUI
 import XCTest
-@testable import SduiNative
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `html` の表（仕様 13.7.1 節）の大きさ。幅・高さの決め方は共有の表 `schema/samples/table/html-layout.json`。Compose の `SduiHtmlTableViewTest` と同じ画面。
 @MainActor

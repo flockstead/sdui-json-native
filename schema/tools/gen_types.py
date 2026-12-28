@@ -381,7 +381,9 @@ STRICTER = {
         "今の版に無いキー・type（新しい版の JSON）。古いアプリは読み飛ばすが、今の版の型で書くサーバには書き間違いと同じに見える",
     "actions: navigate: detents are ignored, without reports, unless presentation is sheet (spec 1.3)":
         "sheet でない navigate の detents はライブラリが読まないが、書くのは書き間違いなので型でも断る（スキーマと同じ）",
-    "actions: focus: a number id fails": "focus の id に数を書くのは書き間違いなので型でも断る（スキーマと同じ）",
+    "actions: focus: the old name id is still read": "0.3 までの名前。ライブラリは読むが、新しく書くときは target（スキーマと同じ）",
+    "actions: focus: target wins over the old name id": "0.3 までの名前を一緒に書いた行。古い名前は型に無い",
+    "actions: focus: a number id fails": "focus の target に数を書くのは書き間違いなので型でも断る（スキーマと同じ）",
     "parse: openSettings・requestReview。キーは要らず、ほかのキーは読み飛ばす（大文字小文字の違いは actions/run.json の行で確かめる）":
         "キーの無いアクションに余分なキー・大文字小文字の違う type を書くのは書き間違い。ライブラリは読み飛ばすが、型では断る",
     "actions: openSettings・requestReview: handed to the app with no fields; other keys are not evaluated":

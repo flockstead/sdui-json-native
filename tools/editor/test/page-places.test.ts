@@ -143,11 +143,17 @@ test("テンプレを置いた後に続けて足す部品は、テンプレの�
   const put = (root: Json, type: string) => placeNew(root, addTarget(root, []) as NonNullable<ReturnType<typeof addTarget>>, type, []);
   const faq = put(plain, "template:faq");
   assert.deepEqual(addTarget(faq?.root as Json, faq?.path ?? [], "template:faq"), { parent: [child(0)], slot: "children", index: 2 });
-  // 選び直した後は、今までどおり選んだまとまりの中に足す。
-  assert.deepEqual(addTarget(faq?.root as Json, faq?.path ?? [])?.parent, faq?.path);
+  // 選び直した後も後ろ（中には余白が無いので、入れると端や隣に貼り付く）。
+  assert.deepEqual(addTarget(faq?.root as Json, faq?.path ?? []), { parent: [child(0)], slot: "children", index: 2 });
   // カードは中に足していく。
   const card = put(plain, "template:card");
-  assert.deepEqual(addTarget(card?.root as Json, card?.path ?? [], "template:card"), addTarget(card?.root as Json, card?.path ?? []));
+  const inside = addTarget(card?.root as Json, card?.path ?? []);
+  for (const small of [null, "text", "button", "image"]) assert.deepEqual(addTarget(card?.root as Json, card?.path ?? [], "template:card", small), inside);
+  // 置いたばかりのカードに続けて、次のカード・地図・ほかのまとまりを足したら、カードの後ろ。選び直して足すなら中。
+  for (const next of ["template:card", "template:listRow", "map", "video"]) {
+    assert.deepEqual(addTarget(card?.root as Json, card?.path ?? [], "template:card", next), { parent: [child(0)], slot: "children", index: 2 }, next);
+    assert.deepEqual(addTarget(card?.root as Json, card?.path ?? [], null, next), inside, next);
+  }
   // 枠の付いたテンプレでも、カードのほかは後ろ（余白の箱ごと、その次）。
   const coupon = put(plain, "template:couponCode");
   assert.deepEqual(addTarget(coupon?.root as Json, coupon?.path ?? [], "template:couponCode"), { parent: [child(0)], slot: "children", index: 2 });

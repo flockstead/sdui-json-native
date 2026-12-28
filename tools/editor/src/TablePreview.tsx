@@ -3,7 +3,9 @@
 import type { CSSProperties, ReactElement } from "react";
 import { ICON_PATHS } from "./icons.generated.ts";
 import { isObject, type Json } from "./json.ts";
-import { CANVAS_DIVIDER, color, paddingOf, type PartAttributes } from "./preview-style.ts";
+import { CANVAS_DIVIDER } from "./preview-look.ts";
+import { color } from "./preview-paint.ts";
+import { paddingOf, type PartAttributes } from "./preview-style.ts";
 import { useColumnWidths } from "./table-measure.ts";
 import { readTableSort, tableSortOrder } from "./table-sort.ts";
 
@@ -119,12 +121,13 @@ function fillsCss(fills: string[]): string | undefined {
 
 /**
  * 表（`table`）。幅は親いっぱい（`grow` と `style`）、列の幅は測った中身の幅から決める（table-measure.ts）。
+ * 横のスクロールの中（`free`）では、折り返さない中身の幅になる。
  * セルは文字で、ノードの文字の見た目（`text`）を使い、見出しは semibold。
  */
-export function TableView({ props: p, text, style, grow, bound, ...rest }: { props: Record<string, Json | undefined>; text: CSSProperties; style: CSSProperties; grow: CSSProperties; bound?: Json } & PartAttributes): ReactElement | null {
+export function TableView({ props: p, text, style, grow, bound, free = false, ...rest }: { props: Record<string, Json | undefined>; text: CSSProperties; style: CSSProperties; grow: CSSProperties; bound?: Json; free?: boolean } & PartAttributes): ReactElement | null {
   const columns = columnsOf(p.columns);
   const flows = typeof p.frozenColumns === "number" && p.frozenColumns > 0 && columns.length > 1;
-  const { box, table, widths } = useColumnWidths(!flows, columns.map((c) => c.width), JSON.stringify([p, text]));
+  const { box, table, widths } = useColumnWidths(!flows && !free, columns.map((c) => c.width), JSON.stringify([p, text]));
   if (columns.length === 0) return null;
   const written = rowsOf(p.rows, columns);
   // bind があれば、その先の {column, descending} で並べ替えて描く（端末と同じ。見出しは押せない見本の絵）。
@@ -171,8 +174,8 @@ export function TableView({ props: p, text, style, grow, bound, ...rest }: { pro
     return at;
   };
   return (
-    <div {...rest} ref={box} style={{ position: "relative", ...grow, ...style, flexShrink: 0, ...(frozen > 0 ? { overflowX: "auto" } : {}) }}>
-      <table ref={table} style={{ width: frozen > 0 ? "max-content" : widths === null ? "100%" : widths.reduce((sum, width) => sum + width, 0), minWidth: widths === null ? "100%" : undefined, tableLayout: widths === null ? undefined : "fixed", borderCollapse: "collapse", borderSpacing: 0, whiteSpace: frozen > 0 ? "nowrap" : undefined }}>
+    <div {...rest} ref={box} style={{ position: "relative", ...grow, ...style, flexShrink: 0, ...(free ? {} : { overflowX: "auto" }) }}>
+      <table ref={table} style={{ width: frozen > 0 || free ? "max-content" : widths === null ? "100%" : widths.reduce((sum, width) => sum + width, 0), minWidth: widths === null ? "100%" : undefined, tableLayout: widths === null ? undefined : "fixed", borderCollapse: "collapse", borderSpacing: 0, whiteSpace: frozen > 0 || free ? "nowrap" : undefined }}>
         {widths !== null && (
           <colgroup>
             {widths.map((width, i) => (

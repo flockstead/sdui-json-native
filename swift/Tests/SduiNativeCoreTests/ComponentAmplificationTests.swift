@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 部品の展開の上限（仕様 1.6 節）は、展開の回数（1000）と作るノードの数（10000）を数えるが、ノード 1 つの `props` の大きさは
 /// 数えない。中身のノードの `props` が大きい部品を上限の内側で何度も使っても、パースは文書の大きさに見合う時間で終える

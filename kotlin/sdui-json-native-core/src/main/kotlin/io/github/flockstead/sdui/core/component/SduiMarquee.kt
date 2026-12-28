@@ -1,9 +1,11 @@
 package io.github.flockstead.sdui.core.component
 
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.PropReader
 
 /** `marquee` の中身が進む向き。書字方向に従う（左から右の画面なら `START` は左）。 */
+@SduiRendererApi
 public enum class SduiMarqueeDirection(
     /** JSON での書き方。 */
     public val rawValue: String,

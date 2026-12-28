@@ -66,12 +66,12 @@ State やデータソースを持たせるため、ルートはノード 1 つ�
       "type": "request",
       "request": { "endpoint": "cart.add", "body": { "id": "${env.route.productId}", "qty": "${state.quantity}" } },
       "onSuccess": [
-        { "type": "reload", "source": "cart" },
-        { "type": "custom", "name": "showToast", "params": { "message": "カートに追加しました" } }
+        { "type": "reload", "source": "product" },
+        { "type": "toast", "message": "カートに追加しました" }
       ]
     }
   },
-  "body": { "type": "column", "children": [ "..." ] }
+  "body": { "type": "column", "children": [ { "type": "text", "props": { "text": "${data.product.value.name}" } } ] }
 }
 ```
 
@@ -291,6 +291,7 @@ API 以外にも、アプリがすでに持っている値（ログインユー�
 | `setState` | State を書き換える | `path`, `value` |
 | `reload` | データソースを再取得 | `source` |
 | `loadMore` | `paging` を書いたデータソースの続きのページを取得して足す | `source` |
+| `setData` | データソースの値を、取得し直さずに差し替える（書き込みの応答で新しいカートなどが返るとき。仕様 11.5 節） | `source`, `value` |
 | `scrollTo` | 画面の中の、`id` で指した並び（`scroll`・`list`・`grid`）を先頭・末尾・`key` の子や項目へ動かす（ライブラリの画面が受け持つ。アプリのハンドラには渡さない） | `target`, `to`（`top` / `bottom`）か `key`, `animated` |
 | `request` | 書き込み系のリクエスト（POST 等）をアプリの Fetcher に送る | `request`, `onSuccess`, `onFailure` |
 | `navigate` | 画面遷移をアプリに依頼 | `route`（論理名）, `params`, `presentation`（`push` / `modal` / `sheet` / `root`）, `detents`（`sheet` の高さ） |
@@ -490,7 +491,7 @@ SduiConfiguration(
 - **再描画の仕組みは内部の 1 層に閉じ込める。** iOS 16 では、パスごとの小さな「セル」を内部の `ObservableObject` として持ち、ノードの View はそのノードの式が依存するパスのセルだけを `@ObservedObject` で購読します。
 - **移行の手順（iOS 17 以上に上げるとき）。** セルを `@Observable` に置き換え、View 側の購読を「読むだけ」に変えます。公開 API とコア（式評価・アクション実行）は変わらないので、変更は SwiftUI アダプタの内部に限られます（目安は数日）。
 - 両方の実装を併存させる必要が出た場合も、`if #available(iOS 17, *)` でアダプタを切り替えるだけで済む構造にします。
-- 非同期のアクション・データ取得は `Task` で走らせます。Store の購読は画面が見えている間だけ張り（`onAppear` / `onDisappear`）、実行中のアクション列は、上に別の画面を押した・タブを切り替えたなどで隠れただけでは止めず、画面（`SduiView` が持つモデル）が破棄されたときに取り消します。Store の書き換えは `@MainActor` で行います。
+- 非同期のアクション・データ取得は `Task` で走らせます。Store の購読は画面が見えている間だけ張り（`onAppear` / `onDisappear`）、実行中のアクション列は、上に別の画面を押した・タブを切り替えたなどで隠れただけでは止めず、画面が閉じたとき（履歴から消えて見えなくなったとき。ホストの外では、`SduiView` が持つモデルが破棄されたとき）に取り消します。Store の書き換えは `@MainActor` で行います。
 - 描画中に出た報告（読めない props・式のエラー）は、同じものを画面ごとに 1 回にまとめ、描画の外で報告先に流します（描き直しのたびに重ねない。描画中にアプリの状態を書き換えさせない）。
 
 ### 10.3 Jetpack Compose
@@ -524,8 +525,8 @@ sdui-json-native の立ち位置は「Ghost Platform / rfw よりクライアン
 2. **`env` の予約キー**: `env.route`（画面パラメータ）と `env.locale`、`env.now`（今の時刻。画面の式が読み、アプリが入れていなければライブラリが入れて 1 秒ごとに進める。仕様 5.4 節）だけを予約し、それ以外はアプリが自由に使う。
 3. **JSON から書けるグローバル State**: 持たない。画面をまたぐ値はアプリの持ち物として扱い（§4.4）、`env` と購読型データソース（§7.6）で受ける。
 4. **エラー時の後処理**: アクション列に `finally` を用意し、成功・失敗にかかわらず実行する（§8.3）。
-5. **State の保存と復元**: 画面回転・プロセス再生成のときだけ `state` を復元する（iOS は `SceneStorage` 相当、Android は `rememberSaveable` 相当）。アプリの再起動では初期値に戻す。サーバが画面を変えた（文書の初めの `state` が違う）ときは戻さない。iOS はアプリが `restorationID` を渡した画面だけ（仕様 2.1 節）。
+5. **State の保存と復元**: 画面回転・プロセス再生成のときだけ `state` を復元する（iOS は `SceneStorage` 相当、Android は `rememberSaveable` 相当）。アプリの再起動では初期値に戻す。サーバが画面を変えた（文書の初めの `state` が違う）ときは戻さない。iOS はアプリが `restorationID` か `savedState` を渡した画面だけ（仕様 2.1 節）。
 6. **データソースのキャッシュ**: アプリの Fetcher の責務とする（アプリがすでに持っている GraphQL などのキャッシュを活かすため）。ライブラリ側で追加のキャッシュは持たない。
 7. **組み込み関数の初期セット**: §6.1 の関数から始め、足りないものはアプリ登録の関数で補う。整形の関数（`formatNumber`・`formatCurrency`・`formatDate`）は端末の設定を読まない決まった書き方にし、共有サンプルで両プラットフォームの結果を検証する。
 8. **フォームの入力チェック**: 当面は式と `setState` で書く。よく使う形が見えてから専用の `validate` を検討する。
-9. **楽観的更新**: 組み込みでは支援しない。先に `setState` で表示を変え、`onFailure` で元に戻す書き方で対応する。
+9. **楽観的更新**: 組み込みでは支援しない。先に `setState` で表示を変え、`onFailure` で元に戻す書き方で対応する。書き込みの応答に新しい値が入っているなら、`setData` でデータソースの値を差し替える（取り直しの往復が要らない）。

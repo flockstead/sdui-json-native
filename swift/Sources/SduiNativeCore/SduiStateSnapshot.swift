@@ -3,7 +3,7 @@
 /// 保存する文字列は `{"initial": 文書の初めの state, "state": 今の state}` の正規化した JSON。戻すのは、読めて、
 /// `initial` が今の文書の初めの `state` と同じ（`strictlyEquals`）ときの `state` だけ（サーバが画面を変えた後に、
 /// 前の形の値を戻さない）。`data`・`env` は保存しない（取り直す・アプリが渡し直す）。
-public enum SduiStateSnapshot {
+@_spi(Renderer) public enum SduiStateSnapshot {
     /// 保存する文字列の上限（UTF-8 のバイト数）。Android の保存先（`Bundle`）と同じ値にそろえる。
     public static let maxBytes = 65_536
 

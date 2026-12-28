@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// 下から並べる縦の `list`（`anchor: "bottom"`。仕様 14.1 節）で、SwiftUI から届く材料をコアの ``SduiBottomAnchor`` へ渡し、

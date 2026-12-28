@@ -57,3 +57,13 @@ test("同じ枠で入れ替わりに出る部品は、今出ないほうを描�
   // 残り時間を出さない予約どうしの入れ替えは、両方とも描く。
   assert.deepEqual(paths(page(text(before, "年末"), text(), text(after, "新年")), at), []);
 });
+
+test("曜日で出し分ける式は、どの曜日でも出しておく", () => {
+  const time = "(env.now + 32400000) % 604800000";
+  const day = (from: number) => `(${time} >= ${from * 86_400_000} && ${time} < ${(from + 1) * 86_400_000})`;
+  for (let from = 0; from < 7; from++) {
+    assert.equal(visibleAtSomeTime(`\${${day(from)}}`, {}), true, String(from));
+    assert.equal(visibleAtSomeTime(`\${env.now >= timestamp('2027-01-01T00:00:00+09:00') && ${day(from)}}`, {}), true, String(from));
+  }
+  assert.equal(visibleAtSomeTime(`\${${day(2)} && state.no}`, { state: {} }), false);
+});

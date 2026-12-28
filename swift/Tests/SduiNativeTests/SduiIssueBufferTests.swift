@@ -1,7 +1,7 @@
 #if canImport(SwiftUI)
 import XCTest
-@testable import SduiNative
-import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) import SduiNativeCore
 
 /// 報告の重複よけは、覚える数に上限がある。Compose の `SduiIssueBufferTest` と同じ確かめ。
 final class SduiIssueBufferTests: XCTestCase {

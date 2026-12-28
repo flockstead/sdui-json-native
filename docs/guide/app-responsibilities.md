@@ -168,7 +168,7 @@ enum BundledScreens {
 ```
 
 ```kotlin
-/** アプリに同梱した画面（assets/screens/*.json）。 */
+/** アプリに同梱した画面（assets/screens の中の JSON）。 */
 fun loadBundledScreen(context: Context, name: String): JsonValue? = try {
     context.assets.open("screens/$name.json").use { JsonValue.parse(it.readBytes()) }
 } catch (e: IOException) {
@@ -351,13 +351,13 @@ func call(_ endpoint: String, params: JsonValue) async throws -> JsonValue {
   {
     "type": "textField",
     "props": { "bind": "login.id", "contentType": "username", "keyboard": "email", "submitLabel": "next" },
-    "onSubmit": { "type": "focus", "id": "password" }
+    "onSubmit": { "type": "focus", "target": "password" }
   },
   { "type": "textField", "id": "password", "props": { "bind": "login.password", "contentType": "password", "secure": true, "submitLabel": "go" } }
 ]
 ```
 
-ID の欄で確定キー（`next`）を押すと、`focus` アクションでパスワードの欄に移ります（仕様 9 節）。`focus` はライブラリが行うので、アプリのハンドラに書くものはありません。
+ID の欄で確定キー（`next`）を押すと、`focus` アクションでパスワードの欄に移ります（仕様 9 節）。`focus` はライブラリが行うので、アプリのハンドラに書くものはありません。見出し・欄・エラーの文を 1 つの部品にして何度も使うときは、部品を使うノードに `id` を書き、`"name/input"` のように「使う側の `id`/中の `id`」で指します。
 
 | `contentType` | 使う欄 |
 | --- | --- |
@@ -464,6 +464,7 @@ fun rememberAppTheme(fetcher: SduiDataFetcher, cache: SduiScreenCache, bundled: 
 - テーマは画面より先に要ります。同梱の既定のテーマを持ち、起動直後はそれで描きます（取得を待って画面を止めない）。
 - テーマが後から変わると、その場で描き直します。色が一瞬で変わるのを避けたいなら、取得した版を次の起動から使う（今回は保存だけする）形にもできます。
 - テーマの JSON の誤り（知らない色の書き方など）は `invalidTheme` で報告され、その値だけが無視されます。
+- バーや余白を画面の地の色に合わせたいときは、`document.rootBackground(theme: theme, scheme: .dark)`（Kotlin は `document.rootBackground(theme, SduiColorScheme.DARK)`。端末の今の見た目を渡す）が、いちばん外のノードの背景の色を返します。式やグラデーションで書いてあれば `nil`（`null`）です。
 - テーマをホストの外側に渡すと、`appearance` の固定（ライト・ダーク）がバーと背景にも効きます（[導入ガイド](getting-started.md#ライトとダーク)）。
 
 ### 部品の束（いくつもの画面で使う部品）
@@ -555,7 +556,7 @@ object AppLocale {
 // fetcher の中（3 節）
 connection.setRequestProperty(SduiLocale.HEADER_NAME, AppLocale.current(preferences).tag)
 
-// 画面（端末の言語の切り替えに合わせて読み直すなら、LocalConfiguration.current.locales[0] から parse する）
+// 画面（端末の言語の切り替えに合わせて読み直すなら、SduiLocale.device(LocalConfiguration.current.locales[0])）
 val locale = JsonValue.Str(AppLocale.current(preferences).tag)
 SduiScreenView(
     JsonValue.Object(mapOf("screen" to JsonValue.Str("home"), "locale" to locale)),
@@ -600,6 +601,8 @@ SduiConfiguration(strings = strings) { SduiNavigationHost(root = "home") { entry
 3 桁区切りと金額は、組み込みの `formatNumber`・`formatCurrency` で書けます（`"${formatCurrency(data.product.value.price, 'JPY')}"` → `¥1,200`。仕様 5.4 節）。端末の設定を読まず、`ja`・`en` の書き方に決めてあるので、両プラットフォームで同じ文字になります。
 
 日付と時刻は `formatDate` で書けます（`"${formatDate(item.createdAt, 'M/d(E) H:mm', env.locale, env.timeZone)}"` → `11/23(月) 19:00`）。月・曜日の名前は、英語・日本語・中国語（繁体字・簡体字）・韓国語で出せます（ほかの言語は英語）。時差はタイムゾーンの名前ではなく `+09:00` の形で、アプリが `env.timeZone` などに入れて渡します（夏時間のある地域では、その時点の時差を入れ直します）。
+
+「3 日後」のような今日から数えた日付は、今の時刻 `env.now` に日数を足して書けます（`"${formatDate(env.now + 3 * 86400000, 'M月d日(E)', env.locale, env.timeZone)}までにお届け"`）。書式を `'yyyy-MM-dd'` にすれば、`datePicker`・`calendar` の `min`・`max` にも渡せます。数を渡すときは時差が要ります。
 
 「3分前」は `relativeTime`、カウントダウンは `formatDuration` で書けます（`"${relativeTime(item.postedAt, env.now, env.locale)}"`・`"あと${formatDuration(timestamp(data.sale.value.endsAt) - env.now, 'H:mm:ss')}"`）。どちらも今の時刻を自分では読みません。画面の式が `env.now` を読むと、ライブラリが `env.now`（エポックからのミリ秒）を入れ、画面が出ていてアプリが前面にいる間、1 秒ごとに進めて描き直すので、アプリは何もしなくてよいです。スクショのテストなどで時刻を止めたいときは、アプリが `env` に `now` を入れます（入れた値が使われ、ライブラリは進めません）。
 
@@ -728,7 +731,10 @@ SduiView(document: document)
 ```
 
 ```kotlin
-// build.gradle.kts: implementation("io.github.ryusei1026:sdui-json-native-serialization:<版>") と、kotlin("plugin.serialization")
+// app/build.gradle.kts に足すもの（プラグインの版は、アプリの Kotlin と同じにする）
+//   plugins { id("org.jetbrains.kotlin.plugin.serialization") version "2.4.21" }
+//   dependencies { implementation("io.github.ryusei1026:sdui-json-native-serialization:0.4.0") }
+// import は io.github.flockstead.sdui.serialization から
 @Serializable sealed interface AppAction : SduiAppAction {
     @Serializable data class AddFavorite(val id: String) : AppAction
     @Serializable data class Rate(val stars: Int, val comment: String? = null) : AppAction
@@ -808,7 +814,7 @@ val handler = sduiAppActions<AppAction>(result = { action ->
   - 画面から外れた間、アプリが前にいない間は止める。
   - スクショのテストでは 1 コマ目で止めて撮る。
   見本アプリのローダー（`examples/ios/Sources/SampleImage.swift`・`examples/android/…/SampleImage.kt`）が、この決まりで書いた例です。紙吹雪のような飾りは、`stack` のいちばん下に `contentMode: "fill"` の `image` を置いて重ねます（部品カタログの「画像」）。
-- SVG を描くかもローダーが決めます。SwiftUI の `AsyncImage`・`UIImage(data:)` や Android の `BitmapFactory` は SVG を読めません。同梱の任意の部品を使うなら、iOS は `SduiNativeSVG`、Android は `sdui-json-native-compose-svg` を依存に足し（読むのも描くのも同じリポジトリの MiniSVG で、外部のライブラリには依存しません）、取得したバイト列を渡します。どちらも中身で見分け（`SduiNativeSVG.isSVG(data)`・`SduiSvg.isSvg(bytes)`。拡張子や Content-Type は見ません）、SVG の `width`・`height`（無ければ `viewBox`、どちらも無ければブラウザと同じ 300×150）を画面の倍率で描いた画像を返します（`SduiNativeSVG.decode(data, scale: displayScale)` は `CGImage`、`SduiSvg.decode(bytes, density = LocalDensity.current.density)` は `Bitmap`。読めない・大きさが 0 なら `nil` / `null`）。SVG の中の外部の参照（`<image href="https://…">`・外部の CSS やフォント）は取りに行かず、その部分は描きません。`text` の文字・フィルタ・マスク・埋め込みの画像・アニメーションも描きません（ロゴの文字はパスにして書き出します。描かなかったものはログに出します）。グラデーションの `reflect`・`repeat` は `pad` として描きます。見本アプリのローダーが使い方の例です。
+- SVG を描くかもローダーが決めます。SwiftUI の `AsyncImage`・`UIImage(data:)` や Android の `BitmapFactory` は SVG を読めません。同梱の任意の部品を使うなら、iOS は `SduiNativeSVG`、Android は `sdui-json-native-compose-svg` を依存に足し（読むのも描くのも同じリポジトリの MiniSVG で、外部のライブラリには依存しません）、取得したバイト列を渡します。どちらも中身で見分け（`SduiNativeSVG.isSVG(data)`・`SduiSvg.isSvg(bytes)`。拡張子や Content-Type は見ません）、SVG の `width`・`height`（無ければ `viewBox`、どちらも無ければブラウザと同じ 300×150）を画面の倍率で描いた画像を返します（`SduiNativeSVG.decode(data, scale: displayScale)` は `CGImage`、`SduiSvg.decode(bytes, density = LocalDensity.current.density)` は `Bitmap`。読めない・大きさが 0 なら `nil` / `null`）。SVG の中の外部の参照（`<image href="https://…">`・外部の CSS やフォント）は取りに行かず、その部分は描きません。`text` の文字・フィルタ・マスク・マーカー（`marker`）・色の重ね方（`mix-blend-mode`）・埋め込みの画像・アニメーションも描きません（ロゴの文字はパスにして書き出します。描かなかったものはログに出します）。グラデーションの `reflect`・`repeat` は `pad` として描きます。見本アプリのローダーが使い方の例です。
 - 下のタブのアイコンを画像にする（骨格の `iconImage`）ときの取得もアプリが受け持ちます。URL を受けて絵（iOS は `CGImage`、Android は `ImageBitmap`）を返す関数を `.sduiTabIconLoader(_:)` / `tabIconLoader =` で渡します。色は絵のものでなくタブの色で塗るので、背景の透けた単色の絵を用意します。SVG なら、下の `SduiNativeSVG.decode(data, scale: 3)`・`SduiSvg.decode(bytes, density = 4f)` の結果を返します。取れるまでは `icon` の名前の絵が出るので、`icon` も書いておきます。
 - `url` が `data:image/…`（画面に埋めた画像。HTML の取り込みは、ページのインラインの SVG を `data:image/svg+xml` にします）なら、取りに行かずに中身を読みます。iOS の `URLSession` は data: URL をそのまま読みます。Android は自分で読みます（`;base64` なら base64、無ければ `%XX` を戻す。`+` は空白にしない）。見本アプリのローダーが例です（Android は `examples/android/…/DataUrl.kt`）。
 - `video` の取得と再生もアプリが受け持ちます。プロバイダを渡さなければ、`poster`（再生前の画像）だけを描きます。そのまま再生するなら、同梱のプロバイダを渡します。iOS は `.sduiVideoProvider { state in AnyView(SduiAVPlayerVideo(state: state)) }`（AVFoundation）、Android は `sdui-json-native-compose-video` を依存に足して `videoProvider = { state -> SduiMedia3Video(state) }`（Media3）です。自分のプレーヤーを使うときは、`SduiVideoState` の `shouldPlay` が真の間だけ再生し、`shouldPrepare` が偽の間（画面の外の動画）は読み込みを始めず、読み込んだものは手放し、利用者が再生・一時停止したら `userDidPlay`・`userDidPause`、最後まで再生したら `didEnd`、失敗したら `didFail` を呼びます（どれを再生するかはライブラリが画面ごとに決めます。仕様 13 節「動画の再生」）。最初のコマを描けるまではビューを透明にして、下の `poster` を見せます。iOS の音声のセッション（ほかのアプリの音と混ぜるか）はアプリが決めます。同梱のプロバイダが受けるのは `http` / `https` の URL だけで、認証のヘッダやキャッシュが要るときは、iOS は `SduiAVPlayerVideo(state:asset:)` の `asset`（URL から `AVURLAsset` を作る）、Android は `SduiMedia3Video(state, mediaSourceFactory = …)` で取得の仕方を渡します。macOS には同梱のプロバイダがないので、アプリのプロバイダを渡します。
@@ -817,7 +823,9 @@ val handler = sduiAppActions<AppAction>(result = { action ->
 
 ## 8. 画面の遷移とディープリンク
 
-ライブラリ標準の `SduiNavigationHost` を使うと、`navigate`・`back` の処理と、バー・← ・× はライブラリが受け持ちます（[既存のアプリとの共存](coexistence.md#画面の移動とバー)、仕様 1.5 節）。アプリが用意するのは、**開いてよい画面の表** と **画面の中身** です。
+ライブラリ標準の `SduiNavigationHost` を使うと、`navigate`・`back` の処理と、バー・← ・× はライブラリが受け持ちます（[既存のアプリとの共存](coexistence.md#画面の移動とバー)、仕様 1.5 節）。アプリが用意するのは、**開いてよい画面の表** と **画面の中身** です。写して動く最小の形は [2 画面の小さなアプリ](small-app.md) にあります。
+
+Android は `implementation("io.github.ryusei1026:sdui-json-native-compose-navigation:0.4.0")` を足し、`io.github.flockstead.sdui.compose.navigation` から `import` します（Material 3 に依存します）。iOS は `SduiNative` に入っています。
 
 ```swift
 enum AppRoutes {
@@ -831,9 +839,9 @@ struct AppScreen: View {
 
     var body: some View {
         SduiScreenView(
-            request: ["screen": .string(entry.route), "locale": .string(AppLocale.current)],
+            request: ["screen": .string(entry.route), "locale": .string(AppLocale.current.tag)],
             cache: AppServices.screenCache, maxAge: 60, fallback: BundledScreens.load(entry.route),
-            env: ["route": entry.params, "locale": .string(AppLocale.current)]
+            env: ["route": entry.params, "locale": .string(AppLocale.current.tag)]
         )
     }
 }
@@ -847,7 +855,7 @@ object AppRoutes {
 
 @Composable
 fun AppScreen(entry: SduiNavigationStack.Entry) {
-    val locale = JsonValue.Str(AppLocale.current)
+    val locale = JsonValue.Str(AppLocale.current(preferences).tag)
     SduiScreenView(
         JsonValue.Object(mapOf("screen" to JsonValue.Str(entry.route), "locale" to locale)),
         cache = AppServices.screenCache, maxAge = 60.0, fallback = AppServices.bundledScreen(entry.route),
@@ -902,6 +910,21 @@ SduiNavigationHost(root = "home", canOpen = { routes.contains(it) || it in AppRo
 - アプリのコードから移るときも、型から行き先を作ります（`routes.target(.product(id: "p-1"))` → `navigator.navigate(target.route, params: target.params)`。Kotlin は `routes.target(AppRoute.Product("p-1"))`）。
 - `params` が無い行き先は空の `params` とみなし、余分なキーは読みません。名前はあるが形が合わない（キーが無い・型が違う）ときは `invalid` になり、`invalidNavigation`（場所は `route:<名前>`）を報告します。
 - 両方で同じ名前・同じキーになるように宣言してください（数は Swift の `Int32` と Kotlin の `Int`。名前を変えるなら Swift は `CodingKeys`、Kotlin は `@SerialName`）。
+
+### 画面の端の余白（Android）
+
+左右と下（切り欠き・ナビゲーションバー・キーボード）は、アプリが空けていない分だけホストが空けます（iOS は OS が空けます）。`SduiTabHost` も同じです。`SduiView` を 1 つも置かない画面（アプリが自分で描く画面）は端まで置くので、余白はその画面で付けます。画像などを下の端まで敷くときは、そのノードに `"ignoresSafeArea": "bottom"` を書きます。
+
+空けた所とバーには、アプリの `MaterialTheme` の `background` の色が見えます（`MaterialTheme` の色を決めていなければ、端末のライト・ダークに合う Material の標準の色）。別の色にするときは、ホストの外で空けます（二重にはなりません）。
+
+```kotlin
+val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+Box(Modifier.fillMaxSize().background(edgeColor).windowInsetsPadding(sides)) {
+    SduiNavigationHost(root = "home", canOpen = AppRoutes::canOpen) { entry, _ -> AppScreen(entry) }
+}
+```
+
+`AndroidManifest.xml` の Activity には `android:windowSoftInputMode="adjustResize"` を付けます（無いと、キーボードを出したときに入力欄が画面の中ほどまで浮きます）。
 
 ### 下のタブ（アプリの骨格）
 
@@ -999,7 +1022,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         return true
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         guard let url = response.notification.request.content.userInfo["url"] as? String else { return }
         await MainActor.run { PushLinks.shared.url = url }
     }
@@ -1081,7 +1104,7 @@ struct AppEnv: Encodable {
     let appVersion: Int32
     let loggedIn: Bool
 }
-let env = try JsonValue(encoding: AppEnv(route: entry.params, locale: AppLocale.current, appVersion: 120, loggedIn: session.loggedIn))
+let env = try JsonValue(encoding: AppEnv(route: entry.params, locale: AppLocale.current.tag, appVersion: 120, loggedIn: session.loggedIn))
 SduiView(document: document, env: env)
 ```
 
@@ -1143,6 +1166,7 @@ SduiConfiguration(
 アプリは古い版が長く使われるので、サーバの JSON は古いアプリでも壊れないように書きます（仕様 17 節）。ライブラリは知らないキー・`type` を読み飛ばして報告しますが、**どの JSON をどのアプリに配るか** はアプリとサーバが決めます。
 
 - **読める版をサーバに伝える。** `SduiDocument.supportedVersion`（Swift）・`SduiDocument.SUPPORTED_VERSION`（Kotlin）を、fetcher がヘッダかパラメータで送ります（3 節の `Sdui-Version`）。サーバはそれを見て、古いアプリには古い版の JSON を返します。
+- **ライブラリの版も送る。** 同じ `version` の中でも書き方は増え、古いライブラリは知らない書き方を読み飛ばします（画面は落ちませんが、並びや見た目が変わります）。`SduiNative.version`（Swift）・`SduiNative.VERSION`（Kotlin）を送り、サーバは読める画面を選びます。どの画面にどの版が要るかは、[`check-screens`](check-screens.md) の `--min-library` で出せます。
 - **アプリの版を `env` に入れる。** 新しいカスタムコンポーネント・`custom` アクションを使うブロックは、`"visible": "${env.appVersion >= 120}"` のように出し分けます（版は比べやすい数で入れる）。
 - **新しい部品を配る前に、古いアプリで確かめる。** 報告の集計（6 節）で `invalidNode`・`actionNotHandled` が増えていないかを見ます。
 - 版の付け方とライブラリの取り込み方は [取り込み方と版](installation.md) にあります。

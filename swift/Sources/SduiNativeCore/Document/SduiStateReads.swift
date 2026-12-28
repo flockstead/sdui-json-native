@@ -10,7 +10,7 @@
 ///
 /// 同じ形で、ノードが読む `data` のすぐ下のキー（データソースの名前。``SduiNode/dataReads``）と、`env` のすぐ下のキー
 /// （``SduiNode/envReads``）も表す（``of(node:scope:)``）。
-public struct SduiStateReads: Sendable, Hashable {
+@_spi(Renderer) public struct SduiStateReads: Sendable, Hashable {
     /// 読む `state` のすぐ下のキー（UTF-16 の順。``all`` なら空）。
     public let keys: [String]
     /// どのキーも読むかもしれない（`state` を丸ごと・式の添字で引く）。
@@ -72,7 +72,7 @@ public struct SduiStateReads: Sendable, Hashable {
             return SduiEnvChange(now: changedKeys(from: old, to: new).map { !$0.isEmpty } ?? true, keys: [])
         }
         guard let changed = changedKeys(from: old, to: new) else { return nil }
-        let now = changed.contains { $0.unicodeScalars.elementsEqual(SduiNowClock.key.unicodeScalars) }
+        let now = changed.contains { sameText($0, SduiNowClock.key) }
         return SduiEnvChange(now: now, keys: changed)
     }
 
@@ -140,7 +140,7 @@ public struct SduiStateReads: Sendable, Hashable {
         var reads = of(node.propsBinding, scope)
         if scope == SduiStore.stateScope {
             reads = reads.union(bindReads(node.propsBinding))
-        } else if scope == SduiStore.dataScope, node.type.unicodeScalars.elementsEqual("async".unicodeScalars),
+        } else if scope == SduiStore.dataScope, sameText(node.type, "async"),
                   case let .string(source)? = node.fields.exactValue(forKey: "source") {
             reads = reads.union(SduiStateReads(key: source))
         }
@@ -151,6 +151,7 @@ public struct SduiStateReads: Sendable, Hashable {
         for item in node.swipeActions?.buttons ?? [] { reads = reads.union(of(item.label, scope)) }
         for value in node.fields.values { reads = reads.union(of(value, scope)) }
         if let args = node.componentArgs { reads = reads.union(of(args.binding, scope)) }
+        if let named = node.letBinding { reads = reads.union(of(named, scope)) }
         for child in node.children + Array(node.slots.values) {
             if let visible = child.visible { reads = reads.union(of(visible, scope)) }
             if let sticky = child.sticky { reads = reads.union(of(sticky, scope)) }
@@ -159,6 +160,7 @@ public struct SduiStateReads: Sendable, Hashable {
         if let empty = node.slots["empty"] {
             reads = reads.union(of(empty.propsBinding, scope))
             if let args = empty.componentArgs { reads = reads.union(of(args.binding, scope)) }
+            if let named = empty.letBinding { reads = reads.union(of(named, scope)) }
         }
         return reads
     }
@@ -184,19 +186,32 @@ public struct SduiStateReads: Sendable, Hashable {
         }
     }
 
-    private static func of(_ binding: SduiBinding, _ scope: String) -> SduiStateReads {
+    /// `binding` の式が読む `scope`（`state`・`data`・`env`・`let`）のすぐ下のキー。
+    static func of(_ binding: SduiBinding, _ scope: String) -> SduiStateReads {
         switch binding {
         case .constant: return .none
         case let .template(template, _): return of(template, scope)
-        case let .array(items): return items.reduce(.none) { $0.union(of($1, scope)) }
-        case let .object(fields): return fields.values.reduce(.none) { $0.union(of($1, scope)) }
+        case let .array(items): return of(items: items, scope)
+        case let .object(fields): return of(items: fields.values, scope)
         }
+    }
+
+    /// 値の多い配列・オブジェクトで集合を何度も写さないように、キーを集めてから 1 回で作る。
+    private static func of(items: some Collection<SduiBinding>, _ scope: String) -> SduiStateReads {
+        var keys = Set<[Unicode.Scalar]>()
+        for item in items {
+            let reads = of(item, scope)
+            if reads.all { return .everything }
+            keys.formUnion(reads.scalarKeys)
+        }
+        return keys.isEmpty ? .none : SduiStateReads(scalarKeys: keys, all: false)
     }
 
     private static func of(_ template: SduiTemplate, _ scope: String) -> SduiStateReads {
         switch scope {
         case SduiStore.dataScope: template.dataReads
         case SduiStore.envScope: template.envReads
+        case SduiLet.scope: of(parts: template.parts, scope: scope)
         default: template.stateReads
         }
     }
@@ -256,7 +271,7 @@ extension ExpressionNode {
 }
 
 /// アプリが渡す `env` が変わったときに描き直すもの（``SduiStateReads/envChange(from:to:)``）。
-public struct SduiEnvChange: Equatable, Sendable {
+@_spi(Renderer) public struct SduiEnvChange: Equatable, Sendable {
     /// `now` を読むノード（``SduiNode/readsNow``。締め切りのイベントを持つノードを含む）を描き直すか。
     public let now: Bool
     /// 変わったすぐ下のキー（UTF-16 の順。`now` を含むことがある）。このキーを読むノード（``SduiNode/envReads``）を描き直す。

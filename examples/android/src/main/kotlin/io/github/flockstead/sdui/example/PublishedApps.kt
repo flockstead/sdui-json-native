@@ -80,7 +80,7 @@ fun PublishedApp(
             throw e
         } catch (e: Exception) {
             // 保存した版を出せていれば、取り直しの失敗はログだけにする。
-            if (app == null) error = e.toString() else android.util.Log.w("SduiNative", "refresh app $name failed", e)
+            if (app == null) error = e.message ?: e.toString() else android.util.Log.w("SduiNative", "refresh app $name failed", e)
         }
     }
     val current = app

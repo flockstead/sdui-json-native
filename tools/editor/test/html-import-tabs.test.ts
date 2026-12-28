@@ -1,15 +1,13 @@
 // JS のタブ（role="tab" と aria-controls で指す role="tabpanel"）を、画面の state・setState・visible に写す。
 // test/html/tabs.html を Chromium で描いた結果（tabs.snapshot.json。描き直しは scripts/html-snapshots.ts）を取り込む。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import type { Json, JsonObject } from "../src/json.ts";
-import { createValidator } from "../src/validate.ts";
+import { readSnapshot } from "./html-page.ts";
+import { validate } from "./schema.ts";
 
-const validate = createValidator(JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", "schema", "sdui.schema.json"), "utf8")) as Json);
-const snapshot = (): SnapshotBox => JSON.parse(readFileSync(join(import.meta.dirname, "html", "tabs.snapshot.json"), "utf8")) as SnapshotBox;
+const snapshot = (): SnapshotBox => readSnapshot("tabs");
 
 /** 文字（text の props.text）を持つノードと、その祖先の列を、文字から引けるようにする。 */
 function byText(doc: unknown): Map<string, JsonObject[]> {

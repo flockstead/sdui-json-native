@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import type { SnapshotBox } from "../src/html-snapshot-types.ts";
 import { hasScripts, MAX_CHOICES, MAX_RUNS, scriptPlan, MAX_SNAPSHOT_BOXES, MAX_SNAPSHOT_CHARS, MAX_SNAPSHOT_DEPTH, parseSnapshotMessage, SNAPSHOT_MESSAGE_TYPE, snapshotScript } from "../src/html-snapshot-message.ts";
 
 const NONCE = "n-1";
@@ -138,7 +139,7 @@ test("snapshotScript: 印・合言葉・待つ時間を埋め込み、関数の�
   function snapshotLike(): string {
     return "</script><p>";
   }
-  const source = snapshotScript(snapshotLike, () => () => [], "合言葉", 3000.4, -5);
+  const source = snapshotScript(snapshotLike, () => () => undefined, (() => ({ angleOf: () => undefined, restore: () => undefined })), "合言葉", 3000.4, -5);
   assert.ok(source.includes(JSON.stringify(SNAPSHOT_MESSAGE_TYPE)));
   assert.ok(source.includes('"合言葉"'));
   assert.ok(source.includes("wait(3000)"));
@@ -222,10 +223,25 @@ test("parseSnapshotMessage: CSS に書いた幅の決め方（written）は、�
   };
   assert.deepEqual(read({ width: "fixed", centerLimit: 600 }), { width: "fixed", centerLimit: 600 });
   assert.deepEqual(read({ width: "ratio" }), { width: "ratio" });
-  assert.deepEqual(read({ width: "auto", centerLimit: 0 }), {});
+  assert.deepEqual(read({ track: "content" }), { track: "content" });
+  assert.deepEqual(read({ width: "auto", track: "1fr", centerLimit: 0 }), {});
   assert.deepEqual(read({ centerLimit: -1 }), {});
   assert.deepEqual(read({ centerLimit: "600" }), {});
   assert.deepEqual(read({ minColumn: 160, columnsAt: [{ width: 768, count: 3 }, { width: 900 }, { width: 1000, count: 0 }] }), { minColumn: 160, columnsAt: [{ width: 768, count: 3 }] });
   assert.deepEqual(read({ minColumn: 0.5, columnsAt: [{ count: 2 }] }), {});
   assert.equal(read("fixed"), undefined);
+});
+
+test("読み取りが残す項目は、JS ありの取り込みと MCP でも 1 つも落とさない（足した項目の写し忘れ）", () => {
+  // 項目を足すと、ここが型の検査で落ちる。checkboxLabel は読み取りでなく取り込みの前処理が足す。
+  const full: Required<Omit<SnapshotBox, "checkboxLabel">> = {
+    tag: "div", name: "div", kind: "element", x: 1, y: 2, width: 3, height: 4, style: { color: "red" }, children: [],
+    text: "あ", textWidth: 10, textLines: 2, written: { width: "ratio", track: "fraction", centered: true }, nudge: { x: 5, y: -5 }, rotation: -8,
+    src: "a.png", svg: "<svg></svg>", icon: { src: "b.svg", tint: "red" }, alt: "絵", href: "https://example.com/", label: "名前",
+    mixed: true, inlineLinks: 1, runs: [{ text: "あ" }], details: "open", tab: { group: 0, index: 1, selected: true }, panel: { group: 0, index: 1 },
+    deadline: 1, capturedAt: 2, baseUrl: "https://example.com/", viewportWidth: 390, viewportHeight: 800, media: { loop: "true" }, field: { type: "text" }, choices: [{ value: "a", label: "A" }],
+  };
+  const parsed = parseSnapshotMessage(message(full), NONCE);
+  assert.deepEqual(parsed, { kind: "box", box: full });
+  for (const rotation of [361, "8", null]) assert.equal((parseSnapshotMessage(message({ ...full, rotation }), NONCE) as { box: SnapshotBox }).box.rotation, undefined);
 });

@@ -2,8 +2,8 @@
 import Foundation
 import SwiftUI
 import XCTest
-@testable import SduiNative
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 画面の `body` が最初は何も描かなくても、画面の `data` の取得が始まること。Compose の `SduiHiddenRootTest` と同じ画面。
 @MainActor
@@ -48,11 +48,7 @@ final class SduiHiddenRootTests: XCTestCase {
             return AnyView(Color.clear.frame(width: 1, height: 1))
         }
         let view = SduiView(document: document).sduiComponents(components).sduiDataFetcher(Echo())
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
-        // close() で窓を解放させない（ARC が持つ窓を二重に解放して落ちる）。
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: AnyView(view))
-        window.orderFront(nil)
+        let window = openWindow(NSHostingView(rootView: AnyView(view)))
         defer { window.close() }
         let deadline = ContinuousClock.now + .seconds(5)
         while drawn.count == 0, ContinuousClock.now < deadline {
@@ -65,10 +61,6 @@ final class SduiHiddenRootTests: XCTestCase {
     @MainActor
     private final class Drawn {
         var count = 0
-    }
-
-    private struct Echo: SduiDataFetcher {
-        func fetch(_ request: JsonValue) async throws -> JsonValue { request }
     }
 }
 #endif

@@ -34,7 +34,7 @@ Kotlin は一致し、判定の `>` を `>=` にした・真ん中揃えのず�
 ## 大きさの判定（Sizing.lean）
 
 部品の種類・`width`・`height`・`aspectRatio`・並べる向き・主軸の上限の有無の組み合わせは有限なので、
-`sdui-layout-model sizing` が全部の組み合わせ（2,448 件）の期待値を `schema/samples/layout/sizing.json` に書き出し、
+`sdui-layout-model sizing` が全部の組み合わせ（5,040 件）の期待値を `schema/samples/layout/sizing.json` に書き出し、
 Swift の `MainAxisSizingTests`・Kotlin の `MainAxisSizingTest` が読む。
 
 | 定理 | 意味 |
@@ -89,18 +89,19 @@ Swift の `SduiKeepPositionTests` が読む。キーは日本語・結合文字�
 ## 残りの分け方（Linear.lean）
 
 `column` / `row` の主軸では、分け合わない子を前から測り、最後の残り（間隔を除いた長さ − 固定の長さの合計）を、分け合う子
-（`spacer`・主軸の `fill`）で等分する。iOS（`SduiLinearLayout`）は等分を小数のまま渡し、Android（`Modifier.weight(1f)`）は
+（`spacer`・主軸の `fill`）で `weight` の比に分ける（書かなければ 1 で、全部同じなら等分）。iOS（`SduiLinearLayout`）は小数のまま渡し、Android（`Modifier.weight(w)`）は
 端末の画素の整数にして、丸めた合計と残りの差を前の子から 1 画素ずつ足し引きする（`composeShares`）。
 
 | 定理 | 意味 |
 | --- | --- |
-| `sum_lengths` | 長さの合計 = 固定の長さの合計 + 分け合う子の数 × 1 つ分 |
+| `sum_lengths` | 長さの合計 = 固定の長さの合計 + 比の合計 × 比 1 つ分 |
 | `lengths_fill_limit` | 分け合う子があり固定の長さが入るなら、子の長さの合計は間隔を除いた長さちょうど（末尾が枠の末尾に来る） |
 | `share_nonneg` | 分け合う子の長さは 0 以上 |
+| `lengths_scale` | 比だけが効く。全部の `weight` を同じ数だけ倍にしても、どの子の長さも変わらない |
 | `composeShares_sum` | Android の配り方でも、合計はちょうど残り |
-| `composeShares_close` | Android の配り方で、どの子も等分との差が 1 画素未満（iOS との差は子ごとに 1 画素未満） |
+| `composeShares_close` | Android の配り方で、どの子も比どおりの長さとの差が 1.5 画素以下（iOS との差は子ごとに 1.5 画素以下） |
 
 `sdui-layout-model linear` は、固定の高さ（`column`）・幅（`row`）の並びに、固定の長さの `stack`・主軸が `fill` の `stack`・
-`spacer` をでたらめに並べ、`padding`・`spacing`・`alignment` を変えた 200 の画面を作り、`schema/samples/layout/linear-model-random.json`
+`spacer` をでたらめに並べ、`padding`・`spacing`・`alignment`・`weight` を変えた 200 の画面を作り、`schema/samples/layout/linear-model-random.json`
 （`frames.json` と同じ形）に書き出す。両 OS のレイアウトのテスト（Swift の `SduiLayoutTests`・Kotlin の `SduiLayoutTest`）が
 `frames.json` と一緒に描いて比べる。割り切れない取り分の丸めは仕様で決めない（上の定理で差の上限だけを決める）ので、表は取り分が整数になる場面だけ。

@@ -2,19 +2,14 @@
 // template・leftOverlay・rightOverlay と同じく、その中の item・index は使う側（外側の一覧）のものではないので、
 // 部品にするときに引数（args.item・args.index）へ書き換えない。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { callerLocals } from "../src/caller-locals.ts";
 import { makeComponent } from "../src/components.ts";
-import type { Json, JsonObject } from "../src/json.ts";
-import type { Path } from "../src/tree.ts";
-import { createValidator } from "../src/validate.ts";
+import type { JsonObject } from "../src/json.ts";
+import { at } from "./node-paths.ts";
+import { validate } from "./schema.ts";
 
-const repo = join(import.meta.dirname, "..", "..", "..");
-const validate = createValidator(JSON.parse(readFileSync(join(repo, "schema", "sdui.schema.json"), "utf8")) as Json);
 const t = (text: string): JsonObject => ({ type: "text", props: { text } });
-const at = (...indices: number[]): Path => indices.map((index) => ({ slot: "children", index }));
 
 const deck = (): JsonObject => ({
   type: "swipeCards",

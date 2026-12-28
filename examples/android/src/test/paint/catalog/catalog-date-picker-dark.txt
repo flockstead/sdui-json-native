@@ -1,5 +1,5 @@
 body scroll @0,64 360x656 w=fill h=fill bg=#1C1814 fill=#1C1814 tl=#1C1814
-body.children.0 column @0,64 360x667 pad=12,16,32,16 w=fill
+body.children.0 column @0,64 360x949 pad=12,16,32,16 w=fill
 body.children.0.children.0 column @16,76 328x429 w=fill
 body.children.0.children.0.children.0 text @16,76 63x19 | font=13 weight=600 color=#A89C8F
 body.children.0.children.0.children.1 column @16,103 328x275 pad=16,16,16,16 w=fill bg=#26211C r=12 fill=#26211C tl=#1C1814
@@ -23,6 +23,18 @@ body.children.0.children.1.children.1 column @16,556 328x143 pad=16,16,16,16 w=f
 body.children.0.children.1.children.1.children.0 text @32,572 153x22 | font=15 color=#EDE6DC
 body.children.0.children.1.children.1.children.1 button @32,606 188x41 pad=10,24,10,24 bg=#6750A4 r=20 | font=14 weight=500 color=#FFFFFF align=center fill=#6750A4 tl=#26211C
 body.children.0.children.1.children.1.children.2 button @32,659 100x25 pad=0,0,0,0 bg=#00000000 r=20 | color=#F07070 align=center fill=#26201B tl=#26211C
+body.children.0.children.2 column @16,723 328x257 w=fill
+body.children.0.children.2.children.0 text @16,723 101x19 | font=13 weight=600 color=#A89C8F
+body.children.0.children.2.children.1 column @16,750 328x89 pad=16,16,16,16 w=fill bg=#26211C r=12
+body.children.0.children.2.children.1.children.0 datePicker #saved-date @32,766 296x23 w=fill
+body.children.0.children.2.children.1.children.1 text #saved-text @32,801 211x22 | font=15 color=#EDE6DC
+body.children.0.children.2.children.2 text @16,847 328x72 pad=8,10,8,10 w=fill bg=#332C25 r=8 | font=12 family=monospace color=#A89C8F
+body.children.0.children.2.children.3 text @16,927 323x54 | font=12 color=#A89C8F
+text "2026-12-26" @0,0 0x0 size=17 color=#FFFFFF align=Left lines=1
+text "bind の代わりに value を書くと、取ってきた値をそのまま出します。選ん…" @0,0 0x0 size=12 color=#A89C8F align=Left lines=3
+text "{ \"type\": \"datePicker\", \"props\": { \"valu…" @0,0 0x0 size=12 family=FontFamily.Monospace color=#A89C8F align=Left lines=4
+text "サーバにある配達日: 2026-12-26" @0,0 0x0 size=15 color=#EDE6DC align=Left lines=1
+text "サーバの値を映す" @0,0 0x0 size=13 weight=600 color=#A89C8F align=Left lines=1
 text "日付" @56,15 44x33 size=22 weight=400 family=FontFamily.SansSerif color=#E6E0E9 lh=28 ls=0 lines=1
 text "日付を選ぶ" @16,76 63x19 size=13 weight=600 color=#A89C8F align=Left lines=1
 text "受け取り日" @32,119 73x22 size=15 color=#EDE6DC align=Left lines=1

@@ -1,0 +1,523 @@
+{
+  "description": "画面のいちばん外のノードの背景の色（SduiDocument.rootBackground。仕様 15.3 節）。light・dark は、端末がライト・ダークのときの色（決まらなければ null）。式は評価しない",
+  "cases": [
+    {
+      "name": "a color string is the same in both schemes",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "props": {
+            "background": "#F5F5F7"
+          }
+        }
+      },
+      "light": "#F5F5F7",
+      "dark": "#F5F5F7"
+    },
+    {
+      "name": "a token follows the scheme",
+      "theme": {
+        "colors": {
+          "bg": {
+            "light": "#ffffff",
+            "dark": "#101010"
+          },
+          "brand": "#0066ff"
+        },
+        "styles": {
+          "page": {
+            "background": "@color/bg"
+          },
+          "plain": {
+            "padding": 8
+          }
+        },
+        "defaults": {
+          "scroll": [
+            "@style/page"
+          ]
+        }
+      },
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "props": {
+            "background": "@color/bg"
+          }
+        }
+      },
+      "light": "#FFFFFF",
+      "dark": "#101010"
+    },
+    {
+      "name": "a theme fixed to dark ignores the device",
+      "theme": {
+        "colors": {
+          "bg": {
+            "light": "#ffffff",
+            "dark": "#101010"
+          },
+          "brand": "#0066ff"
+        },
+        "styles": {
+          "page": {
+            "background": "@color/bg"
+          },
+          "plain": {
+            "padding": 8
+          }
+        },
+        "defaults": {
+          "scroll": [
+            "@style/page"
+          ]
+        },
+        "appearance": "dark"
+      },
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "props": {
+            "background": "@color/bg"
+          }
+        }
+      },
+      "light": "#101010",
+      "dark": "#101010"
+    },
+    {
+      "name": "the screen's appearance wins over the theme and the device",
+      "theme": {
+        "colors": {
+          "bg": {
+            "light": "#ffffff",
+            "dark": "#101010"
+          },
+          "brand": "#0066ff"
+        },
+        "styles": {
+          "page": {
+            "background": "@color/bg"
+          },
+          "plain": {
+            "padding": 8
+          }
+        },
+        "defaults": {
+          "scroll": [
+            "@style/page"
+          ]
+        },
+        "appearance": "dark"
+      },
+      "document": {
+        "version": 1,
+        "navigation": {
+          "appearance": "light"
+        },
+        "body": {
+          "type": "column",
+          "props": {
+            "background": "@color/bg"
+          }
+        }
+      },
+      "light": "#FFFFFF",
+      "dark": "#FFFFFF"
+    },
+    {
+      "name": "a named style gives the background",
+      "theme": {
+        "colors": {
+          "bg": {
+            "light": "#ffffff",
+            "dark": "#101010"
+          },
+          "brand": "#0066ff"
+        },
+        "styles": {
+          "page": {
+            "background": "@color/bg"
+          },
+          "plain": {
+            "padding": 8
+          }
+        },
+        "defaults": {
+          "scroll": [
+            "@style/page"
+          ]
+        }
+      },
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "props": {
+            "style": "@style/page"
+          }
+        }
+      },
+      "light": "#FFFFFF",
+      "dark": "#101010"
+    },
+    {
+      "name": "the node's own background wins over the named style",
+      "theme": {
+        "colors": {
+          "bg": {
+            "light": "#ffffff",
+            "dark": "#101010"
+          },
+          "brand": "#0066ff"
+        },
+        "styles": {
+          "page": {
+            "background": "@color/bg"
+          },
+          "plain": {
+            "padding": 8
+          }
+        },
+        "defaults": {
+          "scroll": [
+            "@style/page"
+          ]
+        }
+      },
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "props": {
+            "style": "@style/page",
+            "background": "@color/brand"
+          }
+        }
+      },
+      "light": "#0066FF",
+      "dark": "#0066FF"
+    },
+    {
+      "name": "a default style of the type gives the background",
+      "theme": {
+        "colors": {
+          "bg": {
+            "light": "#ffffff",
+            "dark": "#101010"
+          },
+          "brand": "#0066ff"
+        },
+        "styles": {
+          "page": {
+            "background": "@color/bg"
+          },
+          "plain": {
+            "padding": 8
+          }
+        },
+        "defaults": {
+          "scroll": [
+            "@style/page"
+          ]
+        }
+      },
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "scroll",
+          "props": {}
+        }
+      },
+      "light": "#FFFFFF",
+      "dark": "#101010"
+    },
+    {
+      "name": "nothing is written",
+      "theme": {
+        "colors": {
+          "bg": {
+            "light": "#ffffff",
+            "dark": "#101010"
+          },
+          "brand": "#0066ff"
+        },
+        "styles": {
+          "page": {
+            "background": "@color/bg"
+          },
+          "plain": {
+            "padding": 8
+          }
+        },
+        "defaults": {
+          "scroll": [
+            "@style/page"
+          ]
+        }
+      },
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column"
+        }
+      },
+      "light": null,
+      "dark": null
+    },
+    {
+      "name": "a style without a background",
+      "theme": {
+        "colors": {
+          "bg": {
+            "light": "#ffffff",
+            "dark": "#101010"
+          },
+          "brand": "#0066ff"
+        },
+        "styles": {
+          "page": {
+            "background": "@color/bg"
+          },
+          "plain": {
+            "padding": 8
+          }
+        },
+        "defaults": {
+          "scroll": [
+            "@style/page"
+          ]
+        }
+      },
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "props": {
+            "style": "@style/plain"
+          }
+        }
+      },
+      "light": null,
+      "dark": null
+    },
+    {
+      "name": "a token the theme does not have",
+      "theme": {
+        "colors": {
+          "bg": {
+            "light": "#ffffff",
+            "dark": "#101010"
+          },
+          "brand": "#0066ff"
+        },
+        "styles": {
+          "page": {
+            "background": "@color/bg"
+          },
+          "plain": {
+            "padding": 8
+          }
+        },
+        "defaults": {
+          "scroll": [
+            "@style/page"
+          ]
+        }
+      },
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "props": {
+            "background": "@color/none"
+          }
+        }
+      },
+      "light": null,
+      "dark": null
+    },
+    {
+      "name": "a token without a theme",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "props": {
+            "background": "@color/bg"
+          }
+        }
+      },
+      "light": null,
+      "dark": null
+    },
+    {
+      "name": "an expression is not evaluated",
+      "theme": {
+        "colors": {
+          "bg": {
+            "light": "#ffffff",
+            "dark": "#101010"
+          },
+          "brand": "#0066ff"
+        },
+        "styles": {
+          "page": {
+            "background": "@color/bg"
+          },
+          "plain": {
+            "padding": 8
+          }
+        },
+        "defaults": {
+          "scroll": [
+            "@style/page"
+          ]
+        }
+      },
+      "document": {
+        "version": 1,
+        "state": {
+          "on": true
+        },
+        "body": {
+          "type": "column",
+          "props": {
+            "background": "${state.on ? '#000000' : '#ffffff'}"
+          }
+        }
+      },
+      "light": null,
+      "dark": null
+    },
+    {
+      "name": "an expression does not fall back to the style below it",
+      "theme": {
+        "colors": {
+          "bg": {
+            "light": "#ffffff",
+            "dark": "#101010"
+          },
+          "brand": "#0066ff"
+        },
+        "styles": {
+          "page": {
+            "background": "@color/bg"
+          },
+          "plain": {
+            "padding": 8
+          }
+        },
+        "defaults": {
+          "scroll": [
+            "@style/page"
+          ]
+        }
+      },
+      "document": {
+        "version": 1,
+        "state": {
+          "color": "#000000"
+        },
+        "body": {
+          "type": "column",
+          "props": {
+            "style": "@style/page",
+            "background": "${state.color}"
+          }
+        }
+      },
+      "light": null,
+      "dark": null
+    },
+    {
+      "name": "a gradient is not one color",
+      "theme": {
+        "colors": {
+          "bg": {
+            "light": "#ffffff",
+            "dark": "#101010"
+          },
+          "brand": "#0066ff"
+        },
+        "styles": {
+          "page": {
+            "background": "@color/bg"
+          },
+          "plain": {
+            "padding": 8
+          }
+        },
+        "defaults": {
+          "scroll": [
+            "@style/page"
+          ]
+        }
+      },
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "props": {
+            "background": {
+              "linear": {
+                "colors": [
+                  "#000000",
+                  "#ffffff"
+                ],
+                "from": "top",
+                "to": "bottom"
+              }
+            }
+          }
+        }
+      },
+      "light": null,
+      "dark": null
+    },
+    {
+      "name": "only the outermost node is read",
+      "theme": {
+        "colors": {
+          "bg": {
+            "light": "#ffffff",
+            "dark": "#101010"
+          },
+          "brand": "#0066ff"
+        },
+        "styles": {
+          "page": {
+            "background": "@color/bg"
+          },
+          "plain": {
+            "padding": 8
+          }
+        },
+        "defaults": {
+          "scroll": [
+            "@style/page"
+          ]
+        }
+      },
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "column",
+              "props": {
+                "background": "#000000"
+              }
+            }
+          ]
+        }
+      },
+      "light": null,
+      "dark": null
+    }
+  ]
+}

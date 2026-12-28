@@ -137,7 +137,7 @@ private fun mainFill(axis: SduiAxis?, style: SduiStyle): Boolean = when (axis) {
 /**
  * 項目の無い `list`・`grid`・`pager` の `empty`（[node] のスロット）が、親の並べる向き（[slot] の向き）に `fill` か（仕様 14.1 節）。
  * 真なら、主軸の大きさの無い空の並びは残りを分け合う（`empty` を親の並びに直に置いたときと同じ大きさ）。
- * [base] は子を評価する文脈の範囲で、[locals] を足して `empty` の `visible`・`props` を評価する（部品なら `args` を評価して差し替える）。
+ * [base] は子を評価する文脈の範囲で、[locals] を足して `empty` の `visible`・`props` を評価する（部品・`let` のノードなら [SduiNode.innerLocals] に差し替える）。
  * `panel`（開閉によらず並べ方の外）・隠れた `empty` は場所を取らないので偽。報告は `empty` を描くときに出すので、ここでは出さない（SwiftUI の `emptySlotFills` と同じ）。
  */
 internal fun SduiComponent.emptySlotFills(
@@ -158,13 +158,13 @@ internal fun SduiComponent.emptySlotFills(
     if (empty.type == "panel") return false
     val scope = if (locals.isEmpty()) base else base.adding(locals)
     if (empty.visible?.evaluate(scope, null)?.isTruthy == false) return false
-    val propsScope = empty.componentArgs?.let { base.adding(it.locals(scope, null)) } ?: scope
+    val propsScope = if (empty.changesLocals) base.adding(empty.innerLocals(base, locals, null)) else scope
     val style = SduiStyle.resolve(empty.resolvedProps(propsScope, "", theme, null), "", theme, null)
     return mainFill(axis, style)
 }
 
 /**
- * 外側の `scroll` がスクロールさせていて、大きさに上限の無い向き（SwiftUI の `sduiScrollingAxes` と同じ役目）。
+ * 外側の `scroll` かアプリの並びがスクロールさせていて、大きさに上限の無い向き（SwiftUI の `sduiScrollingAxes` と同じ役目）。
  * その向きに固定の大きさを持つノードの中では、上限がまたできるので外す。
  */
 internal val LocalSduiUnboundedAxes = staticCompositionLocalOf { emptySet<SduiAxis>() }
@@ -192,12 +192,20 @@ private val SduiStyle.boundedAxes: Set<SduiAxis>
 /**
  * スタイル [style] のノードの中身を、大きさに上限の無い向きから [SduiStyle.boundedAxes] を外して描く。中身を持つノード
  * （並べ方・`list`・`pager` など）は、どれもこれで包む。自分で項目を並べてスクロールする `list` / `grid` と `marquee` は、その向き
- * [scrolls] を足す（項目はその向きに上限が無い。項目が無いときの `empty` には上限がある）。[content] には、中身から見て上限の無い向きを渡す。
+ * [scrolls] を足す（項目はその向きに上限が無い。項目が無いときの `empty` には上限がある）。折り返す `row`（[wraps]）も、子の高さに上限を
+ * 付けないので縦を足す（足さないと、子の `column` の中の `list` が、無い残りを分け合って高さ 0 になる）。
+ * [followed] は、ほかの子に合わせて長さの決まる向き（[followedAxis]）。外側に上限が無くても、合わせた長さが上限になる（SwiftUI の `sduiFollowedAxes`）。[content] には、中身から見て上限の無い向きを渡す。
  */
 @Composable
-internal fun BoundedAxes(style: SduiStyle, scrolls: SduiAxis? = null, content: @Composable (unbounded: Set<SduiAxis>) -> Unit) {
+internal fun BoundedAxes(
+    style: SduiStyle,
+    followed: SduiAxis?,
+    scrolls: SduiAxis? = null,
+    wraps: Boolean = false,
+    content: @Composable (unbounded: Set<SduiAxis>) -> Unit,
+) {
     // 上限の無い向きが無くても、いつも同じ形で包む（自分か先祖の大きさの指定が変わったときに包み方が変わると、中身の状態が作り直される）。
-    val inner = LocalSduiUnboundedAxes.current - style.boundedAxes + setOfNotNull(scrolls)
+    val inner = LocalSduiUnboundedAxes.current - style.boundedAxes - setOfNotNull(followed) + setOfNotNull(scrolls, SduiAxis.VERTICAL.takeIf { wraps })
     CompositionLocalProvider(
         LocalSduiUnboundedAxes provides inner,
         LocalSduiFitAxes provides LocalSduiFitAxes.current - setOfNotNull(scrolls),

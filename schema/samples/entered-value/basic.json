@@ -1,0 +1,269 @@
+{
+  "description": "value で値を映す入力（仕様 13.1 節「サーバの値を映す」）が見せる値。steps を順に起こし（op は moved: 指で動かしている間の値、released: 元の値に戻して離した、entered: 値を入れて onChange を実行した（accepted が偽なら concurrency の drop で捨てられた）、settled: onChange の列が全部終わった）、その後に見せる値を shown と比べる。shown が無ければ value の式の値を見せる。",
+  "cases": [
+    {
+      "name": "入れた値は、列が終わるまで見せる",
+      "steps": [
+        {
+          "op": "entered",
+          "value": true,
+          "accepted": true,
+          "shown": true
+        },
+        {
+          "op": "settled"
+        }
+      ]
+    },
+    {
+      "name": "null・false・空の文字を入れても、式の値とは区別して見せる",
+      "steps": [
+        {
+          "op": "entered",
+          "value": null,
+          "accepted": true,
+          "shown": null
+        },
+        {
+          "op": "entered",
+          "value": false,
+          "accepted": true,
+          "shown": false
+        },
+        {
+          "op": "entered",
+          "value": "",
+          "accepted": true,
+          "shown": ""
+        },
+        {
+          "op": "settled"
+        }
+      ]
+    },
+    {
+      "name": "捨てられたら、出していた値のまま",
+      "steps": [
+        {
+          "op": "entered",
+          "value": true,
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "name": "前の列が走っている間に捨てられたら、前に入れた値を見せ続ける",
+      "steps": [
+        {
+          "op": "entered",
+          "value": "が",
+          "accepted": true,
+          "shown": "が"
+        },
+        {
+          "op": "entered",
+          "value": "❤️",
+          "accepted": false,
+          "shown": "が"
+        },
+        {
+          "op": "settled"
+        }
+      ]
+    },
+    {
+      "name": "続けて受け付けたら、新しい値を見せる",
+      "steps": [
+        {
+          "op": "entered",
+          "value": 1,
+          "accepted": true,
+          "shown": 1
+        },
+        {
+          "op": "entered",
+          "value": 2,
+          "accepted": true,
+          "shown": 2
+        },
+        {
+          "op": "settled"
+        }
+      ]
+    },
+    {
+      "name": "指で動かしている間の値を見せ、離して入れたら列が終わるまで見せる",
+      "steps": [
+        {
+          "op": "moved",
+          "value": 1,
+          "shown": 1
+        },
+        {
+          "op": "moved",
+          "value": 3,
+          "shown": 3
+        },
+        {
+          "op": "entered",
+          "value": 3,
+          "accepted": true,
+          "shown": 3
+        },
+        {
+          "op": "settled"
+        }
+      ]
+    },
+    {
+      "name": "元の値に戻して離したら、式の値に戻る",
+      "steps": [
+        {
+          "op": "moved",
+          "value": 1,
+          "shown": 1
+        },
+        {
+          "op": "moved",
+          "value": 0,
+          "shown": 0
+        },
+        {
+          "op": "released"
+        }
+      ]
+    },
+    {
+      "name": "動かし始める前に入れた値を見せていたら、離したときにそこへ戻る",
+      "steps": [
+        {
+          "op": "entered",
+          "value": 5,
+          "accepted": true,
+          "shown": 5
+        },
+        {
+          "op": "moved",
+          "value": 6,
+          "shown": 6
+        },
+        {
+          "op": "moved",
+          "value": 5,
+          "shown": 5
+        },
+        {
+          "op": "released",
+          "shown": 5
+        },
+        {
+          "op": "settled"
+        }
+      ]
+    },
+    {
+      "name": "動かして入れたのが捨てられたら、動かす前に見せていた値に戻る",
+      "steps": [
+        {
+          "op": "entered",
+          "value": 5,
+          "accepted": true,
+          "shown": 5
+        },
+        {
+          "op": "moved",
+          "value": 7,
+          "shown": 7
+        },
+        {
+          "op": "entered",
+          "value": 7,
+          "accepted": false,
+          "shown": 5
+        },
+        {
+          "op": "settled"
+        }
+      ]
+    },
+    {
+      "name": "動かしている間に前の列が終わっても、指の値を見せ続ける。戻して離したら式の値",
+      "steps": [
+        {
+          "op": "entered",
+          "value": 5,
+          "accepted": true,
+          "shown": 5
+        },
+        {
+          "op": "moved",
+          "value": 6,
+          "shown": 6
+        },
+        {
+          "op": "settled",
+          "shown": 6
+        },
+        {
+          "op": "moved",
+          "value": 7,
+          "shown": 7
+        },
+        {
+          "op": "released"
+        }
+      ]
+    },
+    {
+      "name": "動かしている間に前の列が終わり、入れたのが捨てられたら式の値",
+      "steps": [
+        {
+          "op": "entered",
+          "value": 5,
+          "accepted": true,
+          "shown": 5
+        },
+        {
+          "op": "moved",
+          "value": 6,
+          "shown": 6
+        },
+        {
+          "op": "settled",
+          "shown": 6
+        },
+        {
+          "op": "entered",
+          "value": 6,
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "name": "何も入れていなければ、終わり・離したは何も変えない",
+      "steps": [
+        {
+          "op": "settled"
+        },
+        {
+          "op": "released"
+        }
+      ]
+    },
+    {
+      "name": "入れた後（動かしていない）の離したは何も変えない",
+      "steps": [
+        {
+          "op": "entered",
+          "value": 1,
+          "accepted": true,
+          "shown": 1
+        },
+        {
+          "op": "released",
+          "shown": 1
+        }
+      ]
+    }
+  ]
+}

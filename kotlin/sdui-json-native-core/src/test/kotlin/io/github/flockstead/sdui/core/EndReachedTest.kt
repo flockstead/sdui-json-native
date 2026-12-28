@@ -3,7 +3,6 @@ package io.github.flockstead.sdui.core
 import io.github.flockstead.sdui.core.action.SduiEndReachedGate
 import io.github.flockstead.sdui.core.action.SduiEventGate
 import io.github.flockstead.sdui.core.document.SduiConcurrency
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -14,9 +13,9 @@ import kotlin.test.fail
 class EndReachedTest {
     @Test
     fun endReachedTable() {
-        val table = Samples.load(File(Samples.root, "lists/end-reached.json"))
+        val table = Samples.table("lists/end-reached.json")
         steps(table)
-        steps(Samples.load(File(Samples.root, "lists/end-reached-model-random.json")))
+        steps(Samples.table("lists/end-reached-model-random.json"))
         thresholds(table)
     }
 
@@ -40,6 +39,7 @@ class EndReachedTest {
                     step["idle"] != null -> assertEquals(step["fire"]?.boolValue, gate.idle(), "$name step $i")
                     else -> fail("$name: unknown step $step")
                 }
+                step["zone"]?.boolValue?.let { assertEquals(it, gate.isZoneVisible, "$name step $i zone") }
             }
         }
     }

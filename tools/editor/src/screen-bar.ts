@@ -2,7 +2,10 @@
 // 既定値は JSON に書き足さない（全部が既定に戻ったら navigation ごと消す）。触っていないキーの順・値はそのまま残す。
 // React に触れない（Node のテストで確かめる）。
 
-import { copyObject, isObject, put, type Json, type JsonObject } from "./json.ts";
+import { copyObject, isObject, type Json, type JsonObject, objectOf, put } from "./json.ts";
+import { walkDocument } from "./release-types.ts";
+import { closesScreen } from "./tap-choices.ts";
+import { nodeAt, removeAt, rootOf, withRoot, type Path } from "./tree.ts";
 
 /** バーのボタンの列のキー（右・左）。 */
 export const BAR_BUTTON_KEYS = ["actions", "leadingActions"] as const;
@@ -53,10 +56,10 @@ export function barOf(document: Json): BarSettings | null {
   if (!isObject(document)) return null;
   const raw = document.navigation;
   if (raw !== undefined && raw !== null && !isObject(raw)) return null;
-  const navigation = isObject(raw) ? raw : {};
+  const navigation = objectOf(raw);
   const { actions, leadingActions, titleImage } = navigation;
   for (const list of [actions, leadingActions]) if (list !== undefined && list !== null && !Array.isArray(list)) return null;
-  const image = isObject(titleImage) ? titleImage : {};
+  const image = objectOf(titleImage);
   const title = navigation.title;
   return {
     title: typeof title === "string" ? title : title === undefined || title === null ? "" : String(title),
@@ -74,7 +77,7 @@ export function barOf(document: Json): BarSettings | null {
 }
 
 /** navigation を書き換えた画面の写し。空になったら navigation を消す。新しく足すときは body の前に置く。 */
-function withNavigation(document: JsonObject, edit: (navigation: JsonObject) => void): JsonObject {
+export function withNavigation(document: JsonObject, edit: (navigation: JsonObject) => void): JsonObject {
   const before = document.navigation;
   const navigation = isObject(before) ? copyObject(before) : {};
   edit(navigation);
@@ -99,12 +102,39 @@ function withNavigation(document: JsonObject, edit: (navigation: JsonObject) => 
   return next;
 }
 
-/** タイトルを書いた画面。空文字なら消す（タイトル無し）。 */
+/**
+ * タイトルを書いた画面。空文字なら消す（タイトル無し）。画面の題（document の title。分析などで使う）が同じ文字なら一緒に変える
+ * （残すと、複製した画面の題を直しても「〇〇のコピー」のままになる。欄を空にしてから打つので、タイトルが無いときも合わせる）。
+ */
 export function withBarTitle(document: JsonObject, title: string): JsonObject {
-  return withNavigation(document, (navigation) => {
+  const before = isObject(document.navigation) ? document.navigation.title : undefined;
+  const next = withNavigation(document, (navigation) => {
     if (title === "") delete navigation.title;
     else put(navigation, "title", title);
   });
+  if (title !== "" && !title.includes("${") && typeof next.title === "string" && (before === undefined || before === next.title)) put(next, "title", title);
+  return next;
+}
+
+/** エディタで作った画面の、本文の先頭（`scroll` の中の `column` の初め）。 */
+const FIRST_PART: Path = [{ slot: "children", index: 0 }, { slot: "children", index: 0 }];
+
+/**
+ * 題の無い帯の下に大きな見出しがある画面（前のエディタで作った画面の形）の、見出しの文字と、それを帯へ移した画面。当てはまらなければ null。
+ * 式・何行かの文字・押せる見出し・条件で出る見出しは、帯に移すと意味が変わるので当てない。
+ */
+export function headingToBar(document: JsonObject): { title: string; document: JsonObject } | null {
+  const bar = barOf(document);
+  const root = rootOf(document);
+  if (bar === null || bar.bar === "hidden" || bar.title !== "" || bar.titleImage.url !== "" || root?.form !== "document" || root.node.type !== "scroll") return null;
+  const heading = nodeAt(root.node, FIRST_PART);
+  if (nodeAt(root.node, FIRST_PART.slice(0, 1))?.type !== "column" || heading?.type !== "text" || Object.keys(heading).some((key) => key !== "type" && key !== "props")) return null;
+  const { text, fontSize, format } = objectOf(heading.props);
+  if (typeof text !== "string" || typeof fontSize !== "number" || fontSize < 20 || (format !== undefined && format !== null)) return null;
+  const title = text.trim();
+  const rest = removeAt(root.node, FIRST_PART);
+  if (title === "" || /\n|\$\{/.test(title) || rest === null) return null;
+  return { title, document: withBarTitle(withRoot(document, "document", rest.root) as JsonObject, title) };
 }
 
 /** 選びの欄を書いた画面。既定値（並びの先頭）なら消す。並びに無い値は書かない（今の値を残す）。 */
@@ -172,4 +202,12 @@ export function duplicateActionIds(actions: readonly Json[]): string[] {
     seen.add(action.id);
   }
   return [...duplicated];
+}
+
+/** 戻るボタンを出さないのに、この画面から戻る手順（ボタンなど）がどこにも無いか。iPhone は、戻るボタンを隠すと端から払っても戻れない（仕様 1.4 節）。 */
+export function noWayBack(document: Json): boolean {
+  if (barOf(document)?.back !== "hidden") return false;
+  let found = false;
+  walkDocument(document, { action: (action) => { found ||= closesScreen(action); } });
+  return !found;
 }

@@ -1,7 +1,8 @@
 // キャンバスの見本の描画で、式で書いた見た目の props を見本の値で評価する。React に触らない。
 
-import { isObject, type Json, type JsonObject } from "./json.ts";
-import { resolve, type Scope } from "./sample.ts";
+import { isObject, type Json, type JsonObject, propsOf } from "./json.ts";
+import { type Scope } from "./evaluate.ts";
+import { resolve } from "./sample.ts";
 import { pendingValue } from "./sample-data.ts";
 import { repeatedLocals } from "./preview-repeat.ts";
 import { repeatsTemplate } from "./tree.ts";
@@ -63,8 +64,8 @@ function sampledValue(written: Json, scope: Scope, colors: ReadonlyMap<string, s
   return out ?? written;
 }
 
-/** 大きさの決め方（`fill`・固定の長さ・下限と上限・比）を決める props。 */
-const SIZE_PROPS = ["width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight", "aspectRatio"];
+/** 大きさの決め方（`fill`・固定の長さ・下限と上限・分ける比・縦横の比）と、`stack` の中の置き場所を決める props。 */
+const SIZE_PROPS = ["width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight", "weight", "stackAlignment", "aspectRatio"];
 const NO_COLORS: ReadonlyMap<string, string> = new Map();
 
 /**
@@ -76,7 +77,8 @@ export function withSampledSizes(node: Json | undefined, scope: Scope): Json | u
   let props: JsonObject | null = null;
   for (const key of SIZE_PROPS) {
     const written = node.props[key];
-    if (written === undefined || (typeof written !== "string" && written !== null)) continue;
+    // stackAlignment の {x, y} は、中の式（印の場所）も評価する。
+    if (written === undefined || (typeof written !== "string" && written !== null && !(key === "stackAlignment" && isObject(written)))) continue;
     const evaluated = sampledValue(written, scope, NO_COLORS, 0);
     if (evaluated === written && written !== null) continue;
     props ??= { ...node.props };
@@ -95,10 +97,10 @@ export function withSampledShape(node: Json, scope: Scope, depth = 0): Json {
   const own = withSampledSizes(node, scope) as Json;
   if (!isObject(own) || depth >= MAX_DEPTH) return own;
   let out = own;
-  // template を繰り返す row・column は、項目ごとに評価した子を並べた形にする（仕様 13 節「並びの繰り返し」）。
+  // template を繰り返す row・column・stack は、項目ごとに評価した子を並べた形にする（仕様 13 節「並びの繰り返し」）。
   if (repeatsTemplate(own)) {
     const { template, ...rest } = own;
-    const props = isObject(own.props) ? own.props : {};
+    const props = propsOf(own);
     return { ...rest, children: repeatedLocals(props, scope).map((locals) => withSampledShape(template as Json, { ...scope, ...locals }, depth + 1)) };
   }
   if (Array.isArray(own.children)) {

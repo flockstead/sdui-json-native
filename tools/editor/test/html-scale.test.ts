@@ -4,9 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import { applyScales, uniformScale } from "../src/html-scale.ts";
-
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
+import { plainBody as body, plainBox as box } from "./html-page.ts";
+import { nodes } from "./node-paths.ts";
 
 function tile(x: number, transform = "matrix(0.5, 0, 0, 0.5, 0, 0)", name = "div.tile"): SnapshotBox {
   const label = box({
@@ -62,16 +61,7 @@ test("同じ名前の兄弟で縮みが違う札（今の札だけ大きく見�
 
 test("取り込みでは、縮めた札の名前を縮めた後の文字の大きさで描く", () => {
   const { document } = htmlToDocument(body([tile(0)]));
-  const texts: Array<Record<string, unknown>> = [];
-  const walk = (node: unknown): void => {
-    if (Array.isArray(node)) node.forEach(walk);
-    else if (node !== null && typeof node === "object") {
-      const n = node as Record<string, unknown>;
-      if (n.type === "text") texts.push(n.props as Record<string, unknown>);
-      Object.values(n).forEach(walk);
-    }
-  };
-  walk(document);
+  const texts = nodes(document).filter((n) => n.type === "text").map((n) => n.props as Record<string, unknown>);
   assert.equal(texts.length, 1);
   assert.equal(texts[0]!.fontSize, 12);
 });

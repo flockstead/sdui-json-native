@@ -2,8 +2,9 @@
 // テンプレは本文のスクロールごと持っていて、画面のスクロールの中にそのまま置くと、スクロールが二重になり、ヘッダーも本文と一緒に流れていく。
 // 消したら足す前に戻せるように、画面の中身は書き換えず、上の余白だけの枠と、重ねる枠で外から包む。
 
-import { isObject, type Json, type JsonObject } from "./json.ts";
-import { nodeAt, updateAt, type Path } from "./tree.ts";
+import { strewnPage } from "./confetti-page.ts";
+import { childrenOf, isObject, type Json, type JsonObject, propsOf, unset } from "./json.ts";
+import { nodeAt, samePath, updateAt, type Path } from "./tree.ts";
 
 /** テンプレの type。 */
 export const HIDING_HEADER = "template:scrollHeader";
@@ -17,9 +18,6 @@ const SCROLL_STATE = "headerScroll";
 /** 題を選んでいないヘッダーの題（templates.ts）。 */
 const DEFAULT_TITLE = "タイトル";
 
-const propsOf = (node: Json | undefined): JsonObject => (isObject(node) && isObject(node.props) ? node.props : {});
-const childrenOf = (node: Json | undefined): Json[] => (isObject(node) && Array.isArray(node.children) ? node.children : []);
-const unset = (value: Json | undefined): boolean => value === undefined || value === null;
 const onlyKeys = (value: JsonObject, keys: readonly string[]): boolean => Object.keys(value).every((key) => keys.includes(key));
 
 /** 新しい画面の見出し（workspace.ts の blankScreen）。文字だけが違うものを、ヘッダーの題へ移せる見出しとみなす。 */
@@ -57,6 +55,38 @@ export function headedPage(node: Json | null | undefined): { page: JsonObject; i
   return isObject(padding) && onlyKeys(padding, ["top"]) && onlyKeys(rest, ["width", "alignment"]) ? { page, inset, header } : null;
 }
 
+/** 本文に重ねたヘッダーか（自分の塗りか、すぐ中の行の出し入れが、スクロールの様子を読む）。 */
+export const isHidingHeader = (node: JsonObject): boolean =>
+  node.type === "column" && JSON.stringify([propsOf(node), childrenOf(node).map((child) => (isObject(child) ? (child.visible ?? null) : null))]).includes(`state.${SCROLL_STATE}.`);
+
+/** ヘッダーを重ねた画面の、形を保つのに要る部品。frame は重ねた枠、page は本文のスクロール、inset は上の余白だけの枠。 */
+export type HeadedPart = "frame" | "page" | "inset" | "header";
+
+/** [path] が、ヘッダーを重ねた画面の形を保つのに要る部品なら、その役。動かす・包む・複製すると、ヘッダーが隠れなくなり、消しても元に戻せない。 */
+export function headedPart(root: Json, path: Path): HeadedPart | null {
+  if (headedPage(nodeAt(root, path)) !== null) return "frame";
+  const last = path[path.length - 1];
+  if (last?.slot !== "children" || last.index === undefined) return null;
+  if (headedPage(nodeAt(root, path.slice(0, -1))) !== null) return last.index === 0 ? "page" : "header";
+  const outer = path[path.length - 2];
+  return last.index === 0 && outer?.slot === "children" && outer.index === 0 && headedPage(nodeAt(root, path.slice(0, -2))) !== null ? "inset" : null;
+}
+
+/** ヘッダーを重ねた枠の中や、上の余白だけの枠の前に置くときは、本文の中の場所にする。ほかはそのまま。 */
+export function insideHeaded<T extends { parent: Path; slot: string; index: number }>(root: Json, drop: T): { parent: Path; slot: string; index: number } {
+  if (drop.slot !== "children") return drop;
+  const first = { slot: "children", index: 0 };
+  const part = headedPart(root, drop.parent);
+  if (part === "page") return drop.index > 0 ? drop : { parent: [...drop.parent, first], slot: "children", index: 0 };
+  if (part !== "frame") return drop;
+  const page = [...drop.parent, first];
+  const inset = [...page, first];
+  if (drop.index <= 0) return { parent: inset, slot: "children", index: 0 };
+  // 行き先にする子が並んでいれば、その後ろ。
+  const parts = childrenOf(nodeAt(root, page)).length;
+  return parts > 1 ? { parent: page, slot: "children", index: parts } : { parent: inset, slot: "children", index: childrenOf(nodeAt(root, inset)).length };
+}
+
 /** 画面の呼び名にするヘッダーの題。付いていない・まだ書いていないなら null。 */
 export function headedTitle(node: Json): string | null {
   const title = headerTitle(headedPage(node)?.header);
@@ -66,17 +96,49 @@ export function headedTitle(node: Json): string | null {
 /**
  * 画面の本文を動かす縦の scroll の場所。読み込み（async）の中身と、下に動かない帯のある縦の枠の中も探す。
  * 大きさの決まった scroll（規約の枠など）・上に別の部品がある scroll は、画面の本文ではない。
- * [headed] なら、ヘッダーを重ねた画面の本文も探す。
+ * [headed] なら、ヘッダーを重ねた画面の本文と、上に動かない部品のある画面の本文（残りの高さを取る scroll が 1 つだけのとき）も探す。
  */
 export function pageScroll(node: Json | undefined, path: Path = [], headed = false): Path | null {
   if (!isObject(node) || !unset(node.visible) || path.length > 8) return null;
+  const strewnOver = strewnPage(node);
+  if (strewnOver !== null) return pageScroll(strewnOver, [...path, { slot: "children", index: 0 }], headed);
   if (headed && headedPage(node) !== null) return [...path, { slot: "children", index: 0 }];
   if (node.type === "scroll") {
     const { axis, width, height } = propsOf(node);
     return (unset(axis) || axis === "vertical") && [width, height].every((size) => unset(size) || size === "fill") ? path : null;
   }
   if (node.type === "async") return pageScroll(node.content, [...path, { slot: "content" }], headed);
-  return node.type === "column" ? pageScroll(childrenOf(node)[0], [...path, { slot: "children", index: 0 }], headed) : null;
+  if (node.type !== "column") return null;
+  // 上に固定した部品の中にも scroll があることがあるので、残りの高さを取る scroll が先。
+  const pages = headed ? childrenOf(node).flatMap((child, index) => (headedPage(child) !== null || (isObject(child) && child.type === "scroll" && propsOf(child).height === "fill") ? [index] : [])) : [];
+  const index = pages.length === 1 ? (pages[0] as number) : 0;
+  return pageScroll(childrenOf(node)[index], [...path, { slot: "children", index }], headed);
+}
+
+/** 本文が画面いっぱいの縦の一覧（list・grid）の画面の、一覧の場所。2 つ以上あれば、どれが本文か決まらないので null。 */
+export function pageList(node: Json | undefined, path: Path = []): Path | null {
+  if (!isObject(node) || !unset(node.visible) || path.length > 8) return null;
+  if (node.type === "list" || node.type === "grid") return propsOf(node).height === "fill" && propsOf(node).axis !== "horizontal" ? path : null;
+  if (node.type === "async") return pageList(node.content, [...path, { slot: "content" }]);
+  if (node.type !== "column" && strewnPage(node) === null) return null;
+  const [only = null, more] = childrenOf(node).map((child, index) => pageList(child, [...path, { slot: "children", index }])).filter((at) => at !== null);
+  return more === undefined ? only : null;
+}
+
+/** 画面の本文（隠れるヘッダーを重ねてあれば、重ねた枠ごと）の場所。この前に並ぶ部品は画面の上に、後ろに並ぶ部品は画面の下に固定される。 */
+export function pageFrame(root: Json): Path | null {
+  const at = pageScroll(root, [], true);
+  if (at === null) return pageList(root);
+  const outer = at.slice(0, -1);
+  return at.length > 0 && headedPage(nodeAt(root, outer)) !== null ? outer : at;
+}
+
+/** [parent] の子の [index] 番目が、画面の上・下に固定される所か、本文そのものか。本文と並ぶ所でなければ null。 */
+export function besidePage(root: Json, parent: Path, index: number): "above" | "page" | "below" | null {
+  const frame = pageFrame(root);
+  const last = frame?.[frame.length - 1];
+  if (frame === null || last?.index === undefined || !samePath(parent, frame.slice(0, -1))) return null;
+  return index < last.index ? "above" : index > last.index ? "below" : "page";
 }
 
 /** 「縦の scroll のすぐ中の子」でないと効かない指定。包むと効かなくなるので、これのある画面には付けない。 */

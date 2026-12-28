@@ -2,6 +2,7 @@
 // 見分けるのは「横にはみ出しを切り取る（または横にスクロールする）枠の中に、枠とほぼ同じ幅の子が横に隙間なく並ぶ」形。
 // transform で送る帯（帯を 1 枚ずつ包む枠が何段かあってもよい）・横の scroll に並べたスライドのどちらも同じ形になる。
 import type { SnapshotBox } from "./html-import.ts";
+import { clipsX, inFlow } from "./html-style.ts";
 import type { JsonObject } from "./json.ts";
 import type { FigmaNode } from "./layout-tree.ts";
 
@@ -19,13 +20,6 @@ const MAX_DEPTH = 4;
 
 const shown = (box: SnapshotBox): boolean =>
   box.style.display !== "none" && box.style.visibility !== "hidden" && box.style.visibility !== "collapse" && (box.width > 0 || box.height > 0);
-const inFlow = (box: SnapshotBox): boolean => box.style.position !== "absolute" && box.style.position !== "fixed";
-
-/** 枠が横のはみ出しを見せない（切り取るか、横にスクロールする）か。 */
-function hidesSideways(box: SnapshotBox): boolean {
-  const value = box.style["overflow-x"];
-  return value === "hidden" || value === "clip" || value === "auto" || value === "scroll";
-}
 
 /**
  * カルーセルのスライド（左から順）と、スライドを並べた枠。見分けられなければ null。
@@ -34,7 +28,7 @@ function hidesSideways(box: SnapshotBox): boolean {
  *   並んでいればスライドとみなす。どれかが枠の中に見えていること。
  */
 export function findSlides(box: SnapshotBox): { slides: SnapshotBox[]; host: SnapshotBox } | null {
-  if (!hidesSideways(box) || box.width < MIN_BOX_WIDTH || box.height < MIN_BOX_HEIGHT) return null;
+  if (!clipsX(box) || box.width < MIN_BOX_WIDTH || box.height < MIN_BOX_HEIGHT) return null;
   // 帯を包む枠に重ねた文字の札（absolute の「Bestseller」）は、pager にすると消える。この枠はふつうの枠にして札を重ね、中の帯の枠で pager にする。
   if (box.children.some((c) => !inFlow(c) && hasText(c) && !isDots(c))) return null;
   const found = descend(box);
@@ -92,7 +86,7 @@ export function isDots(box: SnapshotBox): boolean {
  * pager は `items` に番号の列を持ち、`template` に全部のスライドを重ね、今の番号のスライドだけを出す（スライドごとに形が違うため）。
  * 高さは数で決める（画面のいちばん外が縦の scroll なので。仕様 14.3 節）。枠の飾り（背景・余白）は外の枠に残す。
  */
-export function toPager(out: Record<string, unknown>, height: number, showsIndicator = true): number {
+export function toPager(out: Record<string, unknown>, height: number, showsIndicators = true): number {
   const children = Array.isArray(out.children) ? (out.children as JsonObject[]) : [];
   const seen = new Set<string>();
   const slides: JsonObject[] = [];
@@ -112,7 +106,7 @@ export function toPager(out: Record<string, unknown>, height: number, showsIndic
   });
   const pager: JsonObject = {
     type: "pager",
-    props: { items: slides.map((_, i) => i), width: "fill", height: Math.round(height * 100) / 100, ...(showsIndicator ? {} : { showsIndicator: false }) },
+    props: { items: slides.map((_, i) => i), width: "fill", height: Math.round(height * 100) / 100, ...(showsIndicators ? {} : { showsIndicators: false }) },
     template: { type: "stack", props: { width: "fill", height: "fill", alignment: "topStart" }, children: pages },
   };
   out.type = "column";
@@ -135,7 +129,10 @@ function descend(box: SnapshotBox): { host: SnapshotBox; flow: SnapshotBox[] } |
   for (let depth = 0; depth <= MAX_DEPTH; depth++) {
     const visible = host.children.filter(shown);
     // 流れの子が無ければ absolute の子を見る（Flickity は帯もスライドも absolute にして transform で横に並べる）。
-    const inFlowKids = visible.filter(inFlow);
+    // 幅か高さが 0 の枠（前後の矢印を absolute で持つだけの入れ物）は、ほかに大きさのある子があれば数えない。
+    const all = visible.filter(inFlow);
+    const sized = all.filter((c) => c.width > 0 && c.height > 0);
+    const inFlowKids = sized.length > 0 ? sized : all;
     const flow = inFlowKids.length > 0 ? inFlowKids : visible.filter((c) => c.style.position === "absolute");
     if (flow.length === 1) {
       host = flow[0]!;

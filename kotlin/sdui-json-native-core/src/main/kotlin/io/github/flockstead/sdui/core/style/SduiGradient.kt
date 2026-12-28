@@ -1,8 +1,10 @@
 package io.github.flockstead.sdui.core.style
 
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.component.SduiStackAlignment
 
 /** グラデーションの 1 つの色と、その位置（仕様 12 節の `background` の `linear`）。 */
+@SduiRendererApi
 public data class SduiGradientStop(
     /** 色。 */
     val color: SduiColor,
@@ -16,6 +18,7 @@ public data class SduiGradientStop(
  * 線形（[radial] が `null`）は、[from] から [to] へ、枠の中の 2 点を結ぶ向きに色を変える。点は `stack` の `alignment` と同じ 9 点で、
  * `start` / `end` は書字方向に従う（右から左の画面では左右が入れ替わる）。放射状（[radial] がある）は [SduiRadialGradient]。
  */
+@SduiRendererApi
 public data class SduiGradient(
     /** 色と位置。2 つ以上、位置の小さい順。 */
     val stops: List<SduiGradientStop>,
@@ -38,6 +41,7 @@ public data class SduiGradient(
  * 中心から外へ色を変える。形は枠と同じ縦横比の楕円（正方形の枠なら円）で、横の半径は枠の幅 × [radius]、縦の半径は枠の高さ ×
  * [radius]（中心が真ん中で [radius] が 0.5 なら、楕円が枠の 4 辺に接する）。楕円の外は最後の色。Swift の `SduiRadialGradient` と同じ。
  */
+@SduiRendererApi
 public data class SduiRadialGradient(
     /** 中心の横の位置。枠の書き始めの辺が 0、書き終わりの辺が 1（右から左の画面では右が 0）。 */
     val x: Double = 0.5,
@@ -59,6 +63,7 @@ public data class SduiRadialGradient(
 }
 
 /** 中心について反対の点（`topStart` ↔ `bottomEnd`・`top` ↔ `bottom`・`center` は自分）。 */
+@SduiRendererApi
 public val SduiStackAlignment.opposite: SduiStackAlignment
     get() = when (this) {
         SduiStackAlignment.TOP_START -> SduiStackAlignment.BOTTOM_END
@@ -76,6 +81,7 @@ public val SduiStackAlignment.opposite: SduiStackAlignment
  * 枠の中の点（左上が 0、右下が 1）を `(x, y)` で返す。`start` / `end` は画面の向きで左右を決める
  * （右から左の画面では x を 1 - x にする）。
  */
+@SduiRendererApi
 public fun SduiStackAlignment.point(rightToLeft: Boolean): Pair<Double, Double> {
     val (x, y) = when (this) {
         SduiStackAlignment.TOP_START -> 0.0 to 0.0
@@ -95,6 +101,7 @@ public fun SduiStackAlignment.point(rightToLeft: Boolean): Pair<Double, Double> 
  * 安全領域（状態バー・ナビゲーションバー・下のジェスチャーの帯）を無視して広げる辺（仕様 12 節の `ignoresSafeArea`）。
  * 画像をバー・状態バーの下まで敷くのに使う。Swift の `SduiSafeAreaEdges` と同じ。
  */
+@SduiRendererApi
 public enum class SduiSafeAreaEdges(
     /** JSON での書き方。 */
     public val rawValue: String,
@@ -127,6 +134,7 @@ public enum class SduiSafeAreaEdges(
 }
 
 /** 背景に敷く「すりガラス」（仕様 12 節の `material`）。後ろにあるものを透かしてぼかす。後ろのものほど不透明。 */
+@SduiRendererApi
 public enum class SduiMaterial(
     /** JSON での書き方。 */
     public val rawValue: String,

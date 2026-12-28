@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// 画面（`SduiView`）が、外でバーの背景を掛ける側に伝える、バーの背景の出し方（仕様 1.4 節の `barStyle`）。

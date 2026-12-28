@@ -1,9 +1,9 @@
 /// UI のノード。
 ///
-/// 共通のキー（`type`・`id`・`props`・`children`・`visible`・`transition`・`appear`・`sticky`・`expiresAt`・`data`・`menu`・`swipeActions`・`scrollEffect`・`on*`）以外に、
+/// 共通のキー（`type`・`id`・`props`・`children`・`visible`・`transition`・`appear`・`sticky`・`expiresAt`・`data`・`menu`・`swipeActions`・`scrollEffect`・`let`・`on*`）以外に、
 /// ノードを値に持つキー（`async` の `content`・`loading`・`error` など）は「スロット」として読みます。
 /// それ以外のキーは `fields` にそのまま残します。
-public struct SduiNode: Sendable, Hashable {
+@_spi(Renderer) public struct SduiNode: Sendable, Hashable {
     public internal(set) var type: String
     public internal(set) var id: String?
     /// コンポーネント固有のプロパティ（JSON のまま）。
@@ -43,6 +43,13 @@ public struct SduiNode: Sendable, Hashable {
     /// スクロールの位置に合わせて見た目を変える効果（仕様 13.9 節）。効くのは自分でスクロールする縦の `scroll` のすぐ中の子だけ。
     /// 部品を使うノードでは、使う側に書いたものが中身のルートのものに代わる。無ければ `nil`。
     public internal(set) var scrollEffect: SduiScrollEffect? = nil
+    /// 式に付けた名前（`let`。仕様 1.1 節「式に名前を付ける」）。無ければ `nil`。読むのは ``innerLocals(base:locals:report:)``。
+    var letNames: SduiLetNames? = nil
+    /// 部品の中のノードなら、囲む部品の使う側の `id`（外側から。`id` の無い使う側は飛ばす）と自分の `id` を `/` でつないだ名前
+    /// （`name/input`。仕様 1.6 節）。同じ部品を 2 回以上使う画面で、中のノードを 1 つに決める。部品の外・`id` の無いノードは `nil`。
+    public internal(set) var scopedId: String? = nil
+    /// ``letNames`` の値。
+    var letBinding: SduiBinding? { letNames?.binding }
 
     /// 描くときに評価する式が `env.now` を読むか（``SduiNowClock/reads(node:)``）。`env.now` だけが進んだときは、これが真の
     /// ノードだけを描き直す（仕様 5.4 節）。パースの終わり（部品を展開した後）に 1 回だけ求める。
@@ -59,7 +66,32 @@ public struct SduiNode: Sendable, Hashable {
 
     static let commonKeys: Set<String> = [
         "type", "id", "props", "children", "visible", "transition", "appear", "sticky", "expiresAt", "data", "menu", "swipeActions", "scrollEffect",
+        SduiLet.scope,
     ]
+
+    /// このノードに入ると一時スコープが変わるか（部品を展開したノード・`let` を書いたノード）。変わるなら ``innerLocals(base:locals:report:)`` で描く。
+    public var changesLocals: Bool { componentArgs != nil || letBinding != nil }
+
+    /// このノードの `props`・イベントと子孫が読む一時スコープ。`visible`・`sticky` は、これでなく外側の `locals` で評価する。
+    ///
+    /// 部品を展開したノードは、使う側のスコープで評価した `args` だけに替える（仕様 1.6 節）。続けて、`let` の名前を足す（1.1 節）。
+    /// `base` は一時スコープを含まないスコープ、`locals` は外側の一時スコープ。
+    public func innerLocals(base: SduiScope, locals: [String: JsonValue], report: SduiIssueReporter?) -> [String: JsonValue] {
+        let scope = { (of: [String: JsonValue]) in of.isEmpty ? base : base.adding(of) }
+        let entered = componentArgs?.locals(in: scope(locals), report: report) ?? locals
+        guard let letNames else { return entered }
+        return SduiLet.adding(letNames, to: entered, in: scope(entered), report: report)
+    }
+
+    /// `locals`（このノードの中の一時スコープ。描いたときのもの）の `args` と `let` を、今の値で評価し直したもの。列を始めるときと取得の
+    /// `request` を評価するときに使う（描いたときの値は、`state` を変えた直後では古い。仕様 1.1・11.1 節）。`item` などは描いたときのまま。
+    /// `base` は今の Store のスコープ、`outside` は外側の一時スコープ（外側の `args`・`let` は先に評価し直しておく）。
+    public func currentLocals(
+        _ locals: [String: JsonValue], base: SduiScope, outside: [String: JsonValue]
+    ) -> [String: JsonValue] {
+        locals.filter { !SduiLet.refreshed.contains($0.key) }
+            .merging(innerLocals(base: base, locals: outside, report: nil).filter { SduiLet.refreshed.contains($0.key) }) { _, new in new }
+    }
 
     /// `on` の後ろが大文字で始まるキーをイベントとみなす（`onTap`、`onAppear`）。
     static func isEventKey(_ key: String) -> Bool {
@@ -93,7 +125,7 @@ public struct SduiNode: Sendable, Hashable {
             issues.append(SduiIssue(.invalidNode, at: location, "node must be an object"))
             return nil
         }
-        guard let type = f["type"]?.stringValue, !type.isEmpty else {
+        guard let type = f["type"]?.nonEmptyString else {
             issues.append(SduiIssue(.invalidNode, at: location, "node needs a string 'type'"))
             return nil
         }
@@ -124,6 +156,7 @@ public struct SduiNode: Sendable, Hashable {
         issues.append(contentsOf: transitionIssues.items)
 
         let data = SduiDataSource.parseTable(f["data"], location: "\(location).data", issues: &issues)
+        let letNames = SduiLet.parse(f["let"], location: "\(location).let", issues: &issues, collected: &collected)
         let (events, slots, fields) = parseOtherKeys(f, location: location, issues: &issues, components: components)
         let menu = parseMenu(f["menu"], type: type, events: events, location: location, issues: &issues)
         let swipeActions = SduiSwipeActions.parse(f["swipeActions"], location: "\(location).swipeActions", issues: &issues)
@@ -134,7 +167,8 @@ public struct SduiNode: Sendable, Hashable {
         return SduiNode(
             type: type, id: id, props: props, propsBinding: propsBinding, children: children,
             visible: visible, transition: transition, appear: appear, sticky: sticky, expiresAt: expiresAt, events: events, menu: menu, data: data,
-            slots: slots, fields: fields, swipeActions: swipeActions, scrollEffect: scrollEffect
+            slots: slots, fields: fields, swipeActions: swipeActions, scrollEffect: scrollEffect, letNames: letNames,
+            scopedId: components?.scopedId(id)
         )
     }
 
@@ -207,7 +241,7 @@ public struct SduiNode: Sendable, Hashable {
         _ value: JsonValue?, type: String, events: [String: SduiActionList], location: String, issues: inout [SduiIssue]
     ) -> [SduiMenuItem] {
         guard let value, value != .null else { return [] }
-        let named = { (name: String) in type.unicodeScalars.elementsEqual(name.unicodeScalars) }
+        let named = { (name: String) in sameText(type, name) }
         guard named("button") || named("icon") else {
             issues.append(SduiIssue(.invalidNode, at: "\(location).menu", "menu works only on button and icon; ignored"))
             return []
@@ -221,23 +255,24 @@ public struct SduiNode: Sendable, Hashable {
         return menu
     }
 
-    /// スロット `template` を `props.items` の数だけ繰り返す `row`・`column` か（このとき `children` は描かない。仕様 13 節「並びの繰り返し」）。
-    public var repeatsTemplate: Bool { slots["template"] != nil && Self.isLinear(type) }
+    /// スロット `template` を `props.items` の数だけ繰り返す `row`・`column`・`stack` か（このとき `children` は描かない。仕様 13 節「並びの繰り返し」）。
+    public var repeatsTemplate: Bool { slots["template"] != nil && Self.repeats(type) }
 
-    private static func isLinear(_ type: String) -> Bool {
-        type.unicodeScalars.elementsEqual("row".unicodeScalars) || type.unicodeScalars.elementsEqual("column".unicodeScalars)
+    /// `template` を `props.items` の数だけ繰り返せる部品か。
+    private static func repeats(_ type: String) -> Bool {
+        ["row", "column", "stack"].contains { sameText(type, $0) }
     }
 
-    /// `template` を書いた `row`・`column` は子を描かないので、子も書いてあれば報告する。
+    /// `template` を書いた `row`・`column`・`stack` は子を描かないので、子も書いてあれば報告する。
     static func checkRepeat(type: String, slots: [String: SduiNode], children: [SduiNode], location: String, issues: inout [SduiIssue]) {
-        guard isLinear(type), slots["template"] != nil, !children.isEmpty else { return }
+        guard repeats(type), slots["template"] != nil, !children.isEmpty else { return }
         issues.append(SduiIssue(.invalidNode, at: "\(location).children", "children are ignored on a \(type) with a 'template'"))
     }
 
     /// 組み込みのノードに要るスロット・キーを確かめる。無くてもノードは読み、描くときはそこを空にする。
     /// 種類の名前は正規化せずに比べる。
     static func checkRequired(type: String, slots: [String: SduiNode], fields: [String: JsonValue], location: String, issues: inout [SduiIssue]) {
-        func named(_ name: String) -> Bool { type.unicodeScalars.elementsEqual(name.unicodeScalars) }
+        func named(_ name: String) -> Bool { sameText(type, name) }
         if named("list") || named("grid") || named("pager") || named("swipeCards") {
             if slots["template"] == nil {
                 issues.append(SduiIssue(.invalidNode, at: "\(location).template", "\(type) needs a 'template' node"))
@@ -272,7 +307,7 @@ extension SduiNode {
         var markedText: JsonValue?
         var props: [String: JsonValue]
         // format は名前付きのスタイルに書けない（仕様 15.1 節）ので、props に format の無い text は印を付けた文字を作らない。
-        if type.unicodeScalars.elementsEqual("text".unicodeScalars), case let .object(fields) = propsBinding, fields["format"] != nil,
+        if sameText(type, "text"), case let .object(fields) = propsBinding, fields["format"] != nil,
            case let .template(template, at)? = fields["text"] {
             var rest = fields
             rest["text"] = nil
@@ -284,7 +319,7 @@ extension SduiNode {
             props = propsBinding.evaluate(in: scope, report: report).objectValue ?? [:]
         }
         props = SduiStyle.expand(props, type: type, location: location, theme: theme, report: report)
-        if let markedText, props.exactValue(forKey: "format")?.stringValue.map({ $0.unicodeScalars.elementsEqual("markdown".unicodeScalars) }) == true {
+        if let markedText, props.exactValue(forKey: "format")?.stringValue.map({ sameText($0, "markdown") }) == true {
             props["text"] = markedText
         }
         return props

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { componentView, viewedComponent } from "../src/component-edit.ts";
 import type { Json } from "../src/json.ts";
 import { entranceGaps } from "../src/release-entrances.ts";
-import { moveChoices, moveOpeners, screenOpeners } from "../src/screen-openers.ts";
+import { moveChoices, moveOpeners, outsideOpeners, screenOpeners } from "../src/screen-openers.ts";
 
 const go = (route: string): Json => [{ type: "navigate", route }];
 const home: Json = { version: 1, body: { type: "column", children: [{ type: "button", props: { title: "セールを見る🌸" }, onTap: go("sale") }, { type: "text", props: { text: "別" }, onTap: go("other") }] } };
@@ -94,4 +94,20 @@ test("文字の無いまとまりが開く所なら、中のはじめの文字�
   const row = (...children: Json[]): Json => ({ type: "row", children, onTap: go("sale") });
   const docs = new Map<string, Json | null>([["home", { version: 1, body: { type: "column", children: [row({ type: "text", props: { text: "新春 福袋🎍" } }, { type: "icon", props: { name: "chevron.right" } }), row()] } }]]);
   assert.deepEqual(screenOpeners("sale", docs, null, null).openers.map(({ label }) => label), ["横に並べる「新春 福袋🎍」", "横に並べる"]);
+});
+
+test("開発する人が付けた名前（id）では呼ばず、中の文字・読み上げの名前・種類で呼ぶ", () => {
+  const row = (id: string, text: string): Json => ({ type: "row", id, onTap: go("sale"), children: [{ type: "text", props: { text } }] });
+  const children: Json[] = [row("coupon-tile", "クーポン 🎟️"), { type: "row", id: "tier", onTap: go("sale"), children: [{ type: "text", props: { text: "${state.rank}" } }, { type: "text", props: { text: "会員" } }] }, { type: "row", id: "fav", onTap: go("sale"), children: [{ type: "text", props: { text: "${data.n}" } }, { type: "icon", props: { accessibilityLabel: "お気に入り" } }] }, { type: "icon", id: "bell", props: { accessibilityLabel: "お知らせ" }, onTap: go("sale") }, { type: "icon", id: "x", onTap: go("sale") }, { type: "text", id: "tag", props: { text: "#冬の か\u3099ら" }, onTap: go("sale") }];
+  const docs = new Map<string, Json | null>([["home", { version: 1, body: { type: "column", children } }]]);
+  assert.deepEqual(screenOpeners("sale", docs, {}, null).openers.map(({ label }) => label), ["横に並べる「クーポン 🎟️」", "横に並べる「会員」", "横に並べる「お気に入り」", "アイコン「お知らせ」", "アイコン", "テキスト「#冬の か\u3099ら」"]);
+  const inner = new Map<string, Json | null>([["home", { version: 1, components: { x: { body: row("coupon-tile", "クーポン") } }, body: { type: "@component/x" } }]]);
+  assert.deepEqual(screenOpeners("sale", inner, {}, null).openers.map(({ label }) => label), ["◆ x「クーポン」"]);
+});
+
+test("消す前に言う、画面の外の開く所：下のタブ・URL・共通のコンポーネントだけ（画面の部品は、付け替える欄で言う）", () => {
+  const app: Json = { version: 1, tabs: [{ id: "a", label: "特集 🎍", icon: "star", route: "sale" }, { id: "b", label: "ホーム", icon: "house", route: "home" }], links: [{ pattern: "/sale", route: "sale" }] };
+  const docs = new Map<string, Json | null>([["home", { version: 1, body: { type: "column", children: [{ type: "row", onTap: go("sale") }, { type: "@component/banner" }] } }]]);
+  assert.deepEqual(outsideOpeners("sale", docs, app, { banner: { body: { type: "button", props: { title: "見る" }, onTap: go("sale") } } }), ["下のタブ「特集 🎍」", "URL「/sale」", "店の共通のコンポーネント「バナー」"]);
+  assert.deepEqual(outsideOpeners("sale", docs, null, null), []);
 });

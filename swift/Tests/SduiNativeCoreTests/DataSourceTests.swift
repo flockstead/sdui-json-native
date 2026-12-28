@@ -1,14 +1,13 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 final class DataSourceStateTests: XCTestCase {
     func testDataSourceTables() throws {
         let files = try Samples.files("data")
         XCTAssertFalse(files.isEmpty, "data tables are missing")
         for file in files {
-            let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue, file.lastPathComponent)
-            XCTAssertFalse(cases.isEmpty, file.lastPathComponent)
+            let cases = try Samples.rows(file)
             for c in cases {
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "?")"
                 var declaration = c["source"]?.objectValue ?? [:]
@@ -33,6 +32,8 @@ final class DataSourceStateTests: XCTestCase {
                     default:
                         if let id = event["succeeded"]?.numberValue {
                             effects = state.succeeded(id: Int(id), value: event["value"] ?? .null)
+                        } else if let value = event["write"] {
+                            effects = state.write(value)
                         } else if let id = event["received"]?.numberValue {
                             effects = state.received(id: Int(id), value: event["value"] ?? .null)
                         } else if let id = event["finished"]?.numberValue {
@@ -132,32 +133,6 @@ final class DataSourcesTests: XCTestCase {
         return SduiDataSources(store: store, sources: table, fetcher: fetcher, report: report)
     }
 
-    /// パスの値が期待の値になるまで待つ（時間切れなら失敗）。購読は今の値から始まるので、先に変わっていても取りこぼさない。
-    @MainActor
-    private func waitFor(_ store: SduiStore, _ segments: [String], _ expected: JsonValue) async {
-        let probe = StreamProbe(store.values(at: JsonPath(segments)))
-        while true {
-            guard let value = await probe.next() else {
-                XCTFail("timed out waiting for \(segments) to be \(expected)")
-                return
-            }
-            if value.strictlyEquals(expected) { return }
-        }
-    }
-
-    /// 条件が成り立つまで待つ（時間切れなら失敗）。
-    @MainActor
-    private func waitUntil(_ label: String, _ condition: @MainActor () -> Bool) async {
-        let deadline = Date().addingTimeInterval(5)
-        while !condition() {
-            if Date() > deadline {
-                XCTFail("timed out waiting for \(label)")
-                return
-            }
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
-    }
-
     @MainActor
     private func waitForStatus(_ store: SduiStore, _ name: String, _ status: String) async {
         await waitFor(store, ["data", name, "status"], .string(status))
@@ -224,18 +199,60 @@ final class DataSourcesTests: XCTestCase {
         data.stop()
     }
 
-    /// 取得中に止めたら取り消して idle に戻り、待っている reload は失敗で返る。
+    /// 取得中に止めたら取り消して idle に戻る。`reload` が待っている取得は続け、もう使わない（`close`）なら取り消して失敗で返す。
     @MainActor
     func testStopCancelsTheFetch() async {
         let store = SduiStore()
         let data = sources(["s": ["request": "r"]], store: store, fetcher: BlockingFetcher())
         data.start()
+        data.stop()
+        XCTAssertEqual(store.value(at: JsonPath(["data", "s", "status"])), "idle")
+        let pending = Task { await data.reload("s") }
+        await waitUntil("a waiting reload") { data.waitingCount == 1 }
+        data.start()
+        data.stop()
+        XCTAssertEqual(store.value(at: JsonPath(["data", "s", "status"])), "loading")
+        XCTAssertEqual(data.waitingCount, 1)
+        data.close()
+        let result = await withTimeout { await pending.value }
+        XCTAssertEqual(result, .failed(SduiError("stopped")))
+        XCTAssertEqual(data.waitingCount, 0)
+    }
+
+    /// 捨てる（`discard`）と Store の結果も消える。`reload` が結果を待っている間は捨てない。
+    @MainActor
+    func testDiscardRemovesTheResultUnlessAReloadIsWaiting() async {
+        let store = SduiStore()
+        let (replies, reply) = AsyncStream.makeStream(of: JsonValue.self)
+        var issues: [SduiIssue] = []
+        let table = SduiDataSource.parseTable(["s": ["request": "r", "load": "manual"]], location: "data", issues: &issues)
+        let data = SduiDataSources(store: store, sources: table, fetcher: ReplyFetcher(replies: replies), owner: "が❤️")
+        let node = [SduiStore.nodeDataScope, "が❤️"]
+        let pending = Task { await data.reload("s") }
+        await waitUntil("a waiting reload") { data.waitingCount == 1 }
+        XCTAssertFalse(data.discard())
+        reply.yield("❤️")
+        let result = await withTimeout { await pending.value }
+        XCTAssertEqual(result, .handled("❤️"))
+        XCTAssertEqual(store.value(at: JsonPath(node + ["s", "value"])), "❤️")
+        XCTAssertTrue(data.discard())
+        XCTAssertEqual(store.value(at: JsonPath(node)), .null)
+    }
+
+    /// `reload` が待っている間に画面が消えても、待つ列は届いた結果で続く。
+    @MainActor
+    func testReloadFinishesWhileNotShown() async {
+        let store = SduiStore()
+        let (replies, reply) = AsyncStream.makeStream(of: JsonValue.self)
+        let data = sources(["s": ["request": "r", "load": "manual"]], store: store, fetcher: ReplyFetcher(replies: replies))
+        data.start()
         let pending = Task { await data.reload("s") }
         await waitUntil("a waiting reload") { data.waitingCount == 1 }
         data.stop()
+        reply.yield("❤️")
         let result = await withTimeout { await pending.value }
-        XCTAssertEqual(result, .failed(SduiError("stopped")))
-        XCTAssertEqual(store.value(at: JsonPath(["data", "s", "status"])), "idle")
+        XCTAssertEqual(result, .handled("❤️"))
+        XCTAssertEqual(store.value(at: JsonPath(["data", "s", "value"])), "❤️")
     }
 
     /// `currentFetcher` は取得のたびに引く。無いときは `no fetcher` の失敗と報告、後から渡せば次の取得から読める（仕様 11 節）。
@@ -412,5 +429,15 @@ final class DataSourcesTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(fetcher.count, 2, "the fetch replaced before it started was still handed to the app")
         data.stop()
+    }
+}
+
+/// 渡した列の最初の値を返す Fetcher（返事を遅らせる）。
+private struct ReplyFetcher: SduiDataFetcher {
+    let replies: AsyncStream<JsonValue>
+
+    func fetch(_: JsonValue) async throws -> JsonValue {
+        for await value in replies { return value }
+        throw SduiError("cancelled")
     }
 }

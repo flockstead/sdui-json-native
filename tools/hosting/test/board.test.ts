@@ -1,28 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createApi, MAX_BOARD_COORDINATE, MAX_BOARD_POSITIONS, parseBoardPositions } from "../src/api.ts";
-import { Store } from "../src/store.ts";
-import { createTestDatabase } from "./sqlite-d1.ts";
+import { MAX_BOARD_COORDINATE, MAX_BOARD_POSITIONS, parseBoardPositions } from "../src/admin-api.ts";
+import { testApi } from "./test-api.ts";
 
-const ORIGIN = "https://hosting.example";
-
-function setup() {
-  const api = createApi({
-    store: new Store(createTestDatabase()),
-    authenticate: async (request) => {
-      const user = request.headers.get("X-Test-User");
-      return user ? { ok: true, email: user } : { ok: false, reason: "Access の署名が無い" };
-    },
-    now: () => Date.UTC(2026, 10, 22),
-    randomBytes: (length) => new Uint8Array(length),
-  });
-  return (method: string, path: string, init: { body?: string; headers?: Record<string, string>; user?: string | null } = {}) => {
-    const headers: Record<string, string> = { ...init.headers };
-    if (init.user !== null) headers["X-Test-User"] = init.user ?? "me@example.com";
-    if (init.body !== undefined && headers["Content-Type"] === undefined) headers["Content-Type"] = "application/json";
-    return api(new Request(`${ORIGIN}${path}`, { method, headers, body: init.body }));
-  };
-}
+const setup = () => testApi({ now: () => Date.UTC(2026, 10, 22) }).call;
 
 const screen = JSON.stringify({ body: { type: "text", props: { text: "画面" } } });
 
@@ -85,6 +66,7 @@ test("枠の位置: 読めない本文は全部断り、何も書かない", { t
   assert.deepEqual(await positions(call), {});
   // 一番大きい正しい本文（64 文字の名前を 500 個、長い座標）は大きさで断らない（名前は無い画面なので 0 件書く）。
   const longest = JSON.stringify({
+    // oxlint-disable-next-line no-loss-of-precision -- 文字数の一番長い数にする。
     positions: Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`a${String(i).padStart(63, "0")}`, { x: -1.2345678901234567e-7, y: -9999999.123456789 }])),
   });
   const accepted = await call("PUT", "/v1/admin/board/positions", { body: longest });

@@ -45,6 +45,53 @@ REORDER = [
         ({"reorder": {"bind": "a"}, "section": "d..e"}, True)]
 ] + [("onReorder", {"type": "grid", "props": {"items": []}, "template": {"type": "spacer"}}, False)]
 
+# onPinTap・onRowTap で押せるピン・行（描いているものが無ければ手順の失敗なので、部品が違うかだけを見る事例に渡す）。
+PICKED = {"map": {"pins": [{"latitude": 0, "longitude": 0}]}, "table": {"columns": ["番号"], "rows": [[1]]}}
+
+
+def _pick(id_, event, *item):
+    return {"event": {"id": id_, "name": event, **({"item": item[0]} if item else {})}}
+
+
+def _picks(id_, event, type_, props):
+    """押したものの item・index を got に足すノード。"""
+    return {"type": type_, "id": id_, "props": props, event: [{"type": "setState", "path": "got", "value": "${append(append(state.got, item), index)}"}]}
+
+
+_SHOP = {"id": "c", "latitude": 35, "longitude": 135, "name": "本店❤️"}
+_EDGE = {"id": "d", "latitude": -90, "longitude": 180}
+
+_PICK_STATE = {"got": [], "sort": {"column": 0, "descending": True}, "manyPins": [1] * 499 + [_SHOP, _SHOP], "none": [], "n": 0, "rows": ["x"] * 499 + [[499], [500]], "pins": [1, {"latitude": 90.5, "longitude": 0}, _SHOP, _EDGE], "sizes": ["x", ["S", 3], {"size": "M"}]}
+
+# ピン・行のタップ。(手順, 失敗する id か None, 押した番号と要素か None)
+_PICK_STEPS = [
+    (_pick("map", "onPinTap"), None, (2, _SHOP)), (_pick("map", "onPinTap", 3), None, (3, _EDGE)),
+    *[(_pick("map", "onPinTap", item), "map", None) for item in (0, 1, 4, -1, 2.5, "2", None, True)],
+    (_pick("table", "onRowTap"), None, (1, ["S", 3])), (_pick("table", "onRowTap", 2), None, (2, {"size": "M"})),
+    *[(_pick("table", "onRowTap", item), "table", None) for item in (0, 3)],
+    (_pick("noPins", "onPinTap"), "noPins", None), (_pick("noRows", "onRowTap"), "noRows", None), (_pick("noRows", "onRowTap", 0), "noRows", None), (_pick("noColumns", "onRowTap"), "noColumns", None),
+    (_pick("many", "onRowTap", 499), None, (499, [499])), (_pick("many", "onRowTap", 500), "many", None),
+    (_pick("manyPins", "onPinTap", 499), None, (499, _SHOP)), (_pick("manyPins", "onPinTap", 500), "manyPins", None),
+    (_pick("sorted", "onRowTap"), None, (0, [1])), (_pick("sorted", "onRowTap", 1), None, (1, [2])), (_pick("sorted", "onRowTap", -0.0), None, (0, [1])),
+    (_pick("plain", "onTap", 0), "plain", None), (_pick("plain", "onTap"), None, None),
+]
+PICKS = {
+    "name": "地図のピン・表の行は item の番号で選んで押し、その要素を item・番号を index として実行する。省くと番号がいちばん小さいもの（表の並べ替えは見ない）。描いていない番号（読めない・範囲の外・上限の外・整数でない）と、ほかのイベントの item は手順の失敗",
+    "screen": {"state": _PICK_STATE, "body": {"type": "column", "children": [
+        _picks("map", "onPinTap", "map", {"pins": "${state.pins}"}),
+        _picks("table", "onRowTap", "table", {"columns": [{"title": "サイズ", "key": "size"}], "rows": "${state.sizes}"}),
+        _picks("noPins", "onPinTap", "map", {"pins": []}),
+        _picks("noRows", "onRowTap", "table", {"columns": [{"title": "サイズ"}], "rows": []}),
+        _picks("noColumns", "onRowTap", "table", {"columns": "${state.none}", "rows": [[1]]}),
+        _picks("many", "onRowTap", "table", {"columns": [{"title": "番号"}], "rows": "${state.rows}"}),
+        _picks("manyPins", "onPinTap", "map", {"pins": "${state.manyPins}"}),
+        _picks("sorted", "onRowTap", "table", {"bind": "sort", "columns": [{"title": "番号", "sortable": True}], "rows": [[1], [2]]}),
+        {"type": "button", "id": "plain", "props": {"title": "ふつう"}, "onTap": [{"type": "setState", "path": "n", "value": "${state.n + 1}"}]},
+    ]}},
+    "test": {"steps": [s for s, _, _ in _PICK_STEPS] + [{"expect": {"state": {"n": 1, "got": [v for _, _, hit in _PICK_STEPS if hit for v in (hit[1], hit[0])]}}}]},
+    "expect": {"failures": [fail(i, target) for i, (_, target, _) in enumerate(_PICK_STEPS) if target is not None]},
+}
+
 DATES = {
     "name": "calendar・datePicker の input は、描画で選べない日（範囲の外・disabledDates、範囲の間の選べない日）なら手順の失敗。日付でない値はそのまま書く（#1479）",
     "screen": {"state": {"d": None, "r": None, "p": None, "n": 0},
@@ -74,6 +121,7 @@ DATES = {
 }
 
 INPUT_CASES = [
+    PICKS,
     DATES,
     _case("textField に入らない値：maxLength を超える文字（コードポイントで数える）・文字列でない値は手順の失敗。今の表示と同じ文字は何も起こさない（#1845）",
           [_node("textField", "q", maxLength=3), _node("textField", "long", maxLength=3), _node("textField", "num"), _node("textField", "free")], [

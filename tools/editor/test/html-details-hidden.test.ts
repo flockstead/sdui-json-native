@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import type { JsonObject } from "../src/json.ts";
+import { box } from "./html-page.ts";
+import { nodes } from "./node-paths.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...partial });
 const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 900, viewportWidth: 390, viewportHeight: 800, children });
 
 /** 閉じた details。見出しの大きさと、中身の包み（読み取りが開いて読んだ大きさ）。 */
@@ -17,17 +18,7 @@ function drawer(summaryWidth: number): SnapshotBox {
 }
 
 function texts(document: unknown): string[] {
-  const out: string[] = [];
-  const walk = (n: unknown): void => {
-    if (Array.isArray(n)) n.forEach(walk);
-    else if (n !== null && typeof n === "object") {
-      const o = n as JsonObject;
-      if (o.type === "text" && typeof (o.props as JsonObject | undefined)?.text === "string") out.push((o.props as JsonObject).text as string);
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk(document);
-  return out;
+  return nodes(document).filter((o) => o.type === "text" && typeof (o.props as JsonObject | undefined)?.text === "string").map((o) => (o.props as JsonObject).text as string);
 }
 
 test("見出しが描かれていない閉じた開閉の中身は取り込まない（空きを残さない）", () => {

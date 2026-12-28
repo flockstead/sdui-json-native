@@ -1,6 +1,7 @@
 package io.github.flockstead.sdui.core.document
 
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.action.SduiError
 
 /**
@@ -16,6 +17,7 @@ import io.github.flockstead.sdui.core.action.SduiError
  * @param maxAge キャッシュを新しいとみなす秒数。`null` なら、キャッシュを出しても必ず取得し直す。
  * @param fallback 取得に失敗し、キャッシュも無いときに出すドキュメント（アプリに同梱したもの）。
  */
+@SduiRendererApi
 public class SduiScreenLoadState(
     public val maxAge: Double? = null,
     public val fallback: JsonValue? = null,
@@ -85,21 +87,34 @@ public class SduiScreenLoadState(
 
     /** 取得を [stop] で止めた・止めている間に取得が要るとわかった。次の [start] で取得する。 */
     private var interrupted = false
+
+    /** 指が触れていて、違うドキュメントに替えるのを見送った。替わるまで、[start] のたびに取得する（取得に失敗しても忘れない）。 */
+    private var behind = false
+
+    /** 出しているドキュメントの画面を、利用者が触った（[touched]）。 */
+    private var isTouched = false
+
+    /** 表示されてから、出している画面に利用者の指が触れた（[fingerDown]）。 */
+    private var fingerSeen = false
+
+    /** 今の取得（止めたなら次の取得）は、利用者・アプリが頼んだもの（[refresh]）。 */
+    private var asked = false
     private var lastId = 0L
 
     /** 取得している（出すものがあっても）。 */
     public val refreshing: Boolean get() = inFlight != null
 
-    /** 表示された。初めてならキャッシュを読む。取得が途中で止まっていた・何も出せずに失敗していたなら取得し直す。 */
+    /** 表示された。初めてならキャッシュを読む。取得が途中で止まっていた・替えるのを見送った・何も出せずに失敗していたなら取得し直す。 */
     public fun start(): List<Effect> {
         active = true
+        fingerSeen = false
         if (phase == Phase.IDLE) {
             phase = Phase.LOADING
             readingCache = true
             return listOf(Effect.ReadCache)
         }
         // 途中で止まった取得と、何も出せずに失敗した後は取得し直す。
-        if (!interrupted && phase != Phase.FAILED) return emptyList()
+        if (!interrupted && !behind && phase != Phase.FAILED) return emptyList()
         return fetch()
     }
 
@@ -123,7 +138,26 @@ public class SduiScreenLoadState(
     /** 取得し直す（引っ張って更新など）。キャッシュを読んでいる間と、始める前は何もしない。 */
     public fun refresh(): List<Effect> {
         if (phase == Phase.IDLE || readingCache) return emptyList()
+        asked = true
         return fetch()
+    }
+
+    /**
+     * 出している画面を、利用者が触った（押した・入力した。[isUserEvent]）。この後に、頼んでいない取得（キャッシュを出した後の取得し直し）で
+     * 違うドキュメントが届いても、出しているものは替えず、キャッシュにだけ書く（入力した値・送信中の列を失わないため）。
+     */
+    public fun touched(): List<Effect> {
+        if (document != null) isTouched = true
+        return emptyList()
+    }
+
+    /**
+     * 出している画面に、利用者の指が触れた（流した・めくった・欄を選んだなど、[touched] に当たらないものも含む）。この後に、頼んでいない取得で
+     * 違うドキュメントが届いても、見ている間は替えず（先頭へ戻る・キーボードが閉じるのを防ぐ）、キャッシュに書いて、次の [start] で取得し直す。
+     */
+    public fun fingerDown(): List<Effect> {
+        if (document != null) fingerSeen = true
+        return emptyList()
     }
 
     /**
@@ -149,10 +183,21 @@ public class SduiScreenLoadState(
     public fun succeeded(id: Long, document: JsonValue): List<Effect> {
         if (inFlight != id) return emptyList()
         inFlight = null
+        error = null
+        val shown = this.document
+        val changes = shown == null || !shown.strictlyEquals(document)
+        val held = changes && shown != null && (isTouched || fingerSeen) && !asked
+        asked = false
+        // 触った画面は替えない。新しいドキュメントは、次に開いたときにキャッシュから出る。指が触れただけなら、次に表示されたときに取得し直して替える。
+        if (held) {
+            behind = !isTouched
+            return listOf(Effect.WriteCache(document))
+        }
+        behind = false
+        if (changes) isTouched = false
         phase = Phase.READY
         source = Source.NETWORK
         this.document = document
-        error = null
         return listOf(Effect.WriteCache(document))
     }
 
@@ -163,6 +208,7 @@ public class SduiScreenLoadState(
     public fun failed(id: Long, error: SduiError): List<Effect> {
         if (inFlight != id) return emptyList()
         inFlight = null
+        asked = false
         this.error = error
         if (document == null) {
             val fallback = fallback
@@ -198,5 +244,12 @@ public class SduiScreenLoadState(
         if (document == null) phase = Phase.LOADING
         effects += Effect.Fetch(lastId)
         return effects
+    }
+
+    public companion object {
+        private val AUTOMATIC_EVENTS = setOf("onAppear", "onDisappear", "onExpire", "onEndReached", "onStartReached")
+
+        /** 名前が [event] のイベント（`onTap` など）は、利用者が画面を触ったものか。画面の出入り・時刻・スクロールで走るものは違う。 */
+        public fun isUserEvent(event: String): Boolean = event !in AUTOMATIC_EVENTS
     }
 }

@@ -20,9 +20,9 @@
           "match": {
             "type": "object",
             "minProperties": 1,
-            "description": "データソースの request と比べるキーと値。全部が同じ値なら当てる（request の中身はライブラリが解釈しないので、どのキーで引くかはアプリが決める。endpoint など）。"
+            "description": "データソースと request アクションの request と比べるキーと値。全部が同じ値なら当てる（request の中身はライブラリが解釈しないので、どのキーで引くかはアプリが決める。endpoint など）。"
           },
-          "sample": { "description": "見本の応答（データソースの value に入る値）。" },
+          "sample": { "description": "見本の応答（データソースの value と、request アクションの onSuccess の result に入る値）。同じ endpoint でも送る方の応答が違うなら、match に method などを足して行を分ける。" },
           "errors": {
             "type": "array",
             "description": "失敗の見本（Fetcher が投げる SduiError の message と data）。状態をたどる検査（explore）が、当たる request アクションの onFailure の result.error と、データソースの error の候補にする（書かなければ data が null の決まった失敗 1 つ）。サーバが返す欄ごとの誤り（{\"fields\": {…}}）などを書く。",

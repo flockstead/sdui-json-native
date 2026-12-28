@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/navigation-stack/`。Kotlin 側（`NavigationStackTest`）と同じ表・同じ判定。
 final class NavigationStackTests: XCTestCase {
@@ -8,7 +8,7 @@ final class NavigationStackTests: XCTestCase {
         XCTAssertFalse(files.isEmpty, "navigation-stack tables are missing")
         var total = 0
         for file in files {
-            for c in try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue, file.lastPathComponent) {
+            for c in try Samples.rows(file) {
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "?")"
                 var stack = SduiNavigationStack(root: try XCTUnwrap(c["root"]?.stringValue, name), params: c["params"] ?? .null)
                 try check(name, stack, XCTUnwrap(c["initial"], name))

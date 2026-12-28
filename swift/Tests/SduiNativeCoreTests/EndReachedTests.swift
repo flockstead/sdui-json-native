@@ -1,13 +1,13 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/lists/end-reached.json` と、Lean の模型が期待値を決めた `end-reached-model-random.json`。
 /// Kotlin 側（`EndReachedTest`）と同じ表・同じ判定。
 final class EndReachedTests: XCTestCase {
     func testEndReachedTable() throws {
-        let table = try Samples.load(Samples.root.appendingPathComponent("lists/end-reached.json"))
+        let table = try Samples.table("lists/end-reached.json")
         try steps(table)
-        try steps(try Samples.load(Samples.root.appendingPathComponent("lists/end-reached-model-random.json")))
+        try steps(try Samples.table("lists/end-reached-model-random.json"))
         try thresholds(table)
     }
 
@@ -32,6 +32,7 @@ final class EndReachedTests: XCTestCase {
                 } else {
                     XCTFail("\(name): unknown step \(step)")
                 }
+                if let zone = step["zone"]?.boolValue { XCTAssertEqual(gate.isZoneVisible, zone, "\(name) step \(i) zone") }
             }
         }
     }
@@ -48,6 +49,20 @@ final class EndReachedTests: XCTestCase {
             let expected = (row["issues"]?.arrayValue ?? []).compactMap(\.stringValue)
             XCTAssertEqual(collector.issues.map { "\($0.code.rawValue)@\($0.location)" }, expected, "\(props)")
         }
+    }
+
+    /// 絞り込みで項目が別の項目に替わり、新しい行が出た後に同じ添字の古い行が消えても、末尾が見えていると数える。
+    func testRowsReplacedByOtherRowsStayVisible() {
+        var end = SduiEndReachedGate(threshold: 5)
+        let old = (0..<10).map { _ in UUID() }
+        let new = (0..<5).map { _ in UUID() }
+        for index in 0..<10 { _ = end.appeared(index: index, count: 10, owner: old[index]) }
+        XCTAssertTrue(end.appeared(index: 0, count: 5, owner: new[0]))
+        for index in 1..<5 { _ = end.appeared(index: index, count: 5, owner: new[index]) }
+        for index in 0..<10 { end.disappeared(index: index, count: 10, owner: old[index]) }
+        XCTAssertTrue(end.isZoneVisible)
+        for index in 0..<5 { end.disappeared(index: index, count: 5, owner: new[index]) }
+        XCTAssertFalse(end.isZoneVisible)
     }
 
     /// `debounceMs` と `drop` の `onEndReached`：期限の `tick` で捨てられた実行も、列が終わったときに見直す（仕様 14.1 節）。

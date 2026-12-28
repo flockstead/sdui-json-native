@@ -3,14 +3,18 @@ package io.github.flockstead.sdui.core.data
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.SduiStore
 import io.github.flockstead.sdui.core.action.SduiActionResult
 import io.github.flockstead.sdui.core.action.SduiDataFetcher
 import io.github.flockstead.sdui.core.action.SduiError
 import io.github.flockstead.sdui.core.document.SduiDataSource
+import io.github.flockstead.sdui.core.document.SduiLet
+import io.github.flockstead.sdui.core.document.SduiNode
 import io.github.flockstead.sdui.core.document.SduiNowClock
 import io.github.flockstead.sdui.core.expression.SduiBinding
 import io.github.flockstead.sdui.core.expression.SduiFunctions
+import io.github.flockstead.sdui.core.expression.SduiScope
 import io.github.flockstead.sdui.core.expression.SduiStrings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +46,7 @@ import kotlinx.coroutines.launch
  * （同じノードの兄弟や自分の結果は見えない）。報告の場所は `<location>.<名前>` です。
  * 決まりは `docs/spec/schema-v1.md` の 11 節にあります。
  */
+@SduiRendererApi
 public class SduiDataSources(
     private val store: SduiStore,
     private val sources: Map<String, SduiDataSource>,
@@ -57,8 +62,7 @@ public class SduiDataSources(
     private val owner: String? = null,
     /** `request` を評価する範囲（ノードの `data` なら、そのノードの外側の範囲）。 */
     private val dataScope: SduiDataScope = SduiDataScope(),
-    /** `request` を評価するときの一時スコープ（`list` の `template` の中なら `item`・`index`）。 */
-    private val locals: Map<String, JsonValue> = emptyMap(),
+    locals: Map<String, JsonValue> = emptyMap(),
     /** 報告の場所の前置き（画面なら `data`、ノードなら `<ノード>.data`）。 */
     private val location: String = "data",
     /** `t(key, 値…)` が引く文言の表（16 節）。 */
@@ -91,6 +95,15 @@ public class SduiDataSources(
         strings = strings,
     )
 
+    /**
+     * `request` を評価するときの一時スコープ（`list` の `template` の中なら `item`・`index`、囲むノードと自分の `let`）。
+     * 替えただけでは取得し直さず、次の取得から使う（`let` の名前の値だけが変わったとき。仕様 11.1 節）。
+     */
+    public var locals: Map<String, JsonValue> = locals
+
+    /** [locals] の `args`・`let` を今の値にしたものを返す（[SduiNode.currentLocals]）。取得のたびに呼ぶ。`null` なら [locals] のまま。 */
+    public var currentLocals: ((Map<String, JsonValue>) -> Map<String, JsonValue>)? = null
+
     private val names = sources.keys.sorted()
     private val states = sources.mapValues { (_, source) -> SduiDataSourceState(source) }
 
@@ -104,6 +117,9 @@ public class SduiDataSources(
         source.refreshIntervalExpression?.let { name to SduiBinding.compile(it, "$location.$name.refreshInterval", report) }
     }.toMap()
     private var started = false
+
+    /** [close] した。もう何も読まない。 */
+    private var closed = false
     private val fetches = mutableMapOf<String, Pair<Long, Job>>()
 
     /**
@@ -129,14 +145,20 @@ public class SduiDataSources(
     private val moreFetches = mutableMapOf<String, Pair<Long, Job>>()
     private val watches = mutableListOf<Job>()
 
-    /** 消えた時点の `reloadOn` の各パスの値（`SduiNowClock.watched` を通したもの）。次の `start` で比べて捨てる。 */
-    private val stoppedWatched = mutableMapOf<String, List<JsonValue>>()
+    /** 最後の取得を始めた時点の `reloadOn` の各パスの値。 */
+    private val fetchedWatched = mutableMapOf<String, List<JsonValue>>()
+
+    /** 今出している値を取り始めた（読む前に `setData` が書いた）時点の `reloadOn` の各パスの値（[hasOldConditions]）。 */
+    private val shownWatched = mutableMapOf<String, List<JsonValue>>()
 
     /** `reload` アクションの待ち。データソースの次の結果（成功・失敗・停止）か、待つ側の取り消しで外れる。 */
     private val waiters = mutableMapOf<String, MutableList<CompletableDeferred<SduiActionResult>>>()
 
     /** `loadMore` アクションの待ち。続きのページの結果（成功・失敗・取り消し）か、待つ側の取り消しで外れる。 */
     private val moreWaiters = mutableMapOf<String, MutableList<CompletableDeferred<SduiActionResult>>>()
+
+    /** 続きの取得中に、1 ページ目から読み直した回数。 */
+    private val moreRestarts = mutableMapOf<String, Int>()
 
     /**
      * アプリが前面にいないなどで、`refreshInterval` の取得し直しを止めておくか（仕様 11.3 節）。レンダラが決める。
@@ -165,7 +187,7 @@ public class SduiDataSources(
     /** 取得し直すのを待っているデータソースの数（テスト用）。 */
     internal val refreshWaitingCount: Int get() = refreshTimers.size
 
-    /** 待っている `reload`・`loadMore` の数（テスト用）。 */
+    /** 待っている `reload`・`loadMore` の数。 */
     internal val waitingCount: Int get() = waiters.values.sumOf { it.size } + moreWaiters.values.sumOf { it.size }
 
     /** 購読している `reloadOn` のパスの数（テスト用）。 */
@@ -178,35 +200,51 @@ public class SduiDataSources(
 
     /** 画面が表示された。`onAppear` のデータソースを読み、`reloadOn` の購読を始める。[stop] を挟まない 2 回目は何もしない。 */
     public fun start() {
-        if (started) return
+        if (started || closed) return
         started = true
         for (name in names) {
-            val changed = changedWhileStopped(name)
+            val changed = hasOldConditions(name)
             apply(name) { it.start(changedWhileStopped = changed) }
             watch(name)
         }
-        stoppedWatched.clear()
     }
 
-    /** 画面が消えた。取得と購読をすべて止める。待っている `reload` アクションは失敗で返す。 */
-    public fun stop() {
-        // 出直したときに比べるため、消えた時点の reloadOn の値を覚える（仕様 11 節）。止めているのに 2 回呼ばれたら最初のを残す。
-        if (started) {
-            for (name in names) {
-                stoppedWatched[name] = sources[name]?.reloadOn.orEmpty().map { SduiNowClock.watched(store.value(it), it) }
-            }
+    /**
+     * もう使わない（画面を閉じた・ノードの項目が替わって作り直した）。[stop] に加えて、アクションが待っている取得も取り消し、
+     * 待ちを失敗で返す。この後の [start]・[reload]・[loadMore] は何も読まない（[reload]・[loadMore] は `Failed`（stopped）を返す）。
+     */
+    public fun close() {
+        stop()
+        closed = true
+        (fetches.values + moreFetches.values).forEach { (_, job) -> job.cancel() }
+        fetches.clear()
+        moreFetches.clear()
+        for (name in names) {
+            settle(name, SduiActionResult.Failed(SduiError("stopped")))
+            settleMore(name, SduiActionResult.Failed(SduiError("stopped")))
         }
+    }
+
+    /** ノードごと捨てる（[close] に加えて、Store に書いた結果も消す）。アクションが結果を待っていれば何もせず偽を返す（仕様 11 節）。 */
+    public fun discard(): Boolean {
+        if (waitingCount > 0) return false
+        close()
+        owner?.let(store::removeNodeData)
+        return true
+    }
+
+    /**
+     * 画面が消えた。取得と購読を止める。`reload`・`loadMore` アクションが待っている取得だけは、結果が届くまで続ける
+     * （待つ列は止まらない。仕様 11 節）。
+     */
+    public fun stop() {
         started = false
         watches.forEach { it.cancel() }
         watches.clear()
         // 待ちは apply(stop) でもやめるが、どの状態でも残さない。
         refreshTimers.values.forEach { it.cancel() }
         refreshTimers.clear()
-        for (name in names) {
-            apply(name) { it.stop() }
-            settle(name, SduiActionResult.Failed(SduiError("stopped")))
-            settleMore(name, SduiActionResult.Failed(SduiError("stopped")))
-        }
+        for (name in names) apply(name) { it.stop() }
     }
 
     /**
@@ -217,7 +255,7 @@ public class SduiDataSources(
     public suspend fun reload(name: String): SduiActionResult {
         if (name !in states) return SduiActionResult.NotHandled
         // 画面のスコープが取り消し済みなら、取得は始まらず結果も来ない。待たずに失敗で返す（仕様 11 節。閉じた画面の onDisappear）。
-        if (!scope.isActive) return SduiActionResult.Failed(SduiError("stopped"))
+        if (closed || !scope.isActive) return SduiActionResult.Failed(SduiError("stopped"))
         val waiter = CompletableDeferred<SduiActionResult>()
         waiters.getOrPut(name) { mutableListOf() } += waiter
         apply(name) { it.reload() }
@@ -232,11 +270,21 @@ public class SduiDataSources(
      * `loadMore` アクション（一覧の `onEndReached` から呼ぶもの）。続きのページを取得し、その結果を待ちます。
      *
      * 続きのページを取得中なら、新しく読まずにその結果を待つ（2 回押しても 1 回だけ読み、どちらも同じ結果で続く）。
+     * 取得中に 1 ページ目から読み直すことになったら、読み直した後の続きを読む（失敗したらその結果で終わる）。
      * 読まない（`paging` が無い・表示されていない・1 ページ目を取得中・続きが無い）ときは、待たずに `Handled`（今の値）を返す。
      * 知らない名前なら `NotHandled`。続きのページの失敗は `Failed`。待つ側が取り消されたら、取得は続けたまま抜ける。
      */
     public suspend fun loadMore(name: String): SduiActionResult {
+        while (true) {
+            val restarts = moreRestarts[name]
+            val result = loadMoreOnce(name)
+            if (moreRestarts[name] == restarts || result !is SduiActionResult.Handled) return result
+        }
+    }
+
+    private suspend fun loadMoreOnce(name: String): SduiActionResult {
         val state = states[name] ?: return SduiActionResult.NotHandled
+        if (closed) return SduiActionResult.Failed(SduiError("stopped"))
         // 待ちを先に登録してから取得を始める（reload と同じ）。その場で走るディスパッチャ（Dispatchers.Main.immediate）だと、
         // 取得が apply の中で終わる（すぐ失敗する）ことがあり、後から登録した待ちには結果が返らない（仕様 11.2 節）。
         val waiter = CompletableDeferred<SduiActionResult>()
@@ -250,14 +298,45 @@ public class SduiDataSources(
             return waiter.await()
         } finally {
             moreWaiters[name]?.remove(waiter)
+            // 1 ページ目から読み直すことになって、`reload` の待ちに移っていることがある。
+            waiters[name]?.remove(waiter)
         }
     }
 
-    private fun apply(name: String, transition: (SduiDataSourceState) -> List<SduiDataSourceState.Effect>) {
+    /** `setData` アクション。値を替えて `data.<名前>` に書く（仕様 11.5 節）。知らない名前なら `NotHandled`。 */
+    public fun write(name: String, value: JsonValue): SduiActionResult {
+        if (states[name] == null) return SduiActionResult.NotHandled
+        if (closed) return SduiActionResult.Failed(SduiError("stopped"))
+        shownWatched.getOrPut(name) { watchedValues(name) }
+        val refetches = states[name]?.status == SduiDataSourceState.Status.ERROR && hasOldConditions(name)
+        // 取り直す `request` が書いた値を読めるように、取得を始める前に値を置く。
+        apply(name, publishesFirst = true) { it.write(value) }
+        if (refetches) apply(name) { it.changed() }
+        return SduiActionResult.Handled(value)
+    }
+
+    /** 今出している値（取得中か、まだ値が無ければ最後の取得）を取り始めた後に、`reloadOn` のどれかが変わったか（仕様 11 節）。 */
+    private fun hasOldConditions(name: String): Boolean {
+        val loading = states[name]?.status == SduiDataSourceState.Status.LOADING
+        val from = shownWatched[name].takeUnless { loading } ?: fetchedWatched[name] ?: return false
+        return !JsonValue.Array(from).strictlyEquals(JsonValue.Array(watchedValues(name)))
+    }
+
+    private fun apply(name: String, publishesFirst: Boolean = false, transition: (SduiDataSourceState) -> List<SduiDataSourceState.Effect>) {
         val state = states[name] ?: return
+        // 取り消しを聞かない取得の返事が、閉じた後に来ても捨てる（作り直したデータソースの値に上書きしない）。
+        if (closed) return
         val before = state.status
         val wasLoadingMore = state.loadingMore
         val effects = transition(state)
+        if (publishesFirst) store.setData(state.published, name, owner)
+        // 1 ページ目から読み直すので、続きのページの取得を取り消した。待ちは読み直した結果で返す。その場で走るディスパッチャでは
+        // 下の Fetch の中で読み直しが終わるので、始める前に移す。
+        val restarted = wasLoadingMore && !state.loadingMore && effects.any { it is SduiDataSourceState.Effect.Cancel }
+        if (restarted) {
+            moreRestarts[name] = (moreRestarts[name] ?: 0) + 1
+            moreWaiters.remove(name)?.let { waiters.getOrPut(name) { mutableListOf() } += it }
+        }
         for (effect in effects) {
             when (effect) {
                 is SduiDataSourceState.Effect.Cancel -> {
@@ -283,7 +362,7 @@ public class SduiDataSources(
             }
         }
         store.setData(state.published, name, owner)
-        if (wasLoadingMore && !state.loadingMore) {
+        if (wasLoadingMore && !state.loadingMore && !restarted) {
             val error = state.moreError
             when {
                 error != null -> {
@@ -298,9 +377,6 @@ public class SduiDataSources(
                     }
                     settleMore(name, SduiActionResult.Failed(error))
                 }
-                // 1 ページ目からの読み直し・画面が消えたので、続きのページの取得を取り消した。
-                effects.any { it is SduiDataSourceState.Effect.Cancel } ->
-                    settleMore(name, SduiActionResult.Failed(SduiError("cancelled")))
                 else -> settleMore(name, SduiActionResult.Handled(state.value))
             }
         }
@@ -361,7 +437,7 @@ public class SduiDataSources(
      */
     private fun evaluateRefreshInterval(name: String, state: SduiDataSourceState) {
         val binding = refreshIntervals[name] ?: return
-        val evaluation = store.scope(functions, dataScope, strings).adding(locals)
+        val evaluation = currentScope()
         val issues = mutableListOf<SduiIssue>()
         state.currentRefreshInterval = SduiDataSource.resolveRefreshInterval(
             binding.evaluate(evaluation, report),
@@ -371,25 +447,35 @@ public class SduiDataSources(
         issues.forEach { report?.invoke(it) }
     }
 
+    /** 今の Store と一時スコープで `request`・`refreshInterval` を評価する範囲。 */
+    private fun currentScope(): SduiScope = store.scope(functions, dataScope, strings).adding(currentLocals?.invoke(locals) ?: locals)
+
+    /** fetcher の無い取得を失敗にする（仕様 11 節）。 */
+    private fun failWithoutFetcher(name: String, id: Long, location: String): Job {
+        report?.invoke(SduiIssue(SduiIssue.Code.DATA_SOURCE_FAILED, location, "no fetcher for data source"))
+        return scope.launch { apply(name) { it.failed(id, SduiError("no fetcher")) } }
+    }
+
+    /**
+     * 取得の失敗を JSON に出すエラーにする。[SduiError] でなければ、プラットフォームで文言が変わるので固定の文言にし、中身は報告する。
+     */
+    private fun failure(e: Exception, location: String): SduiError = e as? SduiError ?: SduiError("request failed").also {
+        report?.invoke(SduiIssue(SduiIssue.Code.DATA_SOURCE_FAILED, location, "fetch failed: $e"))
+    }
+
     /** 続きのページの取得。`request` を `page` を足した範囲で評価し、1 回きりの `fetch` で読む（購読はしない）。 */
     private fun startMoreFetch(name: String, id: Long, page: JsonValue): Job {
         val location = "${this.location}.$name"
-        val evaluation = store.scope(functions, dataScope, strings).adding(locals).adding(mapOf("page" to page))
+        val evaluation = currentScope().adding(mapOf("page" to page))
         val request = requests[name]?.evaluate(evaluation, report) ?: JsonValue.Null
-        val fetcher = currentFetcher()
-        if (fetcher == null) {
-            report?.invoke(SduiIssue(SduiIssue.Code.DATA_SOURCE_FAILED, location, "no fetcher for data source"))
-            return scope.launch { apply(name) { it.failed(id, SduiError("no fetcher")) } }
-        }
+        val fetcher = currentFetcher() ?: return failWithoutFetcher(name, id, location)
         return scope.launch {
             val value = try {
                 fetcher.fetch(request)
             } catch (e: Exception) {
                 // 取り消し（stop・取得し直し）なら CancellationException で抜ける。
                 currentCoroutineContext().ensureActive()
-                val error = e as? SduiError ?: SduiError("request failed").also {
-                    report?.invoke(SduiIssue(SduiIssue.Code.DATA_SOURCE_FAILED, location, "fetch failed: $e"))
-                }
+                val error = failure(e, location)
                 apply(name) { it.failed(id, error) }
                 return@launch
             }
@@ -401,17 +487,14 @@ public class SduiDataSources(
 
     private fun startFetch(name: String, id: Long): Job {
         val location = "${this.location}.$name"
-        var evaluation = store.scope(functions, dataScope, strings).adding(locals)
+        var evaluation = currentScope()
         // ページ送りの 1 ページ目。`${page.cursor}` は null、`${page.index}` は 0。
         states[name]?.takeIf { it.paging != null }?.let { evaluation = evaluation.adding(mapOf("page" to it.page(id))) }
         val request = requests[name]?.evaluate(evaluation, report) ?: JsonValue.Null
         latestFetch[name] = id
+        fetchedWatched[name] = watchedValues(name)
         if (refreshing) refreshFetches += name else refreshFetches -= name
-        val fetcher = currentFetcher()
-        if (fetcher == null) {
-            report?.invoke(SduiIssue(SduiIssue.Code.DATA_SOURCE_FAILED, location, "no fetcher for data source"))
-            return scope.launch { apply(name) { it.failed(id, SduiError("no fetcher")) } }
-        }
+        val fetcher = currentFetcher() ?: return failWithoutFetcher(name, id, location)
         return scope.launch {
             var received = false
             try {
@@ -438,10 +521,7 @@ public class SduiDataSources(
             } catch (e: Exception) {
                 // 取り消し（stop・取得し直し）なら CancellationException で抜ける。
                 currentCoroutineContext().ensureActive()
-                val error = e as? SduiError ?: SduiError("request failed").also {
-                    // プラットフォームで文言が変わるので、JSON には固定の文言を出し、中身は報告に流す。
-                    report?.invoke(SduiIssue(SduiIssue.Code.DATA_SOURCE_FAILED, location, "fetch failed: $e"))
-                }
+                val error = failure(e, location)
                 apply(name) { it.failed(id, error) }
                 return@launch
             }
@@ -457,17 +537,15 @@ public class SduiDataSources(
     /** 番号 [id] の取得の値を出した。前に出していた値と `request` が違えば [onReplaced] を呼ぶ。 */
     private fun shown(name: String, id: Long, request: JsonValue) {
         if (latestFetch[name] != id) return
+        fetchedWatched[name]?.let { shownWatched[name] = it }
         val fromRefresh = name in refreshFetches
         val before = shownRequests.put(name, request)
         if (!fromRefresh && before != null && !before.strictlyEquals(request)) onReplaced?.invoke(name)
     }
 
-    /** 消えている間に `reloadOn` のどれかが変わったか（初めての `start` なら `false`）。 */
-    private fun changedWhileStopped(name: String): Boolean {
-        val before = stoppedWatched[name] ?: return false
-        val paths = sources[name]?.reloadOn.orEmpty()
-        return paths.zip(before).any { (path, value) -> !SduiNowClock.watched(store.value(path), path).strictlyEquals(value) }
-    }
+    /** `reloadOn` の各パスの今の値（`env` を丸ごと見張るときは、進む `env.now` を除く）。 */
+    private fun watchedValues(name: String): List<JsonValue> =
+        sources[name]?.reloadOn.orEmpty().map { SduiNowClock.watched(store.value(it), it) }
 
     /** `reloadOn` のパスを購読し、変わったら `changed` を送る（最初に流れる今の値は変化ではないので飛ばす）。 */
     private fun watch(name: String) {

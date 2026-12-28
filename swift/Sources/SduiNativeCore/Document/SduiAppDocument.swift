@@ -74,7 +74,9 @@ public struct SduiAppDocument: Sendable, Hashable {
             issues.append(SduiIssue(.invalidApp, at: key, "unknown key '\(key)'"))
         }
         // 報告はキーの順（version → tabs → … → tabTransition）に並ぶ。
-        let version = parseVersion(root["version"], issues: &issues)
+        // 骨格の `version` は `null` を無いのと同じに読む（画面と部品の束は報告する）。
+        let written = root["version"]
+        let version = parseVersion(written?.isNull == true ? nil : written, supported: supportedVersion, issues: &issues)
         let tabs = parseTabs(root["tabs"], issues: &issues)
         let initial = parseInitialTab(root["initialTab"], tabs: tabs, issues: &issues)
         let appearance = parseAppearance(root["appearance"], issues: &issues)
@@ -88,20 +90,6 @@ public struct SduiAppDocument: Sendable, Hashable {
             version: version, tabs: tabs, initialTab: initial, appearance: appearance, theme: theme, tabBar: tabBar,
             tabTransition: tabTransition, navigationBar: navigationBar, links: SduiDeepLinks(links: links, issues: []), issues: issues
         )
-    }
-
-    /// `version`。無い・`null` なら読める版。1〜1,000,000 の整数でなければ報告して読める版。読める版より新しければ報告する。
-    private static func parseVersion(_ value: JsonValue?, issues: inout [SduiIssue]) -> Int {
-        guard let value, value != .null else { return supportedVersion }
-        guard let n = value.numberValue, n == n.rounded(), n >= 1, n <= 1_000_000 else {
-            issues.append(SduiIssue(.invalidVersion, at: "version", "version must be a positive integer"))
-            return supportedVersion
-        }
-        let version = Int(n)
-        if version > supportedVersion {
-            issues.append(SduiIssue(.unsupportedVersion, at: "version", "version \(version) is newer than \(supportedVersion)"))
-        }
-        return version
     }
 
     /// `tabs`。読めないタブと、``maxTabs`` を超えた分は報告して読み飛ばす。
@@ -259,7 +247,7 @@ public struct SduiAppDocument: Sendable, Hashable {
         for key in f.keys.sorted(by: JsonValue.utf16Less) where !tabKeys.contains(key) {
             invalid("\(at).\(key)", "unknown key '\(key)'")
         }
-        guard case let .string(id)? = f["id"], !id.isEmpty else {
+        guard let id = f["id"]?.nonEmptyString else {
             invalid("\(at).id", "a tab needs a non-empty string 'id'")
             return nil
         }
@@ -267,7 +255,7 @@ public struct SduiAppDocument: Sendable, Hashable {
             invalid("\(at).label", "a tab needs a 'label' (string, number or bool)")
             return nil
         }
-        guard case let .string(route)? = f["route"], !route.isEmpty else {
+        guard let route = f["route"]?.nonEmptyString else {
             invalid("\(at).route", "a tab needs a non-empty string 'route'")
             return nil
         }
@@ -318,7 +306,7 @@ public struct SduiAppDocument: Sendable, Hashable {
             for key in f.keys.sorted(by: JsonValue.utf16Less) where !iconImageKeys.contains(key) {
                 issues.append(SduiIssue(.invalidApp, at: "\(location).\(key)", "unknown key '\(key)'"))
             }
-            guard case let .string(url)? = f["url"], !url.isEmpty else {
+            guard let url = f["url"]?.nonEmptyString else {
                 issues.append(SduiIssue(.invalidApp, at: "\(location).url", "iconImage needs a non-empty string 'url'"))
                 return nil
             }
@@ -381,85 +369,11 @@ public struct SduiAppDocument: Sendable, Hashable {
     }
 }
 
-/// ``SduiAppDocument`` のタブの式を評価した、描く値。Kotlin の `SduiAppTab` と同じ。
-public struct SduiAppTab: Sendable, Hashable, Identifiable {
-    /// アプリの中で一意の名前。
-    public let id: String
-    /// タブの名前。アイコンで描くときも読み上げに使う。
-    public let label: String
-    /// アイコンの名前。`nil` なら文字だけ。
-    public let icon: String?
-    /// 選んでいるときのアイコンの名前（書いていなければ `nil`）。
-    public let selectedIcon: String?
-    /// アイコンの画像（書いていなければ `nil`）。
-    public let iconImage: SduiAppIconImage?
-    /// タブの最初の画面の `route`。
-    public let route: String
-    /// 最初の画面の `params`。
-    public let params: JsonValue
-    /// バッジ。`nil` は出さない、空文字は印（点）だけ、それ以外はその文字。
-    public let badge: String?
-    /// 骨格の中の場所（`tabs.<元の添字>`）。画像を取れなかったときの報告に使う。
-    public let location: String
-
-    /// 描く画像の URL（仕様 18 節）。選んでいるときは `selectedUrl`、無い・まだ読めていないなら `url`。選んでいないときは `url`。
-    /// 読めている画像が無ければ `nil`（``iconName(selected:exists:)`` の絵で描く）。`loaded` は、その URL の画像を読めているか。
-    public func iconImageUrl(selected: Bool, loaded: (String) -> Bool) -> String? {
-        guard let iconImage else { return nil }
-        if selected, let url = iconImage.selectedUrl, loaded(url) { return url }
-        return loaded(iconImage.url) ? iconImage.url : nil
-    }
-
-    /// 描くアイコンの名前（仕様 18 節）。選んでいるときは `selectedIcon`、無ければ `icon` + `.fill`（`exists` がその絵を
-    /// 持つと言えば）、無ければ `icon`。選んでいないときは `icon`。`nil` なら文字だけ。
-    /// `exists` は、アプリが登録した絵か組み込みにその名前があるか。
-    public func iconName(selected: Bool, exists: (String) -> Bool) -> String? {
-        guard selected else { return icon }
-        if let selectedIcon { return selectedIcon }
-        guard let icon else { return nil }
-        let filled = icon + ".fill"
-        return exists(filled) ? filled : icon
-    }
-}
-
-/// 下のタブのアイコンの画像（仕様 18 節の `iconImage`）。絵の形だけを使い、名前のアイコンと同じ色で塗る。Kotlin の `SduiAppIconImage` と同じ。
-public struct SduiAppIconImage: Sendable, Hashable {
-    /// 画像の URL。
-    public let url: String
-    /// 選んでいるときの画像の URL。`nil` なら `url`。
-    public let selectedUrl: String?
-
-    public init(url: String, selectedUrl: String? = nil) {
-        self.url = url
-        self.selectedUrl = selectedUrl
-    }
-
-    /// 取る画像の URL（同じものは 1 つにまとめる）。
-    public var urls: [String] {
-        guard let selectedUrl, !sameText(selectedUrl, url) else { return [url] }
-        return [url, selectedUrl]
-    }
-}
-
-/// タブを切り替えるときの動き（仕様 18 節）。Kotlin の `SduiAppTabTransition` と同じ。
-public enum SduiAppTabTransition: String, Sendable, Hashable, CaseIterable {
-    /// その OS の標準（既定）。iOS は `TabView` の標準どおり、すぐ切り替える。Android は Material の「フェードスルー」
-    /// （前の画面が薄れて消えてから、次の画面が少し小さい所から浮かび上がる）。
-    case standard
-    /// 動かさず、すぐ切り替える。
-    case none
-}
-
 public enum SduiAppDocumentError: Error, Sendable, Equatable {
     /// ルートが JSON のオブジェクトでない。
     case rootIsNotAnObject
     /// 使えるタブが 1 つも無い。`issues` はそれまでに見つかった問題（どのタブがなぜ読めなかったか）。
     case noTabs(issues: [SduiIssue])
-}
-
-/// 文字列を正規化せずに比べる（Swift の `==` は正規等価で比べるので、NFD の「か + U+3099」と「が」が同じになってしまう）。
-func sameText(_ a: String, _ b: String) -> Bool {
-    a.unicodeScalars.elementsEqual(b.unicodeScalars)
 }
 
 private extension JsonValue {
@@ -469,93 +383,5 @@ private extension JsonValue {
         case .string, .number, .bool: true
         default: false
         }
-    }
-}
-
-/// 下のタブのバーの色（仕様 18 節）。どちらも `nil` なら OS の既定（iOS の `TabView`、Android の Material 3 の `NavigationBar`）。
-/// 色はテーマの `@color/<名前>` でも書ける。そのときは名前を `tintToken`・`backgroundToken` に残し、描くときに
-/// `resolved(theme:scheme:report:)` でテーマから引く。Kotlin の `SduiAppTabBar` と同じ。
-public struct SduiAppTabBar: Sendable, Hashable {
-    /// 選んでいるタブのアイコンと文字の色。
-    public var tint: SduiColor?
-    /// バーの背景の色。
-    public var background: SduiColor?
-    /// `tint` を `@color/<名前>` で書いたときの名前（そのとき `tint` は `nil`）。
-    public var tintToken: String?
-    /// `background` を `@color/<名前>` で書いたときの名前（そのとき `background` は `nil`）。
-    public var backgroundToken: String?
-
-    public init(tint: SduiColor? = nil, background: SduiColor? = nil, tintToken: String? = nil, backgroundToken: String? = nil) {
-        self.tint = tint
-        self.background = background
-        self.tintToken = tintToken
-        self.backgroundToken = backgroundToken
-    }
-
-    /// テーマの色を引いた、描く色（トークンは無くなる）。`theme` の `scheme` の見た目の色（ダークなら `darkColors` が勝つ。
-    /// 仕様 15.3 節）で引く。テーマが無い・その名前の色が無ければ、その色は `nil`（OS の既定）にして、
-    /// `invalidApp@tabBar.<キー>` を `report` に流す。
-    public func resolved(theme: SduiTheme?, scheme: SduiColorScheme, report: SduiIssueReporter? = nil) -> SduiAppTabBar {
-        guard tintToken != nil || backgroundToken != nil else { return self }
-        let colors = theme?.resolved(for: scheme).colors ?? [:]
-        func look(_ token: String?, _ literal: SduiColor?, _ key: String) -> SduiColor? {
-            guard let token else { return literal }
-            if let color = colors.exactValue(forKey: token) { return color }
-            report?(SduiIssue(.invalidApp, at: "tabBar.\(key)", "@color/\(token) is not in the theme"))
-            return nil
-        }
-        return SduiAppTabBar(tint: look(tintToken, tint, "tint"), background: look(backgroundToken, background, "background"))
-    }
-}
-
-/// 上のバー（画面のタイトルのバー。iOS の `NavigationStack` のバー、Android の Material 3 の `TopAppBar`）の色（仕様 18 節）。
-/// `nil` なら OS の既定。色はテーマの `@color/<名前>` でも書ける。そのときは名前を `backgroundToken`・`tintToken`・`titleToken` に
-/// 残し、描くときに `resolved(theme:scheme:report:)` でテーマから引く。`tint` はバーのボタン（戻る・閉じる・`actions`）の色、`title` は
-/// 題の文字の色で、書かなければ見た目の向き（ライト・ダーク）に合った OS の色。iOS は `tint` をバーにだけ掛け、画面の中のボタンには
-/// 伝えない。Kotlin の `SduiAppNavigationBar` と同じ。
-public struct SduiAppNavigationBar: Sendable, Hashable {
-    /// バーの背景の色。
-    public var background: SduiColor?
-    /// `background` を `@color/<名前>` で書いたときの名前（そのとき `background` は `nil`）。
-    public var backgroundToken: String?
-    /// バーのボタン（戻る・閉じる・`actions`）の色。
-    public var tint: SduiColor?
-    /// `tint` を `@color/<名前>` で書いたときの名前（そのとき `tint` は `nil`）。
-    public var tintToken: String?
-    /// 題の文字の色。
-    public var title: SduiColor?
-    /// `title` を `@color/<名前>` で書いたときの名前（そのとき `title` は `nil`）。
-    public var titleToken: String?
-
-    public init(
-        background: SduiColor? = nil, tint: SduiColor? = nil, title: SduiColor? = nil,
-        backgroundToken: String? = nil, tintToken: String? = nil, titleToken: String? = nil
-    ) {
-        self.background = background
-        self.backgroundToken = backgroundToken
-        self.tint = tint
-        self.tintToken = tintToken
-        self.title = title
-        self.titleToken = titleToken
-    }
-
-    /// テーマの色を引いた、描く色（トークンは無くなる）。引き方は `SduiAppTabBar.resolved(theme:scheme:report:)` と同じ。
-    /// その名前の色が無ければその色は `nil`（OS の既定）にして、`invalidApp@navigationBar.<キー>` を `report` に流す。
-    public func resolved(theme: SduiTheme?, scheme: SduiColorScheme, report: SduiIssueReporter? = nil) -> SduiAppNavigationBar {
-        guard backgroundToken != nil || tintToken != nil || titleToken != nil else { return self }
-        let colors = theme?.resolved(for: scheme).colors
-        func look(_ token: String?, _ color: SduiColor?, _ key: String) -> SduiColor? {
-            guard let token else { return color }
-            let found = colors?.exactValue(forKey: token)
-            if found == nil {
-                report?(SduiIssue(.invalidApp, at: "navigationBar.\(key)", "@color/\(token) is not in the theme"))
-            }
-            return found
-        }
-        return SduiAppNavigationBar(
-            background: look(backgroundToken, background, "background"),
-            tint: look(tintToken, tint, "tint"),
-            title: look(titleToken, title, "title")
-        )
     }
 }

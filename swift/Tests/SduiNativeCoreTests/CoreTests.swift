@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 final class JsonValueTests: XCTestCase {
     func testParseDistinguishesBoolFromNumber() throws {
@@ -54,7 +54,7 @@ final class JsonPathTests: XCTestCase {
         XCTAssertFalse(files.isEmpty, "path tables are missing")
         var total = 0
         for file in files {
-            let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue, file.lastPathComponent)
+            let cases = try Samples.rows(file)
             for c in cases {
                 total += 1
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "?")"

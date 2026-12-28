@@ -1,5 +1,5 @@
 /// 構文解析済みの式（`${...}` の中身）。
-public struct SduiExpression: Sendable, Hashable, CustomStringConvertible {
+@_spi(Renderer) public struct SduiExpression: Sendable, Hashable, CustomStringConvertible {
     public let source: String
     let node: ExpressionNode
 
@@ -281,7 +281,7 @@ struct Evaluator {
         }
     }
 
-    /// 関数の呼び出し。`matches`・`t`・`replace` は報告が要るので先に見て、次に組み込みの表・配列の関数・アプリの関数の順に引く。
+    /// 関数の呼び出し。`matches`・`t`・`replace`・`encodeURL`・`join` は報告が要るので先に見て、次に組み込みの表・配列の関数・アプリの関数の順に引く。
     /// どれにも無ければ `unknownFunction` を報告して `null`。
     private mutating func call(_ name: String, _ args: [JsonValue]) -> JsonValue {
         if name == SduiBuiltinFunctions.matchesName {
@@ -292,6 +292,20 @@ struct Evaluator {
         }
         if name == SduiBuiltinFunctions.replaceName {
             guard let result = SduiBuiltinFunctions.replace(args) else {
+                issues.append((.evaluationStepLimit, "the string is longer than \(SduiTemplate.maxLength)"))
+                return .null
+            }
+            return result
+        }
+        if name == SduiBuiltinFunctions.encodeUrlName {
+            guard let result = SduiBuiltinFunctions.encodeURL(args) else {
+                issues.append((.evaluationStepLimit, "the string is longer than \(SduiTemplate.maxLength)"))
+                return .null
+            }
+            return result
+        }
+        if name == SduiArrayFunctions.joinName {
+            guard let result = SduiArrayFunctions.join(args) else {
                 issues.append((.evaluationStepLimit, "the string is longer than \(SduiTemplate.maxLength)"))
                 return .null
             }
@@ -514,7 +528,7 @@ extension JsonValue {
         case (.null, .null): return true
         case let (.bool(a), .bool(b)): return a == b
         case let (.number(a), .number(b)): return a == b
-        case let (.string(a), .string(b)): return a.unicodeScalars.elementsEqual(b.unicodeScalars)
+        case let (.string(a), .string(b)): return sameText(a, b)
         case let (.array(a), .array(b)):
             guard a.count == b.count else { return false }
             let next = try SduiDeepStack.descend(depth)

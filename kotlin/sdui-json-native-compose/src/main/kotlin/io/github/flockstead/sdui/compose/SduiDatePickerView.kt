@@ -9,25 +9,19 @@ import android.content.res.Configuration
 import android.view.ContextThemeWrapper
 import android.view.WindowManager
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
@@ -45,66 +39,70 @@ import java.util.GregorianCalendar
  */
 @Composable
 internal fun SduiDatePickerView(
+    name: String?,
     picker: SduiComponent.DatePicker,
     date: SduiDate?,
     latest: () -> JsonValue,
     textStyle: TextStyle,
+    hugs: Boolean,
     modifier: Modifier,
     report: SduiIssueReporter?,
     location: String,
     commit: (String) -> Unit,
 ) {
-    val enabled = !picker.disabled && picker.bind != null
+    val enabled = !picker.disabled && (picker.bind != null || picker.showsValue)
     val context = LocalContext.current
     // 固定した見た目（SduiFixedAppearance が差し替えた uiMode）。ダイアログの Context に写す。
     val configuration = LocalConfiguration.current
     // 開いているダイアログ。選べなくなった・画面から外れたときに閉じる。
     val open = remember { DialogHolder() }
+    // 別のタブへ移った・上にシートが乗ったときも閉じる（ダイアログは別の窓なので、残すと新しい画面の手前に出たままになる）。
+    val shown = LocalSduiScreenVisibility.current == SduiScreenVisibility.SHOWN
     val currentPicker by rememberUpdatedState(picker)
     val currentCommit by rememberUpdatedState(commit)
-    DisposableEffect(enabled) {
-        if (!enabled) open.dismiss()
+    DisposableEffect(enabled, shown) {
+        if (!enabled || !shown) open.dismiss()
         onDispose { }
     }
     DisposableEffect(Unit) { onDispose { open.dismiss() } }
+    val show: (SduiDate) -> Unit = { start ->
+        val dialog = DatePickerDialog(
+            context.withNightMode(configuration),
+            { _, year, month, day ->
+                // 開いている間に props が変わっても、今の範囲と書き込み先を使う。
+                SduiDate.of(year, month + 1, day)?.let { chosen -> currentPicker.select(chosen, latest())?.let(currentCommit) }
+            },
+            start.year,
+            start.month - 1,
+            start.day,
+        )
+        setRange(dialog, picker.pickableRange)
+        open.show(dialog) {
+            report?.invoke(SduiIssue(SduiIssue.Code.INVALID_NODE, location, "the date picker dialog needs an Activity"))
+        }
+    }
+    // 作り直し（端末の回転など）の前に開いていたダイアログは、選びかけた日のまま開き直す（iOS は回転で閉じない）。
+    val memory = rememberSduiRecreationMemory()
+    SideEffect { memory.save = open::shownDay }
+    // ダイアログの形（縦長・横長）は開いたときの向きで決まるので、作り直さずに窓の向きが変わったときも開き直す（画面の分割・折りたたみ端末）。
+    LaunchedEffect(configuration.orientation) {
+        val day = (memory.take() ?: open.shownDay())?.takeIf { it.size == 3 && enabled && shown } ?: return@LaunchedEffect
+        SduiDate.of(day[0], day[1], day[2])?.let(show)
+    }
+    val text = date?.let(picker::display) ?: picker.placeholder
     // 押せないときは背景・枠線を含めて全体を薄くする（button と同じ）。
-    Row(
+    SduiOpenerRow(
+        name,
+        text,
+        placeholder = date == null,
+        textStyle,
+        hugs,
         Modifier
             .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .then(modifier)
-            .fillMaxWidth()
-            .clickable(enabled = enabled, role = Role.Button) {
-                val start = picker.openingDay(date, today())
-                val dialog = DatePickerDialog(
-                    context.withNightMode(configuration),
-                    { _, year, month, day ->
-                        // 開いている間に props が変わっても、今の範囲と書き込み先を使う。
-                        SduiDate.of(year, month + 1, day)?.let { chosen -> currentPicker.select(chosen, latest())?.let(currentCommit) }
-                    },
-                    start.year,
-                    start.month - 1,
-                    start.day,
-                )
-                setRange(dialog, picker.pickableRange)
-                open.show(dialog) {
-                    report?.invoke(SduiIssue(SduiIssue.Code.INVALID_NODE, location, "the date picker dialog needs an Activity"))
-                }
-            },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BasicText(
-            date?.let(picker::display) ?: picker.placeholder,
-            Modifier.weight(1f).alpha(if (date == null) PLACEHOLDER_ALPHA else 1f),
-            style = textStyle,
-            // 1 行に収め、入りきらなければ末尾を … で切る（折り返して日付が割れないように。仕様 13.1 節）。
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
-        // 開く印は飾りなので読み上げない。
-        BasicText("▾", Modifier.clearAndSetSemantics {}, style = textStyle)
-    }
+            .fillsWidth(hugs)
+            .clickable(enabled = enabled, role = Role.Button) { show(picker.openingDay(date, today())) },
+    )
 }
 
 /**
@@ -149,6 +147,10 @@ private class DialogHolder {
         }
     }
 
+    /** 開いているダイアログで選びかけている日（年・月・日）。開いていなければ `null`。 */
+    fun shownDay(): IntArray? =
+        dialog?.takeIf { it.isShowing }?.datePicker?.let { intArrayOf(it.year, it.month + 1, it.dayOfMonth) }
+
     fun dismiss() {
         dialog?.dismiss()
         dialog = null
@@ -177,5 +179,4 @@ private fun today(): SduiDate? {
 private fun noon(date: SduiDate): Long =
     GregorianCalendar(date.year, date.month - 1, date.day, 12, 0, 0).timeInMillis
 
-private const val PLACEHOLDER_ALPHA = 0.5f
 private const val DISABLED_ALPHA = 0.4f

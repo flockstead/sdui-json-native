@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 extension SduiAnimation {
@@ -43,7 +44,7 @@ extension View {
     /// （有り無しで枝を分けると、切り替えたときに中身が作り直されるので、形は固定する）。
     /// 幅・高さの下限・上限だけが変わったときは動かさない（Compose と同じ）。
     func sduiAnimation(_ style: SduiStyle) -> some View {
-        self.animation(style.animation?.swiftUI, value: style.animation == nil ? nil : style.withoutLimits)
+        self.animation(SduiMotion.unlessReduced(style.animation?.swiftUI), value: style.animation == nil ? nil : style.withoutLimits)
     }
 
     /// ノードの出入り（仕様 1.1 節）。無ければ動かさずに出し入れする（周りの子が動く間も、フェードしない）。
@@ -63,7 +64,7 @@ extension SduiNode {
         }
     }
 
-    /// `template` を繰り返す `row`・`column` で、`visible` が偽の項目（[entries] のうち）のキー。``transitioningVisibilities(in:)`` の代わりに
+    /// `template` を繰り返す `row`・`column`・`stack` で、`visible` が偽の項目（[entries] のうち）のキー。``transitioningVisibilities(in:)`` の代わりに
     /// 比べる。隠れた項目だけを集めるのは、出ている項目が増えた・減っただけでは動かさないため（Compose も新しい項目は出た状態で始める）。
     @MainActor
     func hiddenTransitioningItems(in scope: SduiScope, entries: [SduiListEntry]) -> Set<[Unicode.Scalar]> {
@@ -71,7 +72,7 @@ extension SduiNode {
         return Set(entries.filter { !visible.evaluate(in: scope.adding($0.locals), report: nil).isTruthy }.map(\.id))
     }
 
-    /// `transition` を持つ最初の子（`template` を繰り返す `row`・`column` では `template`）の動き（周りの子を動かすときに使う）。
+    /// `transition` を持つ最初の子（`template` を繰り返す `row`・`column`・`stack` では `template`）の動き（周りの子を動かすときに使う）。
     var firstChildTransitionAnimation: Animation? {
         if repeatsTemplate { return slots["template"]?.transition?.animation.swiftUI }
         return children.lazy.compactMap(\.transition).first?.animation.swiftUI

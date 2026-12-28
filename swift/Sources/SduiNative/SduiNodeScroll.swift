@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import Foundation
 import SwiftUI
 
@@ -11,12 +12,11 @@ extension SduiNodeView {
             // 同じ向きの scroll の中では、スクロールさせずに並べるだけ（Compose と同じ）。ScrollView が無いので、
             // 枠より大きい子のはみ出しはここで切る（仕様 13 節。スクロールの向きは中身の大きさなので切れない）。
             scrollContent(scroll, inner: inner).clipped()
-        } else if component.hugsCrossAxis(style: style, parentAxis: parentAxis),
-                  let limit = style.maxLength(scroll.axis == .vertical ? .horizontal : .vertical) {
-            // 中身の大きさを取るが、交わる向きに上限がある。上限を超える中身は、上限で折り返す・切る（fixedSize は上限を見ない）。
-            SduiCrossIdealFrame(axis: scroll.axis, limit: style.fitted(Double(limit), scroll.axis == .vertical ? .horizontal : .vertical)) {
-                scrollView(scroll, inner: inner, unbounded: unscrolledAxes(style), measuresContent: true)
-            }
+                .environment(\.sduiFollowedAxes, followedAxes.subtracting([scroll.axis]))
+        } else if let switching = switchingScroll(scroll, component: component, style: style, inner: inner) {
+            switching
+        } else if component.hugsCrossAxis(style: style, parentAxis: parentAxis), let limited = limitedScroll(scroll, style: style, inner: inner) {
+            limited
         } else if component.hugsCrossAxis(style: style, parentAxis: parentAxis) {
             // column の中の横・row の中の縦で主軸の長さが無ければ、中身の大きさを取る（仕様 13 節。提案された残りに広がらない）。
             // 中身の大きさを取らない scroll には fixedSize を掛けない（掛けない形を main と同じに保ち、描き方を変えない）。
@@ -26,6 +26,41 @@ extension SduiNodeView {
         } else {
             scrollView(scroll, inner: inner, unbounded: unscrolledAxes(style))
         }
+    }
+
+    /// 交わる向きに中身の大きさを取るか・上限があるかが、自分の大きさか親の `row` の折り返しの式の値で変わりうる `scroll`。どの値でも同じ形で描き、スクロールの位置と
+    /// 中の状態を残す。変わりえなければ nil（今までの形で描く）。`firstFit` の候補の中は、測るときの形が違うので当てない。
+    private func switchingScroll(
+        _ scroll: SduiComponent.Scroll, component: SduiComponent, style: SduiStyle, inner: SduiRenderContext
+    ) -> AnyView? {
+        // 折り返している間の親は向きを渡さない。折り返さない間の向き（横）で考える。
+        let rearranged = context.parentRearranges && parentAxis != .vertical
+        guard let axis = rearranged ? SduiAxis.horizontal : parentAxis, axis != scroll.axis, !context.capsScrollWidth else { return nil }
+        let switches = SduiStyleSwitches(props: node.propsBinding, theme: context.theme)
+        let hugs = component.hugsCrossAxis(style: style, parentAxis: parentAxis)
+        // 中身の大きさを取るかは、親の並べる向きの長さだけで決まる。
+        let main: SduiStyleSwitches = axis == .horizontal ? .width : .height
+        guard switches.contains(main) || (hugs && switches.contains(.limits))
+            || (rearranged && component.hugsCrossAxis(style: style, parentAxis: axis))
+        else { return nil }
+        let across: SduiAxis = scroll.axis == .vertical ? .horizontal : .vertical
+        let limit = style.maxLength(across).map { style.fitted(Double($0), across) }
+        return AnyView(SduiCrossIdealFrame(axis: scroll.axis, limit: limit, enabled: hugs) {
+            scrollView(scroll, inner: inner, unbounded: unscrolledAxes(style), measuresContent: true)
+        })
+    }
+
+    /// 交わる向きに中身の大きさを取るが、上限で止める `scroll`（`maxWidth`・`maxHeight` があるか、縦の `firstFit` の候補）。上限が無ければ nil。
+    /// 型を消すのは、`content` の型に `scrollView` の型がもう 1 つ入ると、iOS シミュレータ向けのコンパイラが型の大きさの上限で落ちるため。
+    private func limitedScroll(_ scroll: SduiComponent.Scroll, style: SduiStyle, inner: SduiRenderContext) -> AnyView? {
+        let across: SduiAxis = scroll.axis == .vertical ? .horizontal : .vertical
+        let limit = style.maxLength(across).map { style.fitted(Double($0), across) }
+        let capsWidth = context.capsScrollWidth && scroll.axis == .vertical
+        guard capsWidth || limit != nil else { return nil }
+        let content = scrollView(scroll, inner: inner, unbounded: unscrolledAxes(style), measuresContent: true)
+        if capsWidth { return AnyView(SduiCappedWidth(limit: limit) { content }) }
+        // 上限を超える中身は、上限で折り返す・切る（fixedSize は上限を見ない）。
+        return limit.map { limit in AnyView(SduiCrossIdealFrame(axis: scroll.axis, limit: limit) { content }) }
     }
 
     /// 外側の `scroll`・`marquee` が並べていて、このノード（スタイル [style]）の中でも大きさに上限の無い向き。この向きに動く
@@ -75,7 +110,9 @@ extension SduiNodeView {
                 // 縦は、貼り付く子があれば LazyVStack で見えている子だけを組み立て、無ければ子を順に組んで持ち続ける（sections は縦なら空にならない。仕様 13 節）。
                 Group {
                     if sections.isEmpty {
-                        scrollContent(scroll, inner: inner, inset: inset, effects: effects)
+                        scrollContent(
+                            scroll, inner: inner, inset: inset, effects: effects, probesWidth: context.capsScrollWidth && measuresContent
+                        )
                     } else if prebuilds {
                         SduiPrebuiltScrollContent(owner: owner, count: node.children.count, alignment: scroll.alignment, stops: stops) { index in
                             anchoredChild(index, axis: .vertical, inner: inner, inset: inset, effects: effects)
@@ -115,6 +152,7 @@ extension SduiNodeView {
         } }
         .environment(\.sduiScrollingAxes, scrollingAxes.union([scroll.axis]))
         .environment(\.sduiUnboundedAxes, unbounded.union([scroll.axis]))
+        .environment(\.sduiFollowedAxes, followedAxes.subtracting([scroll.axis]))
     }
 
     /// `scroll` の中身。子は交わる向きに `alignment` で揃える（SwiftUI の既定の中央に頼らない。仕様 13 節）。並び自体も、
@@ -124,15 +162,23 @@ extension SduiNodeView {
     /// [effects] は、自分でスクロールする縦の `scroll` で、子に掛ける `scrollEffect`（仕様 13.9 節）。
     @ViewBuilder
     func scrollContent(
-        _ scroll: SduiComponent.Scroll, inner: SduiRenderContext, inset: CGFloat = 0, effects: SduiScrollEffectPlan? = nil
+        _ scroll: SduiComponent.Scroll, inner: SduiRenderContext, inset: CGFloat = 0, effects: SduiScrollEffectPlan? = nil,
+        probesWidth: Bool = false
     ) -> some View {
         if scroll.axis == .horizontal {
-            HStack(alignment: scroll.alignment.vertical, spacing: 0) { anchoredChildren(axis: .horizontal, inner: inner) }
+            // HStack は使わない。幅を取れるだけ取る子（`progress`・`maxWidth` のある `row` など）が並ぶと、測った合計の幅を子の数で分けて提案し直し、
+            // 中身の幅の `column` を中身より狭くする（Compose は子を 1 つずつ上限なしで測る）。
+            SduiLinearLayout(
+                axis: .horizontal, spacing: 0, crossAlignment: Alignment(horizontal: .leading, vertical: scroll.alignment.vertical), mainUnbounded: true,
+                placesAtMeasuredMain: true
+            ) { anchoredChildren(axis: .horizontal, inner: inner) }
                 .frame(minHeight: 0, maxHeight: .infinity, alignment: Alignment(horizontal: .leading, vertical: scroll.alignment.vertical))
         } else {
             VStack(alignment: scroll.alignment.horizontal, spacing: 0) {
                 anchoredChildren(axis: .vertical, inner: inner, inset: inset, effects: effects)
             }
+                // 縦の firstFit の候補は、中身が使ってよい幅まで広がるかを測る（下の枠はいつも広がるので、その内側で。仕様 13 節）。
+                .modifier(SduiProbedWidthModifier(enabled: probesWidth))
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: Alignment(horizontal: scroll.alignment.horizontal, vertical: .top))
         }
     }
@@ -279,10 +325,12 @@ struct SduiScrollEffectPlan {
     let stretchIndex: Int?
 }
 
-/// `scroll` の動く向き [axis] と交わる向きを、中身の理想の長さと [limit] の小さい方にする。
+/// `scroll` の動く向き [axis] と交わる向きを、中身の理想の長さと [limit]（無ければ理想の長さのまま）の小さい方にする。
+/// [enabled] が偽なら、提案をそのまま渡す。
 private struct SduiCrossIdealFrame: Layout {
     let axis: SduiAxis
-    let limit: CGFloat
+    let limit: CGFloat?
+    var enabled = true
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let child = subviews.first else { return .zero }
@@ -295,12 +343,13 @@ private struct SduiCrossIdealFrame: Layout {
     }
 
     private func inner(_ proposal: ProposedViewSize, child: LayoutSubview) -> ProposedViewSize {
+        guard enabled else { return proposal }
         if axis == .vertical {
             let ideal = child.sizeThatFits(ProposedViewSize(width: nil, height: proposal.height)).width
-            return ProposedViewSize(width: min(ideal, limit), height: proposal.height)
+            return ProposedViewSize(width: min(ideal, limit ?? ideal), height: proposal.height)
         }
         let ideal = child.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
-        return ProposedViewSize(width: proposal.width, height: min(ideal, limit))
+        return ProposedViewSize(width: proposal.width, height: min(ideal, limit ?? ideal))
     }
 }
 #endif

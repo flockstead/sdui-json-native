@@ -13,7 +13,13 @@ export interface AccessConfig {
   audience: string;
 }
 
-export type AuthResult = { ok: true; email: string } | { ok: false; reason: string };
+/** 管理 API を呼んだ人。place は、同じ住所でいくつもの店を持つ配信が言う、どの店か（エディタがブラウザの控えを店ごとに分ける）。 */
+export interface Caller {
+  email: string;
+  place?: string;
+}
+
+export type AuthResult = ({ ok: true } & Caller) | { ok: false; reason: string };
 
 export function accessKeysUrl(config: AccessConfig): string {
   return `https://${config.teamDomain}/cdn-cgi/access/certs`;

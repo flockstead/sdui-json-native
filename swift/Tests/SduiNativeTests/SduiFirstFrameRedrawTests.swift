@@ -1,8 +1,8 @@
 #if canImport(SwiftUI)
 import Foundation
 import XCTest
-@testable import SduiNative
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 出たとき（購読を張るとき）は、描いたときの値（`markDrawn`）から変わった所だけを描き直す。何も変わっていなければ、画面をまるごと
 /// 描き直さない（大きな画面を開いた直後に 2 回目の長い描画を出さない。Compose の `SduiFirstFrameRedrawTest` と同じ項目）。

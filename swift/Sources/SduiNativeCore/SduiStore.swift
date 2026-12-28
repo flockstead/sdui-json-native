@@ -5,7 +5,7 @@ import Foundation
 /// 公開する操作は「読む・購読する・書く」の 3 つだけにしています。再描画の仕組み（iOS 16 の
 /// `ObservableObject`、iOS 17 以降の Observation）は UI 層の中に閉じ込め、ここには出しません。
 @MainActor
-public final class SduiStore {
+@_spi(Renderer) public final class SduiStore {
     /// JSON から書き換えられる名前空間。
     nonisolated public static let stateScope = "state"
     /// データソースの結果。データソースだけが書く。
@@ -40,7 +40,7 @@ public final class SduiStore {
     public func values(at path: JsonPath) -> AsyncStream<JsonValue> {
         let (stream, continuation) = AsyncStream<JsonValue>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let current = value(at: path)
-        let id = subscribers.add(path: path, continuation: continuation, last: current)
+        let id = subscribers.add(path: path, sink: .values(continuation), last: current)
         continuation.yield(current)
         continuation.onTermination = { [subscribers] _ in subscribers.remove(id) }
         return Self.distinct(stream)
@@ -52,6 +52,15 @@ public final class SduiStore {
     private static func distinct(_ stream: AsyncStream<JsonValue>) -> AsyncStream<JsonValue> {
         let state = DistinctValues(stream.makeAsyncIterator())
         return AsyncStream(unfolding: { await state.next() })
+    }
+
+    /// `paths` のどれかが変わった合図。受け取る前に続けて書いた分は 1 つにまとまり、変わった値そのものは渡さない（受け取った側が
+    /// `value(at:)` で今の値を読む）。`reloadOn` が、同じ列の途中の値や、2 つのパスの変化を別々に数えないために使う（仕様 11 節）。
+    func changes(at paths: [JsonPath]) -> AsyncStream<Void> {
+        let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let ids = paths.map { subscribers.add(path: $0, sink: .signal(continuation), last: value(at: $0)) }
+        continuation.onTermination = { [subscribers] _ in ids.forEach(subscribers.remove) }
+        return stream
     }
 
     deinit {
@@ -93,6 +102,13 @@ public final class SduiStore {
         try? write(value, at: path)
     }
 
+    /// `owner` のノードの `data` の結果を消します（もう使わないノード。ランタイム専用）。
+    func removeNodeData(owner: String) {
+        let path = JsonPath([Self.nodeDataScope])
+        guard case var .object(nodes) = value(at: path), nodes.removeValue(forKey: owner) != nil else { return }
+        try? write(.object(nodes), at: path)
+    }
+
     private func write(_ value: JsonValue, at path: JsonPath) throws {
         root = try root.setting(value, at: path)
         if batchDepth > 0 {
@@ -107,7 +123,7 @@ public final class SduiStore {
             let current = value(at: subscriber.path)
             if !current.strictlyEquals(subscriber.last) {
                 subscribers.setLast(current, for: id)
-                subscriber.continuation.yield(current)
+                subscriber.sink.send(current)
             }
         }
     }
@@ -133,7 +149,7 @@ public final class SduiStore {
     }
 }
 
-public enum SduiStoreError: Error, Sendable, Equatable, CustomStringConvertible {
+@_spi(Renderer) public enum SduiStoreError: Error, Sendable, Equatable, CustomStringConvertible {
     /// `state` 以外への書き込み。
     case readOnly(JsonPath)
 
@@ -147,9 +163,29 @@ public enum SduiStoreError: Error, Sendable, Equatable, CustomStringConvertible 
 
 /// 購読者の表。`deinit`（main actor の外で走る）と `onTermination` からも触るので、ロックで守った参照型にする。
 private final class SubscriberRegistry: @unchecked Sendable {
+    /// 知らせる先。値を流す（`values(at:)`）か、変わった合図だけを出す（`changes(at:)`）。
+    enum Sink {
+        case values(AsyncStream<JsonValue>.Continuation)
+        case signal(AsyncStream<Void>.Continuation)
+
+        func send(_ value: JsonValue) {
+            switch self {
+            case let .values(continuation): continuation.yield(value)
+            case let .signal(continuation): continuation.yield()
+            }
+        }
+
+        func finish() {
+            switch self {
+            case let .values(continuation): continuation.finish()
+            case let .signal(continuation): continuation.finish()
+            }
+        }
+    }
+
     struct Subscriber {
         let path: JsonPath
-        let continuation: AsyncStream<JsonValue>.Continuation
+        let sink: Sink
         var last: JsonValue
     }
 
@@ -157,12 +193,12 @@ private final class SubscriberRegistry: @unchecked Sendable {
     private var entries: [Int: Subscriber] = [:]
     private var nextID = 0
 
-    func add(path: JsonPath, continuation: AsyncStream<JsonValue>.Continuation, last: JsonValue) -> Int {
+    func add(path: JsonPath, sink: Sink, last: JsonValue) -> Int {
         lock.lock()
         defer { lock.unlock() }
         let id = nextID
         nextID += 1
-        entries[id] = Subscriber(path: path, continuation: continuation, last: last)
+        entries[id] = Subscriber(path: path, sink: sink, last: last)
         return id
     }
 
@@ -190,7 +226,7 @@ private final class SubscriberRegistry: @unchecked Sendable {
         entries.removeAll()
         lock.unlock()
         // finish は onTermination（remove）を呼ぶので、ロックの外で呼ぶ。
-        for s in all { s.continuation.finish() }
+        for s in all { s.sink.finish() }
     }
 }
 

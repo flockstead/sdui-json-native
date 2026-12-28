@@ -5,7 +5,7 @@ import Foundation
 /// パースのときに部品の `body` を使う場所に展開し、展開したノードの ``SduiNode/componentArgs`` に入れます。
 /// 描くときは、使う側のスコープで ``locals(in:report:)`` を評価し、部品の中ではその結果だけを一時スコープ（`args`）にします
 /// （使う側の `item`・`index` などは部品の中から見えない。`state`・`data`・`env` は画面のものが見える）。
-public struct SduiComponentArgs: Sendable, Hashable {
+@_spi(Renderer) public struct SduiComponentArgs: Sendable, Hashable {
     /// 部品の名前（`@component/` の後ろ）。描き方には使わない（報告・道具で部品を見分けるため）。
     public let name: String
     /// 使う側が書いた `args`（宣言に無いキーは除いたもの）を構文解析したもの。使う側のスコープで評価する。
@@ -69,6 +69,15 @@ final class SduiComponentTable {
     var checkingOnly = false
     /// 展開している部品（外側から順）。循環と深さを見る。
     var stack: [Expanding] = []
+    /// 展開している部品の、使う側の `id`（外側から順。`id` の無い使う側は入れない）。
+    var useIds: [String] = []
+
+    /// `id` を ``useIds`` の後ろにつないだ名前（``SduiNode/scopedId``）。
+    func scopedId(_ id: String?) -> String? {
+        guard let id, !useIds.isEmpty else { return nil }
+        return (useIds + [id]).joined(separator: "/")
+    }
+
     var expansions = 0
     /// 展開して作ったノードの数（``SduiComponentLimits/maxExpandedNodes`` まで）。
     var expandedNodes = 0
@@ -244,8 +253,14 @@ extension SduiNode {
             table.expansionIssues.append(SduiIssue(.invalidNode, at: "\(location).type", limit))
             return nil
         }
-        guard var node = expand(body, name: name, definition: definition, location: location, table: table) else { return nil }
-        node.id = id ?? node.id
+        // 使う側に id が無ければ、中身のルートの id が使う側の id になる。
+        let useId = id ?? body["id"]?.stringValue
+        if let useId { table.useIds.append(useId) }
+        let expanded = expand(body, name: name, definition: definition, location: location, table: table)
+        if useId != nil { table.useIds.removeLast() }
+        guard var node = expanded else { return nil }
+        node.id = useId
+        node.scopedId = table.scopedId(useId)
         node.visible = visible
         node.sticky = sticky
         node.transition = transition ?? node.transition
@@ -276,7 +291,7 @@ extension SduiNode {
     /// 展開すると止まらない・大きくなりすぎるときの理由（自分を使う・入れ子が深すぎる・展開の回数が多すぎる）。展開してよければ `nil`。
     private static func expansionLimit(name: String, definition: SduiComponentTable.Definition, table: SduiComponentTable) -> String? {
         if table.stack.contains(where: {
-            $0.fromLibrary == definition.fromLibrary && $0.name.unicodeScalars.elementsEqual(name.unicodeScalars)
+            $0.fromLibrary == definition.fromLibrary && sameText($0.name, name)
         }) {
             return "component '\(name)' uses itself"
         }

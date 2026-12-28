@@ -1,0 +1,83 @@
+{
+  "description": "通信の途中の操作（押す・戻る・出直す・返事が来る・後の返事が先に来る・切れる）を並べた道順（仕様 10・11 節）。両方の実装のテストが、keys の文字を maxDepth 個（時間のかかる Swift は shortDepth 個）まで並べた道順の全部と、walks の道順をたどる。1 手ずつ、起きられない手（隠れた画面で押す・待っている返事が無いのに返すなど）が出た道順は飛ばす。たどり終えたら、待っている返事を古い順に全部成功で返す（画面は隠れたままでも）。ここで (1) 送信中の印（taps の flag）がどれも false（データの取得が失敗した道順では、finally で消す busyA だけ）。次に、隠れていれば画面を出し、待っている返事をまた全部返して、(2) loading・loadingMore のまま、読むはずなのに idle のままの読み込みが無い（hits は、検索を押したときだけ見る）、(3) items の値が、最後に始めた取得の返事（続きのページを足したものを含む）、(4) 印が false なら、ボタンがもう一度送信できる、を確かめる。途中では、同じボタンの送信（add・add2）が同時に 2 つ走らない。",
+  "document": {
+    "version": 1,
+    "state": { "busyA": false, "busyB": false, "busyC": false, "q": 0, "login": 0, "added": 0 },
+    "data": {
+      "items": {
+        "request": { "endpoint": "items", "q": "${state.q}" },
+        "reloadOn": ["state.q"],
+        "paging": { "items": "items", "hasMore": "more" }
+      },
+      "hits": { "request": { "endpoint": "hits", "q": "${state.q}" }, "load": "manual", "reloadOn": ["state.q"] }
+    },
+    "actions": {
+      "add": {
+        "do": [
+          { "type": "setState", "path": "busyA", "value": true },
+          {
+            "type": "request",
+            "request": { "endpoint": "add" },
+            "onSuccess": [
+              { "type": "reload", "source": "items" },
+              { "type": "setState", "path": "added", "value": "${state.added + 1}" }
+            ],
+            "onFailure": {
+              "type": "if",
+              "condition": "${result.error.data.status == 401}",
+              "then": { "type": "setState", "path": "login", "value": "${state.login + 1}" }
+            }
+          }
+        ],
+        "finally": { "type": "setState", "path": "busyA", "value": false }
+      },
+      "addWithoutFinally": [
+        { "type": "setState", "path": "busyB", "value": true },
+        {
+          "type": "request",
+          "request": { "endpoint": "add2" },
+          "onSuccess": [
+            { "type": "reload", "source": "items" },
+            { "type": "setState", "path": "busyB", "value": false }
+          ],
+          "onFailure": { "type": "setState", "path": "busyB", "value": false }
+        }
+      ],
+      "more": [
+        { "type": "setState", "path": "busyC", "value": true },
+        { "type": "loadMore", "source": "items" },
+        { "type": "setState", "path": "busyC", "value": false }
+      ],
+      "search": { "type": "reload", "source": "hits" },
+      "change": { "type": "setState", "path": "q", "value": "${state.q + 1}" }
+    },
+    "body": { "type": "text", "props": { "text": "通信" } }
+  },
+  "taps": {
+    "A": { "action": "add", "flag": "busyA", "endpoint": "add" },
+    "B": { "action": "addWithoutFinally", "flag": "busyB", "endpoint": "add2" },
+    "M": { "action": "more", "flag": "busyC" },
+    "S": { "action": "search" },
+    "Q": { "action": "change" }
+  },
+  "keys": {
+    "A": "カートに入れる（印を finally で消す）を押す。印が true の間は押せない",
+    "B": "カートに入れる（印を列の最後で消す）を押す。印が true の間は押せない",
+    "M": "もっと見る（loadMore）を押す。印が true の間は押せない",
+    "S": "検索（manual のデータソースの reload）を押す",
+    "Q": "絞り込みを変える（reloadOn が読み直す）",
+    "h": "画面が隠れる（別の画面を積む・タブを替える）",
+    "v": "画面が出直す",
+    "o": "待っている中でいちばん古い返事が成功で来る",
+    "O": "待っている中でいちばん新しい返事が、古い返事より先に成功で来る（2 つ以上待っているときだけ）",
+    "x": "いちばん古い取得が、通信が切れて失敗する",
+    "u": "いちばん古い取得が、ログインが切れて失敗する（status 401）"
+  },
+  "maxDepth": 3,
+  "shortDepth": 2,
+  "walks": [
+    "Shv", "Shvo", "ShvO", "BOh", "BOhv", "BOhvo", "oMh", "oMhvo", "AoM", "BooM", "oMA", "oMAO", "oMAOh", "oMBOh", "oMBOhv",
+    "AOhv", "oAuA", "oAxAo", "oBxBo", "Ahvoo", "BhvO", "QQO", "QOhv", "QhvO", "AQOO", "BQOO", "oMQOh", "oMQh", "SSO", "SQhv", "AhOv",
+    "BhOv", "BhOvo", "ABOOh", "ABhvOO", "oMho", "oShv", "SoQh", "oSoQh", "oSoQhv", "oBMOhv"
+  ]
+}

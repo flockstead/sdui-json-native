@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `SduiStore.values(at:)` の約束「今の値を最初に流し、その後は値が変わったときだけ流します」。
 /// 購読者が次の値を受け取る前に値を変えて元に戻す（まとめていない 2 回の書き込み）と、購読者が持っている値と同じ値が

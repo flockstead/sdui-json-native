@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 画面のユニットテストの実行器（`SduiScreenTest`）を、共有の表 `schema/samples/screen-tests/` で確かめる。
 /// 失敗は手順の番号・確かめ・先で比べる（文言は比べない）。Kotlin 側（`ScreenTestTableTest`）と同じ表・同じ判定。
@@ -12,7 +12,7 @@ final class ScreenTestTableTests: XCTestCase {
         var total = 0
         var failures: [String] = []
         for file in files {
-            let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue, "\(file.lastPathComponent): no cases")
+            let cases = try Samples.rows(file)
             for c in cases {
                 total += 1
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "")"
@@ -39,8 +39,7 @@ final class ScreenTestTableTests: XCTestCase {
     /// 画面のテストで id が無いときに添える近い id。共有の表 `schema/samples/screen-test-ids/near.json`。Kotlin・エディタと同じ。
     func testNearIdsTable() throws {
         let file = try XCTUnwrap(Samples.files("screen-test-ids").first)
-        let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue)
-        XCTAssertFalse(cases.isEmpty)
+        let cases = try Samples.rows(file)
         var failures: [String] = []
         for c in cases {
             let target = try XCTUnwrap(c["target"]?.stringValue)

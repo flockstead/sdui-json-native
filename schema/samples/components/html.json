@@ -662,6 +662,124 @@
       "issues": []
     },
     {
+      "name": "html: closing a mark opened outside a paragraph keeps the paragraph",
+      "type": "html",
+      "props": {
+        "text": "<b><p>あ</b>い</p>う"
+      },
+      "expect": {
+        "component": "markdown",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "spans": [
+              {
+                "text": "あ",
+                "bold": true
+              },
+              {
+                "text": "い"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "spans": [
+              {
+                "text": "う"
+              }
+            ]
+          }
+        ],
+        "spacing": 12,
+        "codeBackground": "#7676801F",
+        "linkColor": "#007AFFFF"
+      },
+      "issues": []
+    },
+    {
+      "name": "html: a link ends an unclosed anchor without splitting the paragraph",
+      "type": "html",
+      "props": {
+        "text": "<a name=\"x\"><p>あ<i><a href=\"/p\">い</a>う</i></p>"
+      },
+      "expect": {
+        "component": "markdown",
+        "blocks": [
+          {
+            "type": "paragraph",
+            "spans": [
+              {
+                "text": "あ"
+              },
+              {
+                "text": "い",
+                "italic": true,
+                "link": "/p"
+              },
+              {
+                "text": "う",
+                "italic": true
+              }
+            ]
+          }
+        ],
+        "spacing": 12,
+        "codeBackground": "#7676801F",
+        "linkColor": "#007AFFFF"
+      },
+      "issues": []
+    },
+    {
+      "name": "html: closing a mark opened outside a list keeps the item",
+      "type": "html",
+      "props": {
+        "text": "<b><i><ul><li>a</b>c<li>b</ul>d"
+      },
+      "expect": {
+        "component": "markdown",
+        "blocks": [
+          {
+            "type": "list",
+            "ordered": false,
+            "start": 0,
+            "items": [
+              [
+                {
+                  "text": "a",
+                  "bold": true,
+                  "italic": true
+                },
+                {
+                  "text": "c",
+                  "italic": true
+                }
+              ],
+              [
+                {
+                  "text": "b",
+                  "italic": true
+                }
+              ]
+            ]
+          },
+          {
+            "type": "paragraph",
+            "spans": [
+              {
+                "text": "d",
+                "italic": true
+              }
+            ]
+          }
+        ],
+        "spacing": 12,
+        "codeBackground": "#7676801F",
+        "linkColor": "#007AFFFF"
+      },
+      "issues": []
+    },
+    {
       "name": "html: a mark around blocks",
       "type": "html",
       "props": {

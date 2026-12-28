@@ -1,7 +1,6 @@
 package io.github.flockstead.sdui.core
 
 import io.github.flockstead.sdui.core.style.SduiAspectRatioFit
-import java.io.File
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,7 +11,7 @@ import kotlin.test.fail
 class AspectRatioFitTest {
     @Test
     fun table() {
-        val cases = Samples.load(File(Samples.root, "layout/aspect-fit.json"))["cases"]?.arrayValue ?: fail("cases are missing")
+        val cases = Samples.rows("layout/aspect-fit.json")
         assertTrue(cases.size >= 14)
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"

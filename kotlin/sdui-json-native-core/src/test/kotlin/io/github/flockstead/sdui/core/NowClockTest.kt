@@ -10,10 +10,7 @@ import kotlin.test.fail
 
 /** `schema/samples/screen/now.json`。Swift 側（`NowClockTests`）と同じ表・同じ判定。 */
 class NowClockTest {
-    private fun table(): JsonValue {
-        val file = Samples.files("screen").firstOrNull { it.name == "now.json" } ?: fail("now.json is missing")
-        return Samples.load(file)
-    }
+    private fun table(): JsonValue = Samples.table("screen/now.json")
 
     @Test
     fun reads() {

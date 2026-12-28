@@ -2,8 +2,8 @@
 import Foundation
 import SwiftUI
 import XCTest
-@testable import SduiNative
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 式を評価する場所ごとに読める値（共有の表 `schema/samples/scopes/render.json`）。コアの表は評価器に範囲を渡した後を確かめるので、
 /// ここではレンダラが場所ごとに正しい範囲を渡していることを、画面を描いて確かめる。Compose の `SduiScopeRenderTest` と同じ表。
@@ -11,10 +11,7 @@ import XCTest
 final class SduiScopeRenderTests: XCTestCase {
     func testEveryPlaceReadsItsScope() async throws {
         #if os(macOS)
-        let file = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("schema/samples/scopes/render.json")
-        let table = try JsonValue.parse(Data(contentsOf: file))
+        let table = try sampleTable("scopes/render.json")
         let document = try SduiDocument.parse(XCTUnwrap(table["document"]))
         let log = Log()
         var components = SduiComponents()
@@ -26,12 +23,7 @@ final class SduiScopeRenderTests: XCTestCase {
         }
         let view = SduiView(document: document, env: table["env"] ?? .null)
             .sduiComponents(components).sduiDataFetcher(Echo()).sduiActionHandler(Recorder(log: log))
-        let hosting = NSHostingView(rootView: AnyView(view))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
-        // close() で窓を解放させない（ARC が持つ窓を二重に解放して落ちる）。
-        window.isReleasedWhenClosed = false
-        window.contentView = hosting
-        window.orderFront(nil)
+        let window = openWindow(NSHostingView(rootView: AnyView(view)))
         defer { window.close() }
 
         let expected = (table["expect"]?.arrayValue ?? []).map { "\($0["name"]?.stringValue ?? "?") \($0["params"]?.canonicalJSON ?? "")" }
@@ -57,10 +49,6 @@ final class SduiScopeRenderTests: XCTestCase {
         func contains(_ line: String) -> Bool {
             lines.contains { $0.unicodeScalars.elementsEqual(line.unicodeScalars) }
         }
-    }
-
-    private struct Echo: SduiDataFetcher {
-        func fetch(_ request: JsonValue) async throws -> JsonValue { request }
     }
 
     @MainActor

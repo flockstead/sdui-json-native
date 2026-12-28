@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/inputs/` の表。Kotlin 側（`InputTest`）と同じ表・同じ判定。
 final class InputTests: XCTestCase {
@@ -7,8 +7,7 @@ final class InputTests: XCTestCase {
         let files = try Samples.files("inputs")
         XCTAssertFalse(files.isEmpty, "input tables are missing")
         for file in files {
-            let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue, file.lastPathComponent)
-            XCTAssertFalse(cases.isEmpty, file.lastPathComponent)
+            let cases = try Samples.rows(file)
             for c in cases {
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "?")"
                 let collector = IssueCollector()
@@ -81,6 +80,11 @@ final class InputTests: XCTestCase {
                         shown: try XCTUnwrap(c["shown"]?.stringValue, name), value: try XCTUnwrap(c["value"]?.stringValue, name),
                         composing: try XCTUnwrap(c["composing"]?.boolValue, name), outside: try XCTUnwrap(c["outside"]?.boolValue, name)
                     ))
+                case "caret":
+                    actual = .number(Double(SduiComponent.TextField.caret(
+                        try XCTUnwrap(c["caret"]?.numberValue.map { Int($0) }, name),
+                        from: try XCTUnwrap(c["shown"]?.stringValue, name), to: try XCTUnwrap(c["value"]?.stringValue, name)
+                    )))
                 case "settle":
                     let count = try XCTUnwrap(c["count"]?.numberValue.map { Int($0) }, name)
                     let settled = try XCTUnwrap(c["settled"]?.numberValue.map { Int($0) }, name)
@@ -129,7 +133,7 @@ final class InputTests: XCTestCase {
                 case "panelDismiss":
                     actual = .bool(SduiComponent.Panel.dismisses(value: try XCTUnwrap(c["value"], name), bound: try XCTUnwrap(c["bound"]?.boolValue, name)))
                 case "drawerWidth":
-                    actual = .number(SduiComponent.Panel.drawerWidth(windowWidth: try Self.number(c["windowWidth"], name)))
+                    actual = .number(SduiComponent.Panel.drawerWidth(windowWidth: try number(c["windowWidth"], name)))
                 default:
                     XCTFail("\(name): unknown fn")
                     continue
@@ -158,16 +162,5 @@ final class InputTests: XCTestCase {
     private static func day(_ value: JsonValue?, _ name: String) throws -> SduiDate? {
         guard let value, !value.isNull else { return nil }
         return try XCTUnwrap(value.stringValue.flatMap(SduiDate.init(parsing:)), "\(name): bad date in the table")
-    }
-
-    /// 数か、"Infinity" / "-Infinity" / "NaN" と書いた数。書き忘れは失敗にする。
-    private static func number(_ value: JsonValue?, _ label: String) throws -> Double {
-        switch value {
-        case let .number(n): return n
-        case .string("Infinity"): return .infinity
-        case .string("-Infinity"): return -.infinity
-        case .string("NaN"): return .nan
-        default: throw NSError(domain: "InputTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "\(label): not a number"])
-        }
     }
 }

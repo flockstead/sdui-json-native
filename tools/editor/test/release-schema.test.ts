@@ -19,7 +19,7 @@ const lines = (issues: { screen: string; path: string; message: string }[]) => i
 test("padding の知らないキーは、anyOf の枝ごとの誤りでなく知らないキーの 1 行にする", () => {
   const issues = checkSchema(validators, doc({ type: "column", props: { padding: { leading: 34 } } }), [], [], []);
   assert.equal(issues.length, 1);
-  assert.match(lines(issues)[0] ?? "", /^a \/body\/props\/padding: スキーマに合わない: must NOT have additional properties \{"additionalProperty":"leading"\}/);
+  assert.match(lines(issues)[0] ?? "", /^a \/body\/props\/padding: スキーマに合わない: 知らないキー leading がある/);
 });
 
 test("選べない値は入れ子の深い所でもその場所で知らせ、通る画面は何も出さない", () => {
@@ -30,9 +30,9 @@ test("選べない値は入れ子の深い所でもその場所で知らせ、�
     [],
     [],
   );
-  // 文字の値は「選べる値」か「式」のどちらかなので、両方の誤りが同じ場所に出る（絞り込みは validate.ts）。
-  assert.deepEqual([...new Set(issues.map((i) => i.path))], ["/body/children/0/props/fontWeight"]);
-  assert.ok(issues.some((i) => /allowedValues/.test(i.message)));
+  // 文字の値は「選べる値」か「式」のどちらか。書ける形を 1 行にまとめて出す（schema-message.ts）。
+  assert.deepEqual(issues.map((i) => i.path), ["/body/children/0/props/fontWeight"]);
+  assert.match(issues[0]?.message ?? "", /"heavyy" は書けない（書けるのは .*"bold"/);
   assert.deepEqual(checkSchema(validators, doc({ type: "text", props: { text: "ok" } }), [], [], []), []);
 });
 

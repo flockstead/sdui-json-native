@@ -8,8 +8,8 @@ import { parseSnapshotMessage, SNAPSHOT_MESSAGE_TYPE } from "../../editor/src/ht
 import { isObject, type Json } from "../../editor/src/json.ts";
 import { parseAppCapabilities } from "../../editor/src/release-app.ts";
 import { checkRelease, type CheckIssue } from "../../editor/src/release-check.ts";
-import { parseDataContract } from "../../editor/src/release-data.ts";
-import { parseLibraryVersion, requiredLibrary } from "../../editor/src/release-library.ts";
+import { parseDataContract } from "../../editor/src/data-contract.ts";
+import { newerNeeds, parseLibraryVersion, requiredLibrary, requiredThemeLibrary } from "../../editor/src/release-library.ts";
 import { readsRoute, unopenedRouteReaders } from "../../editor/src/release-routes.ts";
 import { checkThemeDefaults } from "../../editor/src/release-theme.ts";
 import { createValidator, type DocumentValidator, type SchemaProblem } from "../../editor/src/validate.ts";
@@ -108,7 +108,11 @@ export function checkScreens(screens: Record<string, Json>, app: Json | null, op
   });
   if (options.theme !== undefined) {
     if (!isObject(options.theme)) optionErrors.push({ option: "theme", path: "", message: "テーマはオブジェクト（colors・spaces などを持つ）で渡す" });
-    else for (const found of checkThemeDefaults(options.theme)) checkIssues.push({ screen: null, kind: "theme", ...found, path: `(テーマ)${found.path}` });
+    else {
+      for (const found of checkThemeDefaults(options.theme)) checkIssues.push({ screen: null, kind: "theme", ...found, path: `(テーマ)${found.path}` });
+      const oldest = library ?? declaration?.capabilities?.library;
+      if (oldest !== undefined) for (const found of newerNeeds(requiredThemeLibrary(options.theme), oldest)) checkIssues.push({ screen: null, kind: "library", ...found, path: `(テーマ)${found.path}` });
+    }
   }
   // 画面に渡す値の渡し忘れは、骨格があり、開く所が組の中にある画面だけを見る。見なかった画面を知らせる（黙って飛ばさない）。
   const notes: string[] = [];
@@ -150,8 +154,8 @@ export function parseSnapshotJson(json: string): Result<SnapshotBox> {
 }
 
 /** 箱の木を画面ドキュメントにし、検査と数を添える。 */
-export function importSnapshot(box: SnapshotBox, options: { baseUrl?: string; fonts?: readonly string[]; notes?: readonly string[] } = {}, validate: DocumentValidator = schemaValidator()): ImportOutcome {
-  const { document, warnings } = htmlToDocument(box, { baseUrl: options.baseUrl, fonts: options.fonts });
+export function importSnapshot(box: SnapshotBox, options: { baseUrl?: string; fonts?: readonly string[]; library?: string; notes?: readonly string[] } = {}, validate: DocumentValidator = schemaValidator()): ImportOutcome {
+  const { document, warnings } = htmlToDocument(box, { baseUrl: options.baseUrl, fonts: options.fonts, library: options.library });
   return {
     document,
     warnings,

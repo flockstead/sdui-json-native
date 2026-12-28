@@ -140,7 +140,7 @@ internal fun PropReader.map(): SduiComponent.Map =
         zoom = zoom(),
         pins = pins(),
         interactive = bool("interactive") ?: true,
-        alt = read("alt", "a string") { it.stringValue }?.takeIf { it.isNotEmpty() } ?: SduiComponent.Map.DEFAULT_ALT,
+        alt = alt() ?: SduiComponent.Map.DEFAULT_ALT,
     )
 
 /** `zoom`: 数でなければ報告して既定、0〜20 の外なら報告して収める。 */

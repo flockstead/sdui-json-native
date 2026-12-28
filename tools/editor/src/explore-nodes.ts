@@ -1,12 +1,11 @@
 // 画面の状態をたどる検査（explore.ts）の部品：木のノードの集め方と、ノードの data（仕様 11.1 節）の見え方。React に触れない。
 
 import { existingKey } from "./json-keys.ts";
-import { isObject, type Json, type JsonObject } from "./json.ts";
+import { isObject, type Json, type JsonObject, objectOf, put } from "./json.ts";
 import type { ExploreNode } from "./explore-runs.ts";
 import type { DataDeclaration, ScreenNode } from "./screen-doc.ts";
 
 const MAX_TREE_DEPTH = 512;
-const define = (o: JsonObject, key: string, value: Json) => Object.defineProperty(o, key, { value, enumerable: true, writable: true, configurable: true });
 
 /** async が描くスロット（両実装の SduiAsyncPhase.of。仕様 14.2 節）。 */
 export function asyncPhase(published: Json | undefined): string {
@@ -31,10 +30,17 @@ export function idleData(declared: DataDeclaration): Json {
   return declared.paging ? { ...idle, loadingMore: false, hasMore: false, moreError: null } : idle;
 }
 
+/** 今の data に、`setData` アクションで name の値を value にしたとき `data.<名前>` に出る形（仕様 11.5 節。両実装の written と同じ）。 */
+export function writtenData(data: Json, name: string, value: Json): JsonObject {
+  const key = isObject(data) ? existingKey(data, name) : null;
+  const published = isObject(data) && typeof key === "string" ? data[key] : null;
+  return { ...objectOf(published), status: "success", value, error: null };
+}
+
 /** data の name を value にした写し（正規等価なキーがあればそのキーに書く）。 */
 export function setData(data: JsonObject, name: string, value: Json): JsonObject {
   const out = { ...data };
-  define(out, existingKey(out, name) ?? name, value);
+  put(out, existingKey(out, name) ?? name, value);
   return out;
 }
 
@@ -54,7 +60,7 @@ export function overlayData(screen: Json | undefined, layers: Iterable<readonly 
     // 正規等価な外側のキーを外してから入れる（綴りは内側のものにする）。
     const hidden = existingKey(out, name);
     if (hidden !== null) delete out[hidden];
-    define(out, name, value);
+    put(out, name, value);
   }
   return out;
 }

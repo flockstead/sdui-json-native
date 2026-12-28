@@ -9,7 +9,7 @@ sdui-json-native の側に AI は入っていません。AI が部品・仕様�
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm --filter jsonui-editor run build:preview
+pnpm --filter ./tools/editor run build:preview
 ```
 
 絵を撮るには Chromium が要ります。`SDUI_MCP_CHROMIUM` に実行ファイルを書くか、Playwright の Chromium（`pnpm --filter sdui-mcp exec playwright-core install chromium`）か、端末の Chrome を使います。

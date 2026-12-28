@@ -1,12 +1,10 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 共有の表 `schema/samples/video/playback.json`（画面の中で再生する動画の選び方）と `visibility.json`（見え方の計算）。Kotlin の `VideoPlaybackTest` と同じ。
 final class VideoPlaybackTests: XCTestCase {
     func testPlaybackTable() throws {
-        let file = try XCTUnwrap(Samples.files("video").first { $0.lastPathComponent == "playback.json" })
-        let cases = try XCTUnwrap(try Samples.load(file)["cases"]?.arrayValue)
-        XCTAssertFalse(cases.isEmpty)
+        let cases = try Samples.rows("video/playback.json")
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"
             var playback = SduiVideoPlayback()
@@ -18,6 +16,9 @@ final class VideoPlaybackTests: XCTestCase {
                 XCTAssertEqual(playback.playing.map { Array($0.unicodeScalars) }, step["playing"]?.stringValue.map { Array($0.unicodeScalars) }, label)
                 if let byUser = step["startedByUser"]?.boolValue {
                     XCTAssertEqual(playback.startedByUser, byUser, label)
+                }
+                for (id, attempt) in step["attempts"]?.objectValue ?? [:] {
+                    XCTAssertEqual(Double(playback.attempt(id)), attempt.numberValue, "\(label) attempt \(id)")
                 }
                 if let prepared = step["prepared"]?.arrayValue {
                     let expected = try prepared.map { try XCTUnwrap($0.stringValue, "\(label) prepared") }
@@ -32,9 +33,7 @@ final class VideoPlaybackTests: XCTestCase {
     }
 
     func testVisibilityTable() throws {
-        let file = try XCTUnwrap(Samples.files("video").first { $0.lastPathComponent == "visibility.json" })
-        let cases = try XCTUnwrap(try Samples.load(file)["cases"]?.arrayValue)
-        XCTAssertFalse(cases.isEmpty)
+        let cases = try Samples.rows("video/visibility.json")
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"
             let event = SduiVideoPlayback.visible(
@@ -43,9 +42,9 @@ final class VideoPlaybackTests: XCTestCase {
             )
             guard case let .visible(_, fraction, top, leading, _) = event else { return XCTFail(name) }
             let expect = c["expect"]
-            XCTAssertEqual(fraction, try Self.number(expect?["fraction"]), accuracy: 1e-9, name)
-            try Self.assertSame(top, Self.number(expect?["top"]), "\(name) top")
-            try Self.assertSame(leading, Self.number(expect?["leading"]), "\(name) leading")
+            XCTAssertEqual(fraction, try number(expect?["fraction"]), accuracy: 1e-9, name)
+            try Self.assertSame(top, number(expect?["top"]), "\(name) top")
+            try Self.assertSame(leading, number(expect?["leading"]), "\(name) leading")
         }
     }
 
@@ -60,17 +59,6 @@ final class VideoPlaybackTests: XCTestCase {
         return SduiVideoPlayback.Rect(x: try number(n[0]), y: try number(n[1]), width: try number(n[2]), height: try number(n[3]))
     }
 
-    /// 数か、"Infinity" / "-Infinity" / "NaN" と書いた数。書き忘れは失敗にする。
-    private static func number(_ value: JsonValue?) throws -> Double {
-        switch value {
-        case let .number(n): return n
-        case .string("Infinity"): return .infinity
-        case .string("-Infinity"): return -.infinity
-        case .string("NaN"): return .nan
-        default: throw NSError(domain: "VideoPlaybackTests", code: 2, userInfo: [NSLocalizedDescriptionKey: "not a number: \(String(describing: value))"])
-        }
-    }
-
     private static func event(_ e: JsonValue, _ label: String) throws -> SduiVideoPlayback.Event {
         if let id = e["visible"]?.stringValue {
             return .visible(
@@ -82,6 +70,7 @@ final class VideoPlaybackTests: XCTestCase {
         if let id = e["pause"]?.stringValue { return .pause(id: id) }
         if let id = e["ended"]?.stringValue { return .ended(id: id) }
         if let id = e["failed"]?.stringValue { return .failed(id: id) }
+        if let id = e["changed"]?.stringValue { return .changed(id: id, autoplay: try XCTUnwrap(e["autoplay"]?.boolValue, label)) }
         if let id = e["removed"]?.stringValue { return .removed(id: id) }
         if let active = e["active"]?.boolValue { return .active(active) }
         if case let .array(events)? = e["batch"] {

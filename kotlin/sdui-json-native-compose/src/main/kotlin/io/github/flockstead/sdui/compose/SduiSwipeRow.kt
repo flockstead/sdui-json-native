@@ -31,6 +31,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -66,10 +68,17 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** 一覧で開いている行を 1 つにする（別の行を払い始めたら、開いていた行を閉じる）。縦の `list` ごとに持つ。 */
-internal class SduiSwipeCoordinator {
+internal class SduiSwipeCoordinator(active: String? = null) {
     /** 開いている（払っている）行のキー。 */
-    var active: String? by mutableStateOf(null)
+    var active: String? by mutableStateOf(active)
 }
+
+private val SWIPE_COORDINATOR_SAVER = Saver<SduiSwipeCoordinator, String>(save = { it.active }, restore = { SduiSwipeCoordinator(it) })
+
+/** [SduiSwipeCoordinator] を、開いている行と一緒に残す。 */
+@Composable
+internal fun rememberSduiSwipeCoordinator(): SduiSwipeCoordinator =
+    rememberSaveable(saver = SWIPE_COORDINATOR_SAVER) { SduiSwipeCoordinator() }
 
 /**
  * 縦の `list` の行（`template` のルート）の `swipeActions`（仕様 14.1 節）。行を横に払うと、行の端からボタンを出す。
@@ -93,8 +102,13 @@ internal fun SduiSwipeRow(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val coroutines = rememberCoroutineScope()
     // 今のずれと、指を置いたときのずれ（落ち着いていたずれ）。dp。今のずれはコンポジションでは読まない（配置と下のボタンだけが読む）。
-    val shift = remember { mutableFloatStateOf(0f) }
-    var settled by remember { mutableFloatStateOf(0f) }
+    // 開いた行は、回転・別の画面から戻った後も開いたまま（iOS は行が残る）。その側のボタンが無くなっていたら閉じておく。
+    var settled by rememberSaveable { mutableFloatStateOf(0f) }
+    val shift = remember {
+        val gone = if (settled > 0f) actions.leading.isEmpty() else actions.trailing.isEmpty()
+        if (gone) settled = 0f
+        mutableFloatStateOf(settled)
+    }
     var finishing by remember { mutableStateOf(false) }
     val width = remember { mutableFloatStateOf(0f) }
     val dragged = remember { mutableFloatStateOf(0f) }
@@ -116,6 +130,8 @@ internal fun SduiSwipeRow(
 
     fun close() {
         settled = 0f
+        // 払い切る動きを途中で止めて閉じるときも、また払えるようにする。
+        finishing = false
         animateTo(0f)
         if (coordinator.active == rowKey) coordinator.active = null
     }
@@ -187,10 +203,7 @@ internal fun SduiSwipeRow(
                                 settled = 0f
                                 finishing = true
                                 currentSelect(settle.side, 0)
-                                animateTo(target, v) {
-                                    finishing = false
-                                    close()
-                                }
+                                animateTo(target, v) { close() }
                             }
                         }
                     },

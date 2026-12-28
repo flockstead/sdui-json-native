@@ -1,5 +1,5 @@
-import SduiNative
-import SduiNativeCore
+@_spi(Renderer) import SduiNative
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 import UIKit
 import XCTest
@@ -11,23 +11,19 @@ final class NavigationBarPartsTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         // バーのボタンを読み上げの木から探すため、支援の機能が動いていることにする（終わったら戻す）。
-        let original = try AccessibilitySwitch.isEnabled()
-        try AccessibilitySwitch.setEnabled(true)
-        addTeardownBlock { @MainActor in
-            try AccessibilitySwitch.setEnabled(original)
-        }
+        try turnOnAccessibility()
     }
 
     /// 積んだ画面では OS の戻るボタンが左端に残り、左のボタン・題の画像・右のボタンの順に並ぶ。画像は高さ 32・比のとおりで真ん中。
     /// 左のボタンを押すと、その `onTap` が走る。
     func testPushedScreenKeepsTheBackButtonBeforeTheLeadingActions() throws {
         try open(presentation: "push") { window, bar in
-            XCTAssertTrue(self.wait { bar()?.backItem != nil && bar()?.topItem?.hidesBackButton == false }, "戻るボタンが無い")
+            XCTAssertTrue(Self.waitUntil(seconds: 8) { bar()?.backItem != nil && bar()?.topItem?.hidesBackButton == false }, "戻るボタンが無い")
             let back = try XCTUnwrap(bar().flatMap { Self.leftmostButton(in: $0) }, "左端のボタンが無い")
             XCTAssertNotEqual(back.accessibilityLabel, "メニュー", "戻るボタンが左端に残らない")
             try self.checkOrder(after: back, bar: bar)
             Self.element("メニュー", in: bar())?.accessibilityActivate()
-            XCTAssertTrue(self.wait { Self.element("n=5", in: window) != nil }, "左のボタンの onTap が走らない")
+            XCTAssertTrue(Self.waitUntil(seconds: 8) { Self.element("n=5", in: window) != nil }, "左のボタンの onTap が走らない")
         }
     }
 
@@ -65,9 +61,7 @@ final class NavigationBarPartsTests: XCTestCase {
            "actions": [{"id": "cart", "label": "カート", "icon": "cart"}]},
          "body": {"type": "text", "props": {"text": "n=${state.n}"}}}
         """.utf8))
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
-            throw XCTSkip("窓の場面が無い（テストはアプリの中で回す）")
-        }
+        let scene = try Self.windowScene()
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(
             rootView: SduiNavigationHost(root: "home") { entry, _ in
@@ -86,24 +80,24 @@ final class NavigationBarPartsTests: XCTestCase {
             while let next = top?.presentedViewController { top = next }
             return top.flatMap { Self.bar(in: $0.view) }
         }
-        XCTAssertTrue(wait { Self.element("メニュー", in: bar()) != nil && Self.element("カート", in: bar()) != nil }, "開いた画面のバーが出ない（\(presentation)）")
+        XCTAssertTrue(Self.waitUntil(seconds: 8) { Self.element("メニュー", in: bar()) != nil && Self.element("カート", in: bar()) != nil }, "開いた画面のバーが出ない（\(presentation)）")
         // 開く動きが終わるのを待つ（動いている間は場所が決まらない）。
         RunLoop.main.run(until: Date().addingTimeInterval(1))
         try check(window, bar)
     }
 
-    private static func bar(in root: UIView) -> UINavigationBar? {
+    static func bar(in root: UIView) -> UINavigationBar? {
         if let bar = root as? UINavigationBar { return bar }
         for child in root.subviews { if let found = bar(in: child) { return found } }
         return nil
     }
 
     private static func element(_ label: String, in root: NSObject?) -> NSObject? {
-        root.flatMap { UIKitHostingTests.element(labeled: label, in: $0) }
+        root.flatMap { AccessibilityTree.element(labeled: label, in: $0) }
     }
 
     /// 読み上げの木の中で、いちばん左にあるボタン。
-    private static func leftmostButton(in root: NSObject) -> NSObject? {
+    static func leftmostButton(in root: NSObject) -> NSObject? {
         var seen: Set<ObjectIdentifier> = []
         var stack: [NSObject] = [root]
         var found: [NSObject] = []
@@ -120,14 +114,5 @@ final class NavigationBarPartsTests: XCTestCase {
             }
         }
         return found.min { $0.accessibilityFrame.minX < $1.accessibilityFrame.minX }
-    }
-
-    private func wait(seconds: TimeInterval = 8, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        }
-        return condition()
     }
 }

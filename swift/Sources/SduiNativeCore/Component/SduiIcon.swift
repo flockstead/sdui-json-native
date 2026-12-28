@@ -1,5 +1,5 @@
 /// `icon` の絵をどこから引くか（仕様 13.5 節）。
-public enum SduiIconSource: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiIconSource: String, Sendable, Hashable, CaseIterable {
     /// アプリが登録した絵。
     case app
     /// 組み込みの絵（iOS は SF Symbols、Android は同梱の Material Symbols）。

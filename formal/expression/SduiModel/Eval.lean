@@ -177,6 +177,16 @@ def sortByList (xs : List Value) (segs : List String) (desc : Bool) : List Value
     | _, _ => false
   stableSort numLt nums ++ stableSort strLt strs ++ others
 
+/-- `filter` の 4 つの引数の形の比べ方：値を `x` と比べる関数。知らない比べ方・`in` の相手が配列でなければ読めない。 -/
+def selection (op x : Value) : Option (Value → Bool) :=
+  let test (b : BinOp) : Option (Value → Bool) := some fun v => match binValue b v x with | .bool t => t | _ => false
+  match op with
+  | .str "==" => test .eq | .str "!=" => test .ne
+  | .str "<" => test .lt | .str "<=" => test .le | .str ">" => test .gt | .str ">=" => test .ge
+  | .str "in" => match x with | .arr xs => some (containsEq xs) | _ => none
+  | .str "notIn" => match x with | .arr xs => some (fun v => !containsEq xs v) | _ => none
+  | _ => none
+
 def builtinNames : List String :=
   ["length", "isEmpty", "lowercase", "uppercase", "trim", "contains", "toNumber", "t", "matches",
    "append", "remove", "toggle", "concat", "slice", "formatNumber", "formatDate", "timestamp",
@@ -214,6 +224,8 @@ def callBuiltin (fn : String) (args : List Value) : Option Value :=
       | some xs, some i, some j => .arr (moveList xs i j) | _, _, _ => .null)
   | "filter", [a, p, x] => some (match asArray a, pathSegments p with
       | some xs, some segs => .arr (xs.filter fun v => (walk v segs).eq x) | _, _ => .null)
+  | "filter", [a, p, op, x] => some (match asArray a, pathSegments p, selection op x with
+      | some xs, some segs, some sel => .arr (xs.filter fun v => sel (walk v segs)) | _, _, _ => .null)
   | "sortBy", [a, p] => some (match asArray a, pathSegments p with
       | some xs, some segs => .arr (sortByList xs segs false) | _, _ => .null)
   | "sortBy", [a, p, .str d] => some (match asArray a, pathSegments p with

@@ -15,7 +15,7 @@
    - 開いた画面が返しうる値（`results`：行き先の名前 → 値の列。その画面の探索の `returns` を渡す）も受け取る。
 2. 状態は Store の値（`state`・`data`・`env` の組）で見分ける。同じ値の状態は 1 度だけたどる。
 3. 1 つの状態で起こせる手は、ノードを木の順（自分 → `children` → スロット）に見て、自分と先祖の `visible` がどれも真で、`props.disabled` が `true` でないものの、次の手（ノードごとにこの順）。そのあとにデータソースの応答の手。
-   - 入力部品（`toggle`・`picker`・`slider`・`textField`・`datePicker`・`calendar`）は値を入れる手（`input`）：`bind` に値を書き、`onChange` を実行する（画面のユニットテストの `input` と同じ。書けない `bind` は書かずに `invalidProp` を報告し、`onChange` も走らせない）。
+   - 入力部品（`toggle`・`picker`・`slider`・`textField`・`datePicker`・`calendar`）は値を入れる手（`input`）：`bind` に値を書き、`onChange` を実行する（`value` で値を映す入力は書かずに、`onChange` を一時スコープ `value` に値を置いて実行し、`onChange` が無ければ手にしない。画面のユニットテストの `input` と同じ。書けない `bind` は書かずに `invalidProp` を報告し、`onChange` も走らせない）。
      - 値の候補は下の表の順で、画面のユニットテストの `input` で入らない候補と、今の表示と同じになる候補（`null` の `toggle` の `false`、`null` の `textField` の `""` など。`docs/spec/screen-tests.md` の「入らない値」）は除く。
      - 入力部品（`calendar` を含む）の `onChange` は、入れる候補が無くても単独の手にしない。
      - 表（`table`）の見出しを押す並べ替え（`bind`）は手にしない（描く行の順を変えるだけ。表の `onChange` もたどらない）。
@@ -43,6 +43,7 @@
    - 項目（`list`・`grid`・`pager`・`swipeCards` の `template`、`list` の `sectionHeader`）の中のノードは、持ち主の `items` の 1 件目を `item`（`index` は 0）として評価し、出ているか・押せるかを決める（`items` が配列でない・0 件なら出ていない）。
    - `async` の中は、今の `data.<source>` で描くスロット（スキーマ 14.2 節の表。読み込む前・読み込み中で値が無ければ `loading`、失敗して値が無ければ `error`、それ以外の値があれば `content`）の中のノードだけが出ている。描かないスロットの中は評価せず、押せない。`source` が画面の `data` の名前でない（ノードの `data`。たどらない）ときは、どのスロットの中も出ているものとして見る。
    - `panel` の中身は、`bind`（部品の `args` も足したスコープで評価した props の値）の先の `state` が `true` の間だけ出ている（13 節。`null`・真偽値でない値は閉じている）。閉じた `panel` の中は評価せず、押せない。
+   - 地図の `onPinTap`・表の `onRowTap` は、描いているピン・行のうち番号がいちばん小さい 1 つを `item`、その番号を `index` にして実行する（描くものが無ければ手にしない）。見つけたもののテストには `{"event": {"id", "name", "item": 番号}}` と書く。
 
 | 部品 | 入れる値の候補 |
 | --- | --- |
@@ -60,7 +61,7 @@
    - `navigate`（`root` でなく `onResult` を書いたもので、評価した行き先が `results` にあるもの）：結果なし（戻るだけ）、`results` の値の順。
      - 値を選んだら、手のアクション列を終えた後に、選んだ順に `onResult` を一時スコープの `result` にその値を置いて走らせる（場所は `onResult`。`onResult` の中の `navigate` も同じく選び、1 つの手で 16 回まで。画面のユニットテストの実行器と同じ。16 回を超えて続く手順は、実行器では手順の失敗になるのでテストを `null` にする。捨てた分は `truncated` に数えない）。
      - テストでは `given.actions` の `navigate` に、手順の中で呼ばれたどの `navigate` への返事も呼ばれた順の列で書く（`{"handled": 値}`、結果なし・ほかの `navigate` は `{"handled": null}`。後ろの結果なしは省き、全部が結果なしなら書かない）。
-   - ほか（`results` に無い行き先の `navigate`・`back`・`toast` など）は処理した（返事 `null`）。`back` が `result` で返した値（`null` でないもの）は `returns` に集める。`reload`・`loadMore`・`scrollTo`・`focus`・`swipeCard` も走ったものとして続ける（先は描画と画面の外）
+   - ほか（`results` に無い行き先の `navigate`・`back`・`toast` など）は処理した（返事 `null`）。`back` が `result` で返した値（`null` でないもの）は `returns` に集める。`reload`・`loadMore`・`scrollTo`・`focus`・`swipeCard` も走ったものとして続ける（先は描画と画面の外）。`setData` は画面のユニットテストと同じく `data.<source>` を替え、次の状態に残す。ノードの `data`（たどらない）が隠した名前なら、書かずに続ける
    - 枝は「1 つ目の返事を選ぶ」実行から始め、その実行で出会った返事の選び場所ごとに、ほかの返事を選ぶ実行を足していく（選び場所の手前は同じ選び方を繰り返す）。
 5. 幅優先。手数が `maxDepth` の状態でも手を走らせるが、そこで見つけたものは数えず、まだ見ていない状態が出たときだけ打ち切ったとする（見た状態に戻るだけなら打ち切らない）。
    - 状態の数が `maxStates` に達したら新しい状態を足さない（初めの状態は上限に関わらず数える）。
@@ -139,7 +140,7 @@
   - `id` の無いノード・どちらの名前でも 1 つに決まらないノード・`[0]` を付けた名前がほかのノード・ナビゲーションのバーのボタンの `id` と同じノード・項目の中で `id` が `[数字]` で終わるノード（実行器が番号と読む）・`sectionHeader` の中のノード・ナビゲーションのバーを押す・入れる手順と、同じアクションへの返事が手順の中で変わる手順はテストの書式で書けないので `null`。
 - `states` はたどった状態の数（初めの状態を含む）。
 - `notExplored` は、値の候補を作れず、たどったどの状態でも値を入れなかった入力部品（出ていて押せたもの）。
-  - `node` はノードの `id`（無ければ `null`）、`location` はノードの場所、`reason` は `range`（範囲を選ぶ `slider`・`calendar`）・`noBind`（評価した `bind` が無い・読めないパス）・`noValues`（選択肢の無い `picker`、`min`・`max` の無い `datePicker`、`min`・`max`・`today` の無い `calendar` など）。
+  - `node` はノードの `id`（無ければ `null`）、`location` はノードの場所、`reason` は `range`（範囲を選ぶ `slider`・`calendar`）・`noBind`（評価した `bind` が無い（`value` も無い）・読めないパス）・`noValues`（選択肢の無い `picker`、`min`・`max` の無い `datePicker`、`min`・`max`・`today` の無い `calendar` など）。
   - 並びは `location` の順（UTF-16）。見つけたものには数えない（終わりの番号は変えない）が、その入力で変わる先はたどっていないので、`given` の `state` に値を書いて回し直すか、画面のテストで確かめる。
 - `returns` は、たどった手で `back` が `result` で返した値（`null` でないもの。見つけた順、同じ値は 1 つ、8 個まで。超えた分は捨て、`truncated` に数えない）。この画面を開く画面の探索の `results` に渡す。
 

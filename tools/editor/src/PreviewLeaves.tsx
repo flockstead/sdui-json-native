@@ -2,10 +2,32 @@
 
 import { useState, type CSSProperties, type ReactElement } from "react";
 import type { Json, JsonObject } from "./json.ts";
-import { color, placeholder, show, type PartAttributes, type Platform } from "./preview-style.ts";
+import { STANDARD_TINT, STANDARD_TRACK, type Platform } from "./preview-look.ts";
+import { color } from "./preview-paint.ts";
+import { placeholder, show, type PartAttributes } from "./preview-style.ts";
 import { confettiPieces, DEFAULT_CONFETTI_COLORS, STILL_MILLISECONDS } from "./confetti.ts";
-import { resolve, type Scope } from "./sample.ts";
+import { type Scope } from "./evaluate.ts";
+import { resolve } from "./sample.ts";
+import { formatDate } from "./date-format.ts";
+import { ICON_PATHS } from "./icons.generated.ts";
 import { useSizeObserver } from "./dom-refs.ts";
+
+/** 日付を選ぶ欄（datePicker）に出す文字。書式（format）があればその形、無い・読めなければ書いてある日のまま。 */
+export function writtenDay(day: string, format: Json | undefined, locale: Json | undefined): string {
+  if (typeof format !== "string") return day;
+  const text = formatDate([day, format, typeof locale === "string" ? locale : "en"]);
+  return typeof text === "string" ? text : day;
+}
+
+/** picker・datePicker の右の印（iOS は上下の矢じり・暦の絵、Android は ▾）。 */
+export function PickMark({ day, platform }: { day: boolean; platform: Platform }): ReactElement {
+  if (platform === "android") return <span>▾</span>;
+  return (
+    <svg width={14} height={14} viewBox="0 -960 960 960" aria-hidden style={{ alignSelf: "center", flexShrink: 0, opacity: 0.55 }}>
+      {day ? <path d={ICON_PATHS.calendar?.path} fill="currentColor" /> : <path d="M300-600 480-780 660-600M300-360 480-180 660-360" fill="none" stroke="currentColor" strokeWidth={90} strokeLinecap="round" strokeLinejoin="round" />}
+    </svg>
+  );
+}
 
 /** 取得したデータの目印の見た目（文字の中に置く）。 */
 export const chip: CSSProperties = {
@@ -33,20 +55,13 @@ export const badge: CSSProperties = {
   zIndex: 1,
 };
 
-/** 進み具合の既定の色（iOS はアクセントの青と薄い灰の溝、Android は Material 3 の primary と secondaryContainer）。 */
-const PROGRESS_COLORS: Record<Platform, { tint: string; track: string }> = {
-  ios: { tint: "#007AFF", track: "rgba(120, 120, 128, 0.2)" },
-  android: { tint: "#6750A4", track: "#E8DEF8" },
-};
-
 /**
  * 進み具合（`progress`）。バーは高さ 4 の溝に進んだ分を塗り、円は 40×40・太さ 4 の輪を 12 時から塗る。
  * 値が 0〜1 の数でなければ（式の見本が無い・終わりの見えない形）、動きの一コマとして 3 割を塗る。
  */
 export function ProgressView({ value, circle, color: tint, track, platform, grow: growStyle, style, ...rest }: { value: Json | undefined; circle: boolean; color: string | undefined; track: string | undefined; platform: Platform; grow: CSSProperties; style: CSSProperties } & PartAttributes): ReactElement {
-  const defaults = PROGRESS_COLORS[platform];
-  const fillColor = tint ?? defaults.tint;
-  const trackColor = track ?? defaults.track;
+  const fillColor = tint ?? STANDARD_TINT[platform];
+  const trackColor = track ?? STANDARD_TRACK[platform];
   const known = typeof value === "number" && Number.isFinite(value);
   const amount = known ? Math.min(Math.max(value, 0), 1) : 0.3;
   if (circle) {
@@ -83,8 +98,8 @@ export function SliderView({ props, bound, scope, platform, grow: growStyle, sty
   const min = num(props.min, 0);
   const max = Math.max(num(props.max, 1), min);
   const range = resolve(props.range, scope) === true;
-  const tint = color(props.tint) ?? PROGRESS_COLORS[platform].tint;
-  const track = PROGRESS_COLORS[platform].track;
+  const tint = color(props.tint) ?? STANDARD_TINT[platform];
+  const track = STANDARD_TRACK[platform];
   const at = (v: number): number => (max > min ? Math.min(Math.max((v - min) / (max - min), 0), 1) : 0);
   const a = Array.isArray(bound) && bound.length === 2 ? bound[0] : null;
   const b = Array.isArray(bound) && bound.length === 2 ? bound[1] : null;
@@ -219,7 +234,7 @@ export function ImageView({ url, unchosen = false, pending = null, pendingLabel 
   }
   if (source === null || failed === source) {
     return (
-      <div {...rest} style={{ ...placeholder, overflow: "hidden", overflowWrap: "anywhere", ...style }}>
+      <div {...rest} style={{ ...placeholder, background: "#f6f6f7", overflow: "hidden", overflowWrap: "anywhere", ...style }}>
         {unchosen ? "写真をまだ選んでいません" : `${source === null ? "画像" : "画像を読み込めない"} ${show(url)}`}
       </div>
     );

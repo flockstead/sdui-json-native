@@ -1,7 +1,7 @@
 package io.github.flockstead.sdui.core
 
 import io.github.flockstead.sdui.core.expression.SduiLocale
-import java.io.File
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -12,7 +12,7 @@ import kotlin.test.fail
 class LocaleTest {
     @Test
     fun tagsTable() {
-        val table = Samples.load(File(Samples.root, "locale/tags.json"))
+        val table = Samples.table("locale/tags.json")
         val rows = table["tags"]?.arrayValue ?: fail("tags")
         assertTrue(rows.size > 30)
         for (row in rows) {
@@ -36,6 +36,21 @@ class LocaleTest {
         val device = SduiLocale.device()
         assertEquals(device, SduiLocale.parse(device.tag))
         assertEquals("en", SduiLocale.FALLBACK.tag)
+    }
+
+    /** 端末が言語の後ろに付ける設定（数字の種類・暦・温度の単位）は、言語に入れない。 */
+    @Test
+    fun deviceDropsTheRegionalPreferences() {
+        val tags = mapOf(
+            "en-US-u-fw-mon-mu-celsius" to "en-US",
+            "ja-JP-u-ca-japanese" to "ja-JP",
+            "zh-Hant-TW-u-nu-hanidec" to "zh-Hant-TW",
+            "th-TH-u-nu-thai-x-lvariant-TH" to "th-TH",
+            "de-CH-1996" to "de-CH-1996",
+            "ja" to "ja",
+            "und" to "en",
+        )
+        for ((input, tag) in tags) assertEquals(tag, SduiLocale.device(Locale.forLanguageTag(input)).tag, input)
     }
 
     /** NFD の結合文字・異体字セレクタ付きの絵文字は ASCII でないので読めない。 */

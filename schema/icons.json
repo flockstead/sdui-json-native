@@ -578,6 +578,18 @@
       "android": "check_circle",
       "androidMirrored": false
     },
+    "circle": {
+      "ios": "circle",
+      "iosFilled": "circle.fill",
+      "android": "circle",
+      "androidMirrored": false
+    },
+    "radioSelected": {
+      "ios": "largecircle.fill.circle",
+      "iosFilled": null,
+      "android": "radio_button_checked",
+      "androidMirrored": false
+    },
     "cup": {
       "ios": "cup.and.saucer",
       "iosFilled": "cup.and.saucer.fill",

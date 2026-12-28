@@ -2,17 +2,13 @@
 // 書けるのは type・args・id・visible・sticky・transition・swipeActions・scrollEffect だけで、
 // children・onTap を書くとスキーマに通らず、アプリは報告して読まない。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { nearestDrop } from "../src/drop.ts";
 import type { Json, JsonObject } from "../src/json.ts";
 import { addNavigation, tapTargets } from "../src/navigation.ts";
 import { canInsert, dropTarget, insertAt, newNode, type Path } from "../src/tree.ts";
-import { createValidator } from "../src/validate.ts";
+import { validate } from "./schema.ts";
 
-const repo = join(import.meta.dirname, "..", "..", "..");
-const validate = createValidator(JSON.parse(readFileSync(join(repo, "schema", "sdui.schema.json"), "utf8")));
 const text = (t: string): JsonObject => ({ type: "text", props: { text: t } });
 const c = (...indices: number[]): Path => indices.map((index) => ({ slot: "children", index }));
 /** 部品 card を 1 つ使う画面（名前は日本語・絵文字でも同じ）。 */

@@ -29,7 +29,8 @@
     { "name": "a node with expiresAt and onExpire reads env.now", "document": { "version": 1, "body": { "type": "text", "expiresAt": 1700000000000, "onExpire": [{ "type": "setState", "path": "state.done", "value": true }], "props": { "text": "かな" } } }, "expect": true },
     { "name": "expiresAt without onExpire does not read env.now", "document": { "version": 1, "body": { "type": "text", "expiresAt": 1700000000000, "props": { "text": "かな" } } }, "expect": false },
     { "name": "an empty onExpire does not read env.now", "document": { "version": 1, "body": { "type": "text", "expiresAt": 1700000000000, "onExpire": [], "props": { "text": "かな" } } }, "expect": false },
-    { "name": "a list item template with expiresAt reads env.now", "document": { "version": 1, "body": { "type": "list", "props": { "items": "${state.items}" }, "template": { "type": "text", "expiresAt": "${item.until}", "onExpire": [{ "type": "setState", "path": "state.done", "value": true }], "props": { "text": "${item.name}" } } } }, "expect": true }
+    { "name": "a list item template with expiresAt reads env.now", "document": { "version": 1, "body": { "type": "list", "props": { "items": "${state.items}" }, "template": { "type": "text", "expiresAt": "${item.until}", "onExpire": [{ "type": "setState", "path": "state.done", "value": true }], "props": { "text": "${item.name}" } } } }, "expect": true },
+    {"name": "let", "document": {"version": 1, "body": {"type": "text", "props": {"text": "${let.t}"}, "let": {"t": "${env.now}"}}}, "expect": true}
   ],
   "env": [
     { "name": "adds now, rounded down", "readsNow": true, "env": {}, "now": 1700000000123.9, "expect": { "now": 1700000000123 }, "ticks": true },
@@ -106,7 +107,8 @@
     { "name": "expiresAt without onExpire is not watched", "document": { "version": 1, "body": { "type": "column", "children": [{ "type": "text", "expiresAt": 1700000000000, "props": { "text": "かな" } }] } }, "expect": [] },
     { "name": "onExpire without expiresAt is not watched", "document": { "version": 1, "body": { "type": "column", "children": [{ "type": "text", "onExpire": [{ "type": "setState", "path": "state.done", "value": true }], "props": { "text": "かな" } }] } }, "expect": [] },
     { "name": "a list item template with expiresAt", "document": { "version": 1, "body": { "type": "list", "props": { "items": "${state.items}" }, "template": { "type": "text", "expiresAt": "${item.until}", "onExpire": [{ "type": "setState", "path": "state.done", "value": true }], "props": { "text": "${item.name}" } } } }, "expect": ["body.template"] },
-    {"name": "the props of an empty slot are read by the owner (#554)", "document": {"version": 1, "body": {"type": "list", "props": {"items": []}, "template": {"type": "text", "props": {"text": "${item}"}}, "empty": {"type": "stack", "props": {"height": "${env.now > 0 ? 'fill' : 10}"}}}}, "expect": ["body", "body.empty"]}
+    {"name": "the props of an empty slot are read by the owner (#554)", "document": {"version": 1, "body": {"type": "list", "props": {"items": []}, "template": {"type": "text", "props": {"text": "${item}"}}, "empty": {"type": "stack", "props": {"height": "${env.now > 0 ? 'fill' : 10}"}}}}, "expect": ["body", "body.empty"]},
+    {"name": "the let of a node and of an empty slot", "document": {"version": 1, "body": {"type": "column", "children": [{"type": "text", "props": {"text": "${let.t}"}, "let": {"t": "${env.now}"}}, {"type": "list", "props": {"items": []}, "template": {"type": "text", "props": {"text": "x"}}, "empty": {"type": "stack", "let": {"h": "${env.now}"}, "props": {"height": "${let.h}"}}}]}}, "expect": ["body.children.0", "body.children.1", "body.children.1.empty"]}
   ],
   "changes": [
     {"name": "only now moved", "old": {"now": 1, "locale": "ja"}, "new": {"now": 2, "locale": "ja"}, "expect": true},

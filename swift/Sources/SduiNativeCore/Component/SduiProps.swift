@@ -75,8 +75,9 @@ public struct SduiProps: Sendable {
 
     /// `names` のどれか。大文字小文字を区別し、正規化しない（コードポイントの並びで比べる）。`names` が空なら、どの値も読めない。
     public func choice(_ key: String, _ names: [String]) -> String? {
-        reader.read(key, names.joined(separator: ", ")) { value in
-            value.stringValue.flatMap { name in names.first { $0.unicodeScalars.elementsEqual(name.unicodeScalars) } }
+        guard reader.isWritten(key) else { return nil }
+        return reader.read(key, names.joined(separator: ", ")) { value in
+            value.stringValue.flatMap { name in names.first { sameText($0, name) } }
         }
     }
 

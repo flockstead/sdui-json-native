@@ -1,6 +1,7 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import XCTest
-@testable import SduiNative
+@_spi(Renderer) @testable import SduiNative
 
 /// `template` を繰り返す `row`・`column` の、項目の出入りで周りを動かすための値（仕様 1.1・13 節）。
 @MainActor

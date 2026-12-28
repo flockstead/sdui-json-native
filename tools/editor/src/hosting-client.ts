@@ -2,8 +2,9 @@
 // パスだけで呼ぶ（ログインは Cloudflare Access のクッキーで、ブラウザが付ける）。
 // 通信の関数は外から渡せる（テストでは偽物を渡す）。React には触らない。
 
+import { isLate } from "./timed-fetch.ts";
 import type { EntryMeta, MetaPatch } from "./organize.ts";
-import { isRecord, type Json } from "./json.ts";
+import { isRecord, type Json, type JsonObject } from "./json.ts";
 
 export interface HostingProblem {
   path: string;
@@ -17,6 +18,8 @@ export interface HostingEvent {
   hash: string;
   actor: string;
   at: string;
+  /** 下書きの変更の一部だけを出した公開か（release-part.ts）。 */
+  partial?: boolean;
 }
 
 export interface HostingScreen {
@@ -26,6 +29,11 @@ export interface HostingScreen {
   updatedAt: string;
 }
 
+/** 画面の一覧の札。rollout は、一部のお客さんに試している版がある画面だけ true（前の版の配信は付けない）。 */
+export interface HostingListedScreen extends HostingScreen {
+  rollout?: boolean;
+}
+
 export interface HostingScreenDetail extends HostingScreen {
   draft: Json | null;
   history: HostingEvent[];
@@ -33,6 +41,8 @@ export interface HostingScreenDetail extends HostingScreen {
   rollout?: HostingRollout | null;
   /** 公開中の版の中身（getPublished で頼んだときだけ。公開していなければ null）。 */
   published?: Json | null;
+  /** 公開すると、直していなくても新しくなる組み込みの部品の定義（getPublishedWithParts で頼んだときだけ。持つのは、部品を画面に写して届ける埋め込み先だけ）。 */
+  parts?: { before: JsonObject; after: JsonObject } | null;
 }
 
 /** 試す版を返す OS（tools/hosting の ROLLOUT_PLATFORMS と同じ）。 */
@@ -76,6 +86,8 @@ export interface ReleaseEntryInput {
   /** 画面名・アプリ名（テーマは null）。 */
   name: string | null;
   hash: string;
+  /** 下書きのままでない中身を出すとき（画面だけ）。`hash` はこの中身のハッシュ、`from` は中身を作るときに読んだ版（変わっていれば断られる）。 */
+  fresh?: { document: Json; from: { draft: string; published: string } };
 }
 
 /** リリースで動かした札（`hash`・`previousHash` が null なのは「公開していない」）。 */
@@ -109,14 +121,27 @@ export async function documentHash(document: Json): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/** 応答に理由の文が無いときの、状態コードごとの言葉。問い合わせのときに分かるよう、番号も添える。 */
+/** 状態コードごとの言葉。応答に理由の文が無いときと、理由の文が使う人に向かないとき（OWN_WORDS）に使う。問い合わせのときに分かるよう、番号も添える。 */
 export function statusWords(status: number): string {
   // 読み込み直すと保存していない変更が消えるので、このページは残してもらう（戻ってきたら App が送り直す）。
   if (status === 401) return "ログインが切れました。このページは閉じずに、別のタブでログインし直してから戻ってきてください";
   if (status === 403) return "この操作をする権限がありません（403）";
-  if (status === 413) return "大きすぎて送れません（413）";
+  if (status === 413) return "大きすぎて保存できません。長い画面は、2 枚に分けてください（413）";
   if (status === 429 || status >= 500) return `サーバが混み合っているか、調子が悪いようです（${status}）`;
   return `うまくいきませんでした（${status}）`;
+}
+
+/** サーバの文（「ログインが要る」「1000000 バイトを超えている」など）では次にすることが分からないので、いつも statusWords で言う状態コード。 */
+const OWN_WORDS = [401, 403, 413];
+
+/** 待ちきれずにやめた頼みの状態コード（途中のサーバが返す「時間切れ」と同じ扱い）。サーバでは、まだ続いているかもしれない。 */
+export const LATE = 504;
+
+/** 答えを最後まで受け取れなかった（届いたかは分からない）。 */
+function unanswered(path: string, error: unknown): HostingResult<never> {
+  console.warn("配信に届かない", path, error); // 画面には普通の言葉だけを出す。
+  if (isLate(error)) return { ok: false, status: LATE, message: "サーバの返事がありません", problems: [] };
+  return { ok: false, status: 0, message: "インターネットにつながりません", problems: [] };
 }
 
 export function createHostingClient(fetchImpl: Fetch) {
@@ -132,8 +157,7 @@ export function createHostingClient(fetchImpl: Fetch) {
         redirect: "manual",
       });
     } catch (error) {
-      console.warn("配信に届かない", path, error); // 画面には普通の言葉だけを出す。
-      return { ok: false, status: 0, message: "インターネットにつながりません", problems: [] };
+      return unanswered(path, error);
     }
     if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
       // 転送の応答の status は 0 で「つながらない」と区別できないので、401 にする（待って送り直しても直らない）。
@@ -142,22 +166,26 @@ export function createHostingClient(fetchImpl: Fetch) {
     let value: unknown = null;
     try {
       value = await response.json();
-    } catch {
+    } catch (error) {
+      // 答えの途中でつながりが切れた。中身を読めていないので、うまくいったことにしない。
+      if (!(error instanceof SyntaxError)) return unanswered(path, error);
       // 本文が JSON でない（Worker の手前で返された）ときは、状態コードだけで知らせる。
     }
     if (!response.ok) {
-      const message = isRecord(value) && typeof value.message === "string" ? value.message : statusWords(response.status);
+      const message = isRecord(value) && typeof value.message === "string" && !OWN_WORDS.includes(response.status) ? value.message : statusWords(response.status);
       const problems = isRecord(value) && Array.isArray(value.problems) ? (value.problems as HostingProblem[]) : [];
       // まとめての公開・戻すで合わなかった札（リリース）。
       if (isRecord(value) && Array.isArray(value.conflicts)) return { ok: false, status: response.status, message, problems, conflicts: value.conflicts as Array<{ kind: ReleaseKind; name: string | null }> };
       return { ok: false, status: response.status, message, problems };
     }
+    // 管理 API はいつも中身のある答えを返す。別のもの（ログインの画面など）が返ってきたら、済んだかは分からない。
+    if (!isRecord(value)) return { ok: false, status: 502, message: "サーバの返事を読めませんでした", problems: [] };
     return { ok: true, value: value as T };
   }
 
   /** まとめて公開する（1 つでも下書きが変わっていれば何も公開しない）。 */
   const createRelease = (note: string, entries: readonly ReleaseEntryInput[]) =>
-    call<{ release: HostingRelease }>("POST", "/v1/admin/releases", JSON.stringify({ note, entries: entries.map((e) => (e.kind === "theme" ? { kind: e.kind, hash: e.hash } : { kind: e.kind, name: e.name, hash: e.hash })) }));
+    call<{ release: HostingRelease }>("POST", "/v1/admin/releases", JSON.stringify({ note, entries: entries.map((e) => (e.kind === "theme" ? { kind: e.kind, hash: e.hash } : { kind: e.kind, name: e.name, hash: e.hash, ...e.fresh })) }));
   /** 札 1 つだけのリリースで公開する（画面ごとの公開の操作も、リリースとして残す）。 */
   const publishOne = async (entry: ReleaseEntryInput): Promise<HostingResult<{ publishedHash: string }>> => {
     const result = await createRelease("", [entry]);
@@ -169,30 +197,39 @@ export function createHostingClient(fetchImpl: Fetch) {
   const namedThemePath = (name: string) => `/v1/admin/themes/${encodeURIComponent(name)}`;
   const testsPath = (name: string) => `/v1/admin/tests/${encodeURIComponent(name)}`;
   const localePath = (screen: string, locale: string) => `/v1/admin/locales/${encodeURIComponent(`${screen}@${locale}`)}`;
+  const translationsPath = (locale: string) => `/v1/admin/translations/${encodeURIComponent(locale)}`;
+  /** 札 [path] の下書きを保存する。`baseHash` は編集の元にした下書き（saveDraft の説明）。 */
+  const saveTo = (path: string, document: Json, baseHash?: string) => call<{ draftHash: string }>("PUT", `${path}/draft`, JSON.stringify(document), preconditions(baseHash));
 
-  const publishedPath = (kind: "screen" | "components" | "theme" | "app", name: string | null) =>
-    kind === "theme" ? "/v1/admin/theme" : kind === "screen" ? screenPath(name ?? "") : kind === "app" ? appPath(name ?? "") : libraryPath(name ?? "");
+  const publishedPath = (kind: "screen" | "components" | "theme" | "namedTheme" | "app", name: string | null) =>
+    kind === "theme" ? "/v1/admin/theme" : kind === "screen" ? screenPath(name ?? "") : kind === "app" ? appPath(name ?? "") : kind === "namedTheme" ? namedThemePath(name ?? "") : libraryPath(name ?? "");
 
   return {
-    /** 公開中の版の中身（下書きの変更を破棄して戻す先）。公開していなければ published が null。 */
-    getPublished: (kind: "screen" | "components" | "theme" | "app", name: string | null) => call<HostingScreenDetail>("GET", `${publishedPath(kind, name)}?published=1`),
-    me: () => call<{ email: string }>("GET", "/v1/admin/me"),
-    list: () => call<{ screens: HostingScreen[] }>("GET", "/v1/admin/screens"),
+    /** 公開中の版の中身（下書きの変更を破棄して戻す先）。公開していなければ published が null。[hash] を渡すと、前に公開したその版（無い版・前の配信では null か無し）。 */
+    getPublished: (kind: "screen" | "components" | "theme" | "namedTheme" | "app", name: string | null, hash = "1") => call<HostingScreenDetail>("GET", `${publishedPath(kind, name)}?published=${hash}`),
+    /** 公開中の画面・部品の束の中身と、公開すると一緒に新しくなる部品。 */
+    getPublishedWithParts: (kind: "screen" | "components", name: string) => call<HostingScreenDetail>("GET", `${publishedPath(kind, name)}?published=1&parts=1`),
+    me: () => call<{ email: string; place?: string }>("GET", "/v1/admin/me"),
+    list: () => call<{ screens: HostingListedScreen[] }>("GET", "/v1/admin/screens"),
+    /** 一覧に下書きの中身も付けて読む（開くとき。付いていない画面は get で読む。前の版の配信は付けない）。 */
+    listWithDrafts: () => call<{ screens: Array<HostingListedScreen & { draft?: Json }> }>("GET", "/v1/admin/screens?drafts=1"),
     get: (name: string) => call<HostingScreenDetail>("GET", screenPath(name)),
     /**
      * `baseHash` は編集の元にした下書きのハッシュ。別の保存で変わっていたら 412 で断られる（上書きしない）。
      * 無ければ（まだ無いと確かめた画面）まだ無いときだけ作る。確かめた後に別の人が作っていたら 412。
      */
-    saveDraft: (name: string, document: Json, baseHash?: string) =>
-      call<{ draftHash: string }>("PUT", `${screenPath(name)}/draft`, JSON.stringify(document), preconditions(baseHash)),
+    saveDraft: (name: string, document: Json, baseHash?: string) => saveTo(screenPath(name), document, baseHash),
     /** 画面を公開する（札 1 つのリリース。`hash` は今の下書きか今の試す版）。 */
     publish: (name: string, hash: string) => publishOne({ kind: "screen", name, hash }),
+    /** 前に公開した版に戻す（言語の版も、配信がその頃のものに戻す）。 */
     rollback: (name: string, hash: string) => call<{ publishedHash: string }>("POST", `${screenPath(name)}/rollback`, JSON.stringify({ hash })),
     /** 試す版を置く・条件を変える（`hash` は今の下書きか今の試す版）。全員に広げるのは `publish` に試す版のハッシュを渡す。 */
     setRollout: (name: string, hash: string, rule: RolloutRule) =>
       call<{ rollout: HostingRollout }>("PUT", `${screenPath(name)}/rollout`, JSON.stringify({ hash, ...rule })),
     /** 試す版を止める（全員に公開中の版を返す）。 */
     stopRollout: (name: string) => call<{ rollout: null }>("DELETE", `${screenPath(name)}/rollout`, "{}"),
+    /** 試している版の、開いた・押した数（数える埋め込み先の管理 API だけが持つ。読むのは rollout-results.ts）。 */
+    rolloutResults: (name: string) => call<Json>("GET", `${screenPath(name)}/rollout/results`),
     /** 画面を消す（`hash` は今の下書きのハッシュ。変わっていれば 409 で消さない）。配信からも消える。 */
     deleteScreen: (name: string, hash: string) => call<{ name: string; deleted: true }>("DELETE", screenPath(name), JSON.stringify({ hash })),
     /** キャンバスの枠の位置。 */
@@ -207,47 +244,41 @@ export function createHostingClient(fetchImpl: Fetch) {
     /** テーマ（仕様 15 節の JSON）。まだ無ければ 404。札の name は `_theme`。 */
     getTheme: () => call<HostingScreenDetail>("GET", "/v1/admin/theme"),
     /** テーマの下書きを保存する（`baseHash` は画面と同じく、編集の元にした下書き）。 */
-    saveTheme: (theme: Json, baseHash?: string) =>
-      call<{ draftHash: string }>("PUT", "/v1/admin/theme/draft", JSON.stringify(theme), preconditions(baseHash)),
+    saveTheme: (theme: Json, baseHash?: string) => saveTo("/v1/admin/theme", theme, baseHash),
     publishTheme: (hash: string) => publishOne({ kind: "theme", name: null, hash }),
     /** アプリの骨格（仕様 18 節）の札の一覧。 */
     listApps: () => call<{ apps: HostingScreen[] }>("GET", "/v1/admin/apps"),
     /** アプリの骨格の札・下書き・履歴。まだ無ければ 404。 */
     getApp: (name: string) => call<HostingScreenDetail>("GET", appPath(name)),
     /** アプリの骨格の下書きを保存する（`baseHash` は画面と同じく、編集の元にした下書き）。 */
-    saveApp: (name: string, app: Json, baseHash?: string) =>
-      call<{ draftHash: string }>("PUT", `${appPath(name)}/draft`, JSON.stringify(app), preconditions(baseHash)),
+    saveApp: (name: string, app: Json, baseHash?: string) => saveTo(appPath(name), app, baseHash),
     publishApp: (name: string, hash: string) => publishOne({ kind: "app", name, hash }),
     /** 部品の束（仕様 1.6 節）の札の一覧。 */
     listComponentLibraries: () => call<{ components: HostingScreen[] }>("GET", "/v1/admin/components"),
     /** 部品の束の札・下書き・履歴。まだ無ければ 404。 */
     getComponentLibrary: (name: string) => call<HostingScreenDetail>("GET", libraryPath(name)),
     /** 部品の束の下書きを保存する（`baseHash` は画面と同じく、編集の元にした下書き）。 */
-    saveComponentLibrary: (name: string, library: Json, baseHash?: string) =>
-      call<{ draftHash: string }>("PUT", `${libraryPath(name)}/draft`, JSON.stringify(library), preconditions(baseHash)),
+    saveComponentLibrary: (name: string, library: Json, baseHash?: string) => saveTo(libraryPath(name), library, baseHash),
     publishComponentLibrary: (name: string, hash: string) => publishOne({ kind: "components", name, hash }),
     /** 名前付きのテーマ（骨格の theme が指す）の札の一覧。既定のテーマ（getTheme）は入らない。 */
     listNamedThemes: () => call<{ themes: HostingScreen[] }>("GET", "/v1/admin/themes"),
     /** 名前付きのテーマの札・下書き・履歴。まだ無ければ 404。 */
     getNamedTheme: (name: string) => call<HostingScreenDetail>("GET", namedThemePath(name)),
     /** 名前付きのテーマの下書きを保存する（`baseHash` は画面と同じく、編集の元にした下書き）。 */
-    saveNamedTheme: (name: string, theme: Json, baseHash?: string) =>
-      call<{ draftHash: string }>("PUT", `${namedThemePath(name)}/draft`, JSON.stringify(theme), preconditions(baseHash)),
+    saveNamedTheme: (name: string, theme: Json, baseHash?: string) => saveTo(namedThemePath(name), theme, baseHash),
     publishNamedTheme: (name: string, hash: string) => publishOne({ kind: "namedTheme", name, hash }),
     /** 画面のテスト（本文は sdui-test.jar のファイルの形 `{"screen", "tests"}`）の札の一覧。名前は画面名。 */
     listScreenTests: () => call<{ tests: HostingScreen[] }>("GET", "/v1/admin/tests"),
     /** 画面のテストの札・下書き・履歴。まだ無ければ 404。 */
     getScreenTests: (name: string) => call<HostingScreenDetail>("GET", testsPath(name)),
     /** 画面のテストの下書きを保存する（`baseHash` は画面と同じく、編集の元にした下書き）。 */
-    saveScreenTests: (name: string, file: Json, baseHash?: string) =>
-      call<{ draftHash: string }>("PUT", `${testsPath(name)}/draft`, JSON.stringify(file), preconditions(baseHash)),
+    saveScreenTests: (name: string, file: Json, baseHash?: string) => saveTo(testsPath(name), file, baseHash),
     /** 画面の言語の版の札の一覧（全部の画面の分）。 */
     listLocales: () => call<{ locales: HostingLocale[] }>("GET", "/v1/admin/locales"),
     /** 言語の版の札・下書き・履歴。まだ無ければ 404。 */
     getLocale: (screen: string, locale: string) => call<HostingScreenDetail>("GET", localePath(screen, locale)),
     /** 言語の版の下書きを保存する（`baseHash` は画面と同じく、編集の元にした下書き。言語タグは形をそろえたもの）。 */
-    saveLocale: (screen: string, locale: string, document: Json, baseHash?: string) =>
-      call<{ draftHash: string }>("PUT", `${localePath(screen, locale)}/draft`, JSON.stringify(document), preconditions(baseHash)),
+    saveLocale: (screen: string, locale: string, document: Json, baseHash?: string) => saveTo(localePath(screen, locale), document, baseHash),
     /** 言語の版を公開する（札 1 つのリリース）。 */
     publishLocale: (screen: string, locale: string, hash: string) => publishOne({ kind: "locale", name: `${screen}@${locale}`, hash }),
     /** 言語の版を消す（`hash` は今の下書き）。 */
@@ -255,10 +286,9 @@ export function createHostingClient(fetchImpl: Fetch) {
     /** 訳の表（翻訳の画面が、訳したときの原文を覚える）の札の一覧（名前は言語タグ）。 */
     listTranslations: () => call<{ translations: HostingScreen[] }>("GET", "/v1/admin/translations"),
     /** 1 つの言語の訳の表。まだ無ければ 404。 */
-    getTranslations: (locale: string) => call<HostingScreenDetail>("GET", `/v1/admin/translations/${encodeURIComponent(locale)}`),
+    getTranslations: (locale: string) => call<HostingScreenDetail>("GET", translationsPath(locale)),
     /** 訳の表を保存する（`baseHash` は編集の元にした下書き。公開はしない）。 */
-    saveTranslations: (locale: string, table: Json, baseHash?: string) =>
-      call<{ draftHash: string }>("PUT", `/v1/admin/translations/${encodeURIComponent(locale)}/draft`, JSON.stringify(table), preconditions(baseHash)),
+    saveTranslations: (locale: string, table: Json, baseHash?: string) => saveTo(translationsPath(locale), table, baseHash),
     /** リリースの新しい順の一覧（50 件まで）。 */
     releases: () => call<{ releases: HostingRelease[] }>("GET", "/v1/admin/releases"),
     createRelease,
@@ -270,36 +300,10 @@ export function createHostingClient(fetchImpl: Fetch) {
 
 export type HostingClient = ReturnType<typeof createHostingClient>;
 
-/** サーバ上のその画面の状態。`unknown` は取りに行っている最中か、取れなかったとき。 */
-export type RemoteScreen =
-  | { kind: "unknown"; name: string }
-  | { kind: "absent"; name: string }
-  | { kind: "loaded"; name: string; detail: HostingScreenDetail };
-
 /**
  * 下書きの保存に付ける条件。編集の元にした版があれば If-Match、無ければ（まだ無い名前の最初の保存）If-None-Match: *
  * （確かめてから保存するまでに別の人が作った下書きを置き換えない）。
  */
 function preconditions(baseHash: string | undefined): Record<string, string> {
   return baseHash === undefined ? { "If-None-Match": "*" } : { "If-Match": `"${baseHash}"` };
-}
-
-/** 編集の元にした下書き（開いたとき・保存したときに決まる）。If-Match に使う。 */
-export interface EditBase {
-  name: string;
-  hash: string;
-}
-
-export type SaveGuard = { allowed: true; ifMatch: string | undefined } | { allowed: false; reason: string };
-
-/**
- * 下書きを保存してよいか、送る If-Match は何かを決める。
- * サーバの今の下書きのハッシュではなく、編集の元にした版（`base`）を送る。そうしないと、
- * 読み直しただけで他の人の保存を「知っている」扱いになり、黙って上書きしてしまう。
- */
-export function saveGuard(name: string, remote: RemoteScreen, base: EditBase | null): SaveGuard {
-  if (remote.name !== name || remote.kind === "unknown") return { allowed: false, reason: "画面の状態を読み込み中" };
-  if (remote.kind === "absent") return { allowed: true, ifMatch: undefined };
-  if (base !== null && base.name === name) return { allowed: true, ifMatch: base.hash };
-  return { allowed: false, reason: "この名前の画面は既にある（「開く」で読み込んでから編集するか、別の名前にする）" };
 }

@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `qrCode`（QR コード。仕様 13 節）。升目はコアの `SduiComponent.QRCode.code` が決める（Compose と同じ）。

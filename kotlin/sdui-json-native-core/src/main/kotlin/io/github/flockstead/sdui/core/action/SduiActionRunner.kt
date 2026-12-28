@@ -5,6 +5,7 @@ import io.github.flockstead.sdui.core.JsonPathException
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.SduiStore
 import io.github.flockstead.sdui.core.SduiStoreException
 import io.github.flockstead.sdui.core.component.SduiSwipeDirection
@@ -30,6 +31,7 @@ import kotlin.math.floor
  * 取り消し（コルーチンのキャンセル）は、Kotlin の決まりどおり [CancellationException] で伝えます
  * （Swift 側は `.cancelled` を返します）。取り消されたら、続くアクションも `finally` も実行しません。
  */
+@SduiRendererApi
 public enum class SduiRunOutcome {
     /** 最後まで実行した。 */
     COMPLETED,
@@ -52,6 +54,7 @@ public enum class SduiRunOutcome {
  *   `actionNotHandled` を報告して続ける）。データソースの実行をコアに入れるときに、この引数はコアの型に置き換える予定。
  * @param loadMore `loadMore` で呼ぶ、データソースの続きのページの取得（[io.github.flockstead.sdui.core.data.SduiDataSources.loadMore]）。
  *   返事の扱いは `reload` と同じ。
+ * @param setData `setData` で呼ぶ、データソースの値の差し替え（[io.github.flockstead.sdui.core.data.SduiDataSources.write]）。返事の扱いは `reload` と同じ。
  * @param scroll `scrollTo` で呼ぶ、画面の並びのスクロール（メインスレッドから呼ぶ）。画面は次の描画を待ってから（同じ列の前の
  *   `setState` が描かれてから）行き先を引く。動かし始めたら `Handled`（動き終わるのは待たない）、`target` の並びが無い・行き先が
  *   無いなら `NotHandled`（`actionNotHandled` を報告して続ける）。例外はほかのアプリの処理と同じく `actionFailed` で失敗。
@@ -62,6 +65,7 @@ public enum class SduiRunOutcome {
  * @param focus `focus` で呼ぶ、入力欄のフォーカスの移し替え（レンダラが渡す）。次の描画を待ってから（直前の `setState` で出した欄にも
  *   移せるように）、`id` の欄にフォーカスを移せたら（`null` なら外せたら）`true`。`false` なら `actionFailed` を報告して失敗にする。`null` なら `actionNotHandled` を報告して続ける。
  */
+@SduiRendererApi
 public class SduiActionRunner(
     private val store: SduiStore,
     private val actions: Map<String, SduiActionList> = emptyMap(),
@@ -76,6 +80,7 @@ public class SduiActionRunner(
     private val scroll: (suspend (SduiScrollRequest) -> SduiActionResult)? = null,
     private val focus: (suspend (String?) -> Boolean)? = null,
     private val swipe: (suspend (String, SduiSwipeDirection) -> SduiActionResult)? = null,
+    private val setData: ((String, JsonValue) -> SduiActionResult)? = null,
 ) {
     /** 式の評価が黙って `null` にしたものを受け取る先（画面の状態をたどる検査だけが付ける。[SduiScope.probe]）。 */
     internal var probe: SduiEvaluationProbe? = null
@@ -86,11 +91,11 @@ public class SduiActionRunner(
     /**
      * 式から [data] の範囲（ノードに書いた `data`。仕様 11.1 節）が見える実行器を返します。この実行器は変えません。
      *
-     * レンダラは、`data` を持つノードに入るたびに、その子孫のイベントをこの実行器で実行します。`reload`・`loadMore` の先は
+     * レンダラは、`data` を持つノードに入るたびに、その子孫のイベントをこの実行器で実行します。`reload`・`loadMore`・`setData` の先は
      * 作るときに渡した処理のままなので、同じ範囲で引くものを渡してください。
      */
     public fun scoped(data: SduiDataScope): SduiActionRunner {
-        val copy = SduiActionRunner(store, actions, handler, fetcher, functions, report, strings, reload, loadMore, scroll, focus, swipe)
+        val copy = SduiActionRunner(store, actions, handler, fetcher, functions, report, strings, reload, loadMore, scroll, focus, swipe, setData)
         copy.probe = probe
         copy.dataScope = data
         return copy
@@ -107,14 +112,16 @@ public class SduiActionRunner(
         list: SduiActionList,
         location: String,
         locals: Map<String, JsonValue> = emptyMap(),
-    ): SduiRunOutcome = execute(list, location, locals, 0, Budget())
-
-    /** 1 回の実行で数えるもの。 */
-    private class Budget {
-        var count = 0
-
-        /** 上限に達した。以降は `finally` も含めて何も実行しない（報告は 1 回だけ）。 */
-        var exhausted = false
+    ): SduiRunOutcome {
+        val chain = SduiRunningChain(actions)
+        val activity = currentCoroutineContext()[SduiChainActivity.Writer]?.activity ?: return execute(list, location, locals, 0, chain)
+        activity.begin(chain)
+        var finished = false
+        try {
+            return execute(list, location, locals, 0, chain).also { finished = true }
+        } finally {
+            activity.end(chain, cancelled = !finished)
+        }
     }
 
     private suspend fun execute(
@@ -122,13 +129,19 @@ public class SduiActionRunner(
         location: String,
         locals: Map<String, JsonValue>,
         depth: Int,
-        budget: Budget,
+        budget: SduiRunningChain,
     ): SduiRunOutcome {
+        // 取り消された（例外で抜けた）ときは外さない：どこで止まったかを、書き残した値の判定に使う。
+        val frame = SduiRunningChain.Frame(list)
+        budget.frames += frame
         var outcome = executeSteps(list.steps, { location + list.stepLocation(it) }, locals, depth, budget)
+        if (outcome != SduiRunOutcome.COMPLETED) budget.skipRest()
         if (list.finally.isNotEmpty()) {
+            frame.inFinally = true
             val after = executeSteps(list.finally, { location + list.finallyLocation(it) }, locals, depth, budget)
             if (after != SduiRunOutcome.COMPLETED) outcome = after
         }
+        budget.frames.removeAt(budget.frames.lastIndex)
         return outcome
     }
 
@@ -137,10 +150,12 @@ public class SduiActionRunner(
         locationOf: (Int) -> String,
         locals: Map<String, JsonValue>,
         depth: Int,
-        budget: Budget,
+        budget: SduiRunningChain,
     ): SduiRunOutcome {
+        val frame = budget.frames.last()
         for ((i, step) in steps.withIndex()) {
             currentCoroutineContext().ensureActive()
+            frame.index = i
             if (budget.exhausted) return SduiRunOutcome.FAILED
             val location = locationOf(i)
             budget.count++
@@ -162,11 +177,11 @@ public class SduiActionRunner(
         location: String,
         locals: Map<String, JsonValue>,
         depth: Int,
-        budget: Budget,
+        budget: SduiRunningChain,
     ): SduiRunOutcome {
         fun eval(value: JsonValue, key: String): JsonValue = evaluate(value, "$location.$key", locals)
         return when (action) {
-            is SduiAction.SetState -> setState(action, location, locals)
+            is SduiAction.SetState -> setState(action, location, locals, budget)
 
             is SduiAction.Reload -> {
                 val reload = reload
@@ -185,6 +200,23 @@ public class SduiActionRunner(
                     SduiRunOutcome.COMPLETED
                 } else {
                     callApp(action, location) { loadMore(action.source).also { currentCoroutineContext().ensureActive() } }
+                }
+            }
+
+            is SduiAction.SetData -> {
+                val setData = setData
+                if (setData == null) {
+                    issue(SduiIssue.Code.ACTION_NOT_HANDLED, location, "setData is not available")
+                    return SduiRunOutcome.COMPLETED
+                }
+                val value = eval(action.value, "value")
+                // 今の値を包み直す・つなぐ JSON で膨らみ続けないよう、書く値にも state と同じ上限を付ける（仕様 9 節）。
+                val exceeded = SduiStateLimits.violation(value)
+                if (exceeded != null) {
+                    issue(SduiIssue.Code.ACTION_FAILED, location, "setData: the value has $exceeded")
+                    SduiRunOutcome.FAILED
+                } else {
+                    callApp(action, location) { setData(action.source, value) }
                 }
             }
 
@@ -232,6 +264,7 @@ public class SduiActionRunner(
         action: SduiAction.SetState,
         location: String,
         locals: Map<String, JsonValue>,
+        budget: SduiRunningChain,
     ): SduiRunOutcome {
         val path = statePath(action.path, location, locals) ?: return SduiRunOutcome.FAILED
         if (path.segments.size > MAX_STATE_PATH_SEGMENTS) {
@@ -258,7 +291,10 @@ public class SduiActionRunner(
             }
             store.set(v, target)
             // 入力欄が「ほかのアクションが書いた値か」を見分けるため、どの列が書いたかを残す（仕様 13.1 節）。
-            currentCoroutineContext()[SduiChainActivity.Writer]?.let { it.activity.record(it.chain, target) }
+            currentCoroutineContext()[SduiChainActivity.Writer]?.let {
+                it.activity.record(it.chain, target)
+                it.activity.wrote(budget, action.path, target, before = current.valueAt(target) ?: JsonValue.Null, after = v)
+            }
             SduiRunOutcome.COMPLETED
         } catch (e: JsonPathException) {
             issue(SduiIssue.Code.ACTION_FAILED, location, "setState failed: ${e.message}")
@@ -275,7 +311,7 @@ public class SduiActionRunner(
         location: String,
         locals: Map<String, JsonValue>,
         depth: Int,
-        budget: Budget,
+        budget: SduiRunningChain,
     ): SduiRunOutcome {
         val target = actions[action.name]
         if (target == null) {
@@ -312,11 +348,12 @@ public class SduiActionRunner(
         location: String,
         locals: Map<String, JsonValue>,
         depth: Int,
-        budget: Budget,
+        budget: SduiRunningChain,
     ): SduiRunOutcome {
         val value = JsonValue.Object(
             mapOf("error" to JsonValue.Object(mapOf("message" to JsonValue.Str(error.message), "data" to error.data))),
         )
+        budget.skipRest()
         execute(onFailure, "$location.onFailure", locals + ("result" to value), depth, budget)
         return SduiRunOutcome.FAILED
     }
@@ -326,7 +363,7 @@ public class SduiActionRunner(
         location: String,
         locals: Map<String, JsonValue>,
         depth: Int,
-        budget: Budget,
+        budget: SduiRunningChain,
     ): SduiRunOutcome {
         val resolved = evaluate(action.request, "$location.request", locals)
         val fetcher = fetcher ?: run {
@@ -346,6 +383,8 @@ public class SduiActionRunner(
             }
             return runOnFailure(action.onFailure, error, location, locals, depth, budget)
         }
+        // 取り消しに応えずに値を返した fetcher でも、分岐に入る前に止める。
+        currentCoroutineContext().ensureActive()
         return execute(action.onSuccess, "$location.onSuccess", locals + ("result" to value), depth, budget)
     }
 
@@ -355,7 +394,7 @@ public class SduiActionRunner(
         location: String,
         locals: Map<String, JsonValue>,
         depth: Int,
-        budget: Budget,
+        budget: SduiRunningChain,
     ): SduiRunOutcome {
         val resolved = action.copy(params = evaluate(action.params, "$location.params", locals))
         var answer: SduiActionResult? = null
@@ -379,7 +418,7 @@ public class SduiActionRunner(
         location: String,
         locals: Map<String, JsonValue>,
         depth: Int,
-        budget: Budget,
+        budget: SduiRunningChain,
     ): SduiRunOutcome {
         val resolved = SduiAction.Alert(
             evaluate(action.title, "$location.title", locals),
@@ -433,23 +472,9 @@ public class SduiActionRunner(
             return SduiRunOutcome.COMPLETED
         }
         val request = SduiScrollRequest(action.target, position, action.animated)
-        val result = try {
-            scroll(request)
-        } catch (e: Exception) {
-            // 取り消されたのなら CancellationException で抜ける。そうでなければ落とさず失敗として報告する（callApp と同じ）。
-            currentCoroutineContext().ensureActive()
-            issue(SduiIssue.Code.ACTION_FAILED, location, "'scrollTo' failed: $e")
-            return SduiRunOutcome.FAILED
-        }
-        // 返事を待つ間に取り消されたのなら、返事を見ずに抜ける（Swift と同じく報告しない）。
-        currentCoroutineContext().ensureActive()
-        return when (result) {
-            is SduiActionResult.Handled -> SduiRunOutcome.COMPLETED
-            is SduiActionResult.Failed -> SduiRunOutcome.FAILED
-            SduiActionResult.NotHandled -> {
-                issue(SduiIssue.Code.ACTION_NOT_HANDLED, location, "scrollTo: nothing to scroll to in '${action.target}'")
-                SduiRunOutcome.COMPLETED
-            }
+        return callApp(action, location, "scrollTo: nothing to scroll to in '${action.target}'") {
+            // 返事を待つ間に取り消されたのなら、返事を見ずに抜ける（Swift と同じく報告しない）。
+            scroll(request).also { currentCoroutineContext().ensureActive() }
         }
     }
 
@@ -459,21 +484,8 @@ public class SduiActionRunner(
             issue(SduiIssue.Code.ACTION_NOT_HANDLED, location, "swipeCard is not available")
             return SduiRunOutcome.COMPLETED
         }
-        val result = try {
-            swipe(action.target, action.direction)
-        } catch (e: Exception) {
-            currentCoroutineContext().ensureActive()
-            issue(SduiIssue.Code.ACTION_FAILED, location, "'swipeCard' failed: $e")
-            return SduiRunOutcome.FAILED
-        }
-        currentCoroutineContext().ensureActive()
-        return when (result) {
-            is SduiActionResult.Handled -> SduiRunOutcome.COMPLETED
-            is SduiActionResult.Failed -> SduiRunOutcome.FAILED
-            SduiActionResult.NotHandled -> {
-                issue(SduiIssue.Code.ACTION_NOT_HANDLED, location, "swipeCard: no card to swipe in '${action.target}'")
-                SduiRunOutcome.COMPLETED
-            }
+        return callApp(action, location, "swipeCard: no card to swipe in '${action.target}'") {
+            swipe(action.target, action.direction).also { currentCoroutineContext().ensureActive() }
         }
     }
 
@@ -481,10 +493,14 @@ public class SduiActionRunner(
     private suspend fun delegate(action: SduiAction, location: String): SduiRunOutcome =
         callApp(action, location) { handler?.handle(action) ?: SduiActionResult.NotHandled }
 
-    /** アプリの処理を呼んで、返事をアクションの結果にする。`Failed` は報告しない（アプリが自分で知っている失敗のため）。 */
+    /**
+     * アプリ・画面の処理を呼んで、返事をアクションの結果にする。`Failed` は報告しない（呼ばれた側が自分で知っている失敗のため）。
+     * `NotHandled` は [notHandled] を報告して続ける。
+     */
     private suspend fun callApp(
         action: SduiAction,
         location: String,
+        notHandled: String = "'${action.typeName}' is not handled",
         body: suspend () -> SduiActionResult,
     ): SduiRunOutcome {
         val result = try {
@@ -499,7 +515,7 @@ public class SduiActionRunner(
             is SduiActionResult.Handled -> SduiRunOutcome.COMPLETED
             is SduiActionResult.Failed -> SduiRunOutcome.FAILED
             SduiActionResult.NotHandled -> {
-                issue(SduiIssue.Code.ACTION_NOT_HANDLED, location, "'${action.typeName}' is not handled")
+                issue(SduiIssue.Code.ACTION_NOT_HANDLED, location, notHandled)
                 SduiRunOutcome.COMPLETED
             }
         }
@@ -531,7 +547,7 @@ public class SduiActionRunner(
     /** `focus` を実行する。式の誤りで `null` になったときにフォーカスを外さない（`setState` の `${}` のパスと同じく、報告が出たら失敗）。 */
     private suspend fun focus(action: SduiAction.Focus, location: String, locals: Map<String, JsonValue>): SduiRunOutcome {
         var reported = false
-        val target = evaluate(action.id, "$location.id", locals) { issue ->
+        val target = evaluate(action.target, "$location.target", locals) { issue ->
             reported = true
             report?.invoke(issue)
         }
@@ -563,7 +579,7 @@ public class SduiActionRunner(
     }
 
     private fun failFocusId(location: String): SduiRunOutcome {
-        issue(SduiIssue.Code.ACTION_FAILED, location, "focus 'id' must be a node id (a non-empty string) or null")
+        issue(SduiIssue.Code.ACTION_FAILED, location, "focus 'target' must be a node id (a non-empty string) or null")
         return SduiRunOutcome.FAILED
     }
 

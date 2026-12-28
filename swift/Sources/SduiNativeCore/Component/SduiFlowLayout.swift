@@ -7,7 +7,7 @@
 /// 右から左の画面ではレンダラが左右を入れ替える。表は `schema/samples/layout/flow.json`。
 /// 1 列の最小の幅（`minColumnWidth`）があれば、子を同じ幅の列に並べる（``columns(width:spacing:minColumnWidth:limit:)``。
 /// `grid` の列の数も同じ関数で決める）。
-public enum SduiFlowLayout {
+@_spi(Renderer) public enum SduiFlowLayout {
     /// 入るかを決めるときに許す、はみ出し（pt / dp）。
     public static let tolerance = 0.5
 
@@ -153,7 +153,7 @@ public enum SduiFlowLayout {
 extension SduiComponent {
     /// 並べ方の決まりで変わるスタイル。`wrap` の `row` は、`width`（と `aspectRatio`）が無ければ `fill` と同じ幅を取る
     /// （行の幅を親から決めるため。仕様 13 節「折り返しの並び」）。ほかはそのまま。両方のレンダラが、描く前のスタイルにこれを掛ける。
-    public func layoutStyle(_ style: SduiStyle) -> SduiStyle {
+    @_spi(Renderer) public func layoutStyle(_ style: SduiStyle) -> SduiStyle {
         guard case let .row(row) = self, row.wrap, style.width == nil, style.aspectRatio == nil else { return style }
         var out = style
         out.width = .fill

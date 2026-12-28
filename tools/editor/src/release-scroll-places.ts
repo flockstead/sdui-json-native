@@ -9,18 +9,20 @@
 //   `scrollState`・`onRefresh`・`anchor`・`reorder`・`stickyInset` が効かない（14.1 節・13.8 節。外の `scroll` に書く）。
 // - 横の `scroll` の `stickyInset`（13.9 節。縦の `scroll` だけ）。
 // - `sheet` でない `navigate` の `detents`（読まない。報告もしない）。
-// - `panel` の `appear`（1 節の表）・`transition`（13 節の panel。置いた場所では効かない）。
+// - `panel` の `appear`（1 節の表）・`transition`（13 節の panel。置いた場所では効かない）・`rotation`（12 節）。
 // - `wrap` が真でない `row` の `lineSpacing`・`minColumnWidth`・`lineAlignment` と、`minColumnWidth` と一緒の `lineAlignment`
 //   （13 節。読むが効かない）。
 // - 縦の `scroll` の中で `height` を数で決めず `aspectRatio` でも決めない `pager`（14.3 節。大きさが決まらず、置いたときの描き方は決めない。
 //   Android ではページが高さ 0 で出ない）。高さを書いた祖先の中・`list` の行の中・横の `scroll` の中は見ない。
+// - 縦の `scroll` の中の `swipeCards`（14.4 節。指の動きを取り合う）。見ない所は `pager` と同じ。
 //
 // どこに置かれるか分からない所（部品の中身のルート、`list`・`pager` の行や `panel` の中身から下の入れ子）と、
 // 式で書いた `axis`・`wrap`・`presentation` は決められないので見ない。React に触れない。
 
-import { isObject, type Json } from "./json.ts";
+import { escapeToken, isObject, type Json, propsOf, unset } from "./json.ts";
 import { NODE_SLOTS, walkDocument } from "./release-types.ts";
 import { repeatsTemplate } from "./tree.ts";
+import { componentName } from "./component-type.ts";
 
 export interface ScrollPlaceIssue {
   path: string;
@@ -48,10 +50,8 @@ type Parent =
 /** 縦の大きさを決めうる props（書いてあれば、外の scroll の中でも上限がありうる）。 */
 const HEIGHT_KEYS = ["height", "maxHeight", "aspectRatio"];
 
-const pointerKey = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");
-
 /** props.axis の値（書いていなければ vertical、式・読めない値なら null）。 */
-function axisOf(node: Readonly<Record<string, Json>>): string | null {
+export function axisOf(node: Readonly<Record<string, Json>>): string | null {
   const axis = isObject(node.props) ? node.props.axis : undefined;
   if (axis === undefined || axis === null) return "vertical";
   if (typeof axis !== "string" || axis.includes("${")) return null;
@@ -64,9 +64,6 @@ function isFixedLength(value: Json | undefined): boolean {
   if (typeof value !== "string") return false;
   return value.startsWith("@") || value.includes("${");
 }
-
-/** 書いていないか（null も同じ）。 */
-const isUnset = (value: Json | undefined): boolean => value === undefined || value === null;
 
 /** sticky の値が偽と決まっているか（null・false・書いていない）。 */
 const isOff = (value: Json | undefined): boolean => value === undefined || value === null || value === false;
@@ -88,10 +85,14 @@ export function checkScrollPlaces(document: Json): ScrollPlaceIssue[] {
   const visit = (node: Json, path: string, outer: Scrolling, parent: Parent, depth: number): void => {
     if (depth > MAX_DEPTH || !isObject(node) || typeof node.type !== "string") return;
     const type = node.type;
-    const props = isObject(node.props) ? node.props : {};
+    const props = propsOf(node);
     // 縦の scroll の中の pager は、height を数で決めるか、height を書かずに aspectRatio で決める（14.3 節）。
-    if (type === "pager" && (outer === "self" || outer === "nested") && !isFixedLength(props.height) && !(isUnset(props.height) && !isUnset(props.aspectRatio))) {
+    if (type === "pager" && (outer === "self" || outer === "nested") && !isFixedLength(props.height) && !(unset(props.height) && !unset(props.aspectRatio))) {
       push(`${path}/props/height`, "縦の scroll の中の pager は height を数で決めるか aspectRatio で決める（決めないと大きさが決まらず、ページが出ないことがある。14.3 節）");
+    }
+    // 縦の scroll の中の swipeCards は、カードの上から始めた縦の動きもカードが取り、画面を送れない（14.4 節）。
+    if (type === "swipeCards" && (outer === "self" || outer === "nested")) {
+      push(path, "縦の scroll の中に swipeCards は置かない（カードの上から縦に払っても画面が送られず、カードが動く。scroll の外に置く。14.4 節）");
     }
     // 高さを書いたノードの中は、外の scroll の中でも大きさの上限があり、自分でスクロールしうる（13 節の scroll）。
     if ((outer === "self" || outer === "nested") && HEIGHT_KEYS.some((key) => props[key] !== undefined && props[key] !== null)) outer = "unknown";
@@ -119,7 +120,7 @@ export function checkScrollPlaces(document: Json): ScrollPlaceIssue[] {
         if (props.scrollState !== undefined && props.scrollState !== null) push(`${path}/props/scrollState`, `${where} scrollState は書かれない（外の scroll に書く）`);
         if (node.onRefresh !== undefined && node.onRefresh !== null) push(`${path}/onRefresh`, `${where} onRefresh は走らない（引っ張れない。外の scroll に書く）`);
         if (type === "list" && props.anchor !== undefined && props.anchor !== null) push(`${path}/props/anchor`, `${where} anchor は効かない（上から並べる）`);
-        if (type === "list" && !isUnset(props.reorder)) push(`${path}/props/reorder`, `${where} reorder は効かない（行をつかめない。list に高さを書くか、画面の主の list にする）`);
+        if (type === "list" && !unset(props.reorder)) push(`${path}/props/reorder`, `${where} reorder は効かない（行をつかめない。list に高さを書くか、画面の主の list にする）`);
         if (type === "scroll" && props.stickyInset !== undefined && props.stickyInset !== null) push(`${path}/props/stickyInset`, `${where} stickyInset は効かない（外の scroll に書く）`);
       }
     }
@@ -130,13 +131,14 @@ export function checkScrollPlaces(document: Json): ScrollPlaceIssue[] {
       for (const key of ["appear", "transition"]) {
         if (node[key] !== undefined && node[key] !== null) push(`${path}/${key}`, `panel の ${key} は効かない（panel は置いた場所に描かない）`);
       }
+      if (!unset(props.rotation)) push(`${path}/props/rotation`, "panel の rotation は効かない（開いたパネルは傾けない）");
     }
-    if (type === "row" && (isUnset(props.wrap) || props.wrap === false)) {
-      if (!isUnset(props.lineSpacing)) push(`${path}/props/lineSpacing`, "wrap が真でない row の lineSpacing は効かない（折り返さないので行の間が無い）");
+    if (type === "row" && (unset(props.wrap) || props.wrap === false)) {
+      if (!unset(props.lineSpacing)) push(`${path}/props/lineSpacing`, "wrap が真でない row の lineSpacing は効かない（折り返さないので行の間が無い）");
       for (const key of ["minColumnWidth", "lineAlignment"]) {
-        if (!isUnset(props[key])) push(`${path}/props/${key}`, `wrap が真でない row の ${key} は効かない（wrap: true と一緒に書く）`);
+        if (!unset(props[key])) push(`${path}/props/${key}`, `wrap が真でない row の ${key} は効かない（wrap: true と一緒に書く）`);
       }
-    } else if (type === "row" && !isUnset(props.minColumnWidth) && !isUnset(props.lineAlignment)) {
+    } else if (type === "row" && !unset(props.minColumnWidth) && !unset(props.lineAlignment)) {
       push(`${path}/props/lineAlignment`, "minColumnWidth のある row の lineAlignment は効かない（同じ幅の列が行を埋める）");
     }
 
@@ -153,7 +155,7 @@ export function checkScrollPlaces(document: Json): ScrollPlaceIssue[] {
     } else if (type === "scroll") {
       childOuter = "unknown";
       childParent = { kind: "unknown" };
-    } else if (type === "panel" || type.startsWith("@component/")) {
+    } else if (type === "panel" || componentName(type) !== null) {
       // panel の中身は窓に重ねて描く。部品を使うノードの子は無い。
       childOuter = "unknown";
       childParent = { kind: "other", type };
@@ -170,7 +172,7 @@ export function checkScrollPlaces(document: Json): ScrollPlaceIssue[] {
         continue;
       }
       // list・grid・pager などの行・見出し。並びの中の入れ子は決めない。
-      visit(node[slot] as Json, `${path}/${pointerKey(slot)}`, "unknown", { kind: "other", type: `${type} の ${slot}` }, depth + 1);
+      visit(node[slot] as Json, `${path}/${escapeToken(slot)}`, "unknown", { kind: "other", type: `${type} の ${slot}` }, depth + 1);
     }
   };
 
@@ -180,7 +182,7 @@ export function checkScrollPlaces(document: Json): ScrollPlaceIssue[] {
   if (isObject(document.components)) {
     for (const [name, def] of Object.entries(document.components)) {
       // 部品の中身のルートの sticky などはライブラリが報告する。中身はどこに置かれるか分からない。
-      if (isObject(def)) visit(def.body as Json, `/components/${pointerKey(name)}/body`, "unknown", { kind: "unknown" }, 3);
+      if (isObject(def)) visit(def.body as Json, `/components/${escapeToken(name)}/body`, "unknown", { kind: "unknown" }, 3);
     }
   }
 

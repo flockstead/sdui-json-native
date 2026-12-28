@@ -4,13 +4,14 @@ import { useTextScale } from "./preview-context.ts";
 import { useId, type CSSProperties, type ReactElement } from "react";
 import { isObject, type Json } from "./json.ts";
 import { chartAxis, chartSmooth } from "./chart-layout.ts";
-import { color, type PartAttributes } from "./preview-style.ts";
+import { color } from "./preview-paint.ts";
+import type { PartAttributes } from "./preview-style.ts";
 
 const PALETTE = ["#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F", "#EDC948", "#B07AA1", "#FF9DA7"];
 const MAX_ITEMS = 200;
 const MAX_SERIES = 8;
 const DEFAULT_HEIGHT = 200;
-const AXIS_TEXT = "#6b6b70";
+const AXIS_TEXT = "light-dark(#6b6b70, #C4C4CA)";
 
 const paletteColor = (i: number): string => PALETTE[i % PALETTE.length] ?? "#4E79A7";
 
@@ -18,6 +19,9 @@ type Variant = "bar" | "line" | "area" | "pie" | "donut";
 type Kind = "bar" | "line" | "area";
 
 /** 点を通る線の SVG のパス（`move` なら M から、でなければ L でつないでから）。`smooth` なら値 [values] から 3 次曲線にする。 */
+/** 線・面の点に丸を付ける項目の数の上限。 */
+const MAX_DOTS = 24;
+
 function linePath(points: { x: number; y: number }[], values: number[], y: (v: number) => number, smooth: boolean, move: boolean): string {
   const [first] = points;
   if (first === undefined) return "";
@@ -74,23 +78,26 @@ export function ChartView({ props: p, style, grow, ...rest }: { props: Record<st
   });
   const scale = useTextScale();
   const circular = variant === "pie" || variant === "donut";
-  const showLegend = typeof p.showLegend === "boolean" ? p.showLegend : circular || series.length > 1;
+  const showsLegend = typeof p.showsLegend === "boolean" ? p.showsLegend : typeof p.showLegend === "boolean" ? p.showLegend : circular || series.length > 1;
   const legend = circular ? labels.map((name, i) => ({ name, color: paletteColor(i) })) : series.map((s) => ({ name: s.name, color: s.color }));
   const height = p.height === undefined && p.aspectRatio === undefined ? DEFAULT_HEIGHT : undefined;
-  const frame: CSSProperties = { ...grow, height, ...style, display: "flex", flexDirection: "column", gap: 8, flexShrink: 0, fontSize: 11 * scale, color: AXIS_TEXT, minHeight: 0 };
+  const frame: CSSProperties = { ...grow, ...style, display: "flex", flexDirection: "column", flexShrink: 0, fontSize: 11 * scale, color: AXIS_TEXT, minHeight: 0 };
   return (
     <div {...rest} style={frame}>
-      <div style={{ flex: 1, minHeight: 0, display: "flex" }}>{circular ? <Pie values={series[0]?.values ?? []} donut={variant === "donut"} /> : <Cartesian variant={variant} labels={labels} series={series} props={p} />}</div>
-      {showLegend && legend.length > 0 && (
-        <div style={{ display: "flex", flexWrap: "wrap", columnGap: 12, rowGap: 4, fontSize: 12 * scale }}>
-          {legend.map((entry, i) => (
-            <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-              <span style={{ width: 8, height: 8, borderRadius: 4, background: entry.color }} />
-              {entry.name}
-            </span>
-          ))}
-        </div>
-      )}
+      {/* 書かないときの高さは、余白の内側の高さ（余白の分だけ部品は高くなる）。 */}
+      <div style={{ height, flex: height === undefined ? 1 : undefined, minHeight: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ flex: 1, minHeight: 0, display: "flex" }}>{circular ? <Pie values={series[0]?.values ?? []} donut={variant === "donut"} /> : <Cartesian variant={variant} labels={labels} series={series} props={p} />}</div>
+        {showsLegend && legend.length > 0 && (
+          <div style={{ display: "flex", flexWrap: "wrap", columnGap: 12, rowGap: 4, fontSize: 12 * scale }}>
+            {legend.map((entry, i) => (
+              <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <span style={{ width: 8, height: 8, borderRadius: 4, background: entry.color }} />
+                {entry.name}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -208,10 +215,12 @@ function Cartesian({ variant, labels, series, props: p }: { variant: Variant; la
         areas.push(<path key={`a${j}-${k}`} d={`${upper} ${lower} Z`} fill={gradient ? `url(#${id})` : fill} fillOpacity={gradient ? 1 : 0.3} />);
       }
       lines.push(<path key={`l${j}-${k}`} d={upper} fill="none" stroke={fill} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />);
+      // 点の丸は、項目が 24 以下か、1 つだけ残った点に付ける（仕様のグラフの節）。絵は縦横の比が変わるので、太さの変わらない線の端の丸で描く。
+      if (row.length <= MAX_DOTS || run.length === 1) lines.push(<path key={`d${j}-${k}`} d={run.map((pt) => `M ${pt.x} ${y(pt.top)} h 0`).join(" ")} fill="none" stroke={fill} strokeWidth={6} vectorEffect="non-scaling-stroke" strokeLinecap="round" />);
     });
   });
   const shapes = [...areas, ...bars, ...lines];
-  const showGrid = p.showGrid !== false;
+  const showsGrid = (p.showsGrid ?? p.showGrid) !== false; // 後ろは 0.3 までの名前
   const zero = y(Math.min(Math.max(0, axis.lower), axis.upper));
   return (
     <div style={{ flex: 1, minWidth: 0, display: "grid", gridTemplateColumns: "auto 1fr", gridTemplateRows: "1fr auto", columnGap: 6, rowGap: 4, paddingTop: 6 }}>
@@ -224,8 +233,8 @@ function Cartesian({ variant, labels, series, props: p }: { variant: Variant; la
         <span style={{ visibility: "hidden", whiteSpace: "nowrap" }}>{axis.ticks.map((t) => tickText(t, axis.digits, prefix, suffix)).reduce((a, b) => (b.length > a.length ? b : a), "")}</span>
       </div>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ width: "100%", height: "100%", overflow: "hidden" }}>
-        {showGrid && axis.ticks.map((t) => <line key={t} x1={0} x2={100} y1={y(t)} y2={y(t)} stroke="#CAC4D0" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
-        <line x1={0} x2={100} y1={zero} y2={zero} stroke="#79747E" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        {showsGrid && axis.ticks.map((t) => <line key={t} x1={0} x2={100} y1={y(t)} y2={y(t)} stroke="light-dark(#CAC4D0, #49454F)" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
+        <line x1={0} x2={100} y1={zero} y2={zero} stroke="light-dark(#79747E, #938F99)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
         <defs>{defs}</defs>
         {shapes}
       </svg>

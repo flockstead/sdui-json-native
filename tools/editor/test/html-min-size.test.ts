@@ -3,11 +3,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
-import { fitsOneLine, flexTextAlign, heldByMin, placesText } from "../src/html-min-size.ts";
+import { fitsOneLine, flexTextAlign, heldByMin, placesText, textMinHeight } from "../src/html-min-size.ts";
 import type { JsonObject } from "../src/json.ts";
-
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
+import { body, box } from "./html-page.ts";
+import { nodes } from "./node-paths.ts";
 
 /** 地の色と角丸のある文字の札（ボタン）。 */
 function chip(t: string, x: number, width: number, height: number, style: Record<string, string>): SnapshotBox {
@@ -114,6 +113,14 @@ test("最小の高さは、折れない文字（1 行に限った文字・余裕
   assert.equal(taller.minHeight, undefined, "最小より 1px 高ければ中身で決まった");
 });
 
+test("文字より高く決めた高さの下限は、スキーマの上限 10000 まで", () => {
+  const tall = (height: number): unknown => {
+    const text = box({ kind: "text", tag: "p", name: "p", text: "短い", textWidth: 32, textLines: 1, height, style: { display: "block", "font-size": "16px", "line-height": "24px" } });
+    return textMinHeight(text, body([text]));
+  };
+  assert.deepEqual([tall(24), tall(9999), tall(10000), tall(10001)], [undefined, 9999, 10000, 10000]);
+});
+
 test("最小の幅で決めた札の中の「…」に省略する文字は、札の幅いっぱい", () => {
   const button = chip("とても長いお知らせの文字", 20, 100, 30, { "min-width": "100px", "text-overflow": "ellipsis", "white-space": "nowrap", "overflow-x": "hidden" });
   const frame = frameOf(body([button]), "とても長いお知らせの文字");
@@ -138,16 +145,7 @@ test("箱の無い flex の文字の箱（真ん中に寄せた a）は、枠で
   assert.equal(placesText(link("")), false, "文字の無い箱");
   assert.equal(placesText(link("とても長い説明の文がこの幅には一行で収まらずに折り返して何行にもなるのでよせではなくテキストの揃えで並ぶ")), false, "折れる文字");
   const holder = htmlToDocument(body([box({ x: 21, y: 20, width: 348, height: 54, style: { display: "block" }, children: [link("MORE")] })]));
-  const found: JsonObject[] = [];
-  const walk = (n: unknown): void => {
-    if (Array.isArray(n)) n.forEach(walk);
-    else if (n !== null && typeof n === "object") {
-      const o = n as JsonObject;
-      if (o.type === "column" && ((o.children as JsonObject[] | undefined) ?? []).some((c) => (c.props as JsonObject | undefined)?.text === "MORE")) found.push(o);
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk(holder);
+  const found = nodes(holder).filter((o) => o.type === "column" && ((o.children as JsonObject[] | undefined) ?? []).some((c) => (c.props as JsonObject | undefined)?.text === "MORE"));
   const props = found[0]?.props as JsonObject | undefined;
   assert.equal(props?.alignment, "center");
   assert.equal(props?.height, 52);

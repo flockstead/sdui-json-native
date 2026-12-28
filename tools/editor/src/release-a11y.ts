@@ -14,7 +14,7 @@
 // 部品は画面の components と部品の束（library）から展開する（画面のテストの実行器と同じ screen-doc.ts）。部品の中のノードは、
 // 画面の JSON に場所が無いので、いちばん外の部品を使うノードの場所で知らせる。読めない画面は見ない（ほかの検査が知らせる）。
 
-import { isObject, type Json, type JsonObject } from "./json.ts";
+import { escapeToken, isObject, type Json, type JsonObject } from "./json.ts";
 import { isEmptyList } from "./action-parse.ts";
 import { BUILTIN_COMPONENTS } from "./release-types.ts";
 import { parseScreenDocument, type ScreenNode } from "./screen-doc.ts";
@@ -34,8 +34,6 @@ const TAPPABLE = new Set(["text", "image", "icon", "column", "row", "stack"]);
 
 /** 自分の読み上げを持つ部品（入力と地図）。 */
 const SELF_NAMED = new Set(["textField", "toggle", "picker", "datePicker", "calendar", "slider", "map"]);
-
-const pointerKey = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");
 
 const nonEmptyString = (value: Json | undefined): boolean => typeof value === "string" && value !== "";
 
@@ -111,7 +109,7 @@ export function checkAccessibility(document: Json, library: Json | null = null):
     const isUse = node.componentArgs !== null;
     const childRaw = (suffix: string) => (isUse || raw === null ? null : `${raw}${suffix}`);
     node.children.forEach((child, i) => visit(child, childRaw(`/children/${i}`), here, depth + 1));
-    for (const [key, slot] of node.slots) visit(slot, childRaw(`/${pointerKey(key)}`), here, depth + 1);
+    for (const [key, slot] of node.slots) visit(slot, childRaw(`/${escapeToken(key)}`), here, depth + 1);
   };
   visit(parsed.body, bodyPath, bodyPath, 0);
   // 題の画像は title を読み上げと、画像を出せないときの文字に使う（1.4 節）。

@@ -1,4 +1,5 @@
-import SduiNative
+@_spi(Renderer) import SduiNative
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 import XCTest
 @testable import SduiExample
@@ -134,9 +135,7 @@ final class SampleScreenshotTests: XCTestCase {
         try XCTSkipIf(ScreenshotFile.recording, "撮り直しでは回さない")
         try XCTSkipUnless(ScreenshotFile.layoutPasses, "見本・描き方の変わらない PR では回さない（#1573）")
         // 読み上げの木を作らせる（終わったら元に戻す。あとで回るスクショのテストに残さない）。
-        let original = try AccessibilitySwitch.isEnabled()
-        try AccessibilitySwitch.setEnabled(true)
-        defer { try? AccessibilitySwitch.setEnabled(original) }
+        try turnOnAccessibility()
         var broken: [String] = []
         // 読み上げの木は描いたあとに少し遅れて揃うので、一呼吸（0.3 秒）置いてから読む。配置の検査（Android の SampleLargeFontTest と
         // 同じく、いちばん大きい文字にも当てる）も、そのあとに読む。
@@ -175,9 +174,7 @@ final class SampleScreenshotTests: XCTestCase {
         try ScreenshotShard.only(on: 1)
         try XCTSkipIf(ScreenshotFile.recording, "撮り直しでは回さない")
         try XCTSkipUnless(ScreenshotFile.layoutPasses, "見本・描き方の変わらない PR では回さない（#1573）")
-        let original = try AccessibilitySwitch.isEnabled()
-        try AccessibilitySwitch.setEnabled(true)
-        defer { try? AccessibilitySwitch.setEnabled(original) }
+        try turnOnAccessibility()
         let sample = SampleCase(app: "catalog", screen: "catalog-table", size: .accessibility2, dark: false, common: true)
         do {
             let broken = try foundTwice(sample) {

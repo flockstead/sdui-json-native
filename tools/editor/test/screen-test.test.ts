@@ -3,9 +3,10 @@ import test from "node:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import type { Json } from "../src/json.ts";
 import { mergeEquivalentKeys } from "../src/json-keys.ts";
-import { parseDataContract } from "../src/release-data.ts";
+import { parseDataContract } from "../src/data-contract.ts";
 import { parseScreenDocument } from "../src/screen-doc.ts";
-import { nearIds, runScreenTest, withContractDefaults } from "../src/screen-test.ts";
+import { runScreenTest, withContractDefaults } from "../src/screen-test.ts";
+import { nearIds } from "../src/screen-test-nodes.ts";
 
 // 両実装の ScreenTestTableTest・見本の画面のテスト（SampleScreenTestsTest・SampleScreenTestTests）と同じものを、エディタの実行器で回す。
 

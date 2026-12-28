@@ -55,18 +55,46 @@ enum SduiBuiltinFunctions {
         var out: [UInt16] = []
         out.reserveCapacity(min(text.count, limit))
         var i = 0
-        while i < text.count {
-            if i + pattern.count <= text.count, text[i ..< i + pattern.count].elementsEqual(pattern) {
-                if out.count + with.count > limit { return nil }
-                out.append(contentsOf: with)
-                i += pattern.count
-            } else {
-                if out.count + 1 > limit { return nil }
-                out.append(text[i])
-                i += 1
+        var over = false
+        forEachMatch(text, pattern) { j in
+            if out.count + (j - i) + with.count > limit {
+                over = true
+                return false
             }
+            out.append(contentsOf: text[i ..< j])
+            out.append(contentsOf: with)
+            i = j + pattern.count
+            return true
         }
+        if over || out.count + (text.count - i) > limit { return nil }
+        out.append(contentsOf: text[i...])
         return .string(String(decoding: out, as: UTF16.self))
+    }
+
+    /// 長すぎる結果を報告するので、評価器が直接扱う組み込み関数（5.4 節）。
+    static let encodeUrlName = "encodeURL"
+
+    /// `encodeURL(x)`: URL の一部（`?` より後ろの値など）に入れられる形の文字列。ASCII の英数字と `-_.!~*'()` 以外を、UTF-8 の
+    /// バイトごとの `%XX`（大文字）にする（JavaScript の `encodeURIComponent` と同じ）。
+    /// 数値・bool は埋め込みと同じ文字にしてから。ほかは `null`。長すぎるときは ``replace(_:)`` と同じ。
+    static func encodeURL(_ args: [JsonValue]) -> JsonValue? {
+        guard args.count == 1 else { return .null }
+        switch args[0] {
+        case .string, .number, .bool: break
+        default: return .null
+        }
+        let hex = Array("0123456789ABCDEF".utf8)
+        let plain = Set("-_.!~*'()".utf8)
+        var out: [UInt8] = []
+        for byte in SduiTemplate.embed(args[0]).utf8 {
+            switch byte {
+            case 0x30 ... 0x39, 0x41 ... 0x5A, 0x61 ... 0x7A: out.append(byte)
+            case _ where plain.contains(byte): out.append(byte)
+            default: out += [0x25, hex[Int(byte >> 4)], hex[Int(byte & 0xF)]]
+            }
+            if out.count > SduiTemplate.maxLength { return nil }
+        }
+        return .string(String(decoding: out, as: UTF8.self))
     }
 
     static let table: [String: @Sendable ([JsonValue]) -> JsonValue] = [
@@ -75,35 +103,33 @@ enum SduiBuiltinFunctions {
         "lowercase": { args in mapString(args) { $0.lowercased() } },
         "uppercase": { args in mapString(args) { $0.uppercased() } },
         "trim": { args in mapString(args) { trim($0) } },
+        "halfwidth": { args in mapString(args) { halfwidth($0) } },
         "contains": contains,
         "toNumber": toNumber,
         "substring": substring,
     ]
 
+    /// 全角の英数字・記号（U+FF01〜U+FF5E）と全角スペース（U+3000）を、対応する ASCII の文字にする。カタカナなどほかの文字は変えない。
+    static func halfwidth(_ s: String) -> String {
+        String(decoding: s.utf16.map { (c: UInt16) -> UInt16 in
+            switch c {
+            case 0xFF01 ... 0xFF5E: c - 0xFEE0
+            case 0x3000: 0x20
+            default: c
+            }
+        }, as: UTF16.self)
+    }
+
     /// `substring(s, from)`・`substring(s, from, to)`: コードポイントで数えた `from` 番目から `to` 番目の手前までの文字列（`slice` の文字版）。
     ///
     /// 負の添字は末尾から数える。範囲の外は端に収め、`to` が `from` 以下なら空文字。添字が整数でない・`s` が文字列でなければ `null`。
     static func substring(_ args: [JsonValue]) -> JsonValue {
-        guard args.count == 2 || args.count == 3, case let .string(s) = args[0], let rawFrom = index(args[1]) else { return .null }
+        guard args.count == 2 || args.count == 3, case let .string(s) = args[0] else { return .null }
         let scalars = Array(s.unicodeScalars)
-        var rawTo = scalars.count
-        if args.count == 3 {
-            guard let t = index(args[2]) else { return .null }
-            rawTo = t
-        }
-        func clamp(_ i: Int) -> Int { i < 0 ? max(0, scalars.count + i) : min(scalars.count, i) }
-        let from = clamp(rawFrom)
-        let to = clamp(rawTo)
-        guard from < to else { return .string("") }
+        guard let range = SduiArrayFunctions.range(args, count: scalars.count) else { return .null }
         var out = String.UnicodeScalarView()
-        out.append(contentsOf: scalars[from ..< to])
+        out.append(contentsOf: scalars[range])
         return .string(String(out))
-    }
-
-    /// 整数の数（`slice` の添字と同じ読み方）。それ以外は `nil`。
-    private static func index(_ v: JsonValue) -> Int? {
-        guard case let .number(n) = v, n.isFinite, n == n.rounded() else { return nil }
-        return Int(max(-9_007_199_254_740_992, min(9_007_199_254_740_992, n)))
     }
 
     /// 数値はそのまま。文字列は前後の空白を除いて `-?[0-9]+(\.[0-9]+)?`（ASCII の数字だけ）なら数値。ほかは `null`。
@@ -166,6 +192,8 @@ enum SduiBuiltinFunctions {
         case let (.array(items), needle):
             return .bool(items.contains { $0.strictlyEquals(needle) })
         case let (.string(haystack), .string(needle)):
+            // 長い方は含まれない（`filter` で項目ごとに長い `needle` を並べ直さない）。
+            if needle.utf8.count > haystack.utf8.count { return .bool(false) }
             return .bool(containsScalars(Array(haystack.unicodeScalars), Array(needle.unicodeScalars)))
         default:
             return .null
@@ -176,7 +204,18 @@ enum SduiBuiltinFunctions {
     /// 長い文字列で評価が戻らなかった）。
     static func containsScalars(_ h: [Unicode.Scalar], _ n: [Unicode.Scalar]) -> Bool {
         if n.isEmpty { return true }
-        guard h.count >= n.count else { return false }
+        var found = false
+        forEachMatch(h, n) { _ in
+            found = true
+            return false
+        }
+        return found
+    }
+
+    /// `h` の中の `n`（空でない）の始まりの位置を、前から重ならずに `visit` に渡す（`false` を返したら止める）。
+    /// KMP で、長さの和に比例する時間で探す（`contains`・`replace`・`split` が使う）。
+    static func forEachMatch<T: Equatable>(_ h: [T], _ n: [T], _ visit: (Int) -> Bool) {
+        guard !n.isEmpty, h.count >= n.count else { return }
         // fail[i]: n[0...i] の、真の接頭辞かつ接尾辞であるもののうち最長の長さ。
         var fail = [Int](repeating: 0, count: n.count)
         var k = 0
@@ -186,12 +225,14 @@ enum SduiBuiltinFunctions {
             fail[i] = k
         }
         k = 0
-        for c in h {
-            while k > 0, c != n[k] { k = fail[k - 1] }
-            if c == n[k] { k += 1 }
-            if k == n.count { return true }
+        for i in h.indices {
+            while k > 0, h[i] != n[k] { k = fail[k - 1] }
+            if h[i] == n[k] { k += 1 }
+            if k == n.count {
+                if !visit(i + 1 - k) { return }
+                k = 0
+            }
         }
-        return false
     }
 
     private static func mapString(_ args: [JsonValue], _ f: (String) -> String) -> JsonValue {

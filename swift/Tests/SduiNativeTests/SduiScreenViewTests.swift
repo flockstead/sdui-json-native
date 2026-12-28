@@ -2,8 +2,8 @@
 import Foundation
 import SwiftUI
 import XCTest
-@testable import SduiNative
-import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) import SduiNativeCore
 
 /// `SduiScreenView` の箱が、環境の fetcher で取得し、読み込み役の状態を出すこと。
 /// 状態の移り変わりはコアのテスト（`ScreenLoaderTests`）で確かめるので、ここではつなぎ方を見る。
@@ -49,6 +49,103 @@ final class SduiScreenViewTests: XCTestCase {
         model.retry()
         await waitUntil("ready") { model.snapshot.phase == .ready }
         model.loader.stop()
+    }
+
+    /// キャッシュの画面を触った（押した・入力した）後に、取得し直した違う画面が届いても替えない（仕様 3 節の `touched`）。
+    /// 触っていなければ替える（画面が出たときの `onAppear` は、触ったことにしない）。
+    func testATouchedScreenIsNotReplacedByTheRevalidation() async throws {
+        let old: JsonValue = [
+            "state": ["name": ""],
+            "body": ["type": "button", "onTap": ["type": "setState", "path": "name", "value": "押した"], "onAppear": ["type": "setState", "path": "name", "value": "出た"]],
+        ]
+        struct Fetcher: SduiDataFetcher {
+            let release: AsyncStream<Void>
+            func fetch(_ request: JsonValue) async throws -> JsonValue {
+                for await _ in release { break }
+                return try await DocumentFetcher().fetch(request)
+            }
+        }
+        for touch in ["onAppear", "onTap", "input"] {
+            let cache = SduiMemoryScreenCache()
+            await cache.write("home", document: old)
+            let (release, reply) = AsyncStream<Void>.makeStream()
+            let view = SduiScreenViewModel(request: "home", cache: cache, maxAge: nil, fallback: nil)
+            view.services.update(fetcher: Fetcher(release: release), strings: SduiStrings(), report: nil)
+            view.loader.start()
+            await waitUntil("cache") { view.snapshot.source == .cache }
+            let document = try XCTUnwrap(view.snapshot.document)
+            let screen = SduiScreenModel(document: document, env: .object([:]))
+            screen.screenTouch = SduiScreenTouch(loaders: [view.loader])
+            let runner = SduiActionRunner(store: screen.store)
+            if touch == "input" {
+                XCTAssertTrue(screen.commitInput(
+                    "山田か\u{3099}", to: JsonPath(["state", "name"]), onChange: nil, at: "body", gateKey: "body#onChange",
+                    propsLocation: "body.props", locals: [:], runner: runner, report: nil
+                ))
+            } else {
+                screen.events.trigger(try XCTUnwrap(document.body.events[touch]), at: "body.\(touch)", gateKey: "body#\(touch)", locals: [:], runner: runner)
+            }
+            reply.yield()
+            await waitUntil("the fetch") { !view.snapshot.refreshing }
+            XCTAssertEqual(view.snapshot.source, touch == "onAppear" ? .network : .cache, touch)
+            XCTAssertEqual(view.snapshot.documentRevision, touch == "onAppear" ? 2 : 1, touch)
+            view.loader.stop()
+        }
+    }
+
+    /// 描いた画面で、部品の中から触ったこと（列の無いイベント・入れ子の `SduiScreenView` の中・保存した `state` を戻した）が、
+    /// 外側の画面の読み込み役まで伝わること。触らなければ、取得し直した画面に替わる。
+    func testTouchesReachTheLoaderOfTheHostedScreen() async throws {
+        #if os(macOS)
+        @MainActor final class Seen {
+            var nodes: [String: SduiCustomNode] = [:]
+        }
+        struct Fetcher: SduiDataFetcher {
+            let release: AsyncStream<Void>
+            func fetch(_ request: JsonValue) async throws -> JsonValue {
+                if request == "inner" { return ["body": ["type": "innerOwn"]] }
+                for await _ in release { break }
+                return ["body": ["type": "fresh"]]
+            }
+        }
+        let old: JsonValue = ["state": ["name": ""], "body": ["type": "column", "children": [["type": "own"], ["type": "inner"]]]]
+        let restored = SduiStateSnapshot.encode(initial: ["name": ""], state: ["name": "山田か\u{3099}"], report: nil)
+        for way in ["", "own", "innerOwn", "restored"] {
+            let cache = SduiMemoryScreenCache()
+            await cache.write("home", document: old)
+            let (release, reply) = AsyncStream<Void>.makeStream()
+            let seen = Seen()
+            var components = SduiComponents()
+            for name in ["own", "innerOwn", "fresh"] {
+                components.register(name) { node in
+                    seen.nodes[name] = node
+                    return AnyView(Color.clear.frame(width: 1, height: 1))
+                }
+            }
+            components.register("inner") { _ in AnyView(SduiScreenView(request: "inner")) }
+            let view = SduiScreenView(
+                request: "home", cache: cache, savedState: SduiSavedState(way == "restored" ? restored : nil)
+            )
+            .sduiComponents(components).sduiDataFetcher(Fetcher(release: release))
+            let window = openWindow(NSHostingView(rootView: AnyView(view)))
+            defer { window.close() }
+            await waitUntil("\(way): the cached screen") { seen.nodes["own"] != nil && seen.nodes["innerOwn"] != nil }
+            seen.nodes[way]?.fire("onChange")
+            reply.yield()
+            if way.isEmpty {
+                await waitUntil("the fetched screen") { seen.nodes["fresh"] != nil }
+            } else {
+                var written = false
+                for _ in 0..<500 where !written {
+                    written = await cache.read("home")?.document != old
+                    if !written { try await Task.sleep(for: .milliseconds(10)) }
+                }
+                XCTAssertTrue(written, "\(way): the fetched screen was not cached")
+                try await Task.sleep(for: .milliseconds(100))
+                XCTAssertNil(seen.nodes["fresh"], way)
+            }
+        }
+        #endif
     }
 
     /// リクエストか束が変わったときだけ番号が進む（進むと読み込み役を作り直す）。

@@ -1,0 +1,22 @@
+body scroll @0,64 360x656 w=fill h=fill bg=#FAF7F2 fill=#FAF7F2 tl=#FAF7F2
+body.children.0 column @0,64 360x349 pad=12,16,32,16 w=fill
+body.children.0.children.0 column @16,76 328x305 w=fill
+body.children.0.children.0.children.0 text @16,76 229x19 | font=13 weight=600 color=#8A7E72
+body.children.0.children.0.children.1 column @16,103 328x142 pad=16,16,16,16 w=fill bg=#FFFFFF r=12 fill=#FFFFFF tl=#FAF7F2
+body.children.0.children.0.children.1.children.0 textField #draft @32,119 296x25 w=fill
+body.children.0.children.0.children.1.children.1 text #status @32,155 223x21 | font=14 color=#3A3A3A
+body.children.0.children.0.children.1.children.2 button #save @32,188 296x41 pad=10,24,10,24 w=fill bg=#6750A4 r=20 | font=14 weight=500 color=#FFFFFF align=center fill=#6750A4 tl=#FFFFFF
+body.children.0.children.0.children.2 text @16,253 328x66 pad=8,10,8,10 w=fill bg=#F3ECE3 r=8 | font=12 family=monospace color=#8A7E72 fill=#F3EBE2 tl=#FAF7F2
+body.children.0.children.0.children.3 text @16,327 323x54 | font=12 color=#8A7E72
+text "閉じる前の確認" @56,15 154x33 size=22 weight=400 family=FontFamily.SansSerif color=#1D1B20 lh=28 ls=0 lines=1
+text "書きかけなら確かめる（confirmLeave）" @16,76 229x19 size=13 weight=600 color=#8A7E72 align=Left lines=1
+text "" @32,119 296x25 size=17 color=#000000 align=Left lines=1
+text "感想を書く" @32,119 296x25 size=17 color=#00000066 align=Left lines=1
+text "戻るボタンで、そのまま閉じます。" @32,155 223x21 size=14 color=#3A3A3A align=Left lines=1
+text "保存して閉じる" @32,188 296x41 size=14 weight=500 color=#FFFFFF align=Center lines=1
+text "\"confirmLeave\": { \"when\": \"${state.draft…" @26,261 308x50 size=12 family=FontFamily.Monospace color=#8A7E72 align=Left lines=3
+text "when が真の間だけ、戻る・× のボタン、シートを払う操作、Android の…" @16,327 328x54 size=12 color=#8A7E72 align=Left lines=3
+text "表示" @29,767 26x19 size=12 weight=500 family=FontFamily.SansSerif color=#C8873A lh=16 ls=0.5 lines=1
+text "並べ方" @115,767 39x19 size=12 weight=500 family=FontFamily.SansSerif color=#49454F lh=16 ls=0.5 lines=1
+text "入力" @213,767 26x19 size=12 weight=500 family=FontFamily.SansSerif color=#49454F lh=16 ls=0.5 lines=1
+text "動き" @305,767 26x19 size=12 weight=500 family=FontFamily.SansSerif color=#49454F lh=16 ls=0.5 lines=1

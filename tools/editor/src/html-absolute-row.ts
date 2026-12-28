@@ -4,15 +4,13 @@
 // 上の端と高さがそろい、左から重ならずに並ぶなら、札を流れに戻し、枠を横の flex にする（はみ出す分は今までどおり横の scroll になる）。
 import type { SnapshotBox } from "./html-snapshot-types.ts";
 import { translation } from "./html-cancel-shift.ts";
+import { shown } from "./html-style.ts";
+import { MAX_DEPTH, mapChildren } from "./html-walk.ts";
 
 /** 位置・大きさがそろっているとみなす差（px）。 */
 const SLACK = 2;
 /** 札の間に許す隙間（px）。 */
 const MAX_GAP = 64;
-/** 木をたどる深さの上限。 */
-const MAX_DEPTH = 512;
-
-const shown = (box: SnapshotBox): boolean => box.style.display !== "none" && box.style.visibility !== "hidden" && box.width > 0 && box.height > 0;
 
 /** 札の並び（左から順）として読めるか。 */
 function absoluteRow(box: SnapshotBox): boolean {
@@ -32,14 +30,9 @@ function absoluteRow(box: SnapshotBox): boolean {
 
 function visit(box: SnapshotBox, depth: number): SnapshotBox {
   if (depth > MAX_DEPTH || box.children.length === 0) return box;
-  let changed = false;
-  let children = box.children.map((child) => {
-    const next = visit(child, depth + 1);
-    if (next !== child) changed = true;
-    return next;
-  });
-  if (!absoluteRow({ ...box, children })) return changed ? { ...box, children } : box;
-  children = children.map((k) => {
+  const next = mapChildren(box, (child) => visit(child, depth + 1));
+  if (!absoluteRow(next)) return next;
+  const children = next.children.map((k) => {
     const { position: _p, transform: _t, ...style } = k.style;
     return { ...k, style };
   });

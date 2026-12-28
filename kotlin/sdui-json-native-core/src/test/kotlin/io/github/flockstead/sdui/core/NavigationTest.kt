@@ -16,8 +16,7 @@ class NavigationTest {
         assertTrue(files.isNotEmpty(), "navigation tables are missing")
         var total = 0
         for (file in files) {
-            val cases = Samples.load(file)["cases"]?.arrayValue ?: fail("${file.name}: cases are missing")
-            assertTrue(cases.isNotEmpty(), file.name)
+            val cases = Samples.rows(file)
             for (c in cases) {
                 total += 1
                 val name = "${file.name}: ${c["name"]?.stringValue}"
@@ -81,6 +80,16 @@ class NavigationTest {
                 "titleImage" to JsonValue.Object(mapOf("url" to JsonValue.Str(image.url), "aspectRatio" to JsonValue.Number(image.aspectRatio)))
             },
             if (bar.centersTitle) "centersTitle" to JsonValue.Bool(true) else null,
+            bar.confirmLeave?.let { c ->
+                "confirmLeave" to JsonValue.Object(
+                    mapOf(
+                        "title" to JsonValue.Str(c.title),
+                        "message" to (c.message?.let { JsonValue.Str(it) } ?: JsonValue.Null),
+                        "leave" to JsonValue.Str(c.leave),
+                        "stay" to JsonValue.Str(c.stay),
+                    ),
+                )
+            },
             bar.search?.let { s ->
                 "search" to JsonValue.Object(
                     mapOf(

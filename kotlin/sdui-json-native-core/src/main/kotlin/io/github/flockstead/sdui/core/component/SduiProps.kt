@@ -59,8 +59,7 @@ public class SduiProps(
     public fun length(key: String): Double? = reader.length(key)
 
     /** [names] のどれか。大文字小文字を区別し、正規化しない。[names] が空なら、どの値も読めない。 */
-    public fun choice(key: String, names: List<String>): String? =
-        reader.read(key, names.joinToString(", ")) { v -> v.stringValue?.takeIf { it in names } }
+    public fun choice(key: String, names: List<String>): String? = reader.choice(key, names) { it }
 
     /** 配列をそのまま。 */
     public fun array(key: String): List<JsonValue>? = reader.read(key, "an array") { it.arrayValue }

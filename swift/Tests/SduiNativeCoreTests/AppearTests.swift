@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 共有の表 `schema/samples/appear/visibility.json`（`appear` の見えたかの判定と動き始めの見た目）。Kotlin の `AppearTest` と同じ。
 final class AppearTests: XCTestCase {
@@ -25,10 +25,10 @@ final class AppearTests: XCTestCase {
             let edge = try XCTUnwrap(c["edge"]?.stringValue.flatMap(SduiEdge.init(rawValue:)), name)
             let pose = SduiAppear.start(of: SduiTransition(kind: kind, edge: edge))
             let expect = try XCTUnwrap(c["expect"], name)
-            XCTAssertEqual(pose.opacity, try Self.number(expect["opacity"]), accuracy: 1e-9, "\(name) opacity")
-            XCTAssertEqual(pose.offsetX, try Self.number(expect["offsetX"]), accuracy: 1e-9, "\(name) offsetX")
-            XCTAssertEqual(pose.offsetY, try Self.number(expect["offsetY"]), accuracy: 1e-9, "\(name) offsetY")
-            XCTAssertEqual(pose.scale, try Self.number(expect["scale"]), accuracy: 1e-9, "\(name) scale")
+            XCTAssertEqual(pose.opacity, try number(expect["opacity"]), accuracy: 1e-9, "\(name) opacity")
+            XCTAssertEqual(pose.offsetX, try number(expect["offsetX"]), accuracy: 1e-9, "\(name) offsetX")
+            XCTAssertEqual(pose.offsetY, try number(expect["offsetY"]), accuracy: 1e-9, "\(name) offsetY")
+            XCTAssertEqual(pose.scale, try number(expect["scale"]), accuracy: 1e-9, "\(name) scale")
         }
     }
 
@@ -49,24 +49,12 @@ final class AppearTests: XCTestCase {
     }
 
     private static func table() throws -> JsonValue {
-        let file = try XCTUnwrap(Samples.files("appear").first { $0.lastPathComponent == "visibility.json" })
-        return try Samples.load(file)
+        return try Samples.table("appear/visibility.json")
     }
 
     private static func rect(_ value: JsonValue?, _ label: String) throws -> SduiAppear.Rect {
         let n = try XCTUnwrap(value?.arrayValue, label)
         XCTAssertEqual(n.count, 4, label)
         return SduiAppear.Rect(x: try number(n[0]), y: try number(n[1]), width: try number(n[2]), height: try number(n[3]))
-    }
-
-    /// 数か、"Infinity" / "-Infinity" / "NaN" と書いた数。書き忘れは失敗にする。
-    private static func number(_ value: JsonValue?) throws -> Double {
-        switch value {
-        case let .number(n): return n
-        case .string("Infinity"): return .infinity
-        case .string("-Infinity"): return -.infinity
-        case .string("NaN"): return .nan
-        default: throw NSError(domain: "AppearTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "not a number: \(String(describing: value))"])
-        }
     }
 }

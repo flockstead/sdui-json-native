@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { newNode } from "../src/tree.ts";
 import type { Json, JsonObject } from "../src/json.ts";
+import { addTarget, placeNew } from "../src/placing.ts";
+import { placedNode, type Drop } from "../src/tree.ts";
 import { entranceGaps, idleButtons, unchosenMedia, unchosenTargets, withoutUnchosen } from "../src/release-entrances.ts";
 import { UNSET_ROUTE } from "../src/release-check.ts";
 
@@ -65,6 +67,7 @@ test("タップしても何も起きないボタンを数える（わざと押�
   assert.deepEqual(idleButtons([{ name: "a", draft: { ...(screen() as object), navigation: { actions: bar } } as unknown as Json }]), [{ screen: "a", origin: "画面の上の帯のボタン「検索」", at: "/navigation/actions/0" }]);
   assert.deepEqual(idleButtons([{ name: "a", draft: { ...(screen() as object), navigation: { leadingActions: bar } } as unknown as Json }]).map((b) => b.at), ["/navigation/leadingActions/0"]);
   assert.deepEqual(idleButtons([{ name: "a", draft: screen(button()) }]), [{ screen: "a", origin: "ボタン「見る 🎍」", at: "/body/children/0" }]);
+  assert.equal(idleButtons([{ name: "a", draft: screen({ type: "button", props: { title: "" } }) }])[0]?.origin, "文字の無いボタン");
 });
 
 test("コンポーネントに渡す写真の選び忘れも数える（写真なしでも使える作りのものは数えない）", () => {
@@ -80,4 +83,16 @@ test("コンポーネントに渡す写真の選び忘れも数える（写真�
   const draft = screen(use("ready"), use("always", { photo: "https://cdn.example.test/b.jpg" }), use("always", { photo: "${data.a.value}" }), use("optional"), use("wrapped"), use("missing"), use("always"), use("ready", { photo: " " }));
   assert.deepEqual(unchosenMedia([{ name: "s", draft }], (_, name) => definitions[name]), [{ screen: "s", count: 2, at: "/body/children/6" }]);
   assert.deepEqual(unchosenMedia([{ name: "s", draft }]), []);
+});
+
+test("「押せるようにする」だけを入れた文字・アイコン・「›」の行も知らせる。カードや、押せないものは知らせない", () => {
+  const origins = (...children: JsonObject[]) => idleButtons([{ name: "a", draft: screen(...children) }]).map(({ origin }) => origin);
+  assert.deepEqual(origins(placedNode("template:sectionHeader")), ["文字「すべて見る」"]);
+  assert.deepEqual(origins(placedNode("template:scrollHeader")).slice(1), ["文字「すべて」", "文字「新着」", "文字「人気」"]);
+  assert.match(origins(placedNode("template:scrollHeader"))[0] ?? "", /^アイコン「/);
+  const page: Json = { type: "scroll", children: [{ type: "column", children: [{ type: "text", props: { text: "本文" } }] }] };
+  const placed = placeNew(page, addTarget(page, []) as NonNullable<Drop>, "template:scrollHeader", []);
+  assert.equal(origins(placed?.root as JsonObject).length, 4);
+  assert.deepEqual(origins({ type: "row", children: [{ type: "text", props: { text: "店舗一覧" } }, { type: "icon", props: { name: "chevron-right" } }], onTap: [] }), ["行「店舗一覧」"]);
+  assert.deepEqual(origins(placedNode("template:card"), { type: "text", props: { text: "説明" } }, { type: "text", props: { text: "${item.name}" }, onTap: [] }, { type: "text", props: { text: "見る" }, onTap: [], visible: "${data.a.ok}" }), []);
 });

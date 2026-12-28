@@ -1,11 +1,14 @@
 package io.github.flockstead.sdui.core.component
 
+import io.github.flockstead.sdui.core.SduiRendererApi
+
 /**
  * 縦の `scroll` の `scrollState` の `section`（仕様 13.8 節）。上端に来ている節（すぐ中の、`id` を書いた子）を決める。
  * Swift の `SduiScrollSpy` と同じ。
  *
  * 長い画面を節に分け、貼り付けたタブで節へ飛ぶ画面で、今見ている節のタブを選んだ見た目にするのに使う。
  */
+@SduiRendererApi
 public object SduiScrollSpy {
     /** 子の枠（スクロールの枠の上端から測った上端・下端。pt / dp）。 */
     public data class Frame(val top: Double, val bottom: Double)

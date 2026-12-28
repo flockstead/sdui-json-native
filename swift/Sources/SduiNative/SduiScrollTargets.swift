@@ -1,19 +1,17 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
+
+/// 並びの動かし方。行き先へ動かし始めたら `true`。行き先が無ければ `false`。
+typealias SduiScroller = @MainActor (SduiScrollRequest.Position, _ animated: Bool) -> Bool
 
 /// 画面の中で `scrollTo`（仕様 9 節）が動かせる並び。自分でスクロールする `scroll`・`list`・`grid` が、出ている間 `id` で入る。
 /// Kotlin の `SduiScrollTargets` と同じ。
 ///
-/// - 同じ `id` の並びが 2 つ以上出ていれば、後に出たものを動かす。それが消えたら、まだ出ている中で後に出たものに戻る。
-/// - `id` は Unicode スカラーの並びで比べる（NFC と NFD は別の `id`。Kotlin の `String` と同じ）。
 /// - 行き先は次の描画の後に引く（同じ列の前の `setState` で増えた項目・出てきた並びが見えるように）。
 /// - 動かし始めたら `handled`。並びが無い・行き先が無いなら `notHandled`（ランナーが報告して続ける）。
 @MainActor
-final class SduiScrollTargets {
-    /// 行き先へ動かし始めたら `true`。行き先が無ければ `false`。
-    typealias Scroller = @MainActor (SduiScrollRequest.Position, _ animated: Bool) -> Bool
-
+final class SduiScrollTargets: SduiShownTargets<SduiScroller> {
     /// 出ていない `id` の並びが、`firstFit` の下にあるか（``SduiHiddenScrollTargets``）。
     private let hidden: (String) -> Bool
 
@@ -21,53 +19,17 @@ final class SduiScrollTargets {
         self.hidden = hidden
     }
 
-    /// `id` ごとの、出た順の並び（最後のものを動かす）。
-    private var entries: [[Unicode.Scalar]: [(token: UUID, scroll: Scroller)]] = [:]
-
-    /// [id] の並びが出た。いちばん後に出たものにする。
-    func register(_ id: String, token: UUID, _ scroll: @escaping Scroller) {
-        let key = Array(id.unicodeScalars)
-        var list = entries[key, default: []].filter { $0.token != token }
-        list.append((token, scroll))
-        entries[key] = list
-    }
-
-    /// 出ている並びの動かし方を、今の描画のものに差し替える（出た順は変えない。出ていなければ何もしない）。
-    func update(_ id: String, token: UUID, _ scroll: @escaping Scroller) {
-        let key = Array(id.unicodeScalars)
-        guard var list = entries[key], let i = list.firstIndex(where: { $0.token == token }) else { return }
-        list[i] = (token, scroll)
-        entries[key] = list
-    }
-
-    /// [id] の並びが消えた。ほかの並び（[token] が違う）は残す。
-    func unregister(_ id: String, token: UUID) {
-        let key = Array(id.unicodeScalars)
-        let list = (entries[key] ?? []).filter { $0.token != token }
-        entries[key] = list.isEmpty ? nil : list
-    }
-
     /// 次の描画を待ってから、今出ている [request] の `target` の並びを動かす。
     func scroll(_ request: SduiScrollRequest) async -> SduiActionResult {
-        await Self.nextFrame()
-        // 待つ間に列が取り消されたら動かさない（ランナーは取り消しとして抜ける。`SduiSwipeTargets`・Kotlin と同じ）。
-        if Task.isCancelled { return .notHandled }
-        return scrollNow(request)
+        await afterFrame { scrollNow(request) }
     }
 
     /// 待たずに、今出ている並びを動かす。`firstFit` の下の並びが出ていないだけなら、何もせずに済んだことにする（報告しない）。
     func scrollNow(_ request: SduiScrollRequest) -> SduiActionResult {
-        guard let entry = entries[Array(request.target.unicodeScalars)]?.last else {
+        guard let scroll = shown(request.target) else {
             return hidden(request.target) ? .handled() : .notHandled
         }
-        return entry.scroll(request.position, request.animated) ? .handled() : .notHandled
-    }
-
-    /// 書いた state が描かれるまで待つ。SwiftUI には描画の時計が無いので、モデルの購読が回るのを譲ってから、
-    /// 1 フレーム分（描画は実行ループの終わりにまとめて行う）待つ。取り消されたらすぐ戻る。
-    private static func nextFrame() async {
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 17_000_000)
+        return scroll(request.position, request.animated) ? .handled() : .notHandled
     }
 }
 
@@ -105,7 +67,7 @@ struct SduiScrollAnchor: Hashable {
         }
         let anchor = anchor ?? fallback
         let id = SduiScrollAnchor(owner: owner, kind: kind)
-        if animated {
+        if animated, !SduiMotion.reduced {
             withAnimation(.easeInOut(duration: Double(SduiScrollRequest.animationMillis) / 1000)) { proxy.scrollTo(id, anchor: anchor) }
         } else {
             proxy.scrollTo(id, anchor: anchor)
@@ -129,7 +91,7 @@ struct SduiScrollAnchorModifier: ViewModifier {
 struct SduiScrollTargetModifier: ViewModifier {
     let id: String?
     let targets: SduiScrollTargets
-    let scroll: SduiScrollTargets.Scroller
+    let scroll: SduiScroller
     @State private var presence = Presence()
     /// 節へ動かし始めたことを `scrollState` の測り手に伝える（仕様 13.8 節の `section`）。
     @Environment(\.sduiScrollHold) private var hold
@@ -142,7 +104,7 @@ struct SduiScrollTargetModifier: ViewModifier {
     }
 
     /// 動かし始めたら、測り手にも伝える。
-    private var scroller: SduiScrollTargets.Scroller {
+    private var scroller: SduiScroller {
         guard let hold else { return scroll }
         let scroll = scroll
         return { position, animated in

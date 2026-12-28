@@ -25,6 +25,23 @@ internal object SduiStateLimits {
         fun fitsIn(other: Size): Boolean = depth <= other.depth && values <= other.values && stringLength <= other.stringLength
     }
 
+    /** いくつかの値の大きさの合計（値の数と文字列の長さ）。ノードの `let` が、並べた名前を読む値に使う（仕様 1.1 節）。 */
+    class Total {
+        private var values = 0
+        private var stringLength = 0
+
+        /** [value] を足す。[value] か合計が上限を超えれば、足さずに、どれを超えたかの説明を返す。 */
+        fun add(value: JsonValue): String? {
+            val (size, exceeded) = measure(value)
+            if (size == null) return exceeded
+            if (values + size.values > MAX_VALUES) return "more than $MAX_VALUES values in total"
+            if (stringLength + size.stringLength > MAX_STRING_LENGTH) return "strings longer than $MAX_STRING_LENGTH in total"
+            values += size.values
+            stringLength += size.stringLength
+            return null
+        }
+    }
+
     /** 上限を超えていれば、どれを超えたかの説明。収まっていれば `null`。 */
     fun violation(value: JsonValue): String? = measure(value).second
 

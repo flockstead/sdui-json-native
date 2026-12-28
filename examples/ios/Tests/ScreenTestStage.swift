@@ -1,4 +1,5 @@
-import SduiNative
+@_spi(Renderer) import SduiNativeCore
+@_spi(Renderer) import SduiNative
 import SwiftUI
 
 /// 画面のテスト（`docs/spec/screen-tests.md`）の 1 件を、本物の描画で開いた画面。`given` の返事はアプリのハンドラ・取得・画面の履歴の役で
@@ -118,6 +119,7 @@ final class ScreenTestStage: ObservableObject {
             case let .swipeCards(c): c.entries
             case let .row(c): c.entries
             case let .column(c): c.entries
+            case let .stack(c): c.entries
             default: []
             }
             return entries.firstIndex { $0.key == frame.itemKeys[depth] }

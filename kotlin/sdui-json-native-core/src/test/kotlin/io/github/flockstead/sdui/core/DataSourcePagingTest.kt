@@ -5,6 +5,7 @@ import io.github.flockstead.sdui.core.action.SduiDataFetcher
 import io.github.flockstead.sdui.core.action.SduiError
 import io.github.flockstead.sdui.core.data.SduiDataSources
 import io.github.flockstead.sdui.core.document.SduiDataSource
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -14,7 +15,6 @@ import kotlinx.coroutines.withTimeout
 import java.util.Collections
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /** 続きのページの応答を決める Fetcher。受け取ったリクエストを順に覚える。 */
 private class PagingFetcher(private val respond: suspend (JsonValue) -> JsonValue) : SduiDataFetcher {
@@ -41,13 +41,6 @@ class DataSourcePagingTest {
         val table = SduiDataSource.parseTable(JsonValue.parse(source), "data", issues)
         assertEquals(emptyList(), issues)
         return SduiDataSources(store, table, fetcher, this, report = report)
-    }
-
-    /** 時間切れ付きで回す。 */
-    private fun runTest(body: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(10_000) { body() } }
-
-    private suspend fun waitUntil(condition: () -> Boolean) {
-        withTimeout(5_000) { while (!condition()) delay(1) }
     }
 
     private fun status(store: SduiStore) = store.value(JsonPath.of("data", "s", "status"))
@@ -128,24 +121,85 @@ class DataSourcePagingTest {
         }
     }
 
-    /** 続きを待っている間に読み直す・画面が消えると、待ちは失敗で返り、待ちは残らない。 */
+    /**
+     * 続きを待っている間に読み直すと、読み直した後の続きを読んで返る（末尾が見えたままの一覧が、最初のページで止まらない）。画面が消えても取得を続け、届いた結果で返る（待つ列が途中で切れない）。
+     * もう使わない（`close`）なら失敗で返る。どれも待ちは残らない。
+     */
     @Test
-    fun reloadAndStopReleaseAWaitingLoadMore() = runTest {
-        for (stops in listOf(false, true)) {
+    fun reloadStopAndCloseSettleAWaitingLoadMore() = runTest {
+        for (event in listOf("reload", "stop", "close")) {
             val store = SduiStore()
-            val fetcher = PagingFetcher { request -> if (request["after"] == JsonValue.Null) first else awaitCancellation() }
+            val reply = CompletableDeferred<JsonValue>()
+            val fetcher = PagingFetcher { request -> if (request["after"] == JsonValue.Null) first else reply.await() }
             val data = sources(fetcher, store)
             data.start()
             firstPage(store)
             val pending = async { data.loadMore("s") }
             waitUntil { data.waitingCount == 1 }
-            if (stops) data.stop() else withTimeout(5_000) { data.reload("s") }
-            val result = withTimeout(5_000) { pending.await() }
-            assertTrue(result is SduiActionResult.Failed, "expected a failure, got $result (stops: $stops)")
-            assertEquals(0, data.waitingCount)
-            assertEquals(JsonValue.Bool(false), store.value(JsonPath.of("data", "s", "loadingMore")))
-            data.stop()
+            when (event) {
+                "reload" -> {
+                    withTimeout(5_000) { data.reload("s") }
+                    waitUntil { data.waitingCount == 1 }
+                    reply.complete(JsonValue.parse("""{"items": ["が"], "next": null, "more": false}"""))
+                }
+                "stop" -> {
+                    data.stop()
+                    reply.complete(JsonValue.parse("""{"items": ["が"], "next": null, "more": false}"""))
+                }
+                else -> data.close()
+            }
+            val expected = when (event) {
+                "reload", "stop" -> SduiActionResult.Handled(JsonValue.parse("""{"items": ["りんご🍎", "が"], "next": null, "more": false}"""))
+                else -> SduiActionResult.Failed(SduiError("stopped"))
+            }
+            assertEquals(expected, withTimeout(5_000) { pending.await() }, event)
+            assertEquals(0, data.waitingCount, event)
+            data.close()
         }
+    }
+
+    /** 続きを待っている間の読み直しが失敗したら、続きを読まずに失敗で返る。 */
+    @Test
+    fun loadMoreFailsWhenTheReloadFails() = runTest {
+        val store = SduiStore()
+        var calls = 0
+        val fetcher = PagingFetcher {
+            when (++calls) {
+                1 -> first
+                2 -> awaitCancellation()
+                else -> throw SduiError("圏外です📡")
+            }
+        }
+        val data = sources(fetcher, store)
+        data.start()
+        firstPage(store)
+        val pending = async { data.loadMore("s") }
+        waitUntil { calls == 2 }
+        withTimeout(5_000) { data.reload("s") }
+        assertEquals(SduiActionResult.Failed(SduiError("圏外です📡")), withTimeout(5_000) { pending.await() })
+        assertEquals(3, calls)
+        data.close()
+    }
+
+    /** 1 ページ目からの読み直しに移った待ちも、待つ側の取り消しで外れる。 */
+    @Test
+    fun cancellingALoadMoreThatMovedToTheReload() = runTest {
+        val store = SduiStore()
+        var calls = 0
+        val fetcher = PagingFetcher { calls++; if (calls == 1) first else awaitCancellation() }
+        val data = sources(fetcher, store)
+        data.start()
+        firstPage(store)
+        val pending = async { data.loadMore("s") }
+        waitUntil { calls == 2 }
+        val reload = async { data.reload("s") }
+        waitUntil { calls == 3 }
+        assertEquals(2, data.waitingCount)
+        pending.cancel()
+        withTimeout(5_000) { pending.join() }
+        assertEquals(1, data.waitingCount)
+        data.close()
+        assertEquals(SduiActionResult.Failed(SduiError("stopped")), withTimeout(5_000) { reload.await() })
     }
 
     /** 待つ側を取り消すと、待ちだけを外し、続きの取得は続ける。 */
@@ -162,6 +216,6 @@ class DataSourcePagingTest {
         withTimeout(5_000) { pending.join() }
         waitUntil { data.waitingCount == 0 }
         assertEquals(JsonValue.Bool(true), store.value(JsonPath.of("data", "s", "loadingMore")))
-        data.stop()
+        data.close()
     }
 }

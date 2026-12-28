@@ -3,7 +3,7 @@
 /// 日付は `datePicker` と同じ `"YYYY-MM-DD"`（先発グレゴリオ暦、時刻もタイムゾーンも持たない）。月の升目・選べる日・選んだ日の印・
 /// 押したときに書く値はここで決め、レンダラは升目を描いて押された日を渡すだけにします（端末の暦・ロケールに左右されないように）。
 extension SduiComponent {
-    public struct Calendar: Sendable, Hashable {
+    @_spi(Renderer) public struct Calendar: Sendable, Hashable {
         /// 選んだ日を書く Store のパス（`state.` から始まる）。読めなければ `nil` で、選べない。
         public var bind: JsonPath?
         /// `true` なら始まりと終わりの 2 日を選ぶ（`bind` の値は `{"start": …, "end": …}`）。
@@ -190,7 +190,7 @@ extension SduiComponent {
 }
 
 /// `calendar` で選んでいる日。1 日のときは `start` と `end` が同じ日。範囲で始まりだけ選んだ途中は `end` が `nil`。
-public struct SduiCalendarSelection: Sendable, Hashable {
+@_spi(Renderer) public struct SduiCalendarSelection: Sendable, Hashable {
     public let start: SduiDate
     public let end: SduiDate?
 
@@ -201,7 +201,7 @@ public struct SduiCalendarSelection: Sendable, Hashable {
 }
 
 /// 升目の日に付ける選んだ印。
-public enum SduiCalendarMark: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiCalendarMark: String, Sendable, Hashable, CaseIterable {
     /// 選んでいない（Optional の `.none` と取り違えないよう、`none` にしない）。
     case unselected
     /// 選んだ 1 日（範囲の始まりだけ選んだ途中、1 日の範囲も）。
@@ -215,7 +215,7 @@ public enum SduiCalendarMark: String, Sendable, Hashable, CaseIterable {
 }
 
 /// `calendar` の週の始まりの曜日。
-public enum SduiWeekStart: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiWeekStart: String, Sendable, Hashable, CaseIterable {
     case sunday, monday
 
     /// `SduiDate.weekday` と同じ数え方（0 が日曜）。
@@ -223,7 +223,7 @@ public enum SduiWeekStart: String, Sendable, Hashable, CaseIterable {
 }
 
 /// 年と月（`calendar` で出す月）。JSON では `"YYYY-MM"`。
-public struct SduiCalendarMonth: Sendable, Hashable, Comparable, CustomStringConvertible {
+@_spi(Renderer) public struct SduiCalendarMonth: Sendable, Hashable, Comparable, CustomStringConvertible {
     public let year: Int
     /// 1〜12。
     public let month: Int

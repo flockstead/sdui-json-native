@@ -9,9 +9,9 @@
 
 import { componentWords } from "./component-labels.ts";
 import { headedPage, pageScroll } from "./hiding-header.ts";
-import { copyObject, isObject, put, type Json, type JsonObject } from "./json.ts";
+import { childrenOf, copyObject, isObject, type Json, type JsonObject, propsOf, put, unset } from "./json.ts";
 import { firstWords } from "./layer-words.ts";
-import { paddingFrom, paddingParts, unset } from "./panel.ts";
+import { paddingFrom, paddingParts } from "./panel-size.ts";
 import { placeLabel } from "./place-label.ts";
 import { isInside, nodeAt, updateAt, type Path } from "./tree.ts";
 
@@ -25,11 +25,9 @@ export interface Place {
 const TOP: Place = { id: "top", label: "いちばん上" };
 const BOTTOM: Place = { id: "bottom", label: "いちばん下" };
 
-const propsOf = (node: JsonObject): JsonObject => (isObject(node.props) ? node.props : {});
-const childrenOf = (node: JsonObject): readonly Json[] => (Array.isArray(node.children) ? node.children : []);
 const literalId = (node: Json | undefined): string | null => (isObject(node) && typeof node.id === "string" && node.id !== "" && !node.id.includes("${") ? node.id : null);
 /** いつも場所を取る子か（出し分けの子・場所を取らない panel だけの側に分けると、間隔だけが残る）。 */
-const steady = (child: Json): boolean => isObject(child) && unset(child.visible) && child.type !== "panel";
+export const steady = (child: Json): boolean => isObject(child) && unset(child.visible) && child.type !== "panel";
 
 const SPLIT_PROPS: ReadonlySet<string> = new Set(["spacing", "padding", "width", "alignment"]);
 const SPLIT_KEYS: ReadonlySet<string> = new Set(["type", "props", "children", "id"]);
@@ -51,7 +49,7 @@ export function splits(node: Json | undefined): node is JsonObject {
 }
 
 /** column を、[at] 番目の子の手前で 2 つに分ける。後ろの column は、間隔のぶんを上の余白に持つ。 */
-function split(column: JsonObject, at: number): [JsonObject, JsonObject] {
+export function splitColumn(column: JsonObject, at: number): [JsonObject, JsonObject] {
   const props = propsOf(column);
   const children = childrenOf(column);
   const parts = paddingParts(props.padding);
@@ -154,6 +152,12 @@ export function placeOf(root: Json, action: Json, document: Json = root): string
   return found.some((place) => place.id === `${i}`) ? `${i}` : "other";
 }
 
+/** 画面の中の場所へ移る手順 [action] の行き先の部品が、もう無いか（本文そのものが無いものは release-targets.ts が見る）。 */
+export function lostPlace(document: Json, action: JsonObject): boolean {
+  const root = isObject(document) && isObject(document.body) ? document.body : document;
+  return typeof action.target === "string" && idsIn(document).has(action.target) && placeOf(root, action, document) === "missing";
+}
+
 /** 使われている名前。[references] なら、手順が指している名前（消えた行き先を指したままの手順が、新しい行き先を指さないように）も数える。 */
 function idsIn(value: Json, references = false, found: Set<string> = new Set()): Set<string> {
   if (Array.isArray(value)) for (const item of value) idsIn(item, references, found);
@@ -208,7 +212,7 @@ export function aimAt(root: Json, place: string, document: Json = root): Aimed |
   const children = [...childrenOf(page)];
   const child = children[index];
   if (!isObject(child)) return null;
-  const pieces = inner === undefined ? null : split(child, inner);
+  const pieces = inner === undefined ? null : splitColumn(child, inner);
   const goal = named(pieces === null ? child : pieces[1], "place", used);
   children.splice(index, 1, ...(pieces === null ? [goal] : [pieces[0], goal]));
   put(page, "children", children);

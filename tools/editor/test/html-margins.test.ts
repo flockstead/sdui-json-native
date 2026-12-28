@@ -5,10 +5,10 @@ import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import { absorbNegativeMargins, marginInsets, readsMargins } from "../src/html-margins.ts";
 import type { JsonObject } from "../src/json.ts";
+import { body, box } from "./html-page.ts";
+import { nodes } from "./node-paths.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...partial });
 const text = (t: string, x: number, width: number): SnapshotBox => box({ kind: "text", tag: "p", name: "p", text: t, x, y: 10, width, height: 20, style: { display: "block", "font-size": "16px" } });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
 
 /** 余白 9px の section の中の、margin: 0 -15px の行と padding: 0 15px の列（列の中身は section の中身の左右にそろう）。 */
 function gridRow(rowStyle: Record<string, string> = {}): SnapshotBox {
@@ -49,17 +49,7 @@ test("横に並べる枠・送る枠の子のはみ出しは触らない（は�
 
 /** 取り込んだ画面の column をすべて集める。 */
 function columns(document: unknown): JsonObject[] {
-  const out: JsonObject[] = [];
-  const walk = (n: unknown): void => {
-    if (Array.isArray(n)) n.forEach(walk);
-    else if (n !== null && typeof n === "object") {
-      const o = n as JsonObject;
-      if (o.type === "column") out.push(o);
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk(document);
-  return out;
+  return nodes(document).filter((o) => o.type === "column");
 }
 const paddingOf = (node: JsonObject): string => JSON.stringify((node.props as JsonObject | undefined)?.padding ?? null);
 /** 「本文」をじかに包む column の余白。 */

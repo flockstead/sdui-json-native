@@ -11,6 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -32,7 +34,7 @@ import org.robolectric.annotation.Config
  * 自分でスクロールする縦の `scroll` は、`sticky` を書いた子が無くても見えている所の子だけを描き、遠くの子の `onAppear` は
  * 画面に入るまで走らない（仕様 13 節）。中身の幅を取る縦の `scroll`（`row` の中で `width` が無い・外側の横の `scroll` の中）は、
  * `sticky` を書いた子が無ければ子を全部描く（iOS と同じ材料で決める。iOS は `LazyScrollTests` が見る）。
- * 先頭の高さ 0 の子（`visible` が偽・空の `column`）は、上端の位置を狂わせない（`SduiLazyTop`）。
+ * 先頭の高さ 0 の子（`visible` が偽・空の `column`）は、上端の位置を狂わせない（`sduiLazyStart`）。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h640dp-mdpi")
@@ -41,8 +43,6 @@ class SduiLazyScrollTest {
     val rule = createComposeRule()
 
     private val built = mutableSetOf<String>()
-
-    private fun shown(text: String): Boolean = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 
     /** 40 行の縦の scroll（[scrollProps] を足す）を [wrap] で包んで描く。行 30 の `onAppear` が `state.seen` を真にする。 */
     private fun render(scrollProps: String, wrap: (String) -> String) {
@@ -82,16 +82,16 @@ class SduiLazyScrollTest {
         render(""""width":"fill","height":"fill"""") { it }
         assertFalse("開いた直後に遠くの子を作った", "行 30" in built)
         assertTrue("開いた直後に画面の外の子まで作った（${built.size} 個）", built.size < 20)
-        assertTrue("開いた直後に遠くの子の onAppear が走った", shown("見た false"))
-        repeat(20) { if (!shown("見た true")) scrollDown() }
-        assertTrue("画面に入った子の onAppear が走らない", shown("見た true"))
+        assertTrue("開いた直後に遠くの子の onAppear が走った", rule.shown("見た false"))
+        repeat(20) { if (!rule.shown("見た true")) scrollDown() }
+        assertTrue("画面に入った子の onAppear が走らない", rule.shown("見た true"))
     }
 
     @Test
     fun scrollHuggingWidthInRowDrawsAllChildren() {
         render(""""height":"fill"""") { """{"type":"row","props":{"width":"fill","height":"fill"},"children":[$it]}""" }
         assertTrue("row の中で幅を取る scroll が子を全部描かない（${built.size} 個）", built.size == 40)
-        assertTrue(shown("見た true"))
+        assertTrue(rule.shown("見た true"))
     }
 
     @Test
@@ -103,7 +103,7 @@ class SduiLazyScrollTest {
             ]}"""
         }
         assertTrue("横の scroll の中の縦の scroll が子を全部描かない（${built.size} 個）", built.size == 40)
-        assertTrue(shown("見た true"))
+        assertTrue(rule.shown("見た true"))
     }
 
     /** 先頭に [leading] の子を置き、`scrollThreshold` 30 で様子を書く縦の scroll。上に「出す」ボタン（`state.banner` を真にする）。 */
@@ -131,7 +131,7 @@ class SduiLazyScrollTest {
         rule.waitForIdle()
         rule.onNodeWithText("お知らせ").assertIsDisplayed()
         rule.onNodeWithText("行 0").assertIsDisplayed()
-        assertTrue(shown("様子 false"))
+        assertTrue(rule.shown("様子 false"))
     }
 
     @Test
@@ -140,13 +140,44 @@ class SduiLazyScrollTest {
         rule.onNodeWithText("出す").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("お知らせ").assertIsDisplayed()
-        assertTrue(shown("様子 false"))
+        assertTrue(rule.shown("様子 false"))
+    }
+
+    /** 外側はいつも出ていて、中身だけが後から出る形（部品にしたお知らせ・読み込みの済んだ `async`）。 */
+    @Test
+    fun aFirstChildThatWasEmptyShowsAtTopWhenItsContentAppears() {
+        renderLeading("""{"type":"column","children":[]},{"type":"column","children":[$banner]}""")
+        rule.onNodeWithText("出す").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("お知らせ").assertIsDisplayed()
+        assertTrue(rule.shown("様子 false"))
+    }
+
+    /** 読み込み中の印と中身が入れ替わり、中身の先頭の子が動いて出てくる形。広がり終わったら、先頭の子が上端に見える。 */
+    @Test
+    fun aFirstChildThatAnimatesInStaysAtTheTopWhenTheContentIsReplaced() {
+        val on = "§{state.banner}".replace('§', '$')
+        val document = SduiDocument.parse(
+            """{"state":{"banner":false},"body":{"type":"column","children":[
+              {"type":"button","props":{"title":"出す"},"onTap":{"type":"setState","path":"banner","value":true}},
+              {"type":"scroll","props":{"height":200},"children":[
+                {"type":"text","visible":"${on.replace("}", " == false}")}","props":{"text":"待ち","height":20}},
+                {"type":"text","visible":"$on","transition":"fade","props":{"text":"題","height":50}},
+                {"type":"text","visible":"$on","props":{"text":"本文","height":400}}
+              ]}]}}""",
+        )
+        rule.setContent { SduiView(document) }
+        val top = rule.onNodeWithText("待ち").getUnclippedBoundsInRoot().top
+        rule.onNodeWithText("出す").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("題").assertIsDisplayed()
+        rule.onNodeWithText("題").assertTopPositionInRootIsEqualTo(top)
     }
 
     @Test
     fun zeroHeightFirstChildDoesNotLookScrolled() {
         renderLeading("""{"type":"column","children":[]}""")
-        assertTrue("先頭の空の column で、開いた直後に送ったことになった", shown("様子 false"))
+        assertTrue("先頭の空の column で、開いた直後に送ったことになった", rule.shown("様子 false"))
     }
 
     @Test
@@ -155,7 +186,7 @@ class SduiLazyScrollTest {
         listOf(0, 1, 2).forEach { hidden ->
             val leading = (0 until hidden).joinToString("") { """{"type":"text","visible":false,"props":{"text":"隠す $it","height":50}},""" }
             renderLeadingOnce(leading)
-            assertTrue("出ていない子が $hidden 個のとき、開いた直後に送ったことになった", shown("様子 false"))
+            assertTrue("出ていない子が $hidden 個のとき、開いた直後に送ったことになった", rule.shown("様子 false"))
         }
     }
 

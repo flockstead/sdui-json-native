@@ -33,15 +33,31 @@ internal class SduiModelHolder : ViewModel() {
 
     /**
      * [key] の場所の [document] のモデルを返す。同じ内容のドキュメント（回転で作り直して再びパースしたものを含む）なら
-     * 今のモデルを返し、違えば前のモデルの列を取り消して作り直す。[restored]（プロセスの作り直しの後に戻す state）を
+     * 今のモデルを返し、違えば前のモデルの列を取り消して作り直す。[restored] と [restoredContentId]（プロセスの作り直しの後に戻す state と中身の印）を
      * 使うのは、この場所のモデルがまだ無いとき（ViewModel ごと消えた後）だけ。回転・履歴から戻ったときにドキュメントが
      * 替わっていれば、初めの値から作る（仕様 2.1 節）。
      */
-    fun model(key: String, document: SduiDocument, env: JsonValue, restored: JsonValue?, settings: SduiSettings): SduiScreenModel {
+    fun model(
+        key: String,
+        document: SduiDocument,
+        env: JsonValue,
+        restored: JsonValue?,
+        restoredContentId: String?,
+        settings: SduiSettings,
+    ): SduiScreenModel {
         val current = models[key]
         if (current != null && current.document == document) return current
         current?.dispose()
-        return SduiScreenModel(document, env, scope, if (current == null) restored else null, settings.functions, settings.dataServices).also { models[key] = it }
+        val first = current == null
+        return SduiScreenModel(
+            document,
+            env,
+            scope,
+            restored.takeIf { first },
+            restoredContentId.takeIf { first },
+            settings.functions,
+            settings.dataServices,
+        ).also { models[key] = it }
     }
 
     /**

@@ -4,8 +4,10 @@ import io.github.flockstead.sdui.core.JsonPath
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 
 /** 構文解析済みの式（`${...}` の中身）。 */
+@SduiRendererApi
 public class SduiExpression private constructor(
     public val source: String,
     internal val node: ExpressionNode,
@@ -229,22 +231,8 @@ internal class Evaluator(private val scope: SduiScope) {
         else -> null
     }
 
-    /** 無いキーの読みの場所のパス。定数でない添字は `[…]` にして、手前のパスを残す（`state.m[…]`）。 */
-    private fun pathText(node: ExpressionNode): String? = when (node) {
-        is ExpressionNode.Identifier -> node.name
-        is ExpressionNode.Member -> pathText(node.base)?.let { "$it.${node.name}" }
-        is ExpressionNode.Index -> pathText(node.base)?.let { base ->
-            when (val key = (node.index as? ExpressionNode.Literal)?.value) {
-                is JsonValue.Str -> "$base.${key.value}"
-                null -> "$base[…]"
-                else -> "$base[${key.canonicalJson}]"
-            }
-        }
-        else -> null
-    }
-
     /**
-     * 関数の呼び出し。`matches`・`t`・`replace` は報告が要るので先に見て、次に組み込みの表・配列の関数・アプリの関数の順に引く。
+     * 関数の呼び出し。`matches`・`t`・`replace`・`encodeURL`・`join` は報告が要るので先に見て、次に組み込みの表・配列の関数・アプリの関数の順に引く。
      * アプリの関数が投げたら `functionFailed`、どれにも無ければ `unknownFunction` を報告して `null`。
      */
     private fun call(name: String, args: List<JsonValue>): JsonValue {
@@ -254,6 +242,14 @@ internal class Evaluator(private val scope: SduiScope) {
             name == SduiBuiltinFunctions.MATCHES -> matches(args)
             name == SduiBuiltinFunctions.TRANSLATE -> translate(args)
             name == SduiBuiltinFunctions.REPLACE -> SduiBuiltinFunctions.replace(args) ?: run {
+                issues += SduiIssue.Code.EVALUATION_STEP_LIMIT to "the string is longer than ${SduiTemplate.MAX_LENGTH}"
+                JsonValue.Null
+            }
+            name == SduiBuiltinFunctions.ENCODE_URL -> SduiBuiltinFunctions.encodeURL(args) ?: run {
+                issues += SduiIssue.Code.EVALUATION_STEP_LIMIT to "the string is longer than ${SduiTemplate.MAX_LENGTH}"
+                JsonValue.Null
+            }
+            name == SduiArrayFunctions.JOIN -> SduiArrayFunctions.join(args) ?: run {
                 issues += SduiIssue.Code.EVALUATION_STEP_LIMIT to "the string is longer than ${SduiTemplate.MAX_LENGTH}"
                 JsonValue.Null
             }
@@ -352,7 +348,7 @@ internal class Evaluator(private val scope: SduiScope) {
     private val ExpressionNode.isNullOrBoolLiteral: Boolean
         get() = this is ExpressionNode.Literal && (value == JsonValue.Null || value is JsonValue.Bool)
 
-    private companion object {
+    companion object {
         /** 値の種類の名前（`typeMismatch` の文言）。 */
         fun kind(v: JsonValue): String = when (v) {
             JsonValue.Null -> "null"

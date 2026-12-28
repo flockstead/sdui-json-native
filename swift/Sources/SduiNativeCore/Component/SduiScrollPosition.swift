@@ -6,7 +6,7 @@ import Foundation
 /// 書く値は `{"scrolled": bool, "direction": "none" | "up" | "down"}`（``value``）。レンダラはスクロールの位置が変わるたびに
 /// ``next(offset:threshold:)`` で次の様子を決め、``value`` が前と違うときだけ Store に書く（毎フレームの位置は書かない）。
 /// ヘッダーを「中身が潜ったら背景を付ける」「下へ送ると隠し、上へ戻すと出す」のように切り替えるのに使う。
-public struct SduiScrollPosition: Sendable, Hashable {
+@_spi(Renderer) public struct SduiScrollPosition: Sendable, Hashable {
     /// スクロールの向き。
     public enum Direction: String, Sendable, Hashable, CaseIterable {
         /// 先頭にいる（まだ向きが決まっていない）。
@@ -94,7 +94,7 @@ public struct SduiScrollPosition: Sendable, Hashable {
 }
 
 /// `scroll`・`list`・`grid` の `scrollState`・`scrollThreshold`（仕様 13 節）。スクロールの様子をどこに書くか。
-public struct SduiScrollStateBinding: Sendable, Hashable {
+@_spi(Renderer) public struct SduiScrollStateBinding: Sendable, Hashable {
     /// 書く Store のパス（`state.` から始まる）。
     public var path: JsonPath
     /// `scrolled` を真にする位置（pt / dp。0 以上 ``SduiScrollPosition/maxThreshold`` 以下）。

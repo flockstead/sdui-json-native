@@ -16,12 +16,12 @@ Claude などの AI から「この URL を sdui-json-native の画面にして�
 
 | 道具 | 入力 | 出力 |
 | --- | --- | --- |
-| `html_to_sdui` | `url`（http・https）か `html`（と、相対の画像・CSS を読む元の `baseUrl`）。`scripts`（ページの JS を動かすか、既定 true）・`dismissPopups`（窓・クッキーの帯を閉じるか、既定 true）・`fonts`（アプリに登録した書体の名前） | 1 つ目のテキストは要約。`structuredContent`（と 2 つ目のテキスト）は `document`・`warnings`・`schemaProblems`（JSON Schema に合わない所）・`checkIssues`（公開の前の検査で見つかったもの。この 1 画面だけを見る）・`stats`（部品の種類ごとの数・元の箱の数）・`notes`（読み込みの途中で分かったこと）の JSON |
-| `snapshot_to_sdui` | ブラウザで読んだ箱の木（`snapshot.json` の中身）と `baseUrl`・`fonts` | 同じ形。ブラウザを使わずに取り込み直す |
+| `html_to_sdui` | `url`（http・https）か `html`（と、相対の画像・CSS を読む元の `baseUrl`）。`scripts`（ページの JS を動かすか、既定 true）・`dismissPopups`（窓・クッキーの帯を閉じるか、既定 true）・`fonts`（アプリに登録した書体の名前）・`library`（届けるアプリの一番古いライブラリの版。読めない書き方を避ける） | 1 つ目のテキストは要約。`structuredContent`（と 2 つ目のテキスト）は `document`・`warnings`・`schemaProblems`（JSON Schema に合わない所）・`checkIssues`（公開の前の検査で見つかったもの。この 1 画面だけを見る）・`stats`（部品の種類ごとの数・元の箱の数）・`notes`（読み込みの途中で分かったこと）の JSON |
+| `snapshot_to_sdui` | ブラウザで読んだ箱の木（`snapshot.json` の中身）と `baseUrl`・`fonts`・`library` | 同じ形。ブラウザを使わずに取り込み直す |
 | `check_sdui` | 画面の組 `screens`（名前 → 画面ドキュメント）と、あれば骨格 `app`、`checkRoutes`（画面の間の検査をするか、既定 true。false は組に無い画面への遷移・結果の受け渡し・`env.route` の `params` の検査を全部止める）、`otherScreens`（組に入れていないがアプリに在る画面の名前。それらへの遷移だけを在るものとして、ほかの検査は続ける）。アプリに合わせて `check-screens` と同じ選択肢も渡せる：`functions`・`components`・`actions`（アプリが登録した関数・カスタムコンポーネント・受けるアクション）、`library`（届けるアプリの一番古いライブラリの版）、`capabilities`（アプリの能力宣言）、`data`（データの契約）、`componentLibrary`（部品の束） | 画面ごとの `schemaProblems`、エディタの公開・`check-screens` と同じ公開の前の検査の `checkIssues`、渡した選択肢を読めなかった所 `optionErrors`、画面ごとに要るライブラリの版 `libraries`（`version` と、その版を決めた能力 `decidedBy`。画面が使う部品の一覧ではない）、確かめなかったこと `notes`（骨格が無い・開く所が組に無いので `env.route` の `params` を見ていない画面など）。スキーマの問題は、いくつかの形のどれかの値では直す所の誤りだけを残し、知らないキーには使えるキーを添える。組んだ・取り込んだ画面を直したあとに確かめる |
 | `run_sdui_screen_tests` | 画面ドキュメント `screen` と、画面のテスト `tests`（配列か `{screen, tests}`。書式は `docs/spec/screen-tests.md`）、あれば `data`（データの契約。当たるデータソースを見本の応答から始める）・`componentLibrary`（部品の束） | テストごとの `passed` と失敗（手順・確かめ・先・説明と、それを 1 行にした文）。実行器は `tools/editor` の TypeScript の実装で、`sdui-test.jar`・両実装と同じ判定 |
 | `explore_sdui_screen` | 画面ドキュメント `screen`、あれば `data`（データの契約。見本の応答も届く値としてたどる）・`componentLibrary`（部品の束）・`given`（初めの様子 `{state?, data?, env?}`）・上限 `maxDepth`・`maxStates`・`maxRuns` | 状態をたどる検査（`docs/spec/screen-explore.md`）で見つけたもの（種類・場所・一番短い手順と、そのまま `run_sdui_screen_tests` に渡せる `test`）・たどった状態の数・打ち切ったかと当たった上限の名前（`truncatedBy`）。候補の値が無く値を入れずにたどった入力（`notExplored`。範囲を選ぶ slider・calendar、min・max の無い datePicker、選択肢の無い picker、bind の読めない入力）。`sdui-test.jar explore` を子のプロセスで呼ぶので、jar があるときだけ出る（下の「動かし方」） |
-| `render_sdui_screen` | 画面ドキュメント `screen`、`platform`（`ios`・`android`）・`scheme`（`light`・`dark`）・`theme`（骨格のテーマ）・`componentLibrary`（部品の束）・`data`（データの契約）・`state`（画面の state の初めの値に重ねる）・`dataStates`（データソースの名前 → 取得の様子 `{status, value, error}`。画面のテストの `given.data` と同じ形で、`async` の読み込み中・失敗を撮る）・`env`（式の env の値。`data`・`dataStates`・`env` のどれかを渡すと、画面の本体の `onAppear` の `setState`（と `if`・`call`）を見本のデータ・env で 1 回当ててから描く。取得・遷移は走らせない）・`pages`（撮る枚数、8 まで） | 幅 390・高さ 844 の PNG（MCP の画像）。`tools/editor` の見本の描画（`tools/editor/src/preview-page.tsx`）で撮り、2 枚目からは画面の中のいちばん長いスクロールを 1 画面ずつ送る。見た目の正は実機。データソースは取得せず、`data` を渡せば request が契約に当たるものを見本の応答（`initial` に入れた写し）で描き、無ければ目印を出す。`env` を渡さずに env を読む画面は、その所を目印で描いたと結果に書く。画像は届け先の制限を通して読む。見本の描画を先に `pnpm --filter jsonui-editor run build:preview` でまとめておく |
+| `render_sdui_screen` | 画面ドキュメント `screen`、`platform`（`ios`・`android`）・`scheme`（`light`・`dark`）・`theme`（骨格のテーマ）・`componentLibrary`（部品の束）・`data`（データの契約）・`state`（画面の state の初めの値に重ねる）・`dataStates`（データソースの名前 → 取得の様子 `{status, value, error}`。画面のテストの `given.data` と同じ形で、`async` の読み込み中・失敗を撮る）・`env`（式の env の値。`data`・`dataStates`・`env` のどれかを渡すと、画面の本体の `onAppear` の `setState`（と `if`・`call`）を見本のデータ・env で 1 回当ててから描く。取得・遷移は走らせない）・`pages`（撮る枚数、8 まで） | 幅 390・高さ 844 の PNG（MCP の画像）。`tools/editor` の見本の描画（`tools/editor/src/preview-page.tsx`）で撮り、2 枚目からは画面の中のいちばん長いスクロールを 1 画面ずつ送る。見た目の正は実機。データソースは取得せず、`data` を渡せば request が契約に当たるものを見本の応答（`initial` に入れた写し）で描き、無ければ目印を出す。`env` を渡さずに env を読む画面は、その所を目印で描いたと結果に書く。画像は届け先の制限を通して読む。見本の描画を先に `pnpm --filter ./tools/editor run build:preview` でまとめておく |
 
 結果は MCP の `structuredContent` に入れ、形を道具の `outputSchema` で宣言している。`structuredContent` を読まない客のために、同じ JSON を 2 つ目のテキストにも入れる。失敗（`isError`）は理由のテキストだけで、`structuredContent` は無い。道具の性質の注釈（`annotations`）は 3 つとも `readOnlyHint`（手元の物もページも変えない）で、外のページを開く `html_to_sdui` だけが `openWorldHint`。
 
@@ -73,7 +73,7 @@ pnpm install --frozen-lockfile
 画面を絵にする道具（`render_sdui_screen`）を使うなら、`tools/editor` の見本の描画を 1 つのスクリプトにまとめておく（`tools/editor/dist-preview/preview.js` ができる。直したらまとめ直す）。
 
 ```sh
-pnpm --filter jsonui-editor run build:preview
+pnpm --filter ./tools/editor run build:preview
 ```
 
 Chromium はこのパッケージに入れていない。次の順に探す。

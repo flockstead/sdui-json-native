@@ -5,7 +5,7 @@ import Foundation
 /// 貼り付く子は、次の貼り付く子が来るまで、スクロールしても上端に残る（次の貼り付く子が来たら押し出される）。
 /// レンダラはひとかたまりを、SwiftUI では `LazyVStack` の `Section`（`pinnedViews: .sectionHeaders`）、Compose では
 /// `LazyColumn` の `stickyHeader` と `items` に写す。
-public struct SduiScrollSection: Sendable, Hashable {
+@_spi(Renderer) public struct SduiScrollSection: Sendable, Hashable {
     /// 貼り付く子の番号（`children` の添字）。最初の貼り付く子より前の子のかたまりでは `nil`。
     public internal(set) var header: Int?
     /// `header` に続く、貼り付かない子の番号（並びどおり）。空のこともある。

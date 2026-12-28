@@ -71,7 +71,10 @@ fun SampleImage(image: SduiComponent.Image) {
     LaunchedEffect(url) {
         if (loaded != null) return@LaunchedEffect
         try {
-            val decoded = withContext(Dispatchers.IO) { decode(PublishedCache.imageBytes(context, url), density) }
+            val decoded = withContext(Dispatchers.IO) {
+                // 画像でないもの（公衆の Wi-Fi のログインのページなど）を残すと、次も描けないままになる。
+                decode(PublishedCache.imageBytes(context, url), density).also { if (it == null) PublishedCache.forgetImage(context, url) }
+            }
             if (decoded == null) {
                 Log.w("SduiNative", "cannot decode image: $url")
             } else {

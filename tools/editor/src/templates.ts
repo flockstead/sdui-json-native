@@ -5,7 +5,7 @@
 // 部品カタログの catalog-templates が、どのテンプレも同じ JSON で並べる（テストで確かめる）。React に触れない。
 
 import { matchesQuery, matchRank, searchWords } from "./part-words.ts";
-import type { JsonObject } from "./json.ts";
+import { childrenOf, isObject, propsOf, type JsonObject } from "./json.ts";
 
 export interface Template {
   /** 部品の一覧で使う名前（`template:<id>` で置く）。 */
@@ -36,7 +36,7 @@ const question = (key: string, title: string): JsonObject => ({
       ],
       onTap: { type: "setState", path: key, value: `\${state.${key} != true}` },
     },
-    { type: "text", props: { text: "ここに答えを書きます。", fontSize: 15, opacity: 0.8, padding: { horizontal: 16, bottom: 16 } }, visible: `\${state.${key} == true}` },
+    { type: "text", props: { text: "ここに答えを書きます。", fontSize: 15, opacity: 0.8, padding: { horizontal: 16, bottom: 24 } }, visible: `\${state.${key} == true}` },
     { type: "divider" },
   ],
 });
@@ -340,6 +340,16 @@ export const TEMPLATES: readonly Template[] = [
     },
   },
 ];
+
+/** [node] とその中の部品に、そのまま書いてある文字（式は除く）。 */
+const wordsIn = (node: JsonObject): string[] => {
+  const { text, title } = propsOf(node);
+  return [...[text, title].filter((word) => typeof word === "string").filter((word) => !word.includes("${")), ...childrenOf(node).filter(isObject).flatMap(wordsIn)];
+};
+const WORDS: ReadonlySet<string> = new Set(TEMPLATES.flatMap(({ node }) => wordsIn(node)));
+
+/** テンプレを置いたときのままの文字か（「すべて」「送料はいくらですか？」など、そのまま出しても通じるものも入る）。 */
+export const isTemplateText = (text: string): boolean => WORDS.has(text);
 
 const byId: ReadonlyMap<string, Template> = new Map(TEMPLATES.map((template) => [template.id, template]));
 

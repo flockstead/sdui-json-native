@@ -1,5 +1,5 @@
 /// 動きの速さの変わり方（仕様 12 節の `animation`・`transition`）。
-public enum SduiAnimationCurve: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiAnimationCurve: String, Sendable, Hashable, CaseIterable {
     /// ゆっくり始まりゆっくり終わる（3 次ベジェ 0.42, 0, 0.58, 1）。
     case easeInOut
     /// ゆっくり始まる（0.42, 0, 1, 1）。
@@ -13,7 +13,7 @@ public enum SduiAnimationCurve: String, Sendable, Hashable, CaseIterable {
 }
 
 /// 値が変わったときの動き（仕様 12 節の `animation`）。
-public struct SduiAnimation: Sendable, Hashable {
+@_spi(Renderer) public struct SduiAnimation: Sendable, Hashable {
     /// 既定の長さ（ミリ秒）。
     public static let defaultDuration: Double = 300
     /// 長さの上限（ミリ秒）。
@@ -31,7 +31,7 @@ public struct SduiAnimation: Sendable, Hashable {
 }
 
 /// 出入りの動きの種類（仕様 1.1 節の `transition`）。
-public enum SduiTransitionKind: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiTransitionKind: String, Sendable, Hashable, CaseIterable {
     /// 透明から現れ、透明になって消える。
     case fade
     /// 辺（`edge`）の側から自分の大きさだけ滑って現れ、そちらへ滑って消える（透明にもなる）。
@@ -41,12 +41,12 @@ public enum SduiTransitionKind: String, Sendable, Hashable, CaseIterable {
 }
 
 /// 枠の辺。`start` / `end` は画面の向きで左右を決める。
-public enum SduiEdge: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiEdge: String, Sendable, Hashable, CaseIterable {
     case top, bottom, start, end
 }
 
 /// `visible` が変わって出入りするときの動き（仕様 1.1 節の `transition`）。
-public struct SduiTransition: Sendable, Hashable {
+@_spi(Renderer) public struct SduiTransition: Sendable, Hashable {
     public var kind: SduiTransitionKind
     /// `slide` で滑ってくる辺。
     public var edge: SduiEdge
@@ -64,7 +64,7 @@ extension PropReader {
 
     /// 名前の一覧から、コードポイントの並びが同じものを選ぶ。
     static func named<T: RawRepresentable & CaseIterable>(_ value: JsonValue, _ type: T.Type) -> T? where T.RawValue == String {
-        value.stringValue.flatMap { s in T.allCases.first { $0.rawValue.unicodeScalars.elementsEqual(s.unicodeScalars) } }
+        value.stringValue.flatMap { s in T.allCases.first { sameText($0.rawValue, s) } }
     }
 
     /// `{duration, curve}` を読む。省略・`null`・読めない値（報告する）は既定値。`extra` は動きのほかに読むキー。

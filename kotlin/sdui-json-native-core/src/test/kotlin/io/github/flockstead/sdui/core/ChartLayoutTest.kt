@@ -14,7 +14,6 @@ import io.github.flockstead.sdui.core.component.seriesColor
 import io.github.flockstead.sdui.core.component.spokenSummary
 import io.github.flockstead.sdui.core.component.tickLabel
 import io.github.flockstead.sdui.core.component.tooltipContent
-import java.io.File
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,8 +25,7 @@ import kotlin.test.fail
 class ChartLayoutTest {
     @Test
     fun layoutMatchesTheSharedTable() {
-        val table = JsonValue.parse(File(Samples.root, "chart/layout.json").readBytes())
-        val cases = table["cases"]?.arrayValue ?: fail("cases are missing")
+        val cases = Samples.rows("chart/layout.json")
         assertTrue(cases.size >= 20)
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"
@@ -217,7 +215,7 @@ class ChartLayoutTest {
             valuePrefix = "¥",
         )
         assertEquals("1月: 売上 ¥1,200, 利益 -¥3.5; 2月: 売上 -, 利益 ¥4", chart.spokenSummary)
-        assertTrue(chart.showLegend)
+        assertTrue(chart.showsLegend)
         assertEquals(listOf(SduiComponent.Chart.PALETTE[0], SduiComponent.Chart.PALETTE[1]), chart.legend.map { it.color })
         val pie = SduiComponent.Chart(SduiChartVariant.DONUT, listOf("A", "B", "C"), listOf(SduiChartSeries("", listOf(1.0, 2.0, null))))
         assertEquals("A: 1 (33%); B: 2 (67%); C: - (0%)", pie.spokenSummary)

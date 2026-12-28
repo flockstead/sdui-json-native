@@ -13,13 +13,6 @@ import kotlin.test.assertEquals
 
 /** 消えている間（`stop` から次の `start` まで）に `reloadOn` のパスが変わったときの扱い（仕様 11 節）。 */
 class DataSourceStoppedChangeTest {
-    /** 時間切れ付きで回す。取得・購読はこのブロックの中で動くので、時間切れで止まり、待ち続けずに赤くなる。 */
-    private fun runTest(body: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(10_000) { body() } }
-
-    private suspend fun waitFor(store: SduiStore, path: JsonPath, expected: JsonValue) {
-        withTimeout(5_000) { store.values(path).first { it.strictlyEquals(expected) } }
-    }
-
     /**
      * 消えている間に `reloadOn` のパスが変わっていたら、出直したときに取得し直す
      * （`request` と食い違う前の値を、次の変化か `reload` まで出し続けない）。

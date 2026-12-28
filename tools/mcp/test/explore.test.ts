@@ -6,24 +6,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { exploreRuntimeFromEnv, exploreScreen, parseExploreOutput, type ProcessRunner } from "../src/explore.ts";
 import type { Json } from "../../editor/src/json.ts";
-import { REPO_ROOT } from "../src/reference.ts";
-import { createServer, type ToolDeps } from "../src/tools.ts";
+import { REPO_ROOT } from "../src/reference-sources.ts";
+import { connect } from "./connect.ts";
 
 // 見つけるもの 0 の画面（見本の部品カタログ。エディタ・jar のテストが、見本を全部たどって 0 件を確かめている）。
 const sound = JSON.parse(readFileSync(join(REPO_ROOT, "tools", "editor", "samples", "catalog", "catalog-list.json"), "utf8")) as Json;
-
-async function connect(explore: ToolDeps["explore"]): Promise<Client> {
-  const server = createServer({ render: async () => ({ json: "{}", notes: [] }), allowPrivate: false, explore }, "0.0.0-test");
-  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverSide);
-  const client = new Client({ name: "test", version: "0" });
-  await client.connect(clientSide);
-  return client;
-}
 
 const call = async (client: Client, args: Record<string, unknown>): Promise<CallToolResult> => (await client.callTool({ name: "explore_sdui_screen", arguments: args })) as CallToolResult;
 
@@ -89,17 +79,17 @@ test("出力に画面が無ければ（ルートに body も type も無い）�
 });
 
 test("道具 explore_sdui_screen は jar があるときだけ出て、要約と結果を返す", async () => {
-  const none = await connect(undefined);
+  const none = await connect();
   assert.ok(!(await none.listTools()).tools.some((t) => t.name === "explore_sdui_screen"));
   await none.close();
-  const client = await connect(async (request) => {
+  const client = await connect({ explore: async (request) => {
     assert.deepEqual(request.limits, { maxDepth: 3, maxStates: undefined, maxRuns: undefined });
     return { ok: true, value: { findings: [], states: 2, truncated: false, truncatedBy: [], notExplored: [], timedOut: false } };
-  });
+  } });
   const result = await call(client, { screen: broken, maxDepth: 3 });
   assert.ok(!result.isError);
   assert.equal(result.content[0]?.type === "text" ? result.content[0].text : "", "状態 2 個・見つけたもの 0 件");
-  const failed = await (await connect(async () => ({ ok: false, error: "読めない" }))).callTool({ name: "explore_sdui_screen", arguments: { screen: {} } });
+  const failed = await (await connect({ explore: async () => ({ ok: false, error: "読めない" }) })).callTool({ name: "explore_sdui_screen", arguments: { screen: {} } });
   assert.equal(failed.isError, true);
   await client.close();
 });

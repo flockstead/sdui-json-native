@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 上限の内側の深い値を、スタックの小さいスレッド（512 KB）で評価・比べ・手放しても落ちない。
 ///

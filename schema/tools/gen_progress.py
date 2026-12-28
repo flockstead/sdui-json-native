@@ -4,8 +4,9 @@
 
     python3 schema/tools/gen_progress.py schema/samples/components/progress.json
 """
-import json
 import sys
+
+from table_rows import write_table
 
 cases = []
 
@@ -55,7 +56,4 @@ d = {
     "description": "progress（進み具合のバー・円。仕様 13 節）の props の解釈。表の形は basic.json と同じ。expect.value は 0〜1 の数か null（終わりの見えない形）。色は #RRGGBBAA（大文字）、無ければ null。issues は invalidProp の場所（props の下）。形のキーは shape（style は名前付きのスタイル（15.1 節）なので、ここでは読まない）",
     "cases": cases,
 }
-with open(sys.argv[1], "w", encoding="utf-8") as f:
-    json.dump(d, f, ensure_ascii=False, indent=2)
-    f.write("\n")
-print(f"{len(cases)} cases written")
+write_table(sys.argv[1], d)

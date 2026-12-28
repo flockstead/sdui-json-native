@@ -5,7 +5,7 @@
 /// （範囲なら `slide(_:to:current:)`）で書く値を決めて `SduiStore.set` で書きます。`onChange` は指を離したときに 1 回だけ、
 /// 動かし始めたときの値から変わっていれば実行します（`shouldRunOnChange(atStart:atEnd:)`）。
 extension SduiComponent {
-    public struct Slider: Sendable, Hashable {
+    @_spi(Renderer) public struct Slider: Sendable, Hashable {
         /// 値を書く Store のパス（`state.` から始まる）。読めなければ `nil` で、動かせない。
         public var bind: JsonPath?
         /// 選べる最小の値。
@@ -20,6 +20,8 @@ extension SduiComponent {
         public var disabled: Bool
         /// 選んだ所（つまみと、つまみまでの溝）の色。`nil` なら OS の既定。
         public var tint: SduiColor?
+        /// `true` なら `bind` の代わりに `props.value` の値を映し、選んだ値は `onChange` に渡す（仕様 13.1 節「サーバの値を映す」）。
+        public var showsValue: Bool
 
         /// `min`・`max` に書ける大きさ（絶対値）。幅が倍精度で数えられるように、これより大きい数は報告して収める。
         public static let maxMagnitude: Double = 1e15
@@ -28,7 +30,7 @@ extension SduiComponent {
         /// （読むときは `resolve` が報告する）。`step` が正の有限の数でなければ刻まない。
         public init(
             bind: JsonPath?, min: Double = 0, max: Double = 1, step: Double? = nil, isRange: Bool = false, disabled: Bool = false,
-            tint: SduiColor? = nil
+            tint: SduiColor? = nil, showsValue: Bool = false
         ) {
             let limit = Self.maxMagnitude
             let lower = min.isFinite ? Swift.min(Swift.max(min, -limit), limit) : 0
@@ -40,6 +42,7 @@ extension SduiComponent {
             self.isRange = isRange
             self.disabled = disabled
             self.tint = tint
+            self.showsValue = showsValue
         }
 
         /// `bind` の値から、つまみの位置（`range` が偽のとき）を決めます。`null` は `min`。数値は刻みに合わせ、`min`〜`max` の外なら
@@ -159,7 +162,7 @@ extension SduiComponent {
 }
 
 /// 範囲の `slider` のつまみ。
-public enum SduiSliderThumb: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiSliderThumb: String, Sendable, Hashable, CaseIterable {
     /// 下限のつまみ。
     case lower
     /// 上限のつまみ。
@@ -250,13 +253,14 @@ extension PropReader {
             upper = lower
         }
         return SduiComponent.Slider(
-            bind: bind(),
+            bind: bindOrValue(),
             min: lower,
             max: upper,
             step: number("step", "a positive number") { $0.isFinite && $0 > 0 },
             isRange: bool("range") ?? false,
             disabled: bool("disabled") ?? false,
-            tint: color("tint")
+            tint: color("tint"),
+            showsValue: SduiComponent.shownInputValue(type: "slider", props: props) != nil
         )
     }
 }

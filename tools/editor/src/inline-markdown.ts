@@ -2,6 +2,8 @@
 // コアの `SduiMarkdown.inline` を写したもので、共有の表（schema/samples/components/text-format.json）で同じ結果になることを確かめる。
 // React に触れない（Node のテストで確かめる）。
 
+import { isOpenable, openableUrl } from "./plain-url.ts";
+
 /** 埋め込んだ値の ASCII の記号の前に置く印（U+FFFF）。印の直後の記号は、どこにあってもただの文字。 */
 export const VALUE_MARK = 0xffff;
 
@@ -10,6 +12,9 @@ export const MAX_INLINE_LENGTH = 20_000;
 /** 部分の数の上限。超えたら上限の 1 つ前までを残し、残りを飾らない 1 つの部分にまとめる。 */
 export const MAX_INLINE_SPANS = 1000;
 const MAX_LINK_TEXT = 500;
+const MAX_URL_PARENS = 32;
+/** リンクの URL を探す正規表現（対のかっこは 2 段まで、`\)` などのエスケープも URL の内）。 */
+export const LINK_URL = String.raw`(?:\\\S|[^()\\\s]|\((?:\\\S|[^()\\\s]|\((?:\\\S|[^()\\\s])*\))*\))`;
 const MAX_LOOKBACK = 32;
 
 /** 読んだ部分 1 つ。見た目の指定の無いものは undefined。 */
@@ -147,6 +152,20 @@ class Inline {
     return this.at(k) === VALUE_MARK && k + 1 < to && isPunct(this.at(k + 1));
   }
 
+  private isEscape(k: number, to: number): boolean {
+    return this.at(k) === BACKSLASH && k + 1 < to && isPunct(this.at(k + 1));
+  }
+
+  /** リンクの URL の文字（値の印と、エスケープの `\` は外す）。 */
+  private url(from: number, to: number): string {
+    const out: number[] = [];
+    for (let k = from; k < to; k++) {
+      if (this.isMark(k, to) || this.isEscape(k, to)) k++;
+      out.push(this.at(k));
+    }
+    return str(out);
+  }
+
   private unmarked(from: number, to: number): number[] {
     const out: number[] = [];
     for (let k = from; k < to; k++) {
@@ -176,7 +195,7 @@ class Inline {
         buf.push(this.at(p + 1));
         p += 2;
       } else if (c === BACKSLASH) {
-        if (p + 1 < to && isPunct(this.at(p + 1))) {
+        if (this.isEscape(p, to)) {
           buf.push(this.at(p + 1));
           p += 2;
         } else {
@@ -205,7 +224,7 @@ class Inline {
         flush();
         const children = this.tokenize(p + 1, link[0], true);
         this.match(children);
-        tokens.push({ kind: "link", url: str(this.unmarked(link[1], link[2])), children });
+        tokens.push({ kind: "link", url: this.url(link[1], link[2]), children });
         p = link[2] + 1;
       } else if (c === STAR || c === UNDERSCORE || c === TILDE) {
         const n = this.run(p, to);
@@ -322,7 +341,7 @@ class Inline {
     while (k < to && k - open - 1 <= MAX_LINK_TEXT) {
       const c = this.at(k);
       // `\` が飛ばすのは直後の ASCII の記号だけ（値の印 U+FFFF は飛ばさず、次の周で印として読む。コアと同じ）。
-      if (this.isMark(k, to) || (c === BACKSLASH && k + 1 < to && isPunct(this.at(k + 1)))) {
+      if (this.isMark(k, to) || this.isEscape(k, to)) {
         k += 2;
         continue;
       }
@@ -345,12 +364,15 @@ class Inline {
     if (!closed || k + 1 >= to || this.at(k + 1) !== PAREN_OPEN) return null;
     const urlFrom = k + 2;
     let r = urlFrom;
-    while (r < to && this.at(r) !== PAREN_CLOSE) {
-      if (this.isMark(r, to)) {
+    let depth = 0;
+    while (r < to && (depth > 0 || this.at(r) !== PAREN_CLOSE)) {
+      if (this.isMark(r, to) || this.isEscape(r, to)) {
         r += 2;
         continue;
       }
-      if (isSpace(this.at(r)) || this.at(r) === LESS || this.at(r) === PAREN_OPEN) return null;
+      if (isSpace(this.at(r)) || this.at(r) === LESS) return null;
+      if (this.at(r) === PAREN_OPEN && ++depth > MAX_URL_PARENS) return null;
+      if (this.at(r) === PAREN_CLOSE) depth--;
       r++;
     }
     if (r >= to) return null;
@@ -409,12 +431,40 @@ function sameLook(a: InlineSpan, b: InlineSpan): boolean {
   return a.bold === b.bold && a.italic === b.italic && a.strike === b.strike && a.code === b.code && a.link === b.link;
 }
 
-/** B・I・取り消し線・コード・リンクのボタンで、選んだ範囲を記法で囲む。返す範囲は、囲んだ中の文字（リンクは URL の欄）。 */
 export type WrapKind = "bold" | "italic" | "strike" | "code" | "link";
 
+const MARKS = { bold: "**", italic: "*", strike: "~~", code: "`" } as const;
+
+/** [text] の [at] から [step] の向きに続く、記号 [sign] の数。 */
+function runOf(text: string, at: number, step: 1 | -1, sign: string): number {
+  let n = 0;
+  while (text[at + n * step] === sign) n++;
+  return n;
+}
+
+/** 続く記号 [run] 個の中に、[kind] の記号があるか（`*` は 1 つが斜体、2 つが太字、3 つが両方）。 */
+const holds = (kind: keyof typeof MARKS, run: number): boolean => (kind === "italic" ? run === 1 || run === 3 : kind === "bold" ? run === 2 || run === 3 : run === MARKS[kind].length);
+
+/** 行の頭の、見出し・箇条書き・引用の印。 */
+const LINE_HEAD = /^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)?/;
+
+/**
+ * B・I・取り消し線・コード・リンクのボタンで、選んだ範囲を記法で囲む。もう囲んであれば外す。何も選んでいなければ、カーソルのある行の全部
+ * （空の行なら、記号の間から打てるようにする）。返す範囲は、囲んだ中の文字（リンクは URL の欄）。
+ */
 export function wrapSelection(text: string, start: number, end: number, kind: WrapKind): { text: string; start: number; end: number } {
   let from = Math.max(0, Math.min(start, end, text.length));
   let to = Math.min(text.length, Math.max(start, end, 0));
+  if (from === to && kind !== "link") {
+    const head = text.lastIndexOf("\n", from - 1) + 1;
+    const tail = text.indexOf("\n", from);
+    const line = text.slice(head, tail < 0 ? text.length : tail);
+    const skip = LINE_HEAD.exec(line)?.[0].length ?? 0;
+    if (line.slice(skip).trim() !== "") {
+      from = head + skip;
+      to = head + line.length;
+    }
+  }
   // 両端の空白は記号の外に出す（`** 世界 **` は開けも閉じもしない）。空白だけの範囲はそのまま。
   if (text.slice(from, to).trim() !== "") {
     while (/\s/.test(text[from] ?? "")) from++;
@@ -423,12 +473,35 @@ export function wrapSelection(text: string, start: number, end: number, kind: Wr
   const inner = text.slice(from, to);
   if (kind === "link") {
     const label = inner === "" ? "リンク" : inner;
-    const url = "https://";
+    // 選んだ文字が電話番号・メールアドレス・URL なら、開く先も分かる。
+    const known = openableUrl(inner);
+    const url = isOpenable(known) && !/[()\\<>\s]/.test(known) ? known : "https://";
     const next = `${text.slice(0, from)}[${label}](${url})${text.slice(to)}`;
     const urlStart = from + label.length + 3;
     return { text: next, start: urlStart, end: urlStart + url.length };
   }
-  const mark = kind === "bold" ? "**" : kind === "italic" ? "*" : kind === "strike" ? "~~" : "`";
-  const next = `${text.slice(0, from)}${mark}${inner}${mark}${text.slice(to)}`;
-  return { text: next, start: from + mark.length, end: from + mark.length + inner.length };
+  const mark = MARKS[kind];
+  const sign = mark[0] as string;
+  // 記号ごと選んでいるなら、中の文字を選んだのと同じ。
+  const lead = Math.min(runOf(text, from, 1, sign), runOf(text, to - 1, -1, sign));
+  if (lead > 0 && to - from > lead * 2) {
+    from += lead;
+    to -= lead;
+  }
+  if (from < to && holds(kind, Math.min(runOf(text, from - 1, -1, sign), runOf(text, to, 1, sign)))) {
+    return { text: text.slice(0, from - mark.length) + text.slice(from, to) + text.slice(to + mark.length), start: from - mark.length, end: to - mark.length };
+  }
+  // 中の一部にもう付いていれば外す（同じ記号が入れ子になると、記号がそのまま画面に出る）。
+  const plain = text.slice(from, to).replace(kind === "bold" ? /(?<![\\*])\*\*(?!\*)/g : kind === "italic" ? /(?<![\\*])\*(?!\*)/g : kind === "strike" ? /(?<!\\)~~/g : /(?<!\\)`/g, "");
+  return { text: `${text.slice(0, from)}${mark}${plain}${mark}${text.slice(to)}`, start: from + mark.length, end: from + mark.length + plain.length };
+}
+
+/** カーソル [caret] がリンクの URL（`[言葉](URL)` の中）にあるなら、URL をアプリが開ける形に直した文と、リンクのすぐ後ろの場所（Enter で打ち終えたとき。改行を入れるとリンクが壊れる）。違えば null。 */
+export function linkDone(text: string, caret: number): { text: string; caret: number } | null {
+  for (const { 0: whole, 1: url = "", index } of text.matchAll(/\]\(([^()\n]*)\)/g)) {
+    if (caret < index + 2 || caret >= index + whole.length) continue;
+    const link = `](${openableUrl(url)})`;
+    return { text: text.slice(0, index) + link + text.slice(index + whole.length), caret: index + link.length };
+  }
+  return null;
 }

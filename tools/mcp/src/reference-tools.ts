@@ -4,21 +4,11 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import {
-  describeAction,
-  describeComponent,
-  describeFunction,
-  describeFormat,
-  describeTemplate,
-  FORMATS,
-  contractSummary,
-  exampleSets,
-  overview,
-  readExample,
-  readSpec,
-  SPEC_FILES,
-  type ReferenceSources,
-} from "./reference.ts";
+import { contractSummary, exampleSets, readExample } from "./reference-examples.ts";
+import { SPEC_FILES, type ReferenceSources } from "./reference-sources.ts";
+import { readSpec } from "./reference-spec.ts";
+import { describeAction, describeComponent, describeFunction, describeFormat, describeTemplate, FORMATS, overview } from "./reference.ts";
+import { failure, structured } from "./results.ts";
 
 const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const;
 
@@ -154,16 +144,4 @@ export function registerReferenceTools(server: McpServer, sources: () => Referen
       return structured(`見本 ${result.value.name}${result.value.pointer}`, result.value);
     },
   );
-}
-
-/** 要約と結果を返す（tools.ts と同じ形。structuredContent を読まない客のために、同じ JSON を 2 つ目のテキストにも入れる）。 */
-function structured(summary: string, result: object): CallToolResult {
-  return {
-    content: [{ type: "text", text: summary }, { type: "text", text: JSON.stringify(result) }],
-    structuredContent: result as Record<string, unknown>,
-  };
-}
-
-function failure(message: string): CallToolResult {
-  return { isError: true, content: [{ type: "text", text: message }] };
 }

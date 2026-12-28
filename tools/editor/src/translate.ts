@@ -5,8 +5,11 @@
 // 今の原文と覚えた原文が違えば「古い」。古い訳も、直すまでは言語の版に出す（何も出ないより前の訳のほうが読める）。
 // 配る訳は言語の版（札 `_locale.<元の札>@<言語タグ>`）で、元の文書の文言を訳に置き換えて作る（locale-texts.ts）。
 
+import { libraryLabel } from "./component-labels.ts";
+import { appLabel } from "./app-skeleton.ts";
 import { isObject, type Json } from "./json.ts";
 import { expressionMismatch, isPlainSource, ownerOf, readSpot, textSpots, writeSpot, type TextSpot } from "./locale-texts.ts";
+import { componentName } from "./component-type.ts";
 
 /** 訳せるもの 1 つ。`base` は配信の元の札の名前（画面名・`_app.<アプリ名>`・`_components.<束の名前>`）。 */
 export interface TranslateResource {
@@ -22,6 +25,8 @@ export interface TranslationRecord {
   owner?: string;
   /** 場合によって変わる文の一部なら、その式の骨組み（条件を直した式に、番号だけで別の文の訳を当てない）。 */
   shape?: string;
+  /** 複製した元の画面の訳か。原文がまったく同じ文にだけ使う（去年のセールを写して今年用に直した文に、去年の訳を出さない）。 */
+  copied?: true;
 }
 
 export interface TranslationTable {
@@ -64,7 +69,7 @@ export function readTable(value: Json | null | undefined): TranslationTable {
     const records: Record<string, TranslationRecord> = {};
     for (const [pointer, record] of Object.entries(spots)) {
       if (!isObject(record) || typeof record.source !== "string" || typeof record.text !== "string") continue;
-      records[pointer] = { source: record.source, text: record.text, ...(typeof record.owner === "string" ? { owner: record.owner } : {}), ...(typeof record.shape === "string" ? { shape: record.shape } : {}) };
+      records[pointer] = { source: record.source, text: record.text, ...(typeof record.owner === "string" ? { owner: record.owner } : {}), ...(typeof record.shape === "string" ? { shape: record.shape } : {}), ...(record.copied === true ? { copied: true as const } : {}) };
     }
     entries[base] = records;
   }
@@ -81,28 +86,59 @@ function partRecord(records: Readonly<Record<string, TranslationRecord>>, spots:
   if (same !== undefined) return same[1];
   const key = spotKey(spot);
   const record = Object.hasOwn(records, key) ? records[key] : undefined;
-  if (record === undefined || record.shape !== spot.shape) return undefined;
+  if (record === undefined || record.copied === true || record.shape !== spot.shape) return undefined;
   return spots.some((other) => spotKey(other).startsWith(prefix) && other.text === record.source) ? undefined : record;
 }
 
 /** 同じ場所のコンポーネントの、名前だけが変わったか（ほかの部品との入れ替わりは、別の文とみなして訳を使わない）。 */
-const renamed = (before: string | undefined, now: string | undefined): boolean => before !== undefined && now !== undefined && before !== now && before.startsWith("@component/") && now.startsWith("@component/");
+const renamed = (before: string | undefined, now: string | undefined): boolean => before !== undefined && now !== undefined && before !== now && componentName(before) !== null && componentName(now) !== null;
+
+/** 文字の重なり（0〜1）。日付や値段だけを直した文を、足した別の文と見分ける。 */
+function likeness(a: string, b: string): number {
+  const left = [...a];
+  const rest = [...b];
+  const total = left.length + rest.length;
+  let same = 0;
+  for (const letter of left) {
+    const at = rest.indexOf(letter);
+    if (at < 0) continue;
+    rest.splice(at, 1);
+    same += 1;
+  }
+  return total === 0 ? 0 : (2 * same) / total;
+}
 
 /** 文言の場所ごとの、使える訳（部品が同じで、訳が空でないもの）。 */
 function usable(resource: TranslateResource, table: TranslationTable) {
   const records = table.entries[resource.base] ?? {};
   const spots = textSpots(resource.document);
-  // 場所か部品が変わった文の訳（コンポーネントにした・名前を変えた）。今の場所では使えない訳を、原文がまったく同じ文に使う。
-  const current = new Map(spots.map((spot) => [spotKey(spot), ownerOf(resource.document, spot.path)]));
-  const moved = new Map<string, TranslationRecord>();
-  for (const [pointer, record] of Object.entries(records)) if (record.text.trim() !== "" && (!current.has(pointer) || renamed(record.owner, current.get(pointer)))) moved.set(record.source, record);
-  return spots.map((spot) => {
-    const pointer = spotKey(spot);
-    const owner = ownerOf(resource.document, spot.path);
-    const record = spot.part === undefined ? (Object.hasOwn(records, pointer) ? records[pointer] : undefined) : partRecord(records, spots, spot);
-    const ok = record !== undefined && record.text.trim() !== "" && (record.owner === undefined || record.owner === owner);
-    const from = ok ? undefined : moved.get(spot.text);
-    return { spot, pointer, owner, record: ok ? record : from === undefined ? undefined : { source: from.source, text: from.text, owner } };
+  const placed = spots.map((spot) => ({ spot, pointer: spotKey(spot), owner: ownerOf(resource.document, spot.path) }));
+  const current = new Map(placed.map(({ pointer, owner }) => [pointer, owner]));
+  // 場所か部品が変わった文の訳（前に文を足した・並べ替えた・コンポーネントにした・名前を変えた）。原文がまったく同じ文に使う。
+  // 同じ種類の部品の訳を先に使い、その場所で部品が入れ替わった文の訳は、ほかの種類の部品には使わない。
+  const movedTo = (text: string, owner: string): TranslationRecord | undefined => {
+    const found = Object.entries(records).filter(([, record]) => record.source === text && record.text.trim() !== "");
+    const stays = ([pointer, record]: [string, TranslationRecord]) => !current.has(pointer) || record.owner === undefined || current.get(pointer) === record.owner || renamed(record.owner, current.get(pointer));
+    return (found.find(([, record]) => record.owner === owner) ?? found.find(stays))?.[1];
+  };
+  // 直した文の、直す前の訳。前に文を足すと場所がずれて隣の文の訳を指すので、もう無い文の訳のうち、よく似た文（日付や値段だけ直した文）の
+  // ものを先に使う。同じ場所の訳は、よく似た文がほかにも無いとき（まるごと書き直した文）だけ使う。
+  const texts = new Set(spots.map((spot) => spot.text));
+  const lost = Object.entries(records)
+    .filter(([from, record]) => !from.includes("#") && record.copied !== true && record.text.trim() !== "" && !texts.has(record.source))
+    .map(([from, record]) => ({ from, record, alike: [...texts].filter((text) => likeness(record.source, text) > 0.5) }));
+  const edited = (pointer: string, owner: string, text: string): TranslationRecord | undefined => {
+    const own = lost.filter(({ record }) => record.owner === undefined || record.owner === owner);
+    return (own.find(({ alike }) => alike.includes(text)) ?? own.find(({ from, alike }) => from === pointer && alike.length === 0))?.record;
+  };
+  return placed.map(({ spot, pointer, owner }) => {
+    const own = spot.part === undefined ? (Object.hasOwn(records, pointer) ? records[pointer] : undefined) : partRecord(records, spots, spot);
+    const mine = own !== undefined && own.text.trim() !== "" && (own.owner === undefined || own.owner === owner) ? own : undefined;
+    if (mine?.source === spot.text) return { spot, pointer, owner, record: mine };
+    const from = movedTo(spot.text, owner);
+    if (from !== undefined) return { spot, pointer, owner, record: { source: from.source, text: from.text, owner, ...(from.copied === true ? { copied: true as const } : {}) } };
+    const record = spot.part === undefined ? edited(pointer, owner, spot.text) : mine !== undefined && !texts.has(mine.source) ? mine : undefined;
+    return { spot, pointer, owner, record };
   });
 }
 
@@ -140,20 +176,36 @@ export function countRows(rows: ReadonlyArray<TranslateRow>): { total: number; u
 }
 
 /**
+ * 今の場所に置き直した訳。場所が変わった文の訳は、今の場所へ移して持つ。場合によって変わる文の一部は、今の番号へ移して持つ
+ * （枝を入れ替えた後に、ほかの文の訳を失わないように）。
+ */
+function placedRecords(resource: TranslateResource, table: TranslationTable): Record<string, TranslationRecord> {
+  const records: Record<string, TranslationRecord> = {};
+  for (const { spot, pointer, record } of usable(resource, table)) {
+    if (record !== undefined) records[pointer] = { ...record, ...(spot.shape === undefined ? {} : { shape: spot.shape }) };
+  }
+  return records;
+}
+
+/** 全部の訳を [resources] の今の場所に置き直した表（別々のときに読んだ表どうしを、場所で比べられるようにする）。 */
+export function placedTable(table: TranslationTable, resources: readonly TranslateResource[]): TranslationTable {
+  const entries = { ...table.entries };
+  for (const resource of resources) {
+    if (entries[resource.base] === undefined) continue;
+    const records = placedRecords(resource, table);
+    if (Object.keys(records).length === 0) delete entries[resource.base];
+    else entries[resource.base] = records;
+  }
+  return { version: 1, entries };
+}
+
+/**
  * 1 つの原文の訳を書いた表を返す（元の表は変えない）。この原文のある場所全部に、今の原文と訳を覚える。訳が空なら消す。
  * あわせて、そのものの今は無い場所の訳を捨てる（消した文言の訳を残さない）。
  */
 export function withTranslation(table: TranslationTable, resource: TranslateResource, source: string, text: string): TranslationTable {
   const spots = textSpots(resource.document);
-  const current = new Set(spots.map((spot) => spotKey(spot)));
-  const records: Record<string, TranslationRecord> = {};
-  for (const [pointer, record] of Object.entries(table.entries[resource.base] ?? {})) {
-    if (current.has(pointer) && !pointer.includes("#")) records[pointer] = record;
-  }
-  // 場所が変わった文の訳は、今の場所へ移して持つ。場合によって変わる文の一部は、今の番号へ移して持つ（枝を入れ替えた後に、ほかの文の訳を失わないように）。
-  for (const { spot, pointer, record } of usable(resource, table)) {
-    if (record !== undefined) records[pointer] = { ...record, ...(spot.shape === undefined ? {} : { shape: spot.shape }) };
-  }
+  const records = placedRecords(resource, table);
   for (const spot of spots) {
     if (spot.text !== source) continue;
     const pointer = spotKey(spot);
@@ -196,6 +248,14 @@ export function reusableTranslations(rows: ReadonlyArray<TranslateRow>, elsewher
   return found;
 }
 
+/** 画面 [name] を作り始めるときの表：前にあった同じ名前の画面の訳を消し、複製（[from]）なら、変えない文にだけ使う訳として写す。変わらなければ元の表のまま。 */
+export function withNewScreen(table: TranslationTable, name: string, from: string | null): TranslationTable {
+  const { [name]: before, ...entries } = table.entries;
+  const records = Object.entries(from === null ? {} : (table.entries[from] ?? {}));
+  if (before === undefined && records.length === 0) return table;
+  return { version: 1, entries: records.length === 0 ? entries : { ...entries, [name]: Object.fromEntries(records.map(([pointer, record]) => [pointer, { ...record, copied: true }])) } };
+}
+
 /** 画面 [from] のコンポーネント [names] の中の訳を、束 [to] の同じ場所へ写した表。写すものが無ければ元の表のまま。元の訳は変えない。
  *  束の同じ場所にもうある訳は、原文が同じなら残し、違えば（前にあった別の文の古い訳）画面のものにする。 */
 export function withSharedTranslations(table: TranslationTable, from: string, to: string, names: readonly string[]): TranslationTable {
@@ -216,7 +276,8 @@ export function localizedOf(resource: TranslateResource, table: TranslationTable
   const copy = structuredClone(resource.document);
   let applied = 0;
   for (const { spot, record } of usable(resource, table)) {
-    const text = record?.text ?? done.get(spot.text);
+    // 元の文が変わった所の古い訳より、同じ文のもう済んだ訳を先に使う（数え方の rowsOf と同じ見方）。
+    const text = (record?.source === spot.text ? record.text : done.get(spot.text)) ?? record?.text;
     if (text === undefined) continue;
     if (!writeSpot(copy, spot, text)) continue;
     applied += 1;
@@ -244,19 +305,18 @@ export function seedTable(table: TranslationTable, resource: TranslateResource, 
 /** 翻訳の画面に出す名前（画面「home」・アプリ全体の設定「shop」・店の共通のコンポーネント「shop」）。 */
 export function resourceLabel(resource: TranslateResource): string {
   const name = resource.base.slice(resource.base.indexOf(".") + 1);
-  if (resource.kind === "app") return `アプリ全体の設定「${name}」`;
-  if (resource.kind === "components") return `店の共通のコンポーネント「${name}」`;
+  if (resource.kind === "app") return appLabel(name);
+  if (resource.kind === "components") return libraryLabel(name);
   return `画面「${resource.base}」`;
 }
 
 /**
- * 言語の版を作り直す候補（訳が 1 つも無いものは作らない。あるものは消さない）。`saved` は保存してある版の下書きのハッシュ。
- * 保存するかは、候補の中身のハッシュが `saved` と違うかで決める（ハッシュは通信の側で計る）。
+ * 言語の版の中身の候補。訳が 1 つも無いものの版は新しく作らないが、もう版があるもの（[has]）は元の文書のままにする
+ * （訳した文を全部消した後も前の版を残すと、その言語のお客さんにだけ、消したはずの画面が出続ける）。
  */
-export function localePlan(resources: ReadonlyArray<TranslateResource>, table: TranslationTable, only?: string): Array<{ base: string; document: Json }> {
+export function localePlan(resources: ReadonlyArray<TranslateResource>, table: TranslationTable, has: (base: string) => boolean): Array<{ base: string; document: Json }> {
   return resources.flatMap((resource) => {
-    if (only !== undefined && resource.base !== only) return [];
-    const document = localizedOf(resource, table);
+    const document = localizedOf(resource, table) ?? (has(resource.base) ? resource.document : null);
     return document === null ? [] : [{ base: resource.base, document }];
   });
 }

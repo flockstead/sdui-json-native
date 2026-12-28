@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from date_words import WORDS, language
+from time_pattern import tokens
 
 OUT = Path(__file__).resolve().parents[1] / "samples" / "expressions" / "time.json"
 MAX_MILLIS = 1e15
@@ -84,53 +85,19 @@ UNITS = [("d", 86400, 1), ("H", 3600, 2), ("m", 60, 2), ("s", 1, 2)]
 
 def duration(ms, pattern):
     t = seconds(ms)
-    if t is None or pattern == "":
+    pieces = tokens(pattern, {c: most for c, _, most in UNITS})
+    if t is None or pieces is None:
         return None
-    pieces, i = [], 0
-    while i < len(pattern):
-        c = pattern[i]
-        if c == "'":
-            if pattern[i + 1:i + 2] == "'":
-                pieces.append(("lit", "'"))
-                i += 2
-                continue
-            i += 1
-            text, closed = "", False
-            while i < len(pattern):
-                if pattern[i] == "'":
-                    if pattern[i + 1:i + 2] == "'":
-                        text += "'"
-                        i += 2
-                        continue
-                    closed, i = True, i + 1
-                    break
-                text += pattern[i]
-                i += 1
-            if not closed:
-                return None
-            pieces.append(("lit", text))
-            continue
-        if not ("A" <= c <= "Z" or "a" <= c <= "z"):
-            pieces.append(("lit", c))
-            i += 1
-            continue
-        n = 1
-        while i + n < len(pattern) and pattern[i + n] == c:
-            n += 1
-        index = next((k for k, u in enumerate(UNITS) if u[0] == c), None)
-        if index is None or n > UNITS[index][2]:
-            return None
-        pieces.append((index, n))
-        i += n
-    present = {p[0] for p in pieces if p[0] != "lit"}
+    index = {c: k for k, (c, _, _) in enumerate(UNITS)}
+    present = {index[c] for c, _ in pieces if c != "lit"}
     out = ""
     for kind, n in pieces:
         if kind == "lit":
             out += n
             continue
-        size = UNITS[kind][1]
+        size = UNITS[index[kind]][1]
         value = t // size
-        larger = [k for k in present if k < kind]
+        larger = [k for k in present if k < index[kind]]
         if larger:
             value %= UNITS[max(larger)][1] // size
         out += str(value).zfill(n)

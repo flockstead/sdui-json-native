@@ -1,5 +1,6 @@
 package io.github.flockstead.sdui.core.component
 
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.SduiSize
 import io.github.flockstead.sdui.core.style.SduiStyle
 
@@ -15,7 +16,7 @@ private fun SduiStyle.cross(axis: SduiAxis): SduiSize? = if (axis == SduiAxis.HO
  *
  * 主軸に固定の大きさがあれば分け合わない。`spacer`・中身のある `list`・`grid`・`pager`・`swipeCards`・`scroll` は分け合い、
  * 入力系と `divider`・`markdown`・`html`・`marquee`・バーの `progress`・円でない `skeleton` は `row` の中で分け合い、`column` の中では
- * `height` が `fill` のときに分け合う。`column` の中の `height` の無い `pager` に `aspectRatio` があれば、比で高さが決まるので分け合わない
+ * `height` が `fill` のときに分け合う（`width: hug` の `toggle`・`picker`・`datePicker` は `row` の中でも分け合わない）。`column` の中の `height` の無い `pager` に `aspectRatio` があれば、比で高さが決まるので分け合わない
  * （14.3 節）。それ以外は主軸の大きさが `fill` のときだけ。交わる向きの `scroll`（`column` の中の横・`row` の中の縦）は主軸が `fill` のときだけ。
  *
  * [mainUnbounded] は親の主軸の大きさに上限が無い（外側の `scroll` の向き）か。`scroll`・`list`・`grid`・`marquee` と、空の並びの
@@ -23,6 +24,7 @@ private fun SduiStyle.cross(axis: SduiAxis): SduiSize? = if (axis == SduiAxis.HO
  * 並べ方は上限の無い向きでは分け合う子も中身の大きさで測るので `false` を渡す）。[emptyFills] は、項目の無い `list`・`grid`・`pager`
  * で `empty` の主軸が `fill` か（主軸の大きさが無いときだけ呼ぶ）。
  */
+@SduiRendererApi
 public fun SduiComponent.stretches(
     style: SduiStyle,
     axis: SduiAxis,
@@ -46,19 +48,26 @@ public fun SduiComponent.stretches(
         is SduiComponent.Pager -> entries.isNotEmpty() || emptyShares
         is SduiComponent.SwipeCards -> entries.isNotEmpty()
         is SduiComponent.Marquee -> !mainUnbounded && (horizontal || fill)
-        is SduiComponent.Divider, is SduiComponent.Markdown, is SduiComponent.Table, is SduiComponent.Chart, is SduiComponent.TextField, is SduiComponent.Toggle,
-        is SduiComponent.Picker, is SduiComponent.DatePicker, is SduiComponent.Calendar, is SduiComponent.Slider,
+        is SduiComponent.Divider, is SduiComponent.Markdown, is SduiComponent.Table, is SduiComponent.Chart, is SduiComponent.TextField,
+        is SduiComponent.Calendar, is SduiComponent.Slider,
         -> horizontal || fill
+        is SduiComponent.Toggle, is SduiComponent.Picker, is SduiComponent.DatePicker -> (horizontal && !hugsWidth(style)) || fill
         is SduiComponent.Progress -> if (shape == SduiProgressShape.BAR) horizontal || fill else fill
         is SduiComponent.Skeleton -> if (shape == SduiSkeletonShape.CIRCLE) fill else horizontal || fill
         else -> fill
     }
 }
 
+/** `width: hug` で、横に広がらずに文字と印の幅になるか（仕様 13.1 節の大きさ）。幅を決める `aspectRatio` があれば、そちらが勝つ。 */
+public fun SduiComponent.hugsWidth(style: SduiStyle): Boolean =
+    style.hugsWidth && style.aspectRatio == null &&
+        (this is SduiComponent.Toggle || this is SduiComponent.Picker || this is SduiComponent.DatePicker)
+
 /**
  * `column` の中の横の `scroll`・`row` の中の縦の `scroll` で、主軸の長さ（`row` の中なら `width`）が無いか。
  * そのときは残りを分け合わず、中身の大きさを取る（仕様 13 節）。
  */
+@SduiRendererApi
 public fun SduiComponent.hugsCrossAxis(
     style: SduiStyle,
     axis: SduiAxis,
@@ -70,6 +79,7 @@ public fun SduiComponent.hugsCrossAxis(
  * `list`・`grid`・`pager`・`swipeCards`、`scroll`、交わる向きが `fill` の子）で、交わる向きの固定の長さ・上限（`maxHeight` / `maxWidth`）と `aspectRatio` の無いもの。
  * 親がそういう並べ方かは呼ぶ側が確かめる。
  */
+@SduiRendererApi
 public fun SduiComponent.followsCrossAxis(
     style: SduiStyle,
     axis: SduiAxis,
@@ -77,6 +87,9 @@ public fun SduiComponent.followsCrossAxis(
     if (style.aspectRatio != null) return false
     // 上限があれば、ほかの子に合わせず、上限までの自分の大きさを取る（仕様 12 節）。
     if ((if (axis == SduiAxis.HORIZONTAL) style.maxHeight else style.maxWidth) != null) return false
+    // 折り返す row の幅は `fill` と同じに読むが、ほかの子には合わせず、親が使わせてよい幅を取る（合わせると、短い文字の下に並べた
+    // タグが、その文字の幅で 1 つずつ折り返す）。
+    if (this is SduiComponent.Row && wrap && axis == SduiAxis.VERTICAL) return false
     val cross = style.cross(axis)
     if (cross == SduiSize.Fill) return true
     // 固定の長さ（と今後増えうる指定）があれば、それを取る。

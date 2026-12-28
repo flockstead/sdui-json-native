@@ -1,9 +1,11 @@
 // 出す条件（visible）が、その画面に無いデータソースを読んでいるか。別の画面から写した部品などに残り、アプリでは出ないままになる。
 // React に触れない。
 
-import { isObject, type Json } from "./json.ts";
+import { isObject, type Json, type JsonObject } from "./json.ts";
 import { periodOf, visibleOf } from "./period.ts";
-import { resolve, scopeReads, segments } from "./sample.ts";
+import { segments } from "./embedded-text.ts";
+import { scopeReads } from "./expression.ts";
+import { resolve } from "./sample.ts";
 
 /** 画面のどこかに書いてあるデータソースの名前（画面の data と、部品に書いた data）。 */
 export function dataNames(document: Json | null): Set<string> {
@@ -30,6 +32,19 @@ export function readsLostData(visible: Json | undefined, names: ReadonlySet<stri
 export function onlyPeriod(visible: Json | undefined): Json | undefined {
   const period = periodOf(visible);
   return period === null ? undefined : visibleOf({ ...period, rest: null });
+}
+
+/**
+ * 公開期間のほかの条件を外しても、中身が空にならないと言えるか。条件が読み込んだ中身（data）だけを見ていて、部品の中身はそれを使って
+ * いないとき（セールの間だけ出すバナーを写して、次のバナーを作ったときなど）。一覧の 1 件・ログインの様子などを見る条件は決めない。
+ */
+export function removableCondition(node: JsonObject): boolean {
+  const rest = periodOf(node.visible)?.rest ?? null;
+  if (rest === null || /\b(?:state|item|index|args|env|result)\b/.test(rest)) return false;
+  const names = scopeReads(rest, ["data"] as const).map(({ key }) => key);
+  const { visible: _visible, ...content } = node;
+  const text = JSON.stringify(content);
+  return names.length > 0 && names.every((name) => name !== null && !text.includes(name));
 }
 
 /**

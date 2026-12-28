@@ -2,6 +2,7 @@ package io.github.flockstead.sdui.core.component
 
 import io.github.flockstead.sdui.core.JsonPath
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.expression.SduiTemplate
 import io.github.flockstead.sdui.core.style.PropReader
 import io.github.flockstead.sdui.core.style.SduiColor
@@ -12,6 +13,7 @@ import io.github.flockstead.sdui.core.style.textDecoration
 import io.github.flockstead.sdui.core.valueAt
 
 /** 表の列（Swift の `SduiTableColumn` と同じ）。 */
+@SduiRendererApi
 public data class SduiTableColumn(
     /** 見出しの文字。 */
     val title: String,
@@ -30,6 +32,7 @@ public data class SduiTableColumn(
 )
 
 /** 表のセル（Swift の `SduiTableCell` と同じ）。 */
+@SduiRendererApi
 public data class SduiTableCell(
     /** 文字（`text` と同じ読み方で文字にしたもの）。 */
     val text: String,
@@ -48,6 +51,7 @@ public data class SduiTableCell(
 )
 
 /** 表の 1 つのセルを描くための見た目（[SduiComponent.Table.lines] が決める。Swift の `SduiTableCellAppearance` と同じ）。 */
+@SduiRendererApi
 public data class SduiTableCellAppearance(
     /** 文字。 */
     val text: String,
@@ -106,6 +110,7 @@ public data class SduiTableCellAppearance(
  * 塗りは行（見出し・縞）→ 列 → セルの順に重ねる。文字の色は、見出しは `headerColor`・列の `color`、データはセル・列の先に書いたもの。
  * 太さは、見出しと `rowHeader` の 1 列目は 600、データはセル・列の先に書いたもの（`rowHeader` の 1 列目でも書いたものが勝つ）。
  */
+@SduiRendererApi
 public fun SduiComponent.Table.lines(): List<List<SduiTableCellAppearance>> {
     val out = ArrayList<List<SduiTableCellAppearance>>(rows.size + (if (header) 1 else 0))
     if (header) {
@@ -140,6 +145,7 @@ public fun SduiComponent.Table.lines(): List<List<SduiTableCellAppearance>> {
 }
 
 /** 表の区切りの線（`gridLines`）。 */
+@SduiRendererApi
 public enum class SduiTableGridLines(
     /** JSON での書き方。 */
     public val rawValue: String,
@@ -162,6 +168,7 @@ internal val TABLE_CELL_PADDING: SduiEdgeInsets = SduiEdgeInsets(top = 8.0, star
  * 表の列の幅の決め方（仕様 13 節の「表の列の幅」）。各 OS はセルを測って渡すだけにし、決め方はここに置く
  * （共有の表 `schema/samples/table/columns.json`。Swift の `SduiTableLayout` と同じ）。
  */
+@SduiRendererApi
 public object SduiTableLayout {
     /** 中身から決める列を、これより細くはしない（中身がこれより細ければ中身の幅）。 */
     public const val MIN_COLUMN_WIDTH: Double = 48.0
@@ -191,69 +198,34 @@ public object SduiTableLayout {
     }
 
     /**
-     * 列の幅。[natural] は列ごとの中身の幅（見出しとセルを 1 行で描いた幅のうち最も広いもの。セルの余白を含む。固定の列の値は
-     * 使わない）、[fixed] は固定の幅（`null` の列は中身から決める）、[available] は表に使える幅（`null`・無限大・NaN なら上限なし）。
+     * 列の幅。どの一覧も列ごとで、足りない値・0 以下・有限でない値は 0 とみなす。[natural] は中身の幅（見出しとセルを 1 行で描いた幅の
+     * うち最も広いもの。セルの余白を含む。固定の列の値は使わない）、[words] は途中で折り返せないセル（[SduiTableCellAppearance.keepsOneLine]）を
+     * 1 行で描いた幅のうち最も広いもの（無い列は 0）、[fixed] は固定の幅（`null` の列は中身から決める）、[available] は表に使える幅
+     * （`null`・無限大・NaN なら上限なしで、どの列も中身の幅）。
      *
-     * 固定の列は固定の幅。残り（使える幅 − 固定の列の和。負なら 0）に中身の幅の和が収まれば、余りを中身の幅に比例して足す
-     * （中身の幅が全部 0 なら等分）。収まらなければ広い列から細くする（中身の幅の狭い列から順に、残りを残りの列で等分した幅に
-     * 収まれば中身の幅のまま、収まらない列はどれもその等分の幅）。どの列も `min(中身の幅, MIN_COLUMN_WIDTH)` より細くしない（下限でも
-     * 入らなければはみ出す）。中身から決める列が無ければ固定の幅のまま。
-     */
-    public fun columnWidths(natural: List<Double>, fixed: List<Double?>, available: Double?): List<Double> {
-        val count = maxOf(natural.size, fixed.size)
-
-        fun clean(v: Double): Double = if (v.isFinite() && v > 0) v else 0.0
-        val naturals = List(count) { natural.getOrNull(it)?.let(::clean) ?: 0.0 }
-        val fixeds = List(count) { fixed.getOrNull(it)?.let(::clean) }
-        val widths = MutableList(count) { fixeds[it] ?: naturals[it] }
-        if (available == null || !available.isFinite()) return widths
-        val autos = (0 until count).filter { fixeds[it] == null }
-        if (autos.isEmpty()) return widths
-        val fixedSum = fixeds.sumOf { it ?: 0.0 }
-        val room = maxOf(clean(available) - fixedSum, 0.0)
-        val naturalSum = autos.sumOf { naturals[it] }
-        if (naturalSum <= room) {
-            val extra = room - naturalSum
-            for (i in autos) widths[i] = if (naturalSum > 0) naturals[i] + extra * naturals[i] / naturalSum else room / autos.size
-            return widths
-        }
-        // 縮める。広い列から細くする（Swift の columnWidths と同じ）: 中身の幅の狭い順に見て、残りを残りの列で等分した幅（上限）に
-        // 収まる列は中身の幅のまま、収まらない列はどれも上限の幅。どの列も min(中身の幅, MIN_COLUMN_WIDTH) より細くしない。
-        for ((i, width) in narrowed(autos, naturals, room)) widths[i] = maxOf(width, minOf(naturals[i], MIN_COLUMN_WIDTH))
-        return widths
-    }
-
-    /**
-     * 途中で折り返せない語の幅を守る列の幅。[columnWidths]（語を渡さない方）で決めた幅が、その列の語（[words]）より狭くなるときは、
-     * その列を語の幅まで広げ、足した分だけほかの列を細くする（いちばん大きい文字で「180g」が「180 / g」に割れるのを防ぐ）。
-     * 語の幅が全部は入らなければ、広い語の列から順にあきらめて（下限を 48 に戻して）、入る語だけを守る。
-     *
-     * [words] は列ごとの、途中で折り返せないセル（[SduiTableCellAppearance.keepsOneLine]）を 1 行で描いた幅のうち最も広いもの（セルの余白を
-     * 含む。無い列は 0。中身の幅より広い値は中身の幅とみなす）。Swift の `columnWidths(natural:words:fixed:available:)` と同じ。
+     * 固定の列は固定の幅。残りに中身の幅の和が収まれば、余りを中身の幅に比例して足す（中身の幅が全部 0 なら等分）。収まらなければ広い列から
+     * 細くする（中身の幅の狭い列から順に、残りを残りの列で等分した幅に収まれば中身の幅のまま、収まらない列はどれもその等分の幅）。どの列も、
+     * 中身の幅・[MIN_COLUMN_WIDTH]・折り返せない語のうち必要なだけの幅より細くしない。それが入らなければ、中身の幅
+     * （[SduiHtmlTableLayout.MAX_CONTENT_WIDTH] まで。語がそれより広ければ語の幅）で、和が使える幅を超える（表を横にスクロールさせる）。
+     * Swift の `columnWidths(natural:words:fixed:available:)` と同じ（表は `schema/samples/table/columns.json`）。
      */
     public fun columnWidths(natural: List<Double>, words: List<Double>, fixed: List<Double?>, available: Double?): List<Double> {
-        val widths = columnWidths(natural, fixed, available).toMutableList()
-        if (available == null || !available.isFinite()) return widths
-
-        fun clean(v: Double): Double = if (v.isFinite() && v > 0) v else 0.0
-        val naturals = widths.indices.map { natural.getOrNull(it)?.let(::clean) ?: 0.0 }
-        val floors = widths.indices.map { minOf(naturals[it], maxOf(MIN_COLUMN_WIDTH, words.getOrNull(it)?.let(::clean) ?: 0.0)) }
-            .toMutableList()
-        var rest = widths.indices.filter { fixed.getOrNull(it) == null }
-        if (rest.none { widths[it] < floors[it] }) return widths
-        var budget = maxOf(clean(available) - fixed.sumOf { it?.let(::clean) ?: 0.0 }, 0.0)
-        // 語の幅が入りきらない間、いちばん広い語の列（同じ幅なら前の列）からあきらめる。1 回ごとに 1 列減るので、列の数で止まる。
+        val naturals = needed(natural, words, fixed, Double.POSITIVE_INFINITY)
+        if (available == null || !available.isFinite()) return naturals
+        val floors = needed(natural, words, fixed, MIN_COLUMN_WIDTH)
         // 許す差は、足す順の誤差だけで「入らない」に落とさないため。
-        val kept = rest.filter { floors[it] > minOf(naturals[it], MIN_COLUMN_WIDTH) }.toMutableList()
-        while (rest.sumOf { floors[it] } > budget + 1e-6) {
-            val widest = kept.maxByOrNull { floors[it] } ?: return widths
-            floors[widest] = minOf(naturals[widest], MIN_COLUMN_WIDTH)
-            kept.remove(widest)
+        if (floors.sum() > available + 1e-6) return needed(natural, words, fixed, SduiHtmlTableLayout.MAX_CONTENT_WIDTH)
+        val widths = naturals.toMutableList()
+        var rest = naturals.indices.filter { fixed.getOrNull(it) == null }
+        val total = rest.sumOf { naturals[it] }
+        var budget = available - (naturals.sum() - total)
+        if (total <= budget) {
+            for (i in rest) widths[i] = if (total > 0) naturals[i] + (budget - total) * naturals[i] / total else budget / rest.size
+            return widths
         }
-        // 語の幅に届かない列を語の幅に決め、残りの列で残りの幅を分け直す。1 回ごとに列が減るので、列の数で止まる。
+        // 広い列から細くする。読める幅に届かない列はその幅に決め、残りの列で残りの幅を分け直す。1 回ごとに列が減るので、列の数で止まる。
         while (rest.isNotEmpty()) {
-            val shares = narrowed(rest, naturals, budget)
-            for ((i, width) in shares) widths[i] = width
+            for ((i, width) in narrowed(rest, naturals, budget)) widths[i] = width
             val short = rest.filter { widths[it] < floors[it] }
             if (short.isEmpty()) break
             for (i in short) {
@@ -263,6 +235,14 @@ public object SduiTableLayout {
             rest = rest - short.toSet()
         }
         return widths
+    }
+
+    /** 中身の幅を [limit]（折り返せない語がそれより広ければ語の幅）までに抑えた幅。固定の列は固定の幅。 */
+    private fun needed(natural: List<Double>, words: List<Double>, fixed: List<Double?>, limit: Double): List<Double> {
+        fun clean(v: Double?): Double = if (v != null && v.isFinite()) maxOf(v, 0.0) else 0.0
+        return List(maxOf(natural.size, fixed.size)) { i ->
+            fixed.getOrNull(i)?.let(::clean) ?: minOf(clean(natural.getOrNull(i)), maxOf(limit, clean(words.getOrNull(i))))
+        }
     }
 
     /**
@@ -341,7 +321,7 @@ private fun PropReader.frozenColumns(count: Int): Int {
 private fun PropReader.tableColumn(value: JsonValue, at: String): Pair<SduiTableColumn, JsonPath?> = when (value) {
     is JsonValue.Str, is JsonValue.Number, is JsonValue.Bool -> SduiTableColumn(SduiTemplate.embed(value)) to null
     is JsonValue.Object -> {
-        reportUnknownKeysAt(value.fields, at, COLUMN_KEYS, "unknown column key")
+        reportUnknownKeys(value.fields, at, COLUMN_KEYS, "unknown column key")
         val reader = nested(value.fields, at)
         val width = reader.length("width")
         val key = reader.read("key", "a dot-separated path such as \"size\"") { v -> v.stringValue?.let { JsonPath.parse(it) } }
@@ -410,6 +390,7 @@ internal fun tableLocals(source: SduiTableRowSource): Map<String, JsonValue> =
  * 表のデータの行の出どころ（`onRowTap` の `item`・`index`）。[item] は JSON に書いた行のまま、[index] は `rows` の中の番号（0 から）。
  * [values] は列ごとの JSON に書いたままの値（並べ替えに使う。配列の行は位置、オブジェクトの行は列の `key` で引いたもの。無ければ `null`）。
  */
+@SduiRendererApi
 public data class SduiTableRowSource(val item: JsonValue, val index: Int, val values: List<JsonValue> = emptyList())
 
 private val EMPTY_CELL = SduiTableCell("")
@@ -418,15 +399,15 @@ private val CELL_KEYS = setOf("text", "icon", "color", "background", "fontWeight
 
 /** 見た目付きのセル `{text, icon, color, background, fontWeight, textDecoration, alt}`。知らないキーは報告して無視する。 */
 private fun PropReader.tableCell(fields: Map<String, JsonValue>, at: String): SduiTableCell {
-    reportUnknownKeysAt(fields, at, CELL_KEYS, "unknown cell key")
+    reportUnknownKeys(fields, at, CELL_KEYS, "unknown cell key")
     val reader = nested(fields, at)
     return SduiTableCell(
         text = reader.text("text"),
-        icon = reader.read("icon", "a non-empty string") { v -> v.stringValue?.takeIf { it.isNotEmpty() } },
+        icon = reader.nonEmptyText("icon"),
         color = reader.color("color"),
         background = reader.color("background"),
         fontWeight = SduiTextStyle.fontWeight(reader),
         textDecoration = reader.textDecoration(),
-        alt = reader.read("alt", "a string") { v -> v.stringValue }?.takeIf { it.isNotEmpty() },
+        alt = reader.alt(),
     )
 }

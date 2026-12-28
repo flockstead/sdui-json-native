@@ -10,7 +10,7 @@
 /// 決まりは `docs/spec/schema-v1.md` の 11 節にあります。画面を閉じるときは必ず `stop()` を呼んでください
 /// （`reloadOn` の購読の `Task` は Store が残っている間、購読型の取得はアプリの列が次の値を流すまで、待ち続けるため）。
 @MainActor
-public final class SduiDataSources {
+@_spi(Renderer) public final class SduiDataSources {
     private let store: SduiStore
     private let sources: [String: SduiDataSource]
     /// 名前の並び（UTF-16 の順）。両実装で同じ順に処理する。
@@ -25,8 +25,11 @@ public final class SduiDataSources {
     private let owner: String?
     /// `request` を評価する範囲（ノードの `data` なら、そのノードの外側の範囲）。
     private let dataScope: SduiDataScope
-    /// `request` を評価するときの一時スコープ（`list` の `template` の中なら `item`・`index`）。
-    private let locals: [String: JsonValue]
+    /// `request` を評価するときの一時スコープ（`list` の `template` の中なら `item`・`index`、囲むノードと自分の `let`）。
+    /// 替えただけでは取得し直さず、次の取得から使う（`let` の名前の値だけが変わったとき。仕様 11.1 節）。
+    public var locals: [String: JsonValue]
+    /// `locals` の `args`・`let` を今の値にしたものを返す（``SduiNode/currentLocals(_:base:outside:)``）。取得のたびに呼ぶ。`nil` なら `locals` のまま。
+    public var currentLocals: (@MainActor ([String: JsonValue]) -> [String: JsonValue])?
     /// 報告の場所の前置き（画面なら `data`、ノードなら `<ノード>.data`）。
     private let location: String
     private let functions: SduiFunctions
@@ -38,9 +41,13 @@ public final class SduiDataSources {
     /// 続きのページの取得（11.2 節）。1 ページ目の取得とは別に持つ。
     private var moreFetches: [String: (id: Int, task: Task<Void, Never>)] = [:]
     private var watches: [Task<Void, Never>] = []
-    /// 消えた時点の `reloadOn` の各パスの値（`SduiNowClock.watched` を通したもの）。次の `start` で比べて捨てる。
-    private var stoppedWatched: [String: [JsonValue]] = [:]
+    /// 最後の取得を始めた時点の `reloadOn` の各パスの値。
+    private var fetchedWatched: [String: [JsonValue]] = [:]
+    /// 今出している値を取り始めた（読む前に `setData` が書いた）時点の `reloadOn` の各パスの値（``hasOldConditions(_:)``）。
+    private var shownWatched: [String: [JsonValue]] = [:]
     private var started = false
+    /// ``close()`` した。もう何も読まない。
+    private var closed = false
     /// 1 ページ目の値が、前に出していた値と違う `request` の結果に替わった（並べ替え・絞り込みを変えて取り直したなど）ときに、
     /// そのデータソースの名前で呼ぶ。値を Store に書いた後に呼ぶ。同じ `request` の取り直し（`reload`・引っ張って更新・
     /// `refreshInterval`）、続きのページ、最初の値では呼ばない。レンダラは、その値を読む `list`・`grid` を先頭に戻す（仕様 14.1 節）。
@@ -57,6 +64,8 @@ public final class SduiDataSources {
     private var waiters: [String: [Int: CheckedContinuation<SduiActionResult, Never>]] = [:]
     /// `loadMore` アクションの待ち。続きのページの結果（成功・失敗・取り消し）か、待つ側の取り消しで返す。
     private var moreWaiters: [String: [Int: CheckedContinuation<SduiActionResult, Never>]] = [:]
+    /// 続きの取得中に、1 ページ目から読み直した回数。
+    private var moreRestarts: [String: Int] = [:]
     private var lastWaiterID = 0
     /// アプリが前面にいないなどで、`refreshInterval` の取得し直しを止めておくか（仕様 11.3 節）。レンダラが決める。
     /// 真の間は時が来ても取得せず、偽に戻すと、前の取得が終わった時から測った残りを待つ（もう時が来ていればすぐ取得し直す）。
@@ -79,7 +88,7 @@ public final class SduiDataSources {
     /// 取得し直すのを待っているデータソースの数（テスト用）。
     var refreshWaitingCount: Int { refreshTimers.count }
 
-    /// 待っている `reload` の数（テスト用）。
+    /// 待っている `reload`・`loadMore` の数。
     var waitingCount: Int { (waiters.values.map(\.count) + moreWaiters.values.map(\.count)).reduce(0, +) }
     /// 購読している `reloadOn` のパスの数（テスト用）。
     var watchingCount: Int { watches.count }
@@ -152,43 +161,64 @@ public final class SduiDataSources {
         }
     }
 
+    // 画面を閉じると、止めずに続けていた取得（アクションが待っていたもの）もここで取り消す。
+    deinit {
+        for (_, task) in fetches.values { task.cancel() }
+        for (_, task) in moreFetches.values { task.cancel() }
+    }
+
     /// 画面が表示された。`onAppear` のデータソースを読み、`reloadOn` の購読を始める。`stop()` を挟まない 2 回目は何もしない。
     public func start() {
-        guard !started else { return }
+        guard !started, !closed else { return }
         started = true
         for name in names {
-            let changed = changedWhileStopped(name)
+            let changed = hasOldConditions(name)
             apply(name) { $0.start(changedWhileStopped: changed) }
             watch(name)
         }
-        stoppedWatched.removeAll()
     }
 
-    /// 画面が消えた。取得と購読をすべて止める。待っている `reload` アクションは失敗で返す。
-    public func stop() {
-        // 出直したときに比べるため、消えた時点の reloadOn の値を覚える（仕様 11 節）。止めているのに 2 回呼ばれたら最初のを残す。
-        if started {
-            for name in names {
-                stoppedWatched[name] = (sources[name]?.reloadOn ?? []).map { SduiNowClock.watched(store.value(at: $0), at: $0) }
-            }
+    /// もう使わない（ノードの項目が替わって作り直したなど）。``stop()`` に加えて、アクションが待っている取得も取り消し、
+    /// 待ちを失敗で返す。この後の ``start()``・``reload(_:)``・``loadMore(_:)`` は何も読まない（`reload`・`loadMore` は
+    /// `failed`（stopped）を返す）。
+    public func close() {
+        stop()
+        closed = true
+        for (_, task) in fetches.values { task.cancel() }
+        for (_, task) in moreFetches.values { task.cancel() }
+        fetches.removeAll()
+        moreFetches.removeAll()
+        for name in names {
+            settle(name, .failed(SduiError("stopped")))
+            settleMore(name, .failed(SduiError("stopped")))
         }
+    }
+
+    /// ノードごと捨てる（``close()`` に加えて、Store に書いた結果も消す）。アクションが結果を待っていれば何もせず偽を返す（仕様 11 節）。
+    public func discard() -> Bool {
+        guard waitingCount == 0 else { return false }
+        close()
+        if let owner { store.removeNodeData(owner: owner) }
+        return true
+    }
+
+    /// 画面が消えた。取得と購読を止める。`reload`・`loadMore` アクションが待っている取得だけは、結果が届くまで続ける
+    /// （待つ列は止まらない。仕様 11 節）。
+    public func stop() {
         started = false
         for task in watches { task.cancel() }
         watches.removeAll()
         // 待ちは apply(stop) でもやめるが、どの状態でも残さない。
         for task in refreshTimers.values { task.cancel() }
         refreshTimers.removeAll()
-        for name in names {
-            apply(name) { $0.stop() }
-            settle(name, .failed(SduiError("stopped")))
-            settleMore(name, .failed(SduiError("stopped")))
-        }
+        for name in names { apply(name) { $0.stop() } }
     }
 
     /// `reload` アクション。取得し直し、その結果を待ちます。知らない名前なら `notHandled`。
     /// 待つ側（アクションの実行）が取り消されたら、取得は続けたまま、待ちだけを外して返す。
     public func reload(_ name: String) async -> SduiActionResult {
         guard states.exactValue(forKey: name) != nil else { return .notHandled }
+        guard !closed else { return .failed(SduiError("stopped")) }
         lastWaiterID += 1
         let waiterID = lastWaiterID
         return await withTaskCancellationHandler {
@@ -206,14 +236,43 @@ public final class SduiDataSources {
     /// `loadMore` アクション（一覧の `onEndReached` から呼ぶもの）。続きのページを取得し、その結果を待ちます。
     ///
     /// 続きのページを取得中なら、新しく読まずにその結果を待つ（2 回押しても 1 回だけ読み、どちらも同じ結果で続く）。
+    /// 取得中に 1 ページ目から読み直すことになったら、読み直した後の続きを読む（失敗したらその結果で終わる）。
     /// 読まない（`paging` が無い・表示されていない・1 ページ目を取得中・続きが無い）ときは、待たずに `handled`（今の値）を返す。
     /// 知らない名前なら `notHandled`。続きのページの失敗は `failed`。待つ側が取り消されたら、取得は続けたまま返す。
     public func loadMore(_ name: String) async -> SduiActionResult {
+        while true {
+            let restarts = moreRestarts[name]
+            let result = await loadMoreOnce(name)
+            guard !Task.isCancelled, moreRestarts[name] != restarts, case .handled = result else { return result }
+        }
+    }
+
+    private func loadMoreOnce(_ name: String) async -> SduiActionResult {
         guard let state = states.exactValue(forKey: name) else { return .notHandled }
+        guard !closed else { return .failed(SduiError("stopped")) }
         guard !state.loadingMore else { return await waitMore(name) }
         apply(name) { $0.loadMore() }
         guard states[name]?.loadingMore == true else { return .handled(states[name]?.value ?? .null) }
         return await waitMore(name)
+    }
+
+    /// `setData` アクション。値を替えて `data.<名前>` に書く（仕様 11.5 節）。知らない名前なら `notHandled`。
+    public func write(_ value: JsonValue, to name: String) -> SduiActionResult {
+        guard states.exactValue(forKey: name) != nil else { return .notHandled }
+        guard !closed else { return .failed(SduiError("stopped")) }
+        if shownWatched[name] == nil { shownWatched[name] = watchedValues(sources[name]?.reloadOn ?? []) }
+        let refetches = states[name]?.status == .error && hasOldConditions(name)
+        // 取り直す `request` が書いた値を読めるように、取得を始める前に値を置く。
+        apply(name, publishesFirst: true) { $0.write(value) }
+        if refetches { apply(name) { $0.changed() } }
+        return .handled(value)
+    }
+
+    /// 今出している値（取得中か、まだ値が無ければ最後の取得）を取り始めた後に、`reloadOn` のどれかが変わったか（仕様 11 節）。
+    private func hasOldConditions(_ name: String) -> Bool {
+        let shown = states[name]?.status == .loading ? nil : shownWatched[name]
+        guard let from = shown ?? fetchedWatched[name] else { return false }
+        return !JsonValue.array(from).strictlyEquals(.array(watchedValues(sources[name]?.reloadOn ?? [])))
     }
 
     private func waitMore(_ name: String) async -> SduiActionResult {
@@ -230,19 +289,29 @@ public final class SduiDataSources {
             }
         } onCancel: {
             Task { @MainActor [weak self] in
-                self?.moreWaiters[name]?.removeValue(forKey: waiterID)?.resume(returning: .failed(SduiError("cancelled")))
+                // 1 ページ目から読み直すことになって、`reload` の待ちに移っていることがある。
+                let waiter = self?.moreWaiters[name]?.removeValue(forKey: waiterID) ?? self?.waiters[name]?.removeValue(forKey: waiterID)
+                waiter?.resume(returning: .failed(SduiError("cancelled")))
             }
         }
     }
 
     // MARK: - 指示の実行
 
-    private func apply(_ name: String, _ transition: (inout SduiDataSourceState) -> [SduiDataSourceState.Effect]) {
-        guard var state = states[name] else { return }
+    private func apply(_ name: String, publishesFirst: Bool = false, _ transition: (inout SduiDataSourceState) -> [SduiDataSourceState.Effect]) {
+        // 取り消しを聞かない取得の返事が、閉じた後に来ても捨てる（作り直したデータソースの値に上書きしない）。
+        guard !closed, var state = states[name] else { return }
         let before = state.status
         let wasLoadingMore = state.loadingMore
         let effects = transition(&state)
         states[name] = state
+        if publishesFirst { store.setData(state.published, for: name, owner: owner) }
+        // 1 ページ目から読み直すので、続きのページの取得を取り消した。待ちは読み直した結果で返す。
+        let restarted = wasLoadingMore && !state.loadingMore && effects.contains { if case .cancel = $0 { true } else { false } }
+        if restarted {
+            moreRestarts[name, default: 0] += 1
+            waiters[name, default: [:]].merge(moreWaiters.removeValue(forKey: name) ?? [:]) { first, _ in first }
+        }
         for effect in effects {
             switch effect {
             case let .cancel(id):
@@ -263,15 +332,12 @@ public final class SduiDataSources {
             }
         }
         store.setData(state.published, for: name, owner: owner)
-        if wasLoadingMore, !state.loadingMore {
+        if wasLoadingMore, !state.loadingMore, !restarted {
             if let error = state.moreError {
                 if state.pageInvalid {
                     report?(SduiIssue(.dataSourceFailed, at: "\(location).\(name).paging.items", "the page has no items array at the paging.items path"))
                 }
                 settleMore(name, .failed(error))
-            } else if effects.contains(where: { if case .cancel = $0 { true } else { false } }) {
-                // 1 ページ目からの読み直し・画面が消えたので、続きのページの取得を取り消した。
-                settleMore(name, .failed(SduiError("cancelled")))
             } else {
                 settleMore(name, .handled(state.value))
             }
@@ -324,7 +390,7 @@ public final class SduiDataSources {
     /// `null`・0 以下なら止める。数で書いたデータソースは何もしない。
     private func evaluateRefreshInterval(_ name: String) {
         guard let binding = refreshIntervals[name], states[name] != nil else { return }
-        let scope = store.scope(functions: functions, data: dataScope, strings: strings).adding(locals)
+        let scope = currentScope()
         var issues: [SduiIssue] = []
         states[name]?.currentRefreshInterval = SduiDataSource.resolveRefreshInterval(
             binding.evaluate(in: scope, report: report), location: "\(location).\(name).refreshInterval", issues: &issues
@@ -332,53 +398,62 @@ public final class SduiDataSources {
         for issue in issues { report?(issue) }
     }
 
+    /// 今の Store と一時スコープで `request`・`refreshInterval` を評価する範囲。
+    private func currentScope() -> SduiScope {
+        store.scope(functions: functions, data: dataScope, strings: strings).adding(currentLocals?(locals) ?? locals)
+    }
+
+    /// fetcher の無い取得を失敗にする（仕様 11 節）。
+    private func failWithoutFetcher(_ name: String, id: Int, location: String) -> Task<Void, Never> {
+        report?(SduiIssue(.dataSourceFailed, at: location, "no fetcher for data source"))
+        return Task { [weak self] in
+            self?.apply(name) { $0.failed(id: id, error: SduiError("no fetcher")) }
+        }
+    }
+
+    /// 1 回きりの取得。取り消された（stop・取得し直し）なら `nil`。
+    private static func fetchOnce(
+        _ fetcher: any SduiDataFetcher, _ request: JsonValue, location: String, report: SduiIssueReporter?
+    ) async -> Result<JsonValue, SduiError>? {
+        do {
+            let value = try await fetcher.fetch(request)
+            return Task.isCancelled ? nil : .success(value)
+        } catch {
+            return Task.isCancelled ? nil : .failure(failure(error, at: location, report: report))
+        }
+    }
+
     /// 続きのページの取得。`request` を `page` を足した範囲で評価し、1 回きりの `fetch` で読む（購読はしない）。
     private func startMoreFetch(_ name: String, id: Int, page: JsonValue) -> Task<Void, Never> {
         let location = "\(self.location).\(name)"
-        let scope = store.scope(functions: functions, data: dataScope, strings: strings).adding(locals).adding(["page": page])
+        let scope = currentScope().adding(["page": page])
         let request = (requests[name] ?? .constant(.null)).evaluate(in: scope, report: report)
-        guard let fetcher = fetcher() else {
-            report?(SduiIssue(.dataSourceFailed, at: location, "no fetcher for data source"))
-            return Task { [weak self] in
-                self?.apply(name) { $0.failed(id: id, error: SduiError("no fetcher")) }
-            }
-        }
+        guard let fetcher = fetcher() else { return failWithoutFetcher(name, id: id, location: location) }
         return Task { [weak self, report] in
             // 走り出す前に取り消された（同じ順番の中で 1 ページ目から読み直した・止めた）なら、アプリに要求を渡さない。
             // 先に一度譲って、同じ順番で書き換えた別の `reloadOn` のパスの購読（すでに並んでいる）に取り消す機会を渡す。
             await Task.yield()
             if Task.isCancelled { return }
-            let outcome: Result<JsonValue, SduiError>
-            do {
-                outcome = try .success(await fetcher.fetch(request))
-            } catch {
-                if Task.isCancelled { return }
-                outcome = .failure(Self.failure(error, at: location, report: report))
-            }
-            if Task.isCancelled { return }
-            switch outcome {
-            case let .success(value): self?.apply(name) { $0.succeeded(id: id, value: value) }
-            case let .failure(error): self?.apply(name) { $0.failed(id: id, error: error) }
+            switch await Self.fetchOnce(fetcher, request, location: location, report: report) {
+            case nil: return
+            case let .success(value)?: self?.apply(name) { $0.succeeded(id: id, value: value) }
+            case let .failure(error)?: self?.apply(name) { $0.failed(id: id, error: error) }
             }
         }
     }
 
     private func startFetch(_ name: String, id: Int) -> Task<Void, Never> {
         let location = "\(self.location).\(name)"
-        var scope = store.scope(functions: functions, data: dataScope, strings: strings).adding(locals)
+        var scope = currentScope()
         if states[name]?.paging != nil {
             // 1 ページ目。`${page.cursor}` は null、`${page.index}` は 0。
             scope = scope.adding(["page": states[name]?.page(for: id) ?? .null])
         }
         let request = (requests[name] ?? .constant(.null)).evaluate(in: scope, report: report)
         latestFetch[name] = id
+        fetchedWatched[name] = watchedValues(sources[name]?.reloadOn ?? [])
         if refreshing { refreshFetches.insert(name) } else { refreshFetches.remove(name) }
-        guard let fetcher = fetcher() else {
-            report?(SduiIssue(.dataSourceFailed, at: location, "no fetcher for data source"))
-            return Task { [weak self] in
-                self?.apply(name) { $0.failed(id: id, error: SduiError("no fetcher")) }
-            }
-        }
+        guard let fetcher = fetcher() else { return failWithoutFetcher(name, id: id, location: location) }
         return Task { [weak self, report] in
             // 同じ順番の中で取得し直した・止めたので、走り出す前に取り消された。アプリの fetch・values に要求を渡さない
             // （Kotlin は取り消した Job の本体を走らせない。アプリが受ける要求の数・中身を両 OS でそろえる。仕様 11 節）。
@@ -386,20 +461,12 @@ public final class SduiDataSources {
             await Task.yield()
             if Task.isCancelled { return }
             guard let stream = fetcher.values(request) else {
-                let outcome: Result<JsonValue, SduiError>
-                do {
-                    outcome = try .success(await fetcher.fetch(request))
-                } catch {
-                    // 取り消し（stop・取得し直し）なら何もしない。
-                    if Task.isCancelled { return }
-                    outcome = .failure(Self.failure(error, at: location, report: report))
-                }
-                if Task.isCancelled { return }
-                switch outcome {
-                case let .success(value):
+                switch await Self.fetchOnce(fetcher, request, location: location, report: report) {
+                case nil: return
+                case let .success(value)?:
                     self?.apply(name) { $0.succeeded(id: id, value: value) }
                     self?.shown(name, id: id, request: request)
-                case let .failure(error): self?.apply(name) { $0.failed(id: id, error: error) }
+                case let .failure(error)?: self?.apply(name) { $0.failed(id: id, error: error) }
                 }
                 return
             }
@@ -433,6 +500,7 @@ public final class SduiDataSources {
     /// 番号 `id` の取得の値を出した。前に出していた値と `request` が違えば `onReplaced` を呼ぶ。
     private func shown(_ name: String, id: Int, request: JsonValue) {
         guard latestFetch[name] == id else { return }
+        shownWatched[name] = fetchedWatched[name]
         let fromRefresh = refreshFetches.contains(name)
         let before = shownRequests.updateValue(request, forKey: name)
         if !fromRefresh, let before, !before.strictlyEquals(request) { onReplaced?(name) }
@@ -448,29 +516,26 @@ public final class SduiDataSources {
 
     /// `reloadOn` のパスを購読し、変わったら `changed` を送る。購読した時点の値と比べるので、
     /// 購読の `Task` が動き出す前に変わっても取りこぼさない。
-    /// 消えている間に `reloadOn` のどれかが変わったか（初めての `start` なら `false`）。
-    private func changedWhileStopped(_ name: String) -> Bool {
-        guard let before = stoppedWatched[name] else { return false }
+    private func watch(_ name: String) {
         let paths = sources[name]?.reloadOn ?? []
-        return zip(paths, before).contains { path, value in
-            !SduiNowClock.watched(store.value(at: path), at: path).strictlyEquals(value)
-        }
+        guard !paths.isEmpty else { return }
+        let changes = store.changes(at: paths)
+        var last = watchedValues(paths)
+        watches.append(Task { [weak self] in
+            for await _ in changes {
+                guard let self, !Task.isCancelled else { return }
+                // 起きた時の値を前と比べる。同じ列で変えて元に戻した値や、一緒に変わった 2 つ目のパスでは、もう一度取得しない。
+                let values = self.watchedValues(paths)
+                if zip(values, last).allSatisfy({ $0.strictlyEquals($1) }) { continue }
+                last = values
+                self.apply(name) { $0.changed() }
+            }
+        })
     }
 
-    private func watch(_ name: String) {
-        for path in sources[name]?.reloadOn ?? [] {
-            let stream = store.values(at: path)
-            var last = SduiNowClock.watched(store.value(at: path), at: path)
-            watches.append(Task { [weak self] in
-                for await raw in stream {
-                    let value = SduiNowClock.watched(raw, at: path)
-                    if value.strictlyEquals(last) { continue }
-                    last = value
-                    guard let self, !Task.isCancelled else { return }
-                    self.apply(name) { $0.changed() }
-                }
-            })
-        }
+    /// `reloadOn` の各パスの今の値（`env` を丸ごと見張るときは、進む `env.now` を除く）。
+    private func watchedValues(_ paths: [JsonPath]) -> [JsonValue] {
+        paths.map { SduiNowClock.watched(store.value(at: $0), at: $0) }
     }
 
     private func settleMore(_ name: String, _ result: SduiActionResult) {

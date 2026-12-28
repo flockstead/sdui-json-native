@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { JsonObject } from "../src/json.ts";
-import { barOf, duplicateActionIds, newBarAction, withActionField, withBarActions, withBarChoice, withBarTitle, withTitleImage } from "../src/screen-bar.ts";
+import type { Json, JsonObject } from "../src/json.ts";
+import { barOf, duplicateActionIds, headingToBar, newBarAction, noWayBack, withActionField, withBarActions, withBarChoice, withBarTitle, withTitleImage } from "../src/screen-bar.ts";
+import { blankScreen } from "../src/workspace.ts";
+import { headedScreen } from "./headed-screen.ts";
 
 const screen = (extra: JsonObject = {}): JsonObject => ({ version: 1, ...extra, body: { type: "column" } });
 
@@ -92,4 +94,43 @@ test("題の画像: url を書くと比の初めの値も書き、url を空に�
   assert.deepEqual(withTitleImage(broken, { aspectRatio: 4 }).navigation, { titleImage: { url, aspectRatio: 4 } });
   assert.deepEqual(withTitleImage(wide, { url: "" }).navigation, { title: "店" });
   assert.deepEqual(withTitleImage(screen(), { aspectRatio: 2 }), screen());
+});
+
+test("戻るボタンを隠した画面に、戻る手順がどこにも無いことを見つける", () => {
+  const button = (onTap: JsonObject): JsonObject => ({ type: "button", props: { title: "次" }, onTap });
+  const hidden = (more: JsonObject = {}, ...children: JsonObject[]): JsonObject => ({ version: 1, navigation: { back: "hidden", ...more }, body: { type: "column", children } });
+  assert.equal(noWayBack(hidden()), true);
+  assert.equal(noWayBack(hidden({}, button({ type: "navigate", route: "home" }))), true);
+  assert.equal(noWayBack(screen()), false);
+  assert.equal(noWayBack(hidden({}, button({ type: "back" }))), false);
+  assert.equal(noWayBack(hidden({}, button({ type: "navigate", route: "home", presentation: "root" }))), false);
+  assert.equal(noWayBack(hidden({ actions: [{ id: "close", label: "閉じる", onTap: { type: "if", condition: true, then: [{ type: "back" }] } }] })), false);
+});
+
+test("タイトルを直すと、同じ文字だった画面の題も変える（別の題・式・題の無い画面はそのまま）", () => {
+  const page = (title: string | undefined, bar: string): JsonObject => ({ version: 1, ...(title === undefined ? {} : { title }), navigation: { title: bar }, body: { type: "column" } });
+  const typed = ["", "冬", "冬のホーム❄️"].reduce(withBarTitle, page("ホームのコピー", "ホームのコピー"));
+  assert.deepEqual([typed.title, typed.navigation], ["冬のホーム❄️", { title: "冬のホーム❄️" }]);
+  assert.equal(withBarTitle(page("分析用の名前", "ホーム"), "冬").title, "分析用の名前");
+  assert.equal(withBarTitle(page("ホーム", "ホーム"), "${data.name}").title, "ホーム");
+  assert.equal("title" in withBarTitle(page(undefined, "ホーム"), "冬"), false);
+});
+
+test("前のエディタで作った画面の見出しを帯へ移すと、今のエディタで作った画面と同じ形になる", () => {
+  for (const title of ["初売り", "ＳＡＬＥ❤️‍🔥 か\u3099"]) assert.deepEqual(headingToBar(headedScreen(title) as JsonObject), { title, document: blankScreen(title) });
+  const named = { ...(headedScreen("冬のコピー") as JsonObject), title: "冬のコピー", navigation: { back: "hidden" } };
+  const moved = headingToBar(named)?.document;
+  assert.deepEqual([moved?.title, moved?.navigation], ["冬のコピー", { back: "hidden", title: "冬のコピー" }]);
+});
+
+test("帯に移すと意味が変わる見出し・帯にもう題のある画面には、移すのを出さない", () => {
+  const page = (heading: Json, extra: JsonObject = {}): JsonObject => ({ version: 1, ...extra, body: { type: "scroll", children: [{ type: "column", children: [heading, { type: "divider" }] }] } });
+  const text = (props: JsonObject, extra: JsonObject = {}): Json => ({ type: "text", props: { text: "初売り", fontSize: 20, ...props }, ...extra });
+  assert.equal(headingToBar(page(text({ text: " 初売り ", color: "#FF0000" })))?.title, "初売り");
+  const others = [text({ fontSize: 19 }), text({ text: "" }), text({ text: "  " }), text({ text: "${data.name}" }), text({ text: "冬の\n初売り" }), text({ format: "markdown" }), text({}, { visible: "${state.open}" }), text({}, { onTap: { type: "back" } }), { type: "image", props: {} }];
+  for (const heading of others) assert.equal(headingToBar(page(heading)), null, JSON.stringify(heading));
+  const bars: JsonObject[] = [{ title: "冬" }, { bar: "hidden" }, { titleImage: { url: "https://example.com/logo.png" } }];
+  for (const navigation of bars) assert.equal(headingToBar(page(text({}), { navigation })), null, JSON.stringify(navigation));
+  assert.equal(headingToBar(blankScreen("初売り") as JsonObject), null);
+  assert.equal(headingToBar({ version: 1, body: { type: "scroll", children: [] } }), null);
 });

@@ -1,5 +1,5 @@
 import Foundation
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 
 /// 遅延で描く縦の `scroll` で、`scrollTo` の行き先をどこに止めるかを決める（仕様 9 節）。子の上端を、貼り付いた見出し
 /// （と `stickyInset`）の直下に止める。Compose と同じ止め方。SwiftUI に依存しないので Linux でも回る。

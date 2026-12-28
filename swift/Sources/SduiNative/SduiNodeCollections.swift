@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import Foundation
 import SwiftUI
 
@@ -9,7 +10,8 @@ extension SduiNodeView {
     func listContent(_ list: SduiComponent.List, style: SduiStyle, props: [String: JsonValue], propsLocation: String, inner: SduiRenderContext) -> some View {
         SduiCollectionView(
             node: node, location: location, locals: locals, itemKeys: itemKeys, context: inner,
-            entries: list.entries, layout: .list(axis: list.axis, spacing: list.spacing),
+            entries: list.entries, shown: list.reorder == nil ? shownItems(list.entries, inner: inner) : SduiShownItems(count: list.entries.count),
+            layout: .list(axis: list.axis, spacing: list.spacing),
             sections: list.sections,
             contentPadding: style.padding?.swiftUI ?? EdgeInsets(),
             scrollState: list.axis == .vertical && !unscrolledAxes(style).contains(.vertical) ? scrollStateSink(list.scrollState) : nil,
@@ -21,12 +23,29 @@ extension SduiNodeView {
         )
     }
 
+    /// 項目のうち、`template` の `visible` が真で描くもの（仕様 14.1 節）。偽の項目は並びから外して、場所も間隔も升も取らせない。
+    /// 指で並べ替える並びは、`bind` の配列と番号をそろえるので外さない（呼ぶ側が見る）。
+    /// 外した項目は描かれず、式の誤りを報告する所が無くなるので、ここで報告する（描く項目は自分で報告する）。
+    private func shownItems(_ entries: [SduiListEntry], inner: SduiRenderContext) -> SduiShownItems {
+        guard let visible = node.slots["template"]?.visible else { return SduiShownItems(count: entries.count) }
+        let scope = childScope(inner)
+        var hidden: Set<Int> = []
+        for (index, entry) in entries.enumerated() {
+            let entryScope = scope.adding(entry.locals)
+            if visible.evaluate(in: entryScope, report: nil).isTruthy { continue }
+            _ = visible.evaluate(in: entryScope, report: inner.report)
+            hidden.insert(index)
+        }
+        return SduiShownItems(count: entries.count, hidden: hidden)
+    }
+
     /// `grid`。
     @ViewBuilder
     func gridContent(_ grid: SduiComponent.Grid, style: SduiStyle, props: [String: JsonValue], propsLocation: String, inner: SduiRenderContext) -> some View {
         SduiCollectionView(
             node: node, location: location, locals: locals, itemKeys: itemKeys, context: inner,
-            entries: grid.entries, layout: .grid(columns: grid.columns, minColumnWidth: grid.minColumnWidth, spacing: grid.spacing),
+            entries: grid.entries, shown: shownItems(grid.entries, inner: inner),
+            layout: .grid(columns: grid.columns, minColumnWidth: grid.minColumnWidth, spacing: grid.spacing),
             contentPadding: style.padding?.swiftUI ?? EdgeInsets(),
             scrollState: unscrolledAxes(style).contains(.vertical) ? nil : scrollStateSink(grid.scrollState),
             refresh: refreshAction(axis: .vertical),
@@ -50,7 +69,7 @@ extension SduiNodeView {
     }
 
     /// `swipeCards`（仕様 14.4 節）。払い切ったら、次の番号を `bind` に書いてから、払ったカードの `item`・`index` で
-    /// `onSwipeLeft` / `onSwipeRight` を実行する。書けたか（`bind` が無ければ真）を返す。
+    /// `onSwipeLeft` / `onSwipeRight` を実行する（書けなければ実行しない）。
     @ViewBuilder
     func swipeCardsContent(_ cards: SduiComponent.SwipeCards, propsLocation: String, inner: SduiRenderContext) -> some View {
         let count = cards.entries.count
@@ -68,10 +87,9 @@ extension SduiNodeView {
                     .number(Double(entry.index + 1)), to: path, onChange: nil, at: location, gateKey: gateKey(event),
                     propsLocation: propsLocation, locals: locals, runner: context.runner, report: context.report
                 ) {
-                    return false
+                    return
                 }
                 fire(event, extra: entry.locals)
-                return true
             }
         )
     }
@@ -97,15 +115,20 @@ extension SduiNodeView {
                 node: slot, location: "\(location).\(phase.rawValue)", locals: locals, itemKeys: itemKeys, context: inner,
                 parentAxis: plain ? parentAxis : nil
             ))
+            // 状態は .id でなく switch で分ける（.id だと、list のどの行も同じ印になって 1 行しか描かれない）。
             if plain {
-                view.id(phase.rawValue)
+                switch phase {
+                case .loading: view
+                case .error: view
+                case .content: view
+                }
             } else {
-                ZStack(alignment: .topLeading) { view }.id(phase.rawValue)
+                ZStack(alignment: .topLeading) { view.id(phase.rawValue) }
             }
         } else if phase != .content {
             if let placeholder = context.asyncPlaceholder {
                 placeholder(phase) { [model = context.model, source = node.fields["source"]?.stringValue, scope = context.dataScope] in
-                    if let source { model.retry(source, in: scope) }
+                    if let source { model.data.retry(source, in: scope) }
                 }
             } else if phase == .loading {
                 ProgressView()

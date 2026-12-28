@@ -1,11 +1,13 @@
 // 画面・部品の束の整理（タグ・公開期間・アーカイブ。#999）の判定。React に触らない。
 // 情報は配信の Worker の D1（/v1/admin/meta）に置き、配信する JSON には入れない。公開期間は一覧で分けて見せるためだけのもの。
 
-import { scanNavigations } from "./board.ts";
+import { COPY_SUFFIX } from "./copy-suffix.ts";
+import { scanNavigations } from "./screen-links.ts";
 import { distinctScreenLabel } from "./component-labels.ts";
 import { appEntrances } from "./screen-openers.ts";
 import { rootOf, treeRows, type Path } from "./tree.ts";
-import { isObject, isRecord, type Json, type JsonObject } from "./json.ts";
+import { isObject, isRecord, perDocument, type Json, type JsonObject } from "./json.ts";
+import { COMPONENT_PREFIX, componentsUsedIn, libraryComponentsUsedBy } from "./component-type.ts";
 
 /** 部品の束の札の名前の頭（配信の Worker と同じ）。 */
 export const LIBRARY_ENTRY_PREFIX = "_components.";
@@ -31,6 +33,9 @@ export interface MetaPatch {
   archived?: boolean;
 }
 
+/** 札（札の名前 → 情報）から、書くものを決める。書かないなら null。 */
+export type MetaChange = (meta: ReadonlyMap<string, EntryMeta>) => Record<string, MetaPatch> | null;
+
 export const EMPTY_META: EntryMeta = { tags: [], startsAt: null, endsAt: null, archivedAt: null };
 
 /** 一覧の 1 行（画面か部品の束）。 */
@@ -50,8 +55,6 @@ export function entryKey(item: Pick<OrganizeItem, "kind" | "name">): string {
 
 /** 公開期間から見た今の段階。none は期間を決めていない。 */
 export type Phase = "none" | "scheduled" | "live" | "ended";
-
-export const PHASE_LABEL: Record<Phase, string> = { none: "期間なし", scheduled: "予定", live: "公開中", ended: "終了" };
 
 /**
  * 今の段階。始まり <= 今 < 終わり を公開中にする（終わりの時刻ちょうどで終了）。片方だけ決めたときは、決めた方だけを見る。
@@ -82,6 +85,26 @@ export function normalizeTag(value: string): string | null {
   return tag;
 }
 
+/** キャンバスで画面をまとめる枠は、この頭のタグとして札に書く（サーバにはタグとして保存され、ほかの人にも同じ枠が出る）。タグの一覧には出さない。 */
+export const FRAME_TAG_PREFIX = "枠:";
+
+/** 特集ページの棚に入れた画面の印（screen-shelf.ts）。枠と同じく、タグとして札に書き、タグの一覧には出さない。 */
+export const SHELF_TAG = "棚:特集";
+/** エディタが使うタグの頭。 */
+const RESERVED = [FRAME_TAG_PREFIX, "棚:"];
+const isReserved = (tag: string): boolean => RESERVED.some((prefix) => tag.startsWith(prefix));
+
+/** 枠・棚の印を除いた、ふつうのタグ。 */
+export function plainTags(tags: readonly string[]): string[] {
+  return tags.filter((tag) => !isReserved(tag));
+}
+
+/** 打ったタグを整える。枠・棚の印と同じ頭のものは、付けた途端に一覧から消えてしまうので断る。 */
+export function typedTag(value: string): string | null {
+  const tag = normalizeTag(value);
+  return tag === null || isReserved(tag) ? null : tag;
+}
+
 /** 一覧の絞り込み。 */
 export interface OrganizeFilter {
   /** 全部を持つ札だけ（AND）。 */
@@ -98,10 +121,6 @@ export interface OrganizeFilter {
 
 export const DEFAULT_FILTER: OrganizeFilter = { tags: [], phase: null, kind: null, showArchived: false, query: "" };
 
-export type OrganizeSort = "name" | "starts" | "ends" | "updated";
-
-export const SORT_LABEL: Record<OrganizeSort, string> = { name: "名前の順", starts: "始まりの近い順", ends: "終わりの近い順", updated: "整理した新しい順" };
-
 export function matches(item: OrganizeItem, filter: OrganizeFilter, now: number): boolean {
   if (!filter.showArchived && item.meta.archivedAt !== null) return false;
   if (filter.kind !== null && item.kind !== filter.kind) return false;
@@ -112,39 +131,10 @@ export function matches(item: OrganizeItem, filter: OrganizeFilter, now: number)
   return true;
 }
 
-const byName = (a: OrganizeItem, b: OrganizeItem) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0);
-
-/**
- * 並べる。始まり・終わりの順は「今に近い順」：これから来るもの（近い順）→ 過ぎたもの（近い順）→ 決めていないもの（名前の順）。
- * 同じ時刻は名前の順（いつも同じ並びにする）。
- */
-export function sortItems(items: readonly OrganizeItem[], sort: OrganizeSort, now: number): OrganizeItem[] {
-  const copy = [...items];
-  if (sort === "name") return copy.sort(byName);
-  if (sort === "updated") {
-    return copy.sort((a, b) => {
-      const x = a.meta.updatedAt ?? "";
-      const y = b.meta.updatedAt ?? "";
-      return x > y ? -1 : x < y ? 1 : byName(a, b);
-    });
-  }
-  const key = (item: OrganizeItem): [number, number] => {
-    const value = sort === "starts" ? item.meta.startsAt : item.meta.endsAt;
-    const time = value === null ? Number.NaN : Date.parse(value);
-    if (!Number.isFinite(time)) return [2, 0];
-    return time >= now ? [0, time - now] : [1, now - time];
-  };
-  return copy.sort((a, b) => {
-    const [ga, da] = key(a);
-    const [gb, db] = key(b);
-    return ga !== gb ? ga - gb : da !== db ? da - db : byName(a, b);
-  });
-}
-
 /** 使われているタグと数（多い順、同じ数は名前の順）。アーカイブした札のタグも数える（戻したときに使うので）。 */
 export function tagCounts(items: readonly OrganizeItem[]): Array<{ tag: string; count: number }> {
   const counts = new Map<string, number>();
-  for (const item of items) for (const tag of item.meta.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  for (const item of items) for (const tag of plainTags(item.meta.tags)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   return [...counts]
     .map(([tag, count]) => ({ tag, count }))
     .sort((a, b) => (a.count !== b.count ? b.count - a.count : a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
@@ -157,60 +147,6 @@ export function addTag(tags: readonly string[], tag: string): string[] | null {
   return [...tags, tag];
 }
 
-/** datetime-local の値（端末の時刻）を UTC の ISO 8601 に。空は null、読めなければ undefined。 */
-export function fromLocalInput(value: string): string | null | undefined {
-  if (value === "") return null;
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(value)) return undefined;
-  const time = new Date(value).getTime();
-  return Number.isFinite(time) ? new Date(time).toISOString() : undefined;
-}
-
-/** UTC の ISO 8601 を datetime-local の値（端末の時刻、分まで）に。 */
-export function toLocalInput(iso: string | null): string {
-  if (iso === null) return "";
-  const date = new Date(iso);
-  if (!Number.isFinite(date.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-/** 期間を短く見せる（端末の時刻。年は今年と違うときだけ）。 */
-export function periodLabel(meta: Pick<EntryMeta, "startsAt" | "endsAt">, now: number): string {
-  const year = new Date(now).getFullYear();
-  const show = (iso: string | null) => {
-    if (iso === null) return "";
-    const date = new Date(iso);
-    if (!Number.isFinite(date.getTime())) return "?";
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const day = `${date.getMonth() + 1}/${date.getDate()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-    return date.getFullYear() === year ? day : `${date.getFullYear()}/${day}`;
-  };
-  if (meta.startsAt === null && meta.endsAt === null) return "";
-  return `${show(meta.startsAt)} 〜 ${show(meta.endsAt)}`;
-}
-
-const COMPONENT_TYPE_PREFIX = "@component/";
-
-/** 画面が部品の束から使う部品の名前（画面の `components` が持つ名前は入れない）。 */
-export function libraryComponentsUsedBy(document: unknown): Set<string> {
-  const own = isRecord(document) && isRecord(document.components) ? new Set(Object.keys(document.components)) : new Set<string>();
-  const used = new Set<string>();
-  const stack: unknown[] = [document];
-  while (stack.length > 0) {
-    const current = stack.pop();
-    if (Array.isArray(current)) {
-      for (const child of current) stack.push(child);
-    } else if (isRecord(current)) {
-      const type = current.type;
-      if (typeof type === "string" && type.startsWith(COMPONENT_TYPE_PREFIX)) {
-        const name = type.slice(COMPONENT_TYPE_PREFIX.length);
-        if (!own.has(name)) used.add(name);
-      }
-      for (const child of Object.values(current)) stack.push(child);
-    }
-  }
-  return used;
-}
 
 /**
  * アーカイブの前に知らせること。公開中ならアプリには出たままなこと、画面ならそこへ移る入口が残っている画面、部品の束ならそれを使っている画面（アーカイブしていない画面だけ。名前の順）。
@@ -262,24 +198,6 @@ export interface BulkPatches {
   skipped: string[];
 }
 
-/** 選んだ札にタグを付ける・外す。もう付いている（外すなら付いていない）札は書かない。 */
-export function bulkTagPatches(items: readonly OrganizeItem[], tag: string, add: boolean): BulkPatches {
-  const patches: Record<string, MetaPatch> = {};
-  const skipped: string[] = [];
-  for (const item of items) {
-    const has = item.meta.tags.includes(tag);
-    if (add === has) continue;
-    if (!add) {
-      patches[entryKey(item)] = { tags: item.meta.tags.filter((t) => t !== tag) };
-      continue;
-    }
-    const next = addTag(item.meta.tags, tag);
-    if (next === null) skipped.push(item.name);
-    else patches[entryKey(item)] = { tags: next };
-  }
-  return { patches, skipped };
-}
-
 /**
  * タグの名前を変える（付いている札を全部書き換える）。新しい名前がもう付いている札では 1 つにまとめ、元の位置に置く。
  * 同じ名前なら何も書かない。まとめるので数は増えず、上限で書けない札は無い。
@@ -324,12 +242,13 @@ export function copyName(name: string, taken: ReadonlySet<string>): string {
 
 /** 複製の名前の候補。呼び名のある画面は「冬のセールのコピー」（画面の名前は作るときに自動で付く）、無ければ `copyName`。 */
 export function suggestCopyName(name: string, label: string, taken: ReadonlySet<string>): string {
-  return label === name ? copyName(name, taken) : `${label}のコピー`;
+  return label === name ? copyName(name, taken) : `${label}${COPY_SUFFIX}`;
 }
 
 /** 複製に付ける整理の情報：タグは引き継ぎ、期間は空にして付け直してもらう。アーカイブはしない。 */
 export function copyMeta(meta: EntryMeta): MetaPatch {
-  return { tags: [...meta.tags], startsAt: null, endsAt: null, archived: false };
+  // 枠は写さない（写した画面は離れた所に置かれるので、枠がそこまで伸びてしまう）。棚の印は写す（去年の特集ページから今年のものを作る）。
+  return { tags: meta.tags.filter((tag) => tag === SHELF_TAG || !isReserved(tag)), startsAt: null, endsAt: null, archived: false };
 }
 
 /** アーカイブした画面の名前（整理の情報の札から。部品の束の札は入れない）。 */
@@ -365,6 +284,9 @@ export interface ComponentUse {
   screens: string[];
 }
 
+/** 画面 1 つの中に置いたコンポーネントの名前（打つたびに全部の画面をたどらないよう、画面ごとに覚える）。 */
+const placedComponents = perDocument((document): ReadonlySet<string> => componentsUsedIn(document));
+
 /**
  * コンポーネントの使われ方（コンポーネント → 使っている画面）。画面の木と、画面の `components` の中身（コンポーネントの中のコンポーネント）
  * にある `@component/` を数える。`known`（部品の束の名前など）と画面の `components` にあって誰も使わない名前は、空の一覧で入れる。名前の順。
@@ -379,17 +301,7 @@ export function componentUsage(screens: Iterable<readonly [string, unknown]>, kn
   for (const name of known) user(name);
   for (const [screen, document] of screens) {
     if (isRecord(document) && isRecord(document.components)) for (const name of Object.keys(document.components)) user(name);
-    const stack: unknown[] = [document];
-    while (stack.length > 0) {
-      const current = stack.pop();
-      if (Array.isArray(current)) {
-        for (const child of current) stack.push(child);
-      } else if (isRecord(current)) {
-        const type = current.type;
-        if (typeof type === "string" && type.startsWith(COMPONENT_TYPE_PREFIX)) user(type.slice(COMPONENT_TYPE_PREFIX.length)).add(screen);
-        for (const child of Object.values(current)) stack.push(child);
-      }
-    }
+    for (const name of placedComponents(document as Json)) user(name).add(screen);
   }
   return [...users]
     .map(([name, set]) => ({ name, screens: [...set].sort() }))
@@ -409,11 +321,31 @@ export function firstUse(document: Json, name: string): Path | null {
   // 中で使うコンポーネントを、さらに中で使うものへ広げながら探す（近いものを先に）。同じ名前は 1 度だけ見るので止まる。
   const seen = new Set([name]);
   for (let names = [name]; names.length > 0; ) {
-    const types = new Set(names.map((entry) => `${COMPONENT_TYPE_PREFIX}${entry}`));
+    const types = new Set(names.map((entry) => `${COMPONENT_PREFIX}${entry}`));
     const row = rows.find(({ type }) => types.has(type));
     if (row !== undefined) return row.path;
     names = inside.filter(({ outer, uses }) => !seen.has(outer) && names.some((entry) => uses.has(entry))).map(({ outer }) => outer);
     for (const outer of names) seen.add(outer);
   }
   return null;
+}
+
+/** 書いたものが、読み直した [meta] にもう入っているか（答えが届かなかった書き込みが、本当は済んでいたか）。 */
+export function patchesLanded(meta: ReadonlyMap<string, EntryMeta>, patches: Readonly<Record<string, MetaPatch>>): boolean {
+  return Object.entries(patches).every(([key, { tags, startsAt, endsAt, archived }]) => {
+    const now = meta.get(key) ?? EMPTY_META;
+    return (
+      (tags === undefined || JSON.stringify(tags) === JSON.stringify(now.tags)) &&
+      (startsAt === undefined || startsAt === now.startsAt) &&
+      (endsAt === undefined || endsAt === now.endsAt) &&
+      (archived === undefined || archived === (now.archivedAt !== null))
+    );
+  });
+}
+
+/** 書き込みを当てた後の札（タグだけ。期間・アーカイブは、書けたと分かってから見せる）。 */
+export function withPatches(meta: ReadonlyMap<string, EntryMeta>, patches: Readonly<Record<string, MetaPatch>>): Map<string, EntryMeta> {
+  const next = new Map(meta);
+  for (const [key, patch] of Object.entries(patches)) if (patch.tags !== undefined) next.set(key, { ...(meta.get(key) ?? EMPTY_META), tags: patch.tags });
+  return next;
 }

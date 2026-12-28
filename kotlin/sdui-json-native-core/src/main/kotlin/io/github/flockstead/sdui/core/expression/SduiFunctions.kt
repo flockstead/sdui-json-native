@@ -43,17 +43,53 @@ internal object SduiBuiltinFunctions {
         if (a.isEmpty()) return JsonValue.Str(s)
         val out = StringBuilder(minOf(s.length, SduiTemplate.MAX_LENGTH))
         var i = 0
-        while (true) {
-            val j = s.indexOf(a, i)
-            if (j < 0) break
+        forEachMatch(s, a) { j ->
             if (out.length + (j - i) + b.length > SduiTemplate.MAX_LENGTH) return null
             out.append(s, i, j).append(b)
             i = j + a.length
+            true
         }
         if (out.length + (s.length - i) > SduiTemplate.MAX_LENGTH) return null
         out.append(s, i, s.length)
         return JsonValue.Str(out.toString())
     }
+
+    /** 長すぎる結果を報告するので、評価器が直接扱う組み込み関数（5.4 節）。 */
+    const val ENCODE_URL: String = "encodeURL"
+
+    /**
+     * `encodeURL(x)`: URL の一部（`?` より後ろの値など）に入れられる形の文字列。ASCII の英数字と `-_.!~*'()` 以外を、UTF-8 の
+     * バイトごとの `%XX`（大文字）にする（JavaScript の `encodeURIComponent` と同じ。組になっていないサロゲートは U+FFFD とみなす）。
+     * 数値・bool は埋め込みと同じ文字にしてから。ほかは `null`（[JsonValue.Null]）。長すぎるときは [replace] と同じ。
+     */
+    fun encodeURL(args: List<JsonValue>): JsonValue? {
+        val value = args.singleOrNull()
+        if (value !is JsonValue.Str && value !is JsonValue.Number && value !is JsonValue.Bool) return JsonValue.Null
+        val text = SduiTemplate.embed(value)
+        val out = StringBuilder(minOf(text.length, SduiTemplate.MAX_LENGTH))
+        var k = 0
+        while (k < text.length) {
+            val point = text.codePointAt(k)
+            k += Character.charCount(point)
+            if (isPlainInUrl(point)) {
+                out.append(point.toChar())
+            } else {
+                val scalar = if (point in 0xD800..0xDFFF) REPLACEMENT else point
+                for (byte in String(Character.toChars(scalar)).toByteArray(Charsets.UTF_8)) {
+                    val b = byte.toInt() and 0xFF
+                    out.append('%').append(HEX[b shr 4]).append(HEX[b and 0xF])
+                }
+            }
+            if (out.length > SduiTemplate.MAX_LENGTH) return null
+        }
+        return JsonValue.Str(out.toString())
+    }
+
+    private const val HEX = "0123456789ABCDEF"
+    private const val REPLACEMENT = 0xFFFD
+
+    private fun isPlainInUrl(point: Int): Boolean =
+        point in 0x30..0x39 || point in 0x41..0x5A || point in 0x61..0x7A || (point < 0x80 && point.toChar() in "-_.!~*'()")
 
     val TABLE: Map<String, (List<JsonValue>) -> JsonValue> = mapOf(
         "length" to ::length,
@@ -61,6 +97,7 @@ internal object SduiBuiltinFunctions {
         "lowercase" to { args -> mapString(args) { perCodePoint(it) { cp -> cp.lowercase() } } },
         "uppercase" to { args -> mapString(args) { perCodePoint(it) { cp -> cp.uppercase() } } },
         "trim" to { args -> mapString(args) { trim(it) } },
+        "halfwidth" to { args -> mapString(args) { halfwidth(it) } },
         "contains" to ::contains,
         "toNumber" to ::toNumber,
         "substring" to ::substring,
@@ -74,29 +111,14 @@ internal object SduiBuiltinFunctions {
     private fun substring(args: List<JsonValue>): JsonValue {
         if (args.size != 2 && args.size != 3) return JsonValue.Null
         val s = (args[0] as? JsonValue.Str)?.value ?: return JsonValue.Null
-        val rawFrom = index(args[1]) ?: return JsonValue.Null
-        val size = s.codePointCount(0, s.length).toLong()
-        val rawTo = if (args.size == 3) index(args[2]) ?: return JsonValue.Null else size
-        fun clamp(i: Long): Int = (if (i < 0) maxOf(0L, size + i) else minOf(size, i)).toInt()
-        val from = clamp(rawFrom)
-        val to = clamp(rawTo)
-        if (from >= to) return JsonValue.Str("")
-        val start = s.offsetByCodePoints(0, from)
-        return JsonValue.Str(s.substring(start, s.offsetByCodePoints(start, to - from)))
+        val range = SduiArrayFunctions.range(args, s.codePointCount(0, s.length)) ?: return JsonValue.Null
+        if (range.isEmpty()) return JsonValue.Str("")
+        val start = s.offsetByCodePoints(0, range.first)
+        return JsonValue.Str(s.substring(start, s.offsetByCodePoints(start, range.count())))
     }
-
-    /** 整数の数（`slice` の添字と同じ読み方）。それ以外は `null`。 */
-    private fun index(v: JsonValue): Long? {
-        if (v !is JsonValue.Number) return null
-        val n = v.value
-        if (!n.isFinite() || n != kotlin.math.floor(n)) return null
-        return n.coerceIn(-MAX_SAFE_INDEX, MAX_SAFE_INDEX).toLong()
-    }
-
-    private const val MAX_SAFE_INDEX: Double = 9_007_199_254_740_992.0
 
     /** 数値はそのまま。文字列は前後の空白を除いて `-?[0-9]+(\.[0-9]+)?`（ASCII の数字だけ）なら数値。ほかは `null`。 */
-    private fun toNumber(args: List<JsonValue>): JsonValue {
+    internal fun toNumber(args: List<JsonValue>): JsonValue {
         if (args.size != 1) return JsonValue.Null
         return when (val v = args[0]) {
             is JsonValue.Number -> v
@@ -139,7 +161,7 @@ internal object SduiBuiltinFunctions {
     }
 
     /** 配列なら要素に含まれるか（`==` と同じ比較）、文字列なら部分文字列か。 */
-    private fun contains(args: List<JsonValue>): JsonValue {
+    internal fun contains(args: List<JsonValue>): JsonValue {
         if (args.size != 2) return JsonValue.Null
         val (haystack, needle) = args
         return when {
@@ -155,8 +177,22 @@ internal object SduiBuiltinFunctions {
      * 一致しない形なので、正しい文字列ならコードポイントで比べる Swift と同じ結果になる。
      */
     internal fun containsText(haystack: String, needle: String): Boolean {
+        if (needle.length > haystack.length) return false
         if (needle.isEmpty()) return true
-        if (haystack.length < needle.length) return false
+        var found = false
+        forEachMatch(haystack, needle) {
+            found = true
+            false
+        }
+        return found
+    }
+
+    /**
+     * [haystack] の中の [needle]（空でない）の始まりの位置を、前から重ならずに [visit] に渡す（`false` を返したら止める）。
+     * KMP で、長さの和に比例する時間で探す（`contains`・`replace`・`split` が使う）。
+     */
+    internal inline fun forEachMatch(haystack: String, needle: String, visit: (Int) -> Boolean) {
+        if (needle.isEmpty() || haystack.length < needle.length) return
         // fail[i]: needle[0..i] の、真の接頭辞かつ接尾辞であるもののうち最長の長さ。
         val fail = IntArray(needle.length)
         var k = 0
@@ -166,12 +202,14 @@ internal object SduiBuiltinFunctions {
             fail[i] = k
         }
         k = 0
-        for (c in haystack) {
-            while (k > 0 && c != needle[k]) k = fail[k - 1]
-            if (c == needle[k]) k++
-            if (k == needle.length) return true
+        for (i in haystack.indices) {
+            while (k > 0 && haystack[i] != needle[k]) k = fail[k - 1]
+            if (haystack[i] == needle[k]) k++
+            if (k == needle.length) {
+                if (!visit(i + 1 - k)) return
+                k = 0
+            }
         }
-        return false
     }
 
     private inline fun mapString(args: List<JsonValue>, f: (String) -> String): JsonValue {
@@ -200,6 +238,18 @@ internal object SduiBuiltinFunctions {
         in 0x09..0x0D, 0x20, 0x85, 0xA0, 0x1680, in 0x2000..0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000 -> true
         else -> false
     }
+
+    /** 全角の英数字・記号（U+FF01〜U+FF5E）と全角スペース（U+3000）を、対応する ASCII の文字にする。カタカナなどほかの文字は変えない。 */
+    private fun halfwidth(s: String): String = String(
+        CharArray(s.length) {
+            val c = s[it]
+            when (c) {
+                in '\uFF01'..'\uFF5E' -> (c.code - 0xFEE0).toChar()
+                '\u3000' -> ' '
+                else -> c
+            }
+        },
+    )
 
     /** 前後の空白（[isWhitespace]）を除きます。 */
     fun trim(s: String): String = s.trim { isWhitespace(it) }

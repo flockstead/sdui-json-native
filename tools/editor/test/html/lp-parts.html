@@ -1,0 +1,72 @@
+<!doctype html>
+<html>
+<head>
+<style>
+  body { margin: 0; width: 390px; font: 14px/20px sans-serif; }
+  * { box-sizing: border-box; }
+  a { color: inherit; text-decoration: none; }
+  h2 { margin: 0; font-size: 20px; line-height: 28px; }
+  p { margin: 0; }
+  /* 1：左右の余白の入れ物の中で、色の帯だけを負の margin で窓の端まで出す。 */
+  .padded { padding: 20px; }
+  .band { margin: 12px -20px; height: 120px; background-color: rgb(230, 220, 210); }
+  .note { background-color: rgb(250, 240, 200); padding: 8px; }
+  /* 2：grid で文字を真ん中に置いた、高さを決めたボタン。 */
+  .grid-button { display: grid; justify-content: center; align-content: center; width: 240px; height: 48px; background-color: rgb(20, 20, 20); color: white; }
+  /* 3：文字と矢印を並べた、中身なりのリンク。 */
+  .more { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid rgb(20, 20, 20); }
+  .more svg { width: 16px; height: 16px; flex: none; }
+  /* 4：半分ずつに分けたタブ。文字は真ん中。 */
+  .tabs { display: flex; }
+  .tabs a { width: 195px; text-align: center; padding: 10px 0; }
+  /* 5：左右の margin を子みなに書いた列。 */
+  .column p, .column h2 { margin: 0 30px; }
+  /* 6：高さを決めた丸い番号の札。 */
+  .number { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid black; border-radius: 16px; }
+  /* 7：窓の端まで出した帯の隣の、広げると見た目の変わる兄弟（写真・右に寄せた札・角丸の枠・横に送る窓）。 */
+  .photo { display: block; width: 100px; height: 60px; }
+  .reply { width: 80%; margin: 8px 0 8px auto; padding: 10px; background-color: rgb(204, 238, 204); }
+  .round { margin-top: 8px; border-radius: 16px; overflow: hidden; }
+  .round img { display: block; width: 100%; height: 80px; }
+  /* 8：右の端だけ窓まで出した帯のある、真ん中寄せの列。 */
+  .middle { padding: 0 20px; display: flex; flex-direction: column; align-items: center; }
+  .right-band { align-self: stretch; margin-right: -20px; height: 50px; background-color: rgb(200, 220, 240); }
+  .go { padding: 10px 20px; background-color: rgb(238, 238, 238); }
+  /* 9：短い 2 行目に折れたお知らせと、大きい字の混ざった値段。 */
+  .alert { padding: 12px 20px; background-color: rgb(255, 243, 205); }
+  .price { padding: 8px; background-color: rgb(255, 238, 238); }
+  .price b { font-size: 32px; }
+  /* 10：左右に同じ margin の、真ん中揃えの見出し 1 つの列。 */
+  .lone h2 { margin: 0 20px; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="padded">
+    <h2>Quiet mornings</h2>
+    <div class="band"></div>
+    <p class="note">Ships within two days</p>
+  </div>
+  <a class="grid-button" href="#a">Browse the kettles</a>
+  <div><a class="more" href="#b"><span>Read the story</span><svg viewBox="0 0 16 16"><path d="M2 8h12M9 3l5 5-5 5" stroke="black" fill="none"/></svg></a></div>
+  <div class="tabs"><a href="#w">WOMEN</a><a href="#m">MEN</a></div>
+  <div class="column">
+    <h2>Slow kitchen</h2>
+    <p>Pots and pans that stay warm on the table for the whole evening, made in small batches.</p>
+  </div>
+  <div class="number"><span>12</span></div>
+  <div class="padded">
+    <div class="band"></div>
+    <img class="photo" src="https://example.com/logo.png" alt="Logo">
+    <div class="reply">See you on Friday</div>
+    <div class="round"><img src="https://example.com/room.jpg" alt="Room"></div>
+  </div>
+  <div class="middle">
+    <h2>Weekend table</h2>
+    <div class="right-band"></div>
+    <a class="go" href="#go">Go</a>
+  </div>
+  <p class="alert">年末年始の休みの間もご注文はいつでも受け付けています。</p>
+  <p class="price">¥<b>1,980</b>（税込）</p>
+  <div class="lone"><h2>Tea time</h2></div>
+</body>
+</html>

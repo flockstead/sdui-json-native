@@ -70,14 +70,14 @@ private fun KeepUnderHead(
 }
 
 /**
- * `onStartReached` の無い Lazy の並び（`list` の横・縦、`grid`）が先頭にいる間に、項目の先頭のキー（[firstKey]）が替わったら
- * （前に足した・並べ替えた）、先頭に留める（仕様 14.1 節）。Compose の Lazy の並びは見えていた先頭の項目をキーで追うので、
+ * `onStartReached` の無い Lazy の並び（`list` の横・縦、`grid`）が先頭にいる間に、並びの先頭（[firstKey]。頭があるかと項目の先頭のキー）が替わったら
+ * （頭が出た・前に足した・並べ替えた）、先頭に留める（仕様 14.1 節）。Compose の Lazy の並びは見えていた先頭の項目をキーで追うので、
  * そのままだと前に入った項目が枠の外へ置かれる。SwiftUI はスクロールの位置（先頭）を保つ。先頭にいなければ何もしない。
  *
  * 描くたびに呼ぶ。[atStart] は描き直す前の並べ方で先頭（添字 0・ずれ 0）にいるか（描く途中で読むので、まだ測り直していない）。
  */
 @Composable
-internal fun SduiKeepAtStart(firstKey: String?, atStart: () -> Boolean, place: (index: Int, offset: Int) -> Unit) {
+internal fun SduiKeepAtStart(firstKey: Any?, atStart: () -> Boolean, place: (index: Int, offset: Int) -> Unit) {
     val last = remember { FirstKey(firstKey) }
     if (last.key == firstKey) return
     last.key = firstKey
@@ -85,5 +85,5 @@ internal fun SduiKeepAtStart(firstKey: String?, atStart: () -> Boolean, place: (
     Snapshot.withoutReadObservation { if (atStart()) place(0, 0) }
 }
 
-/** 前に描いたときの項目の先頭のキー（変化を知らせない箱）。 */
-private class FirstKey(var key: String?)
+/** 前に描いたときの並びの先頭（変化を知らせない箱）。 */
+private class FirstKey(var key: Any?)

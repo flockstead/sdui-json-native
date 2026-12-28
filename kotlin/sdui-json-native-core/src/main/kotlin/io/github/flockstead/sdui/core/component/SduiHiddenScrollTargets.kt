@@ -1,11 +1,13 @@
 package io.github.flockstead.sdui.core.component
 
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.document.SduiNode
 
 /**
  * `scrollTo` の `target` の並びが画面に出ていないとき、`firstFit` が別の子を選んだせいかもしれないか（仕様 9 節）。
  * Swift の `SduiHiddenScrollTargets` と同じ。
  */
+@SduiRendererApi
 public object SduiHiddenScrollTargets {
     /**
      * [body] の中の `firstFit` の下に、`id` が [target] の `scroll`・`list`・`grid` があるか。レンダラは、出ている並びが無いときだけ

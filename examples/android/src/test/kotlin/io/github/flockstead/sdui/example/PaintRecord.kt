@@ -99,11 +99,12 @@ internal object PaintRecord {
         if (style.background != null) {
             val colors = mutableListOf<Int>()
             for (y in top + EDGE_INSET until bottom - EDGE_INSET) {
+                val row = inner.filter { y + 0.5f in it.top..it.bottom }
                 for (x in left + EDGE_INSET until right - EDGE_INSET) {
-                    if (inner.none { x + 0.5f in it.left..it.right && y + 0.5f in it.top..it.bottom }) colors += pixels[x, y]
+                    if (row.none { x + 0.5f in it.left..it.right }) colors += pixels[x, y]
                 }
             }
-            if (colors.size >= MIN_FILL_PX) parts += "fill=${rgb(ContrastCheck.mode(colors))}"
+            if (colors.size >= MIN_FILL_PX) parts += "fill=${rgb(ContrastCheck.mode(colors.toIntArray()))}"
         }
         parts += "tl=${rgb(pixels[left + 1, top + 1])}"
         style.border?.let { border ->
@@ -160,6 +161,7 @@ internal object PaintRecord {
         style.blur?.let { "blur=${num(it)}" },
         style.material?.let { "material=${it.rawValue}" },
         style.offset?.let { "offset=${num(it.x)},${num(it.y)}" },
+        style.rotation?.let { "rotation=${num(it)}" },
         style.ignoresSafeArea?.let { "ignoresSafeArea=${it.rawValue}" },
         style.backgroundIgnoresSafeArea?.let { "backgroundIgnoresSafeArea=${it.rawValue}" },
     ).joinToString(" ")

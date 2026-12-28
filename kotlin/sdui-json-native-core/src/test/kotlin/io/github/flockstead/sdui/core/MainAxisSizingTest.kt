@@ -6,7 +6,6 @@ import io.github.flockstead.sdui.core.component.followsCrossAxis
 import io.github.flockstead.sdui.core.component.hugsCrossAxis
 import io.github.flockstead.sdui.core.component.stretches
 import io.github.flockstead.sdui.core.style.SduiStyle
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -19,7 +18,7 @@ import kotlin.test.fail
 class MainAxisSizingTest {
     @Test
     fun table() {
-        val cases = Samples.load(File(Samples.root, "layout/sizing.json"))["cases"]?.arrayValue ?: fail("cases are missing")
+        val cases = Samples.rows("layout/sizing.json")
         assertTrue(cases.size >= 2000)
         cases.forEachIndexed { i, c ->
             val type = c["type"]?.stringValue ?: fail("case $i: type")

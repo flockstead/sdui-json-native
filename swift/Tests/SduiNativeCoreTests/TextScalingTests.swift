@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `textScaling`（仕様 12 節）の、文字の大きさの設定の段の決め方。読み方は共有の表 `schema/samples/style/style.json`。
 final class TextScalingTests: XCTestCase {

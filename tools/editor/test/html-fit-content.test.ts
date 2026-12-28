@@ -5,9 +5,8 @@ import { test } from "node:test";
 import { fitsContent } from "../src/html-fit-content.ts";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import type { JsonObject } from "../src/json.ts";
-
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
+import { body, box } from "./html-page.ts";
+import { nodes } from "./node-paths.ts";
 
 /** 地の色のある 1 行の文字のボタン（a の中の span）。 */
 const button = (t: string, x: number, width: number): SnapshotBox =>
@@ -37,15 +36,6 @@ test("fitsContent: 縦に積む flex の子で、伸ばさない揃えで親の�
 });
 
 test("取り込むと、中身なりに縮んだボタンの組のボタンは、どれも残りを取る幅にしない", () => {
-  const widths: unknown[] = [];
-  const walk = (n: unknown): void => {
-    if (Array.isArray(n)) n.forEach(walk);
-    else if (n !== null && typeof n === "object") {
-      const o = n as JsonObject;
-      if (o.type === "row") widths.push(...((o.children as JsonObject[] | undefined) ?? []).map((k) => (k.props as JsonObject | undefined)?.width ?? "hug"));
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk(htmlToDocument(body([column("center", [pair()])])));
+  const widths = nodes(htmlToDocument(body([column("center", [pair()])]))).filter((o) => o.type === "row").flatMap((o) => ((o.children as JsonObject[] | undefined) ?? []).map((k) => (k.props as JsonObject | undefined)?.width ?? "hug"));
   assert.ok(widths.length === 2 && !widths.includes("fill"), JSON.stringify(widths));
 });

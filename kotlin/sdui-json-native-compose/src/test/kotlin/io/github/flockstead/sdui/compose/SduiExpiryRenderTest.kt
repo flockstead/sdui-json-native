@@ -50,48 +50,45 @@ class SduiExpiryRenderTest {
             ]}}
             """.trimIndent(),
         )
-        val seen = mutableListOf<String>()
-        var trigger: SduiCustomNode? = null
-        val probe: SduiComponentBuilder = { node -> node.props.string("label")?.let { seen += it } }
-        val capture: SduiComponentBuilder = { node -> trigger = node }
+        val log = DrawLog()
         // env.now はアプリが入れた値（5 秒）で止め、最後に進める。
         var env by mutableStateOf(now(5000.0))
         rule.setContent {
-            SduiConfiguration(components = SduiComponents(mapOf("probe" to probe, "trigger" to capture))) {
+            SduiConfiguration(components = log.components) {
                 SduiView(document, env = env)
             }
         }
 
         // 締め切りが無い（null）ノードは走らない。過ぎた項目（1 秒。NFC の「が」と NFD の「か + U+3099」は別の項目）だけが 1 回ずつ走り、まだの項目（9 秒）・登録の無い type は走らない。
-        settle(seen, "0/2/0")
+        settle(log.seen, "0/2/0")
         // 締め切りを過ぎた値にすると走る。
-        fire { trigger }("onA")
-        settle(seen, "1/2/0")
+        fire { log.trigger }("onA")
+        settle(log.seen, "1/2/0")
         // 締め切りに関係のない描き直しでは、同じ締め切りでもう走らない。
-        fire { trigger }("onB")
-        settle(seen, "1/2/0")
+        fire { log.trigger }("onB")
+        settle(log.seen, "1/2/0")
         // 隠して出し直しても（出たときの判定）、同じ締め切りでもう走らない（印は画面が持つ）。
-        fire { trigger }("onHide")
+        fire { log.trigger }("onHide")
         rule.waitForIdle()
-        fire { trigger }("onShow")
-        settle(seen, "1/2/0")
+        fire { log.trigger }("onShow")
+        settle(log.seen, "1/2/0")
         // まだの締め切りでは走らない。ちょうど env.now と同じ時刻（日時の文字列）に変えても、さっき走ったときと同じ env.now の間は走らない。
-        fire { trigger }("onC")
-        settle(seen, "1/2/0")
-        fire { trigger }("onD")
-        settle(seen, "1/2/0")
+        fire { log.trigger }("onC")
+        settle(log.seen, "1/2/0")
+        fire { log.trigger }("onD")
+        settle(log.seen, "1/2/0")
         // env.now が進むと、待っていた締め切り（5 秒）と、達した項目（9 秒）が 1 回ずつ走る（済んだ項目はもう走らない）。さらに進めても増えない。
         rule.runOnIdle { env = now(9000.0) }
-        settle(seen, "2/3/0")
+        settle(log.seen, "2/3/0")
         rule.runOnIdle { env = now(60000.0) }
-        settle(seen, "2/3/0")
+        settle(log.seen, "2/3/0")
         // パネルの締め切り（7 秒）は過ぎているが、閉じている間は走らない。開いたら 1 回走り、閉じて開き直してももう走らない。
-        fire { trigger }("onOpen")
-        settle(seen, "2/3/1")
-        fire { trigger }("onClose")
+        fire { log.trigger }("onOpen")
+        settle(log.seen, "2/3/1")
+        fire { log.trigger }("onClose")
         rule.waitForIdle()
-        fire { trigger }("onOpen")
-        settle(seen, "2/3/1")
+        fire { log.trigger }("onOpen")
+        settle(log.seen, "2/3/1")
     }
 
     private fun now(millis: Double) = JsonValue.Object(mapOf("now" to JsonValue.Number(millis)))

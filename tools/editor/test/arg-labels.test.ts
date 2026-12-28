@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { argLabel, argLabels, argPickKind } from "../src/arg-labels.ts";
+import { argLabel, argLabels, argPickKind, dataLabel } from "../src/arg-labels.ts";
 
 test("よくある引数の名前は呼び名に、分からない名前はそのまま", () => {
   assert.equal(argLabel("eyebrow"), "見出しの上の小さな文字");
@@ -30,5 +30,10 @@ test("商品・コレクション・画像の引数は、埋め込み先の選�
   assert.equal(argPickKind("product"), "product");
   assert.equal(argPickKind("collection"), "collection");
   assert.equal(argPickKind("imageUrl"), "image");
+  assert.equal(argPickKind("logo"), "image");
   assert.equal(argPickKind("title"), undefined);
+});
+
+test("画面が取ってくる、よくあるデータの名前は日本語で呼ぶ。知らない名前はそのまま", () => {
+  assert.deepEqual(["cart", "orders", "suggest", "coupons", "toString", "wishes"].map(dataLabel), ["カート", "注文の一覧", "検索の候補", "クーポン", "toString", "wishes"]);
 });

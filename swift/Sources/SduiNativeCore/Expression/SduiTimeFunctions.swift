@@ -53,22 +53,21 @@ enum SduiTimeFunctions {
     /// 書式の字と、その単位の秒の数。大きい順。
     private static let units: [(letter: Unicode.Scalar, size: Int, maxCount: Int)] = [("d", 86400, 1), ("H", 3600, 2), ("m", 60, 2), ("s", 1, 2)]
 
-    private enum Piece {
-        case literal(String)
-        case unit(index: Int, count: Int)
-    }
-
     /// `formatDuration(差, 書式)`: `d`（日）・`H`/`HH`（時）・`m`/`mm`（分）・`s`/`ss`（秒）と `'…'`。
     /// 各単位は、書式にあるそれより大きい単位で割った余り（大きい単位が無ければ全部。`'mm:ss'` で 90 分は `90:00`）。
     static func formatDuration(_ args: [JsonValue]) -> JsonValue {
-        guard args.count == 2, let t = seconds(args[0]), case let .string(pattern) = args[1], let pieces = parse(pattern) else { return .null }
+        guard args.count == 2, let t = seconds(args[0]), case let .string(pattern) = args[1], let pieces = SduiDatePatternPiece.pieces(of: pattern) else { return .null }
         var present = Set<Int>()
-        for case let .unit(index, _) in pieces { present.insert(index) }
+        for case let .letters(letter, count) in pieces {
+            guard let index = unit(letter, count) else { return .null }
+            present.insert(index)
+        }
         var out = ""
         for piece in pieces {
             switch piece {
             case let .literal(s): out += s
-            case let .unit(index, count):
+            case let .letters(letter, count):
+                guard let index = unit(letter, count) else { return .null }
                 let size = units[index].size
                 var value = t / size
                 // 書式にある、すぐ上の単位で割った余りにする。
@@ -82,53 +81,9 @@ enum SduiTimeFunctions {
         return .string(out)
     }
 
-    /// 書式を読む。使えない英字・数、閉じていない `'`、空の文字列は `nil`（`formatDate` と同じ引用の規則）。
-    private static func parse(_ pattern: String) -> [Piece]? {
-        let s = Array(pattern.unicodeScalars)
-        guard !s.isEmpty else { return nil }
-        var pieces: [Piece] = []
-        var i = 0
-        while i < s.count {
-            let c = s[i]
-            if c == "'" {
-                if i + 1 < s.count, s[i + 1] == "'" {
-                    pieces.append(.literal("'"))
-                    i += 2
-                    continue
-                }
-                i += 1
-                var text = String.UnicodeScalarView()
-                var closed = false
-                while i < s.count {
-                    if s[i] == "'" {
-                        if i + 1 < s.count, s[i + 1] == "'" {
-                            text.append("'")
-                            i += 2
-                            continue
-                        }
-                        closed = true
-                        i += 1
-                        break
-                    }
-                    text.append(s[i])
-                    i += 1
-                }
-                guard closed else { return nil }
-                pieces.append(.literal(String(text)))
-                continue
-            }
-            guard (0x41...0x5A).contains(c.value) || (0x61...0x7A).contains(c.value) else {
-                pieces.append(.literal(String(c)))
-                i += 1
-                continue
-            }
-            var count = 1
-            while i + count < s.count, s[i + count] == c { count += 1 }
-            guard let index = units.firstIndex(where: { $0.letter == c }), count <= units[index].maxCount else { return nil }
-            pieces.append(.unit(index: index, count: count))
-            i += count
-        }
-        return pieces
+    /// 書式の英字が指す単位の `units` の中の番号。使えない英字・数は `nil`。
+    private static func unit(_ letter: Unicode.Scalar, _ count: Int) -> Int? {
+        units.firstIndex { $0.letter == letter && count <= $0.maxCount }
     }
 
     /// `relativeTime(時刻, 今, 言語?)`: `時刻` が `今` からどれだけ前・後か（「3分前」「in 2 hours」）。

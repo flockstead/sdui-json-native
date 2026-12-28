@@ -8,7 +8,7 @@
   "navigation": {
     "title": "こもれび珈琲",
     "titleImage": {
-      "url": "${state.image ? 'https://raw.githubusercontent.com/flockstead/sdui-json-native/0.3.0/docs/images/demo/mark.svg' : ''}",
+      "url": "${state.image ? 'https://raw.githubusercontent.com/flockstead/sdui-json-native/0.4.0/docs/images/demo/mark.svg' : ''}",
       "aspectRatio": 2.5
     },
     "leadingActions": [

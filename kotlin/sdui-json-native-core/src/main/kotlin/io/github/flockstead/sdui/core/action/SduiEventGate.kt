@@ -1,5 +1,6 @@
 package io.github.flockstead.sdui.core.action
 
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.document.SduiActionList
 import io.github.flockstead.sdui.core.document.SduiConcurrency
 
@@ -14,6 +15,7 @@ import io.github.flockstead.sdui.core.document.SduiConcurrency
  * - 状態を持つので、イベントごとに 1 つを持ち続けてください。メインスレッドから呼びます。
  * - 画面の JSON が差し替わって設定が変わったら、前のゲートで実行中のものを取り消してから作り直してください。
  */
+@SduiRendererApi
 public class SduiEventGate(
     public val concurrency: SduiConcurrency = SduiConcurrency.DROP,
     debounceMs: Int? = null,

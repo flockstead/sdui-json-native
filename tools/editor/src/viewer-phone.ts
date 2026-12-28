@@ -3,7 +3,7 @@
 
 import { FRAME_HEIGHT, FRAME_WIDTH } from "./board.ts";
 import { isObject, type Json, type JsonObject } from "./json.ts";
-import { DEFAULT_FONT_SIZE } from "./preview-style.ts";
+import { DEFAULT_FONT_SIZE } from "./preview-text.ts";
 
 export interface ViewerPhone {
   key: string;

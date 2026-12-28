@@ -7,7 +7,7 @@
 // calendar は升目の文字を OS の部品に合わせ、文字の見た目を読まない（13 節）。React に触れない。
 
 import capabilities from "../../../schema/capabilities.json" with { type: "json" };
-import { isObject, type Json } from "./json.ts";
+import { escapeToken, isObject, type Json } from "./json.ts";
 import { walkDocument } from "./release-types.ts";
 
 export interface TextStyleIssue {
@@ -27,6 +27,7 @@ export const TEXT_STYLE_KEYS: readonly string[] = [
   "fontFamily",
   "italic",
   "lineHeight",
+  "lineHeightMode",
   "letterSpacing",
   "textDecoration",
 ];
@@ -62,8 +63,6 @@ const OWN_PROPS = new Map<string, ReadonlySet<string>>(
   (capabilities.components as Array<{ type: string; props: string[] }>).map((c) => [c.type, new Set(c.props)]),
 );
 
-const pointerKey = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");
-
 /** 画面ドキュメント（か骨格・部品の束）の中の、文字を出さない部品に書いた文字の見た目を返す。 */
 export function checkTextStyle(document: Json): TextStyleIssue[] {
   const issues: TextStyleIssue[] = [];
@@ -75,7 +74,7 @@ export function checkTextStyle(document: Json): TextStyleIssue[] {
       for (const key of TEXT_STYLE_KEYS) {
         if (node.props[key] === undefined || node.props[key] === null || own?.has(key)) continue;
         issues.push({
-          path: `${path}/props/${pointerKey(key)}`,
+          path: `${path}/props/${escapeToken(key)}`,
           message: `${type} は文字を出さないので ${key} は効かない（子の文字へも受け継がない。文字のノードに書く）`,
         });
       }

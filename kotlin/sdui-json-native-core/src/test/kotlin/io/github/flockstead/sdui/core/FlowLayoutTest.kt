@@ -2,7 +2,6 @@ package io.github.flockstead.sdui.core
 
 import io.github.flockstead.sdui.core.component.SduiAlignment
 import io.github.flockstead.sdui.core.component.SduiFlowLayout
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -15,7 +14,7 @@ import kotlin.test.fail
 class FlowLayoutTest {
     @Test
     fun table() {
-        for (file in listOf("flow.json", "flow-model-random.json")) check(Samples.load(File(Samples.root, "layout/$file")), file)
+        for (file in listOf("flow.json", "flow-model-random.json")) check(Samples.table("layout/$file"), file)
     }
 
     private fun check(
@@ -60,7 +59,7 @@ class FlowLayoutTest {
     /** 幅から列の数と幅を決める表（`minColumnWidth`。`row` の折り返しと `grid` で同じ）。 */
     @Test
     fun columnTable() {
-        val table = Samples.load(File(Samples.root, "layout/flow.json"))
+        val table = Samples.table("layout/flow.json")
         assertEquals(SduiFlowLayout.COLUMN_TOLERANCE, table["columnTolerance"]?.numberValue)
         val cases = table["columnCases"]?.arrayValue ?: fail("columnCases are missing")
         assertTrue(cases.size >= 16)

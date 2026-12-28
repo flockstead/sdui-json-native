@@ -80,19 +80,9 @@ class SduiScrollToTest {
             "template":{"type":"text","props":{"text":"項目 ${'$'}{item.id}","height":60,"width":60}}}"""
     }
 
-    private fun tap(title: String) {
-        rule.onNodeWithText(title).performClick()
-        rule.waitForIdle()
-    }
-
-    // 文字の節点の枠は文字の大きさ（行の枠 60 より小さい）。縦は上端、横は書く向きの始まりの側で、行の枠の端と一致する。
-    private fun top(text: String): Float = rule.onNodeWithText(text).getUnclippedBoundsInRoot().top.value
-
     private fun left(text: String): Float = rule.onNodeWithText(text).getUnclippedBoundsInRoot().left.value
 
     private fun right(text: String): Float = rule.onNodeWithText(text).getUnclippedBoundsInRoot().right.value
-
-    private fun shown(text: String): Boolean = rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 
     @Test
     fun scrollMovesToTheBottomAndBackToTheTop() {
@@ -103,26 +93,26 @@ class SduiScrollToTest {
                 "上へ" to """{"type":"scrollTo","target":"s","to":"top"}""",
             ),
         )
-        val start = top("行 0")
-        tap("下へ")
-        assertEquals(300f - 60f, top("行 19"), 0.5f)
-        tap("上へ")
-        assertEquals(start, top("行 0"), 0.5f)
+        val start = rule.top("行 0")
+        rule.tap("下へ")
+        assertEquals(300f - 60f, rule.top("行 19"), 0.5f)
+        rule.tap("上へ")
+        assertEquals(start, rule.top("行 0"), 0.5f)
         assertEquals(emptyList<String>(), issues.map { it.key })
     }
 
     @Test
     fun scrollMovesTheChildWithTheIdToTheTop() {
         render(scroll(), listOf("10 へ" to """{"type":"scrollTo","target":"s","key":"r10"}"""))
-        val start = top("行 0")
-        tap("10 へ")
-        assertEquals(start, top("行 10"), 0.5f)
+        val start = rule.top("行 0")
+        rule.tap("10 へ")
+        assertEquals(start, rule.top("行 10"), 0.5f)
     }
 
     @Test
     fun aHorizontalScrollMovesToTheRightEnd() {
         render(scroll(axis = "horizontal"), listOf("右へ" to """{"type":"scrollTo","target":"s","to":"bottom","animated":false}"""))
-        tap("右へ")
+        rule.tap("右へ")
         assertEquals(320f - 60f, left("行 19"), 0.5f)
     }
 
@@ -133,18 +123,18 @@ class SduiScrollToTest {
         render(content, listOf("中" to to(middle, true), "即" to to(middle + 1, false), "頭" to to(0, true)), rtl = rtl)
         // 文字の節点の枠は行（60）の始まりの側に寄るので、始まりの側の端で比べる。
         fun start(i: Int) = when {
-            !horizontal -> top(label(i))
+            !horizontal -> rule.top(label(i))
             rtl -> 320f - right(label(i))
             else -> left(label(i))
         }
         val first = start(0)
         val viewport = if (horizontal) 320f else 300f - first
         val wanted = (if (horizontal) 0f else first) + (viewport - 60f) / 2
-        tap("中")
+        rule.tap("中")
         assertEquals(wanted, start(middle), 1f)
-        tap("即")
+        rule.tap("即")
         assertEquals(wanted, start(middle + 1), 1f)
-        tap("頭")
+        rule.tap("頭")
         assertEquals(first, start(0), 1f)
     }
 
@@ -171,12 +161,12 @@ class SduiScrollToTest {
                 "中" to """{"type":"scrollTo","target":"s","key":"r5","align":"center"}""",
             ),
         )
-        val frame = top("行 0")
-        tap("下へ")
-        assertEquals(frame, top("行 5"), 1f)
-        tap("中")
-        assertEquals(frame + (300f - frame - 60f) / 2, top("行 5"), 1f)
-        assertEquals(top("行 5") + 60f, top("行 6"), 1f)
+        val frame = rule.top("行 0")
+        rule.tap("下へ")
+        assertEquals(frame, rule.top("行 5"), 1f)
+        rule.tap("中")
+        assertEquals(frame + (300f - frame - 60f) / 2, rule.top("行 5"), 1f)
+        assertEquals(rule.top("行 5") + 60f, rule.top("行 6"), 1f)
     }
 
     @Test
@@ -191,9 +181,9 @@ class SduiScrollToTest {
     @Test
     fun centerCountsThePaddingOfAList() {
         render(list(padding = 20), listOf("中" to """{"type":"scrollTo","target":"l","key":30,"align":"center"}"""))
-        val frame = top("項目 0") - 20f
-        tap("中")
-        assertEquals(frame + (300f - frame - 60f) / 2, top("項目 30"), 1f)
+        val frame = rule.top("項目 0") - 20f
+        rule.tap("中")
+        assertEquals(frame + (300f - frame - 60f) / 2, rule.top("項目 30"), 1f)
     }
 
     @Test
@@ -205,12 +195,12 @@ class SduiScrollToTest {
                 "下へ" to """{"type":"scrollTo","target":"s","to":"bottom","animated":false}""",
             ),
         )
-        val start = top("行 0")
-        tap("12 へ")
+        val start = rule.top("行 0")
+        rule.tap("12 へ")
         // 貼り付いた行 5 の下ではなく、枠の上端に合わせる（項目の位置へ動かす）。
-        assertEquals(start, top("行 12"), 0.5f)
-        tap("下へ")
-        assertEquals(300f - 60f, top("行 19"), 0.5f)
+        assertEquals(start, rule.top("行 12"), 0.5f)
+        rule.tap("下へ")
+        assertEquals(300f - 60f, rule.top("行 19"), 0.5f)
     }
 
     @Test
@@ -223,21 +213,21 @@ class SduiScrollToTest {
                 "上へ" to """{"type":"scrollTo","target":"l","to":"top","animated":false}""",
             ),
         )
-        val start = top("項目 0")
-        tap("30 へ")
-        assertEquals(start, top("項目 30"), 0.5f)
-        tap("下へ")
-        assertEquals(300f - 60f, top("項目 49"), 0.5f)
-        tap("上へ")
-        assertEquals(start, top("項目 0"), 0.5f)
+        val start = rule.top("項目 0")
+        rule.tap("30 へ")
+        assertEquals(start, rule.top("項目 30"), 0.5f)
+        rule.tap("下へ")
+        assertEquals(300f - 60f, rule.top("項目 49"), 0.5f)
+        rule.tap("上へ")
+        assertEquals(start, rule.top("項目 0"), 0.5f)
     }
 
     @Test
     fun aGridMovesToTheItemWithTheKey() {
         render(list("grid"), listOf("40 へ" to """{"type":"scrollTo","target":"l","key":"40","animated":false}"""))
-        val start = top("項目 0")
-        tap("40 へ")
-        assertEquals(start, top("項目 40"), 0.5f)
+        val start = rule.top("項目 0")
+        rule.tap("40 へ")
+        assertEquals(start, rule.top("項目 40"), 0.5f)
     }
 
     /** 指す先が無ければ、動かさずに報告する（失敗にはしない。続くアクションは実行する）。 */
@@ -249,14 +239,14 @@ class SduiScrollToTest {
                 "無い" to """[{"type":"scrollTo","target":"s","key":"r99"},{"type":"scrollTo","target":"nope","to":"bottom"},{"type":"scrollTo","target":"s","to":"bottom","animated":false}]""",
             ),
         )
-        tap("無い")
+        rule.tap("無い")
         assertEquals(
             listOf("actionNotHandled@body.children.0.children.0.onTap.0", "actionNotHandled@body.children.0.children.0.onTap.1"),
             issues.map { it.key },
         )
         // 3 つ目は動かした。
-        assertEquals(300f - 60f, top("行 19"), 0.5f)
-        assertTrue(!shown("行 0") || top("行 0") < 0f)
+        assertEquals(300f - 60f, rule.top("行 19"), 0.5f)
+        assertTrue(!rule.shown("行 0") || rule.top("行 0") < 0f)
     }
 
     /** `firstFit` が選ばなかった並びへの scrollTo は、報告せずに何もしない。選んだ並びに無いキー・`visible` が偽の並びは報告する。 */
@@ -274,7 +264,7 @@ class SduiScrollToTest {
                     {"type":"scrollTo","target":"narrow","key":0},{"type":"scrollTo","target":"narrow","key":9},{"type":"scrollTo","target":"nope","to":"top"}]""",
             ),
         )
-        tap("動かす")
+        rule.tap("動かす")
         assertEquals(
             listOf(1, 3, 4).map { "actionNotHandled@body.children.0.children.0.onTap.$it" },
             issues.map { it.key },
@@ -291,10 +281,10 @@ class SduiScrollToTest {
                 "10 へ" to """{"type":"scrollTo","target":"s","key":"r10","animated":false}""",
             ),
         )
-        val start = top("行 0")
-        tap("下へ")
-        tap("10 へ")
-        assertEquals(start, top("行 10"), 0.5f)
+        val start = rule.top("行 0")
+        rule.tap("下へ")
+        rule.tap("10 へ")
+        assertEquals(start, rule.top("行 10"), 0.5f)
     }
 
     /** 右から左の言語の横の scroll: 先頭の側は右端。key の子の右端を枠の右端に、末尾では最後の子の枠の左端を枠の左端に合わせる（文字は枠の右寄せなので、右端で測る）。 */
@@ -309,9 +299,9 @@ class SduiScrollToTest {
             rtl = true,
         )
         assertEquals(320f, right("行 0"), 0.5f)
-        tap("10 へ")
+        rule.tap("10 へ")
         assertEquals(320f, right("行 10"), 0.5f)
-        tap("端へ")
+        rule.tap("端へ")
         assertEquals(60f, right("行 19"), 0.5f)
     }
 
@@ -320,7 +310,7 @@ class SduiScrollToTest {
     fun scrollToOnAppearMovesTheScroll() {
         render(scroll(), emptyList(), onAppear = """{"type":"scrollTo","target":"s","to":"bottom","animated":false}""")
         rule.waitForIdle()
-        assertEquals(300f - 60f, top("行 19"), 0.5f)
+        assertEquals(300f - 60f, rule.top("行 19"), 0.5f)
         assertEquals(emptyList<String>(), issues.map { it.key })
     }
 
@@ -335,11 +325,11 @@ class SduiScrollToTest {
             ),
             state = """{"show":false}""",
         )
-        val start = top("行 0")
-        tap("隠れた 15 へ")
-        assertEquals(start, top("行 0"), 0.5f)
-        tap("出して 15 へ")
-        assertEquals(start, top("行 15"), 0.5f)
+        val start = rule.top("行 0")
+        rule.tap("隠れた 15 へ")
+        assertEquals(start, rule.top("行 0"), 0.5f)
+        rule.tap("出して 15 へ")
+        assertEquals(start, rule.top("行 15"), 0.5f)
         assertEquals(emptyList<String>(), issues.map { it.key })
     }
 
@@ -350,14 +340,14 @@ class SduiScrollToTest {
             {"type":"column","id":"c","children":[{"type":"text","id":"g","props":{"text":"孫","height":60}}]}
         ]}"""
         render(content, listOf("孫へ" to """[{"type":"scrollTo","target":"s","key":"g"}]"""))
-        tap("孫へ")
+        rule.tap("孫へ")
         assertEquals(listOf("actionNotHandled@body.children.0.children.0.onTap.0"), issues.map { it.key })
     }
 
     @Test
     fun aHorizontalListMovesToTheRightEnd() {
         render(list(axis = "horizontal"), listOf("右へ" to """{"type":"scrollTo","target":"l","to":"bottom","animated":false}"""))
-        tap("右へ")
+        rule.tap("右へ")
         assertEquals(320f - 60f, left("項目 49"), 0.5f)
     }
 
@@ -371,11 +361,11 @@ class SduiScrollToTest {
                 "上へ" to """{"type":"scrollTo","target":"l","to":"top","animated":false}""",
             ),
         )
-        val start = top("項目 0")
-        tap("30 へ")
-        assertEquals(start - 20f, top("項目 30"), 0.5f)
-        tap("上へ")
-        assertEquals(start, top("項目 0"), 0.5f)
+        val start = rule.top("項目 0")
+        rule.tap("30 へ")
+        assertEquals(start - 20f, rule.top("項目 30"), 0.5f)
+        rule.tap("上へ")
+        assertEquals(start, rule.top("項目 0"), 0.5f)
     }
 
     /** 見出し（高さ 40）で 20 項目ずつに区切った、高さ 60 の項目 60 個の、id が l の list（キーは id。項目 0 から 59）。 */
@@ -400,13 +390,13 @@ class SduiScrollToTest {
                 "上へ" to """{"type":"scrollTo","target":"l","to":"top"}""",
             ),
         )
-        val start = top("項目 0")
+        val start = rule.top("項目 0")
         for (from in listOf("8 へ", "24 へ")) {
-            tap(from)
-            assertTrue("$from: 動いていない", !shown("項目 0"))
-            tap("上へ")
-            assertTrue("$from: 先頭に戻っていない", shown("項目 0"))
-            assertEquals(start, top("項目 0"), 0.5f)
+            rule.tap(from)
+            assertTrue("$from: 動いていない", !rule.shown("項目 0"))
+            rule.tap("上へ")
+            assertTrue("$from: 先頭に戻っていない", rule.shown("項目 0"))
+            assertEquals(start, rule.top("項目 0"), 0.5f)
         }
         assertEquals(emptyList<String>(), issues.map { it.key })
     }
@@ -429,12 +419,12 @@ class SduiScrollToTest {
                 "上へ" to """{"type":"scrollTo","target":"s","to":"top"}""",
             ),
         )
-        val start = top("行 1")
-        tap("34 へ")
-        assertTrue("動いていない", !shown("行 1"))
-        tap("上へ")
-        assertTrue("先頭に着いていない", shown("行 1"))
-        assertEquals(start, top("行 1"), 0.5f)
+        val start = rule.top("行 1")
+        rule.tap("34 へ")
+        assertTrue("動いていない", !rule.shown("行 1"))
+        rule.tap("上へ")
+        assertTrue("先頭に着いていない", rule.shown("行 1"))
+        assertEquals(start, rule.top("行 1"), 0.5f)
     }
 
     /**
@@ -458,11 +448,11 @@ class SduiScrollToTest {
         }
         val content = """{"type":"scroll","id":"s","props":{"width":"fill","height":"fill"},"children":[$children]}"""
         render(content, listOf("見出しへ" to """{"type":"scrollTo","target":"s","key":"h"}"""))
-        val start = top("行 0")
-        tap("見出しへ")
-        assertEquals(start, top("見出し🍰"), 0.5f)
-        assertTrue("見出しの直下に、かたまりの最初の子が来ていない", shown("行 11"))
-        assertEquals(start + 50f, top("行 11"), 0.5f)
+        val start = rule.top("行 0")
+        rule.tap("見出しへ")
+        assertEquals(start, rule.top("見出し🍰"), 0.5f)
+        assertTrue("見出しの直下に、かたまりの最初の子が来ていない", rule.shown("行 11"))
+        assertEquals(start + 50f, rule.top("行 11"), 0.5f)
     }
 
     /**
@@ -478,7 +468,7 @@ class SduiScrollToTest {
         ]}"""
         // 最後にも大きな子を置き、次🍰が上端まで来られるようにする（末尾で止まらない）。
         render(content, listOf("次へ" to """{"type":"scrollTo","target":"s","key":"n"}"""))
-        val start = top("大きなかたまり")
+        val start = rule.top("大きなかたまり")
         rule.mainClock.autoAdvance = false
         rule.onNodeWithText("次へ").performClick()
         // 決まった時間ではなく、コマを進めながら「大きなかたまりが動き始めたが、まだ見えている」コマを探す（動きを付けずに合わせると、
@@ -487,12 +477,12 @@ class SduiScrollToTest {
         repeat(60) {
             if (middle != null) return@repeat
             rule.mainClock.advanceTimeByFrame()
-            if (shown("大きなかたまり")) top("大きなかたまり").takeIf { it < start - 1f }?.let { middle = it }
+            if (rule.shown("大きなかたまり")) rule.top("大きなかたまり").takeIf { it < start - 1f }?.let { middle = it }
         }
         assertTrue("動きの途中のコマが無い（動かずに跳んだ）", middle != null)
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
-        assertEquals(start, top("次🍰"), 0.5f)
+        assertEquals(start, rule.top("次🍰"), 0.5f)
         assertEquals(emptyList<String>(), issues.map { it.key })
     }
 
@@ -510,16 +500,16 @@ class SduiScrollToTest {
             {"type":"column","props":{"height":800,"width":"fill"},"children":[{"type":"text","props":{"text":"下の段"}}]}
         ]}"""
         render(content, listOf("小 5 へ" to """{"type":"scrollTo","target":"s","key":"c5"}"""))
-        val start = top("写真")
+        val start = rule.top("写真")
         rule.mainClock.autoAdvance = false
         rule.onNodeWithText("小 5 へ").performClick()
         var seen = false
         var highest = Float.MAX_VALUE
         repeat(60) {
             rule.mainClock.advanceTimeByFrame()
-            if (shown("小 5")) {
+            if (rule.shown("小 5")) {
                 seen = true
-                highest = minOf(highest, top("小 5"))
+                highest = minOf(highest, rule.top("小 5"))
             } else {
                 assertTrue("行き先が一度描かれた後に枠の外へ出た（行き過ぎた）", !seen)
             }
@@ -528,7 +518,7 @@ class SduiScrollToTest {
         assertTrue("行き先が止まる位置より上へ行った（行き過ぎた）: $highest < $start", highest >= start - 1f)
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
-        assertEquals(start, top("小 5"), 0.5f)
+        assertEquals(start, rule.top("小 5"), 0.5f)
         assertEquals(emptyList<String>(), issues.map { it.key })
     }
 

@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// アプリの地図のプロバイダに渡す、1 つの `map` の中身と、ピンを押したときの知らせ先（仕様 13 節「地図」）。

@@ -1,6 +1,6 @@
 // 時刻の差（仕様 5.4 節の timestamp・durationParts・formatDuration・relativeTime）。コアの SduiTimeFunctions と同じ規則で、
 // 見本の評価器が使う。今の時刻は読まない（引数で渡す）。
-import { daysFrom, parseMoment } from "./date-format.ts";
+import { daysFrom, parseMoment, patternTokens } from "./date-format.ts";
 import { DATE_WORDS, dateLanguage } from "./date-words.ts";
 import type { Json } from "./json.ts";
 
@@ -42,50 +42,15 @@ const UNITS: ReadonlyArray<readonly [string, number, number]> = [
 export function formatDuration(args: readonly Json[]): Json {
   const [ms, pattern] = args;
   const t = args.length === 2 ? seconds(ms) : null;
-  if (t === null || typeof pattern !== "string" || pattern === "") return null;
-  const cps = [...pattern];
+  if (t === null || typeof pattern !== "string") return null;
+  const tokens = patternTokens(pattern);
+  if (tokens === null) return null;
   const pieces: (string | readonly [number, number])[] = [];
-  let i = 0;
-  while (i < cps.length) {
-    const c = cps[i] ?? "";
-    if (c === "'") {
-      if (cps[i + 1] === "'") {
-        pieces.push("'");
-        i += 2;
-        continue;
-      }
-      i++;
-      let text = "";
-      let closed = false;
-      while (i < cps.length) {
-        if (cps[i] === "'") {
-          if (cps[i + 1] === "'") {
-            text += "'";
-            i += 2;
-            continue;
-          }
-          closed = true;
-          i++;
-          break;
-        }
-        text += cps[i];
-        i++;
-      }
-      if (!closed) return null;
-      pieces.push(text);
-      continue;
-    }
-    if (!/^[A-Za-z]$/.test(c)) {
-      pieces.push(c);
-      i++;
-      continue;
-    }
-    let count = 1;
-    while (cps[i + count] === c) count++;
-    const index = UNITS.findIndex((u) => u[0] === c);
-    if (index < 0 || count > (UNITS[index]?.[2] ?? 0)) return null;
-    pieces.push([index, count]);
-    i += count;
+  for (const token of tokens) {
+    const index = typeof token === "string" ? -1 : UNITS.findIndex((u) => u[0] === token.letter);
+    if (typeof token === "string") pieces.push(token);
+    else if (token.count > (UNITS[index]?.[2] ?? 0)) return null;
+    else pieces.push([index, token.count]);
   }
   const present = new Set(pieces.flatMap((p) => (typeof p === "string" ? [] : [p[0]])));
   return pieces

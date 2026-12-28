@@ -14,7 +14,6 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -131,11 +130,7 @@ private suspend fun failure(block: suspend () -> JsonValue): SduiError = try {
 
 /** `schema/samples/app-types/requests.json`。Swift 側（`AppRequestsTests`）と同じ表・同じ判定。 */
 class AppRequestsTest {
-    private fun cases(): List<JsonValue> {
-        val root = File(System.getProperty("sdui.samplesDir") ?: fail("sdui.samplesDir is not set"))
-        val table = JsonValue.parse(File(root, "app-types/requests.json").readBytes())
-        return table["cases"]?.arrayValue ?: fail("cases are missing")
-    }
+    private fun cases() = sampleCases("app-types/requests.json")
 
     @Test
     fun fetchesTheTable() = runBlocking {

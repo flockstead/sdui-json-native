@@ -35,7 +35,7 @@ public struct JsonPath: Sendable, Hashable, CustomStringConvertible {
     /// `prefix` で始まるか（同じパスも含む）。区切りはコードポイントで比べる。
     public func hasPrefix(_ prefix: JsonPath) -> Bool {
         segments.count >= prefix.segments.count
-            && zip(segments, prefix.segments).allSatisfy { $0.unicodeScalars.elementsEqual($1.unicodeScalars) }
+            && zip(segments, prefix.segments).allSatisfy { sameText($0, $1) }
     }
 
     /// 区切りをコードポイントで比べる（`String` の `==` は正規等価で比べ、NFC と NFD を同じにするので使わない）。

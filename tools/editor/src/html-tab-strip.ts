@@ -3,11 +3,10 @@
 // 読み取りはそれをタブと読むので、取り込みが札ごとに「選ばれたタブのときだけ出す」条件を付け、横に送る帯の札が 1 枚を残して消えていた。
 // 本当のタブの板は、選ばれていない板を出して読むと同じ場所に縦に積まれる。横に重ならずに同じ高さで並ぶ板は、帯の札なのでタブの印を外す。
 import type { SnapshotBox } from "./html-snapshot-types.ts";
+import { MAX_DEPTH, mapChildren } from "./html-walk.ts";
 
 /** 位置の比べの許し（px）。 */
 const SLACK = 1.5;
-/** 木をたどる深さの上限（深すぎる木で止まらないように）。 */
-const MAX_DEPTH = 512;
 
 /** 組の板が、横に重ならずに同じ高さで並んでいるか（帯の札）。 */
 export function sideBySide(panels: ReadonlyArray<Pick<SnapshotBox, "x" | "y" | "width">>): boolean {
@@ -29,16 +28,11 @@ export function untabStrips(root: SnapshotBox): SnapshotBox {
   if (strips.size === 0) return root;
   const visit = (box: SnapshotBox, depth: number): SnapshotBox => {
     if (depth > MAX_DEPTH) return box;
-    let changed = false;
-    const children = box.children.map((c) => {
-      const next = visit(c, depth + 1);
-      if (next !== c) changed = true;
-      return next;
-    });
+    const next = mapChildren(box, (child) => visit(child, depth + 1));
     const dropTab = box.tab !== undefined && strips.has(box.tab.group);
     const dropPanel = box.panel !== undefined && strips.has(box.panel.group);
-    if (!changed && !dropTab && !dropPanel) return box;
-    const out: SnapshotBox = { ...box, children };
+    if (!dropTab && !dropPanel) return next;
+    const out: SnapshotBox = { ...next };
     if (dropTab) delete out.tab;
     if (dropPanel) delete out.panel;
     return out;

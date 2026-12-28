@@ -17,15 +17,6 @@ class ExploreCommandTest {
     private val editorSamples = File(System.getProperty("sdui.editorSamplesDir"))
     private val contract = File(System.getProperty("sdui.dataContract"))
 
-    private class Run(val code: Int, val out: String, val err: String)
-
-    private fun run(vararg args: String): Run {
-        val out = ByteArrayOutputStream()
-        val err = ByteArrayOutputStream()
-        val code = SduiTestCli.run(listOf("explore") + args, PrintStream(out, true, "UTF-8"), PrintStream(err, true, "UTF-8"))
-        return Run(code, out.toString("UTF-8"), err.toString("UTF-8"))
-    }
-
     @Test
     fun librarySamplesHaveNoFindings() {
         val folders = editorSamples.listFiles().orEmpty().filter { it.isDirectory }.sortedBy { it.name }
@@ -33,7 +24,7 @@ class ExploreCommandTest {
         for (folder in folders) {
             val library = File(editorSamples, "${folder.name}.components.json")
             val args = listOf(folder.path, "--data", contract.path) + (if (library.isFile) listOf("--component-library", library.path) else emptyList())
-            val result = run(*args.toTypedArray())
+            val result = runCli("explore", *args.toTypedArray())
             assertEquals(SduiTestCli.PASSED, result.code, "${folder.name}:\n${result.out}${result.err}")
         }
     }
@@ -51,14 +42,14 @@ class ExploreCommandTest {
         write(screens, "a.json", """{"state":{"user":null},"body":{"type":"column","children":[{"type":"button","id":"go","props":{"title":"go"},"onTap":{"type":"setState","path":"user","value":{}}},{"type":"text","props":{"text":"${'$'}{state.user.name}"}}]}}""")
         write(screens, "nested/b.json", """{"body":{"type":"text","props":{"text":"ok"}}}""")
         write(screens, "app.json", """{"tabs":[]}""")
-        val text = run(screens.path)
+        val text = runCli("explore", screens.path)
         assertEquals(SduiTestCli.FAILED, text.code, text.err)
         assertTrue(text.out.contains("NG  a.json"), text.out)
         assertTrue(text.out.contains("undefinedRead state.user.name"), text.out)
         assertTrue(text.out.contains("OK  nested/b.json"), text.out)
         assertTrue(text.out.contains("2 画面中 1 画面"), text.out)
 
-        val json = run(screens.path, "--json")
+        val json = runCli("explore", screens.path, "--json")
         val list = JsonValue.parse(json.out)["screens"]?.arrayValue.orEmpty()
         assertEquals(listOf("a.json", "nested/b.json"), list.map { it["file"]?.stringValue })
         val finding = list[0]["findings"]?.arrayValue?.single()
@@ -67,10 +58,10 @@ class ExploreCommandTest {
         assertEquals("go", finding?.get("test")?.get("steps")?.arrayValue?.firstOrNull()?.get("tap")?.stringValue)
 
         // 上限を 0 手にすると、押す前の状態だけを見る（打ち切ったと、当たった上限の名前つきで出る）。
-        val shallow = run(screens.path, "--max-depth", "0")
+        val shallow = runCli("explore", screens.path, "--max-depth", "0")
         assertEquals(SduiTestCli.PASSED, shallow.code, shallow.out)
         assertTrue(shallow.out.contains("上限（maxDepth）で打ち切り"), shallow.out)
-        val shallowJson = run(screens.path, "--max-depth", "0", "--json")
+        val shallowJson = runCli("explore", screens.path, "--max-depth", "0", "--json")
         assertTrue(shallowJson.out.contains(""""truncatedBy":["maxDepth"]"""), shallowJson.out)
     }
 
@@ -80,10 +71,10 @@ class ExploreCommandTest {
         val screens = File(root, "screens")
         // 範囲の slider は値を入れない。見つけたものには数えない（終わりは 0）が、入れなかった入力として書く。
         write(screens, "s.json", """{"state":{"price":[0,10]},"body":{"type":"slider","id":"price","props":{"bind":"price","min":0,"max":10,"range":true}}}""")
-        val text = run(screens.path)
+        val text = runCli("explore", screens.path)
         assertEquals(SduiTestCli.PASSED, text.code, text.out)
         assertTrue(text.out.contains("値を入れていない入力 price @ body（range）"), text.out)
-        val json = run(screens.path, "--json")
+        val json = runCli("explore", screens.path, "--json")
         assertTrue(json.out.contains(""""notExplored":[{"location":"body","node":"price","reason":"range"}]"""), json.out)
     }
 
@@ -106,10 +97,10 @@ class ExploreCommandTest {
             """{"responses":[{"match":{"endpoint":"order"},"sample":{"status":"preparing"}},{"match":{"endpoint":"order"},"sample":{"status":"delivered"}},""" +
                 """{"match":{"endpoint":"order"},"sample":{"status":"preparing"}}]}""",
         )
-        val first = run(screens.path, "--data", one.path)
+        val first = runCli("explore", screens.path, "--data", one.path)
         assertEquals(SduiTestCli.FAILED, first.code, first.out)
         assertTrue(first.out.contains("neverOperable again"), first.out)
-        val both = run(screens.path, "--data", two.path)
+        val both = runCli("explore", screens.path, "--data", two.path)
         assertEquals(SduiTestCli.PASSED, both.code, both.out + both.err)
     }
 
@@ -127,11 +118,11 @@ class ExploreCommandTest {
                 """{"type":"button","id":"back","visible":"${'$'}{state.receipt != null}","props":{"title":"戻る"},"onTap":{"type":"setState","path":"receipt","value":null}}]}}""",
         )
         val none = write(root, "none.json", """{"responses":[{"match":{"endpoint":"other"},"sample":{"receiptId":"RT-1"}}]}""")
-        val missing = run(screens.path, "--data", none.path)
+        val missing = runCli("explore", screens.path, "--data", none.path)
         assertEquals(SduiTestCli.FAILED, missing.code, missing.out)
         assertTrue(missing.out.contains("neverOperable back"), missing.out)
         val contract = write(root, "contract.json", """{"responses":[{"match":{"endpoint":"x.create"},"sample":{"receiptId":"RT-1"}}]}""")
-        val found = run(screens.path, "--data", contract.path)
+        val found = runCli("explore", screens.path, "--data", contract.path)
         assertEquals(SduiTestCli.PASSED, found.code, found.out + found.err)
     }
 
@@ -149,18 +140,18 @@ class ExploreCommandTest {
                 """"then":{"type":"setState","path":"n","value":"${'$'}{state.n + result.error.data.fields.zip}"}}}}}""",
         )
         val plain = write(root, "plain.json", """{"responses":[{"match":{"endpoint":"addr.save"},"sample":{}}]}""")
-        assertEquals(SduiTestCli.PASSED, run(screens.path, "--data", plain.path).code)
+        assertEquals(SduiTestCli.PASSED, runCli("explore", screens.path, "--data", plain.path).code)
         val withErrors = write(
             root,
             "errors.json",
             """{"responses":[{"match":{"endpoint":"addr.save"},"sample":{},"errors":[{"message":"入力に誤り","data":{"fields":{"zip":"形が違います"}}}]}]}""",
         )
-        val found = run(screens.path, "--data", withErrors.path, "--json")
+        val found = runCli("explore", screens.path, "--data", withErrors.path, "--json")
         assertEquals(SduiTestCli.FAILED, found.code, found.out + found.err)
         assertTrue(found.out.contains("typeMismatch"), found.out)
         assertTrue(found.out.contains(""""fail":"入力に誤り""""), found.out)
         val bad = write(root, "bad.json", """{"responses":[{"match":{"endpoint":"addr.save"},"sample":{},"errors":[{"data":1}]}]}""")
-        val wrong = run(screens.path, "--data", bad.path)
+        val wrong = runCli("explore", screens.path, "--data", bad.path)
         assertEquals(SduiTestCli.USAGE, wrong.code, wrong.out + wrong.err)
     }
 
@@ -175,18 +166,18 @@ class ExploreCommandTest {
             """{"state":{"n":0},"body":{"type":"button","id":"send","visible":"${'$'}{env.now < 100}","props":{"title":"送る"},""" +
                 """"onTap":{"type":"setState","path":"n","value":"${'$'}{state.n + 'a'}"}}}""",
         )
-        assertEquals(SduiTestCli.PASSED, run(screens.path).code)
+        assertEquals(SduiTestCli.PASSED, runCli("explore", screens.path).code)
         val given = write(root, "given.json", """{"env":{"now":50}}""")
-        val found = run(screens.path, "--given", given.path, "--json")
+        val found = runCli("explore", screens.path, "--given", given.path, "--json")
         assertEquals(SduiTestCli.FAILED, found.code, found.out + found.err)
         assertTrue(found.out.contains("typeMismatch"), found.out)
         // 手順のテストの given にも env が入る。
         assertTrue(found.out.contains(""""env":{"now":50}"""), found.out)
         val late = write(root, "late-given.json", """{"env":{"now":500}}""")
-        assertEquals(SduiTestCli.PASSED, run(screens.path, "--given", late.path).code)
+        assertEquals(SduiTestCli.PASSED, runCli("explore", screens.path, "--given", late.path).code)
         // given は state・data・env だけを持つオブジェクト。
-        assertEquals(SduiTestCli.USAGE, run(screens.path, "--given", write(root, "g1.json", "[]").path).code)
-        val wrongKey = run(screens.path, "--given", write(root, "g2.json", """{"envs":{}}""").path)
+        assertEquals(SduiTestCli.USAGE, runCli("explore", screens.path, "--given", write(root, "g1.json", "[]").path).code)
+        val wrongKey = runCli("explore", screens.path, "--given", write(root, "g2.json", """{"envs":{}}""").path)
         assertEquals(SduiTestCli.USAGE, wrongKey.code)
         assertTrue(wrongKey.err.contains("envs"), wrongKey.err)
     }
@@ -209,7 +200,7 @@ class ExploreCommandTest {
         )
         // 別のフォルダの同じ名前の画面は行き先にしない。
         write(screens, "other/home.json", File(screens, "home.json").readText())
-        val found = run(screens.path, "--json")
+        val found = runCli("explore", screens.path, "--json")
         assertEquals(SduiTestCli.FAILED, found.code, found.out + found.err)
         val list = JsonValue.parse(found.out)["screens"]?.arrayValue.orEmpty().associateBy { it["file"]?.stringValue }
         val finding = list["home.json"]?.get("findings")?.arrayValue?.single()
@@ -223,24 +214,24 @@ class ExploreCommandTest {
     fun badArgumentsExitWithTwo() {
         val root = Files.createTempDirectory("sdui-explore-args").toFile()
         val screens = File(root, "screens").apply { mkdirs() }
-        assertEquals(SduiTestCli.USAGE, run().code)
+        assertEquals(SduiTestCli.USAGE, runCli("explore").code)
         // 画面が 1 つも無い。
-        assertEquals(SduiTestCli.USAGE, run(screens.path).code)
+        assertEquals(SduiTestCli.USAGE, runCli("explore", screens.path).code)
         write(screens, "a.json", """{"body":{"type":"text"}}""")
-        assertEquals(SduiTestCli.PASSED, run(screens.path).code)
-        assertEquals(SduiTestCli.USAGE, run(screens.path, screens.path).code)
-        assertEquals(SduiTestCli.USAGE, run(screens.path, "--nope").code)
-        assertEquals(SduiTestCli.USAGE, run(File(root, "missing").path).code)
-        assertEquals(SduiTestCli.USAGE, run(screens.path, "--max-depth").code)
-        assertEquals(SduiTestCli.USAGE, run(screens.path, "--max-depth", "-1").code)
-        assertEquals(SduiTestCli.USAGE, run(screens.path, "--max-states", "x").code)
-        assertEquals(SduiTestCli.USAGE, run(screens.path, "--max-runs", "1", "--max-runs", "2").code)
-        assertEquals(SduiTestCli.USAGE, run(screens.path, "--data", File(root, "none.json").path).code)
+        assertEquals(SduiTestCli.PASSED, runCli("explore", screens.path).code)
+        assertEquals(SduiTestCli.USAGE, runCli("explore", screens.path, screens.path).code)
+        assertEquals(SduiTestCli.USAGE, runCli("explore", screens.path, "--nope").code)
+        assertEquals(SduiTestCli.USAGE, runCli("explore", File(root, "missing").path).code)
+        assertEquals(SduiTestCli.USAGE, runCli("explore", screens.path, "--max-depth").code)
+        assertEquals(SduiTestCli.USAGE, runCli("explore", screens.path, "--max-depth", "-1").code)
+        assertEquals(SduiTestCli.USAGE, runCli("explore", screens.path, "--max-states", "x").code)
+        assertEquals(SduiTestCli.USAGE, runCli("explore", screens.path, "--max-runs", "1", "--max-runs", "2").code)
+        assertEquals(SduiTestCli.USAGE, runCli("explore", screens.path, "--data", File(root, "none.json").path).code)
         val notJson = write(root, "bad.json", "{")
-        assertEquals(SduiTestCli.USAGE, run(screens.path, "--data", notJson.path).code)
-        assertEquals(SduiTestCli.USAGE, run(screens.path, "--component-library", write(root, "lib.json", "[]").path).code)
+        assertEquals(SduiTestCli.USAGE, runCli("explore", screens.path, "--data", notJson.path).code)
+        assertEquals(SduiTestCli.USAGE, runCli("explore", screens.path, "--component-library", write(root, "lib.json", "[]").path).code)
         // 読めない画面の JSON は誤り。
         write(screens, "broken.json", "{")
-        assertEquals(SduiTestCli.USAGE, run(screens.path).code)
+        assertEquals(SduiTestCli.USAGE, runCli("explore", screens.path).code)
     }
 }

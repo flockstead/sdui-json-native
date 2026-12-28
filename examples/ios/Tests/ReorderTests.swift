@@ -63,9 +63,7 @@ final class ReorderTests: XCTestCase {
                     .onDisappear { tops.values[name] = nil }
             }))
         }
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
-            throw XCTSkip("窓の場面が無い（テストはアプリの中で回す）")
-        }
+        let scene = try Self.windowScene()
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: SduiView(document: document).sduiActionHandler(log).sduiComponents(components))
         window.makeKeyAndVisible()
@@ -168,18 +166,16 @@ final class ReorderTests: XCTestCase {
     }
 
     func testVoiceOverActionsMoveTheRow() throws {
-        let original = try AccessibilitySwitch.isEnabled()
-        try AccessibilitySwitch.setEnabled(true)
-        defer { try? AccessibilitySwitch.setEnabled(original) }
+        try turnOnAccessibility()
         try show(count: 3) { _, _, log, window in
             let names: @MainActor (String) -> [String] = { label in
-                (UIKitHostingTests.element(labeled: label, in: window)?.accessibilityCustomActions ?? []).map { $0.name }
+                (AccessibilityTree.element(labeled: label, in: window)?.accessibilityCustomActions ?? []).map { $0.name }
             }
             XCTAssertTrue(DeviceFlowTests.waitUntil(seconds: 4) { !names("行1").isEmpty }, "行の操作が無い")
             XCTAssertEqual(names("行0"), ["下へ移動"])
             XCTAssertEqual(Set(names("行1")), ["上へ移動", "下へ移動"])
             XCTAssertEqual(names("行2"), ["上へ移動"])
-            let action = try XCTUnwrap(UIKitHostingTests.element(labeled: "行1", in: window)?.accessibilityCustomActions?.first { $0.name == "上へ移動" })
+            let action = try XCTUnwrap(AccessibilityTree.element(labeled: "行1", in: window)?.accessibilityCustomActions?.first { $0.name == "上へ移動" })
             if let handler = action.actionHandler { _ = handler(action) } else { _ = action.target?.perform(action.selector, with: action) }
             XCTAssertTrue(DeviceFlowTests.waitUntil(seconds: 4) { !log.lines.isEmpty })
             XCTAssertEqual(log.lines, ["1→0 1"])
@@ -188,16 +184,14 @@ final class ReorderTests: XCTestCase {
 
     /// 1 つの要素にまとめた行の中の、文字のリンク（`spans`・`html`）も操作の一覧から開ける。
     func testVoiceOverActionsOpenTheLinksOfTheRow() throws {
-        let original = try AccessibilitySwitch.isEnabled()
-        try AccessibilitySwitch.setEnabled(true)
-        defer { try? AccessibilitySwitch.setEnabled(original) }
+        try turnOnAccessibility()
         let inner = #"""
         ,{"type": "text", "props": {"spans": [{"text": "続けると"}, {"text": "利用規約", "link": "terms"}]}, "onLink": {"type": "track", "name": "${link}${item.id}"}},
         {"type": "html", "props": {"text": "<a href='https://example.com/'>こちら</a>"}, "onLink": {"type": "track", "name": "${link}"}}
         """#
         try show(count: 2, inner: inner) { _, _, log, window in
             let row: @MainActor () -> NSObject? = {
-                UIKitHostingTests.element(in: window) { $0.accessibilityCustomActions?.contains { $0.name == "利用規約" } == true && $0.accessibilityLabel?.contains("行0") == true }
+                AccessibilityTree.first(in: window) { $0.accessibilityCustomActions?.contains { $0.name == "利用規約" } == true && $0.accessibilityLabel?.contains("行0") == true }
             }
             XCTAssertTrue(DeviceFlowTests.waitUntil(seconds: 4) { row() != nil }, "リンクの操作が無い")
             // 並べ替えの操作も残り、リンクは 1 回ずつ。

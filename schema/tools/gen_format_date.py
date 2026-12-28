@@ -9,12 +9,14 @@
 """
 
 import json
+import math
 import re
 import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from date_words import WORDS, language
+from time_pattern import tokens
 
 OUT = Path(__file__).resolve().parents[1] / "samples" / "expressions" / "format-date.json"
 SCOPE = {
@@ -34,49 +36,21 @@ def offset(zone):
     return (-1 if m[1] == "-" else 1) * (int(m[2]) * 60 + int(m[3]))
 
 
-def tokens(pattern):
-    """書式を (字, 数) と文字の並びにする。読めなければ None。"""
-    if pattern == "":
+def format_millis(value, pattern, tag, zone):
+    """数（エポックからのミリ秒）。時差が無ければ、どの日か決まらないので None。"""
+    target = None if zone is None else offset(zone)
+    if target is None or abs(value) > 1e15:
         return None
-    out, i = [], 0
-    while i < len(pattern):
-        c = pattern[i]
-        if c == "'":
-            if pattern[i + 1:i + 2] == "'":
-                out.append(("lit", "'"))
-                i += 2
-                continue
-            i += 1
-            text, closed = "", False
-            while i < len(pattern):
-                if pattern[i] == "'":
-                    if pattern[i + 1:i + 2] == "'":
-                        text += "'"
-                        i += 2
-                        continue
-                    closed, i = True, i + 1
-                    break
-                text += pattern[i]
-                i += 1
-            if not closed:
-                return None
-            out.append(("lit", text))
-            continue
-        if not ("A" <= c <= "Z" or "a" <= c <= "z"):
-            out.append(("lit", c))
-            i += 1
-            continue
-        n = 1
-        while i + n < len(pattern) and pattern[i + n] == c:
-            n += 1
-        if c not in LIMITS or n > LIMITS[c]:
-            return None
-        out.append((c, n))
-        i += n
-    return out
+    try:
+        when = datetime(1970, 1, 1) + timedelta(seconds=math.floor(value / 1000) + target * 60)
+    except OverflowError:
+        return None
+    return format_date(when.isoformat(), pattern, tag)
 
 
 def format_date(value, pattern, tag=None, zone=None):
+    if isinstance(value, (int, float)):
+        return format_millis(value, pattern, tag, zone)
     m = DATETIME.fullmatch(value)
     if not m:
         return None
@@ -108,7 +82,7 @@ def format_date(value, pattern, tag=None, zone=None):
             day = date.fromordinal(ordinal)
             hour, minute = divmod(rest, 60)
     when = datetime(day.year, day.month, day.day, hour, minute, second)
-    parts = tokens(pattern)
+    parts = tokens(pattern, LIMITS)
     if parts is None:
         return None
     weekday = (when.weekday() + 1) % 7
@@ -144,6 +118,8 @@ cases = []
 
 
 def quote(s):
+    if isinstance(s, (int, float)):
+        return json.dumps(s)
     return "'" + s.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n") + "'"
 
 
@@ -243,6 +219,35 @@ case("2026-11-23T10:00", "yyyy", "en", "+9:00")
 for zone in ["+24:00", "+09", "+0900", "Asia/Tokyo", "utc", "z", "+09:60", "＋09:00"]:
     case("2026-11-23T10:00Z", "HH:mm", "en", zone)
 raw("${formatDate(20261123, 'yyyy')}", None)
+# 数（エポックからのミリ秒）は、時差の時計の日時で出す。時差を省く・null なら、どの日か決まらないので null。
+NOW = 1782226800000  # 2026-06-23T15:00:00Z（+09:00 では翌日の 0 時）
+FULL = "yyyy-MM-dd HH:mm:ss"
+for zone in ["Z", "UTC", "+09:00", "-05:30", "+23:59", "-23:59"]:
+    case(NOW, FULL, "en", zone)
+for ms in [NOW - 1, NOW - 1000, NOW + 999, NOW + 999.9, NOW + 0.5, 0, 999, 1000, -1, -0.5, -1000, -1001, -86400000, -86400001]:
+    case(ms, FULL, "en", "+09:00")
+case(NOW, "M月d日(E) H:mm", "ja", "+09:00")
+case(NOW, "yyyy")
+case(NOW, "yyyy", "ja")
+raw(f"${{formatDate({NOW}, 'yyyy', 'ja', null)}}", None)
+raw(f"${{formatDate({NOW}, 'yyyy', null, 'Z')}}", "2026")
+case(NOW, "yyyy", "ja", "Asia/Tokyo")
+case(NOW, "yyyy Q", "ja", "Z")
+# 日を足す・決まった日から数える（配送の希望日・締め切り）。月・年・うるう日をまたぐ。
+raw(f"${{formatDate({NOW} + 3 * 86400000, 'yyyy-MM-dd', 'ja', '+09:00')}}", "2026-06-27")
+raw("${formatDate(timestamp('2026-12-31T00:00:00+09:00') + 86400000, 'yyyy-MM-dd', 'ja', '+09:00')}", "2027-01-01")
+raw("${formatDate(timestamp('2028-02-28T00:00:00+09:00') + 86400000, 'M/d', 'ja', '+09:00')}", "2/29")
+raw("${formatDate(timestamp('2027-03-01T00:00:00+09:00') - 86400000, 'M/d', 'ja', '+09:00')}", "2/28")
+raw("${formatDate(timestamp(state.createdAt), 'M/d H:mm', env.locale, env.timeZone)}", "11/23 19:00")
+raw("${formatDate(timestamp(state.birthday), 'M/d', env.locale, env.timeZone)}", None)
+raw("${formatDate(-1 / 0, 'yyyy', 'en', 'Z')}", None)
+# 暦の端（0001-01-01T00:00:00 と 9999-12-31T23:59:59）と、数の上限。時差を足した後の日時で決める。
+FIRST, LAST = -62135596800000, 253402300799999
+for ms, zone in [(FIRST, "Z"), (FIRST - 1, "Z"), (FIRST - 1, "+00:01"), (FIRST, "-00:01"), (LAST, "Z"), (LAST + 1, "Z"), (LAST + 1, "-00:01"),
+                 (LAST, "+00:01"), (10**15 - 1, "Z"), (10**15, "Z"), (10**15 + 1, "Z"), (-(10**15), "Z")]:
+    case(ms, FULL, "en", zone)
+raw("${formatDate(true, 'yyyy', 'en', 'Z')}", None)
+raw("${formatDate(null, 'yyyy', 'en', 'Z')}", None)
 raw("${formatDate('2026-11-23')}", None)
 raw("${formatDate('2026-11-23', 'yyyy', 'en', 'Z', 1)}", None)
 raw("${formatDate('2026-11-23', 5)}", None)
@@ -251,7 +256,7 @@ raw("${formatDate('2026-11-23', 'yyyy', 'en', 9)}", None)
 raw("${formatDate(state.missing, 'yyyy') ?? '未定'}", "未定")
 
 table = {
-    "description": "日付と時刻の整形（formatDate(値, 書式, 言語, 時差)。仕様 5.4 節）。値は YYYY-MM-DD か "
+    "description": "日付と時刻の整形（formatDate(値, 書式, 言語, 時差)。仕様 5.4 節）。値は YYYY-MM-DD・エポックからのミリ秒の数（時差が要る）・"
     "YYYY-MM-DDTHH:mm[:ss[.小数]][Z|±HH:MM]。時差は Z・UTC・±HH:MM で、値に時差があるときだけ直す（無ければ書いたまま）。"
     "書式は datePicker の y・M・d・E に H・h・m・s・a を足したもの。言語は ja・en・zh-Hant・zh-Hans・ko（ほかは en）。読めない値は null。"
     "生成は schema/tools/gen_format_date.py",

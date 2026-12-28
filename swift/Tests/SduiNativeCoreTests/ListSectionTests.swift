@@ -1,11 +1,10 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/lists/sections.json` の表（縦の `list` の項目を `section` で区切る）。Kotlin 側（`ListSectionTest`）と同じ表・同じ判定。
 final class ListSectionTests: XCTestCase {
     func testSectionsTable() throws {
-        let file = Samples.root.appendingPathComponent("lists/sections.json")
-        let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue)
+        let cases = try Samples.rows("lists/sections.json")
         XCTAssertGreaterThanOrEqual(cases.count, 10)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"

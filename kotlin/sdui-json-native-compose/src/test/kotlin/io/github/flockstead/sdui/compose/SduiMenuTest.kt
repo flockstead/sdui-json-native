@@ -4,12 +4,15 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.width
 import io.github.flockstead.sdui.core.document.SduiDocument
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -89,5 +92,13 @@ class SduiMenuTest {
         rule.onNodeWithContentDescription("読み上げのメニュー").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithText("読み上げの項目").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithText("log=a11y;").assertExists()
+    }
+
+    /** 一覧は中身の幅で出す。短い項目だけなら下限で、上限までは広げない。 */
+    @Test
+    fun theListIsAsWideAsItsItems() {
+        rule.setContent { SduiView(document) }
+        rule.onNodeWithContentDescription("その他").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(180f, rule.onNodeWithText("共有").getUnclippedBoundsInRoot().width.value, 1f)
     }
 }

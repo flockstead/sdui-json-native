@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/navigation/` の表。Kotlin 側（`NavigationTest`）と同じ表・同じ判定。
 final class NavigationTests: XCTestCase {
@@ -8,8 +8,7 @@ final class NavigationTests: XCTestCase {
         XCTAssertFalse(files.isEmpty, "navigation tables are missing")
         var total = 0
         for file in files {
-            let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue, file.lastPathComponent)
-            XCTAssertFalse(cases.isEmpty, file.lastPathComponent)
+            let cases = try Samples.rows(file)
             for c in cases {
                 total += 1
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "?")"
@@ -77,6 +76,11 @@ final class NavigationTests: XCTestCase {
             fields["titleImage"] = .object(["url": .string(image.url), "aspectRatio": .number(image.aspectRatio)])
         }
         if bar.centersTitle { fields["centersTitle"] = .bool(true) }
+        if let c = bar.confirmLeave {
+            fields["confirmLeave"] = .object([
+                "title": .string(c.title), "message": c.message.map(JsonValue.string) ?? .null, "leave": .string(c.leave), "stay": .string(c.stay),
+            ])
+        }
         // 検索欄は、あるときだけ search を足す（無い行の期待値は書かない）。
         if let s = bar.search {
             fields["search"] = .object([

@@ -71,8 +71,8 @@ class SduiFocusTest {
                {"type": "textField", "id": "メール📧", "props": {"bind": "a"}},
                {"type": "textField", "id": "password", "props": {"bind": "b"}},
                {"type": "button", "props": {"title": "次へ"},
-                "onTap": [{"type": "focus", "id": "password"}, {"type": "setState", "path": "r", "value": "ok"}]},
-               {"type": "button", "props": {"title": "前へ"}, "onTap": {"type": "focus", "id": "メール📧"}},
+                "onTap": [{"type": "focus", "target": "password"}, {"type": "setState", "path": "r", "value": "ok"}]},
+               {"type": "button", "props": {"title": "前へ"}, "onTap": {"type": "focus", "target": "メール📧"}},
                {"type": "text", "props": {"text": "r=${'$'}{state.r}"}}
              ]}}
             """.trimIndent(),
@@ -83,6 +83,34 @@ class SduiFocusTest {
         rule.onNodeWithText("前へ").performClick()
         rule.waitUntil(2_000) { runCatching { field(0).assertIsFocused() }.isSuccess }
         assertTrue(issues.toString(), issues.isEmpty())
+    }
+
+    /** 部品の中の欄は、使う側の `id` とつないだ名前で指す。中の `id` だけでは 2 つあるので移せない。 */
+    @Test
+    fun movesTheFocusIntoAComponentUsedTwice() {
+        show(
+            """
+            {"state": {"a": "", "b": ""},
+             "components": {"field": {"args": {"text": ""}, "body": {"type": "column", "children": [
+               {"type": "text", "props": {"text": "${'$'}{args.text}"}},
+               {"type": "textField", "id": "input", "props": {"bind": "a"}}]}}},
+             "body": {"type": "column", "children": [
+               {"type": "@component/field", "id": "name", "args": {"text": "名前"}},
+               {"type": "@component/field", "id": "郵便❤️", "args": {"text": "郵便"}},
+               {"type": "button", "props": {"title": "郵便へ"}, "onTap": {"type": "focus", "target": "郵便❤️/input"}},
+               {"type": "button", "props": {"title": "名前へ"}, "onTap": {"type": "focus", "target": "name/input"}},
+               {"type": "button", "props": {"title": "どちらか"}, "onTap": {"type": "focus", "target": "input"}}
+             ]}}
+            """.trimIndent(),
+        )
+        rule.onNodeWithText("郵便へ").performClick()
+        waitFor("2 つ目") { runCatching { field(1).assertIsFocused() }.isSuccess }
+        rule.onNodeWithText("名前へ").performClick()
+        waitFor("1 つ目") { runCatching { field(0).assertIsFocused() }.isSuccess }
+        assertTrue(issues.toString(), issues.isEmpty())
+        rule.onNodeWithText("どちらか").performClick()
+        waitFor("報告") { issues.isNotEmpty() }
+        assertEquals(listOf(SduiIssue.Code.ACTION_FAILED), issues.map { it.code })
     }
 
     /**
@@ -97,7 +125,7 @@ class SduiFocusTest {
              "body": {"type": "column", "children": [
                {"type": "button", "props": {"title": "上"}},
                {"type": "textField", "props": {"bind": "a"},
-                "onChange": [{"type": "focus", "id": null}, {"type": "setState", "path": "r", "value": "ran"}]},
+                "onChange": [{"type": "focus", "target": null}, {"type": "setState", "path": "r", "value": "ran"}]},
                {"type": "text", "props": {"text": "r=${'$'}{state.r}"}}
              ]}}
             """.trimIndent(),
@@ -119,7 +147,7 @@ class SduiFocusTest {
              "body": {"type": "column", "children": [
                {"type": "textField", "id": "code", "visible": "${'$'}{state.show}", "props": {"bind": "code"}},
                {"type": "button", "props": {"title": "コードを入れる"},
-                "onTap": [{"type": "setState", "path": "show", "value": true}, {"type": "focus", "id": "code"}]}
+                "onTap": [{"type": "setState", "path": "show", "value": true}, {"type": "focus", "target": "code"}]}
              ]}}
             """.trimIndent(),
         )
@@ -139,9 +167,9 @@ class SduiFocusTest {
                {"type": "list", "props": {"items": "${'$'}{state.items}", "key": "id"},
                 "template": {"type": "textField", "id": "memo", "props": {"bind": "t", "placeholder": "メモ"}}},
                {"type": "button", "props": {"title": "使えない欄"},
-                "onTap": [{"type": "focus", "id": "off"}, {"type": "setState", "path": "r", "value": "ran"}]},
-               {"type": "button", "props": {"title": "一覧の欄"}, "onTap": {"type": "focus", "id": "memo"}},
-               {"type": "button", "props": {"title": "無い欄"}, "onTap": {"type": "focus", "id": "nope"}},
+                "onTap": [{"type": "focus", "target": "off"}, {"type": "setState", "path": "r", "value": "ran"}]},
+               {"type": "button", "props": {"title": "一覧の欄"}, "onTap": {"type": "focus", "target": "memo"}},
+               {"type": "button", "props": {"title": "無い欄"}, "onTap": {"type": "focus", "target": "nope"}},
                {"type": "text", "props": {"text": "r=${'$'}{state.r}"}}
              ]}}
             """.trimIndent(),
@@ -189,9 +217,9 @@ class SduiFocusTest {
              "body": {"type": "column", "children": [
                {"type": "button", "props": {"title": "上"}},
                {"type": "textField", "props": {"bind": "a", "submitLabel": "next"},
-                "onSubmit": {"type": "if", "condition": true, "then": {"type": "focus", "id": "password"}}},
+                "onSubmit": {"type": "if", "condition": true, "then": {"type": "focus", "target": "password"}}},
                {"type": "textField", "id": "password", "props": {"bind": "b"}},
-               {"type": "textField", "props": {"bind": "a"}, "onSubmit": {"type": "focus", "id": "どこにもない"}}
+               {"type": "textField", "props": {"bind": "a"}, "onSubmit": {"type": "focus", "target": "どこにもない"}}
              ]}}
             """.trimIndent(),
         )
@@ -216,7 +244,7 @@ class SduiFocusTest {
              "body": {"type": "column", "children": [
                {"type": "button", "props": {"title": "上"}},
                {"type": "textField", "props": {"bind": "a", "submitLabel": "next"},
-                "onSubmit": [{"type": "setState", "path": "log", "value": "${'$'}{state.log + 'S'}"}, {"type": "focus", "id": "second"}],
+                "onSubmit": [{"type": "setState", "path": "log", "value": "${'$'}{state.log + 'S'}"}, {"type": "focus", "target": "second"}],
                 "onBlur": {"type": "setState", "path": "log", "value": "${'$'}{state.log + 'A'}"}},
                {"type": "textField", "id": "second", "props": {"bind": "b"},
                 "onSubmit": {"type": "setState", "path": "log", "value": "${'$'}{state.log + 's'}"},
@@ -247,10 +275,10 @@ class SduiFocusTest {
             val document = SduiDocument.parse("""{"body": {"type": "textField", "props": {"bind": "a"}, "onSubmit": $onSubmit}}""")
             return document.body.events["onSubmit"]?.movesFocus() == true
         }
-        val focus = """{"type": "focus", "id": "b"}"""
+        val focus = """{"type": "focus", "target": "b"}"""
         val cases = mapOf(
             focus to true,
-            """{"type": "focus", "id": null}""" to false,
+            """{"type": "focus", "target": null}""" to false,
             """{"type": "if", "condition": false, "then": [], "else": $focus}""" to true,
             """{"type": "request", "request": {"endpoint": "x"}, "onSuccess": $focus}""" to true,
             """{"do": [], "finally": $focus}""" to true,

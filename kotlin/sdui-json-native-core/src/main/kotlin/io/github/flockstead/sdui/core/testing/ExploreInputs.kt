@@ -13,8 +13,8 @@ import io.github.flockstead.sdui.core.document.SduiStatePath
  * 状態の数が増えすぎないように、部品ごとに少数に絞る。
  */
 internal object ExploreInputs {
-    /** 入れる値の候補と、書く先（Store の中のパス。部品が `state` を前に付けたもの）。 */
-    class Input(val bind: JsonPath, val values: List<JsonValue>)
+    /** 入れる値の候補と、書く先（Store の中のパス。部品が `state` を前に付けたもの。`value` を映す入力は書かないので `null`）。 */
+    class Input(val bind: JsonPath?, val values: List<JsonValue>)
 
     /** 選択肢の候補の数の上限。 */
     const val MAX_OPTIONS = 8
@@ -33,20 +33,20 @@ internal object ExploreInputs {
     fun of(type: String, props: Map<String, JsonValue>, location: String, compared: Collection<String> = emptyList()): Input? {
         if (type !in INPUT_TYPES) return null
         val values: List<JsonValue>
-        val bind: JsonPath
+        val bind: JsonPath?
         when (val c = SduiComponent.resolve(type, props, location, report = null)) {
             is SduiComponent.Toggle -> {
-                bind = c.bind ?: return null
+                bind = c.bind ?: if (c.showsValue) null else return null
                 values = listOf(JsonValue.Bool(true), JsonValue.Bool(false))
             }
             is SduiComponent.Picker -> {
-                bind = c.bind ?: return null
+                bind = c.bind ?: if (c.showsValue) null else return null
                 values = c.options.take(MAX_OPTIONS).map { it.value }
             }
             is SduiComponent.Slider -> {
                 // 範囲の slider（`[下限, 上限]` を書く）は段 2 では入れない。
                 if (c.isRange) return null
-                bind = c.bind ?: return null
+                bind = c.bind ?: if (c.showsValue) null else return null
                 values = listOf(JsonValue.Number(c.min), JsonValue.Number(c.max)).distinctBy { it.canonicalJson }
             }
             is SduiComponent.TextField -> {
@@ -58,7 +58,7 @@ internal object ExploreInputs {
                 values = texts.distinct().map { JsonValue.Str(it) }
             }
             is SduiComponent.DatePicker -> {
-                bind = c.bind ?: return null
+                bind = c.bind ?: if (c.showsValue) null else return null
                 values = listOfNotNull(c.min, c.max).map { JsonValue.Str(it.toString()) }.distinctBy { it.canonicalJson }
             }
             is SduiComponent.Calendar -> {

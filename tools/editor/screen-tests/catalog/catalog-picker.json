@@ -1,0 +1,33 @@
+{
+  "screen": "catalog-picker",
+  "tests": [
+    {
+      "name": "value で映す入力は、選んだ値を onChange で送れる",
+      "steps": [
+        {
+          "input": {
+            "id": "saved-picker",
+            "value": "push"
+          }
+        },
+        {
+          "expect": {
+            "text": {
+              "saved-text": "サーバにある値: push"
+            },
+            "state": {
+              "saved": "push"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "{id, name} の一覧をそのまま選択肢にすると、選んだ項目の id を書く",
+      "steps": [
+        { "input": { "id": "store-picker", "value": "park" } },
+        { "expect": { "state": { "store": "park" } } }
+      ]
+    }
+  ]
+}

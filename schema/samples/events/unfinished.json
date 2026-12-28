@@ -1,0 +1,1593 @@
+{
+  "description": "保存する state から、実行中の列が書いた途中の値を外す（SduiChainActivity.settled。仕様 2.1 節）。steps を順に行う：run は列を始め、止まるまで進める（request の path が wait なら answer まで返事を返さない・slow なら取り消しても finish まで返さない・ok なら null・fail なら失敗。alert は返事を返さず、openURL は失敗する）、answer は steps の何番目に始めた列に返事を返す（ok が真なら null・偽なら失敗）、cancel は steps の何番目に始めた列を取り消す（続くアクションも finally も走らない。late なら、まだ止まらない。finish で slow の返事を返し、その列が止まるのを待つ）、input は利用者が欄に書く。live は最後の今の state、saved は保存する state。",
+  "cases": [
+    {
+      "name": "a sending mark that finally clears is saved as it was before the chain",
+      "state": {
+        "busy": false,
+        "name": "山田が"
+      },
+      "steps": [
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "wait"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        }
+      ],
+      "live": {
+        "busy": true,
+        "name": "山田が"
+      },
+      "saved": {
+        "busy": false,
+        "name": "山田が"
+      }
+    },
+    {
+      "name": "a sending mark that each branch clears is saved as it was before the chain",
+      "state": {
+        "busy": false
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "setState",
+              "path": "busy",
+              "value": true
+            },
+            {
+              "type": "request",
+              "request": {
+                "path": "wait"
+              },
+              "onSuccess": [
+                {
+                  "type": "setState",
+                  "path": "busy",
+                  "value": false
+                }
+              ],
+              "onFailure": [
+                {
+                  "type": "setState",
+                  "path": "busy",
+                  "value": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "live": {
+        "busy": true
+      },
+      "saved": {
+        "busy": false
+      }
+    },
+    {
+      "name": "a mark that only the failure branch clears is not kept either",
+      "state": {
+        "sent": false
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "setState",
+              "path": "sent",
+              "value": true
+            },
+            {
+              "type": "request",
+              "request": {
+                "path": "wait"
+              },
+              "onFailure": [
+                {
+                  "type": "setState",
+                  "path": "sent",
+                  "value": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "live": {
+        "sent": true
+      },
+      "saved": {
+        "sent": false
+      }
+    },
+    {
+      "name": "a value nobody writes again is saved as it is",
+      "state": {
+        "tab": "a",
+        "busy": false
+      },
+      "steps": [
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "tab",
+                "value": "b"
+              },
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "wait"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        }
+      ],
+      "live": {
+        "tab": "b",
+        "busy": true
+      },
+      "saved": {
+        "tab": "b",
+        "busy": false
+      }
+    },
+    {
+      "name": "a finished chain is saved as it is",
+      "state": {
+        "busy": false,
+        "n": 0
+      },
+      "steps": [
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "ok"
+                },
+                "onSuccess": [
+                  {
+                    "type": "setState",
+                    "path": "n",
+                    "value": 1
+                  }
+                ]
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        }
+      ],
+      "live": {
+        "busy": false,
+        "n": 1
+      },
+      "saved": {
+        "busy": false,
+        "n": 1
+      }
+    },
+    {
+      "name": "a mark a failed chain leaves behind is saved as it is",
+      "state": {
+        "busy": false
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "setState",
+              "path": "busy",
+              "value": true
+            },
+            {
+              "type": "request",
+              "request": {
+                "path": "fail"
+              },
+              "onSuccess": [
+                {
+                  "type": "setState",
+                  "path": "busy",
+                  "value": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "live": {
+        "busy": true
+      },
+      "saved": {
+        "busy": true
+      }
+    },
+    {
+      "name": "a value whose last write is done is saved while the chain still waits",
+      "state": {
+        "step": 1
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "setState",
+              "path": "step",
+              "value": 2
+            },
+            {
+              "type": "request",
+              "request": {
+                "path": "ok"
+              },
+              "onSuccess": [
+                {
+                  "type": "setState",
+                  "path": "step",
+                  "value": 3
+                }
+              ],
+              "onFailure": [
+                {
+                  "type": "setState",
+                  "path": "step",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "type": "request",
+              "request": {
+                "path": "wait"
+              }
+            }
+          ]
+        }
+      ],
+      "live": {
+        "step": 3
+      },
+      "saved": {
+        "step": 3
+      }
+    },
+    {
+      "name": "a value that is written again after the wait goes back to the start",
+      "state": {
+        "step": 1
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "setState",
+              "path": "step",
+              "value": 2
+            },
+            {
+              "type": "setState",
+              "path": "step",
+              "value": 3
+            },
+            {
+              "type": "request",
+              "request": {
+                "path": "wait"
+              }
+            },
+            {
+              "type": "setState",
+              "path": "step",
+              "value": 4
+            }
+          ]
+        }
+      ],
+      "live": {
+        "step": 3
+      },
+      "saved": {
+        "step": 1
+      }
+    },
+    {
+      "name": "a value the user changed meanwhile is kept",
+      "state": {
+        "busy": false,
+        "q": ""
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "setState",
+              "path": "q",
+              "value": "a"
+            },
+            {
+              "type": "request",
+              "request": {
+                "path": "wait"
+              }
+            },
+            {
+              "type": "setState",
+              "path": "q",
+              "value": ""
+            }
+          ]
+        },
+        {
+          "input": "q",
+          "value": "が❤️"
+        }
+      ],
+      "live": {
+        "busy": false,
+        "q": "が❤️"
+      },
+      "saved": {
+        "busy": false,
+        "q": "が❤️"
+      }
+    },
+    {
+      "name": "marks set by a named action are cleared by the action called later",
+      "state": {
+        "busy": false
+      },
+      "actions": {
+        "mark": [
+          {
+            "type": "setState",
+            "path": "busy",
+            "value": "${args.on}"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "call",
+              "name": "mark",
+              "args": {
+                "on": true
+              }
+            },
+            {
+              "type": "request",
+              "request": {
+                "path": "wait"
+              }
+            },
+            {
+              "type": "call",
+              "name": "mark",
+              "args": {
+                "on": false
+              }
+            }
+          ]
+        }
+      ],
+      "live": {
+        "busy": true
+      },
+      "saved": {
+        "busy": false
+      }
+    },
+    {
+      "name": "a chain waiting inside a named action knows what the caller writes next",
+      "state": {
+        "busy": false
+      },
+      "actions": {
+        "send": [
+          {
+            "type": "request",
+            "request": {
+              "path": "wait"
+            }
+          }
+        ]
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "setState",
+              "path": "busy",
+              "value": true
+            },
+            {
+              "type": "call",
+              "name": "send"
+            },
+            {
+              "type": "setState",
+              "path": "busy",
+              "value": false
+            }
+          ]
+        }
+      ],
+      "live": {
+        "busy": true
+      },
+      "saved": {
+        "busy": false
+      }
+    },
+    {
+      "name": "a named action that calls itself does not loop",
+      "state": {
+        "busy": false
+      },
+      "actions": {
+        "again": [
+          {
+            "type": "call",
+            "name": "again"
+          },
+          {
+            "type": "setState",
+            "path": "busy",
+            "value": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "setState",
+              "path": "busy",
+              "value": true
+            },
+            {
+              "type": "request",
+              "request": {
+                "path": "wait"
+              }
+            },
+            {
+              "type": "call",
+              "name": "again"
+            }
+          ]
+        }
+      ],
+      "live": {
+        "busy": true
+      },
+      "saved": {
+        "busy": false
+      }
+    },
+    {
+      "name": "a path with an expression is matched by how it is written",
+      "state": {
+        "busy": {
+          "a": false,
+          "b": false
+        },
+        "id": "a"
+      },
+      "steps": [
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy.${state.id}",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "wait"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy.${state.id}",
+                "value": false
+              }
+            ]
+          }
+        }
+      ],
+      "live": {
+        "busy": {
+          "a": true,
+          "b": false
+        },
+        "id": "a"
+      },
+      "saved": {
+        "busy": {
+          "a": false,
+          "b": false
+        },
+        "id": "a"
+      }
+    },
+    {
+      "name": "writing the parent later counts as writing the child again",
+      "state": {
+        "form": {
+          "busy": false,
+          "name": "x"
+        }
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "setState",
+              "path": "form.busy",
+              "value": true
+            },
+            {
+              "type": "request",
+              "request": {
+                "path": "wait"
+              }
+            },
+            {
+              "type": "setState",
+              "path": "form",
+              "value": {
+                "busy": false,
+                "name": ""
+              }
+            }
+          ]
+        }
+      ],
+      "live": {
+        "form": {
+          "busy": true,
+          "name": "x"
+        }
+      },
+      "saved": {
+        "form": {
+          "busy": false,
+          "name": "x"
+        }
+      }
+    },
+    {
+      "name": "a value that did not exist is saved as null",
+      "state": {},
+      "steps": [
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "wait"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        }
+      ],
+      "live": {
+        "busy": true
+      },
+      "saved": {
+        "busy": null
+      }
+    },
+    {
+      "name": "waiting in finally: only what finally still writes goes back",
+      "state": {
+        "busy": false,
+        "done": false
+      },
+      "steps": [
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "done",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "wait"
+                }
+              },
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        }
+      ],
+      "live": {
+        "busy": true,
+        "done": true
+      },
+      "saved": {
+        "busy": false,
+        "done": true
+      }
+    },
+    {
+      "name": "waiting for a dialog",
+      "state": {
+        "asking": false
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "setState",
+              "path": "asking",
+              "value": true
+            },
+            {
+              "type": "alert",
+              "title": "消しますか",
+              "buttons": [
+                {
+                  "label": "はい",
+                  "onTap": {
+                    "type": "setState",
+                    "path": "asking",
+                    "value": false
+                  }
+                },
+                {
+                  "label": "いいえ"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "live": {
+        "asking": true
+      },
+      "saved": {
+        "asking": false
+      }
+    },
+    {
+      "name": "two chains that mark the same value go back to the value before both",
+      "state": {
+        "busy": false
+      },
+      "steps": [
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "wait"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        },
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "wait"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        }
+      ],
+      "live": {
+        "busy": true
+      },
+      "saved": {
+        "busy": false
+      }
+    },
+    {
+      "name": "the mark of a cancelled chain goes back",
+      "state": {
+        "busy": false
+      },
+      "steps": [
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "wait"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        },
+        {
+          "cancel": 0
+        }
+      ],
+      "live": {
+        "busy": true
+      },
+      "saved": {
+        "busy": false
+      }
+    },
+    {
+      "name": "a chain restarted over a cancelled one goes back to the value before both",
+      "state": {
+        "busy": false
+      },
+      "steps": [
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "wait"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        },
+        {
+          "cancel": 0
+        },
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "wait"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        }
+      ],
+      "live": {
+        "busy": true
+      },
+      "saved": {
+        "busy": false
+      }
+    },
+    {
+      "name": "after a restarted chain finishes, the cancelled one is forgotten",
+      "state": {
+        "busy": false
+      },
+      "steps": [
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "wait"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        },
+        {
+          "cancel": 0
+        },
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "ok"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        },
+        {
+          "input": "busy",
+          "value": true
+        }
+      ],
+      "live": {
+        "busy": true
+      },
+      "saved": {
+        "busy": true
+      }
+    },
+    {
+      "name": "a condition that may write again",
+      "state": {
+        "busy": false
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "setState",
+              "path": "busy",
+              "value": true
+            },
+            {
+              "type": "request",
+              "request": {
+                "path": "wait"
+              }
+            },
+            {
+              "type": "if",
+              "condition": "${state.busy}",
+              "then": [
+                {
+                  "type": "setState",
+                  "path": "busy",
+                  "value": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "live": {
+        "busy": true
+      },
+      "saved": {
+        "busy": false
+      }
+    },
+    {
+      "name": "a cancelled chain that stops after the next chain settled the value does not undo it",
+      "state": {
+        "liked": false
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "setState",
+              "path": "liked",
+              "value": true
+            },
+            {
+              "type": "request",
+              "request": {
+                "path": "slow"
+              },
+              "onFailure": [
+                {
+                  "type": "setState",
+                  "path": "liked",
+                  "value": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "cancel": 0,
+          "late": true
+        },
+        {
+          "run": [
+            {
+              "type": "setState",
+              "path": "liked",
+              "value": true
+            },
+            {
+              "type": "request",
+              "request": {
+                "path": "ok"
+              },
+              "onFailure": [
+                {
+                  "type": "setState",
+                  "path": "liked",
+                  "value": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "finish": 0
+        }
+      ],
+      "live": {
+        "liked": true
+      },
+      "saved": {
+        "liked": true
+      }
+    },
+    {
+      "name": "a cancelled chain that stops while the next chain waits hands over the value before both",
+      "state": {
+        "busy": false
+      },
+      "steps": [
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "slow"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        },
+        {
+          "cancel": 0,
+          "late": true
+        },
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "wait"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        },
+        {
+          "finish": 0
+        }
+      ],
+      "live": {
+        "busy": true
+      },
+      "saved": {
+        "busy": false
+      }
+    },
+    {
+      "name": "two cancelled chains that stop in the opposite order",
+      "state": {
+        "busy": false
+      },
+      "steps": [
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "slow"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        },
+        {
+          "cancel": 0,
+          "late": true
+        },
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "wait"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        },
+        {
+          "cancel": 2
+        },
+        {
+          "finish": 0
+        }
+      ],
+      "live": {
+        "busy": true
+      },
+      "saved": {
+        "busy": false
+      }
+    },
+    {
+      "name": "a cancelled chain whose request answers anyway",
+      "state": {
+        "busy": false
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "setState",
+              "path": "busy",
+              "value": true
+            },
+            {
+              "type": "request",
+              "request": {
+                "path": "slow"
+              },
+              "onSuccess": [
+                {
+                  "type": "setState",
+                  "path": "busy",
+                  "value": false
+                }
+              ],
+              "onFailure": [
+                {
+                  "type": "setState",
+                  "path": "busy",
+                  "value": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "cancel": 0,
+          "late": true
+        },
+        {
+          "finish": 0
+        }
+      ],
+      "live": {
+        "busy": true
+      },
+      "saved": {
+        "busy": false
+      }
+    },
+    {
+      "name": "the user writes the same value before the cancelled chain stops",
+      "state": {
+        "agree": false
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "setState",
+              "path": "agree",
+              "value": true
+            },
+            {
+              "type": "request",
+              "request": {
+                "path": "slow"
+              }
+            },
+            {
+              "type": "setState",
+              "path": "agree",
+              "value": false
+            }
+          ]
+        },
+        {
+          "cancel": 0,
+          "late": true
+        },
+        {
+          "input": "agree",
+          "value": true
+        },
+        {
+          "finish": 0
+        }
+      ],
+      "live": {
+        "agree": true
+      },
+      "saved": {
+        "agree": true
+      }
+    },
+    {
+      "name": "a replaced chain that wrote the same place twice leaves the value before its first write",
+      "state": {
+        "status": ""
+      },
+      "steps": [
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "status",
+                "value": "確認中"
+              },
+              {
+                "type": "setState",
+                "path": "status",
+                "value": "送信中"
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "wait"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "status",
+                "value": ""
+              }
+            ]
+          }
+        },
+        {
+          "cancel": 0
+        },
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "status",
+                "value": "もう一度送信中"
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "wait"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "status",
+                "value": ""
+              }
+            ]
+          }
+        }
+      ],
+      "live": {
+        "status": "もう一度送信中"
+      },
+      "saved": {
+        "status": ""
+      }
+    },
+    {
+      "name": "the same, when the replaced chain stops after the next one wrote",
+      "state": {
+        "status": ""
+      },
+      "steps": [
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "status",
+                "value": "確認中"
+              },
+              {
+                "type": "setState",
+                "path": "status",
+                "value": "送信中"
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "slow"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "status",
+                "value": ""
+              }
+            ]
+          }
+        },
+        {
+          "cancel": 0,
+          "late": true
+        },
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "status",
+                "value": "もう一度送信中"
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "wait"
+                }
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "status",
+                "value": ""
+              }
+            ]
+          }
+        },
+        {
+          "finish": 0
+        }
+      ],
+      "live": {
+        "status": "もう一度送信中"
+      },
+      "saved": {
+        "status": ""
+      }
+    },
+    {
+      "name": "a failed chain does not rewrite with the actions it skips",
+      "state": {
+        "error": ""
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "request",
+              "request": {
+                "path": "fail"
+              },
+              "onFailure": [
+                {
+                  "type": "setState",
+                  "path": "error",
+                  "value": "送れませんでした"
+                },
+                {
+                  "type": "alert",
+                  "title": "送れませんでした"
+                }
+              ]
+            },
+            {
+              "type": "setState",
+              "path": "error",
+              "value": ""
+            }
+          ]
+        }
+      ],
+      "live": {
+        "error": "送れませんでした"
+      },
+      "saved": {
+        "error": "送れませんでした"
+      }
+    },
+    {
+      "name": "a failed chain still rewrites in its finally",
+      "state": {
+        "busy": false
+      },
+      "steps": [
+        {
+          "run": {
+            "do": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": true
+              },
+              {
+                "type": "request",
+                "request": {
+                  "path": "fail"
+                },
+                "onFailure": [
+                  {
+                    "type": "alert",
+                    "title": "送れませんでした"
+                  }
+                ]
+              }
+            ],
+            "finally": [
+              {
+                "type": "setState",
+                "path": "busy",
+                "value": false
+              }
+            ]
+          }
+        }
+      ],
+      "live": {
+        "busy": true
+      },
+      "saved": {
+        "busy": false
+      }
+    },
+    {
+      "name": "a list that failed without onFailure does not rewrite with the actions it skips, while an inner finally waits",
+      "state": {
+        "error": ""
+      },
+      "actions": {
+        "open": {
+          "do": [
+            {
+              "type": "setState",
+              "path": "error",
+              "value": "開けませんでした"
+            },
+            {
+              "type": "openURL",
+              "url": "shop"
+            }
+          ],
+          "finally": [
+            {
+              "type": "request",
+              "request": {
+                "path": "wait"
+              }
+            }
+          ]
+        }
+      },
+      "steps": [
+        {
+          "run": [
+            {
+              "type": "call",
+              "name": "open"
+            },
+            {
+              "type": "setState",
+              "path": "error",
+              "value": ""
+            }
+          ]
+        }
+      ],
+      "live": {
+        "error": "開けませんでした"
+      },
+      "saved": {
+        "error": "開けませんでした"
+      }
+    }
+  ]
+}

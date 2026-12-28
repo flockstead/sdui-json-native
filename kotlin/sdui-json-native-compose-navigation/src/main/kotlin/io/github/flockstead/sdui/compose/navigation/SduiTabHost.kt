@@ -1,27 +1,18 @@
 package io.github.flockstead.sdui.compose.navigation
 
-import android.util.Log
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.only
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarDefaults
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -29,25 +20,13 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.layoutId
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.flockstead.sdui.compose.LocalSduiScreenVisibility
 import io.github.flockstead.sdui.compose.SduiFixedAppearance
@@ -58,12 +37,9 @@ import io.github.flockstead.sdui.compose.rememberSduiAppNavigationBar
 import io.github.flockstead.sdui.compose.rememberSduiAppTabBar
 import io.github.flockstead.sdui.compose.rememberSduiAppTabs
 import io.github.flockstead.sdui.compose.rememberSduiTabIconImages
-import io.github.flockstead.sdui.compose.sduiIconLookup
 import io.github.flockstead.sdui.core.JsonValue
-import io.github.flockstead.sdui.core.SduiStateSnapshot
 import io.github.flockstead.sdui.core.action.SduiActionHandler
 import io.github.flockstead.sdui.core.document.SduiAppDocument
-import io.github.flockstead.sdui.core.document.SduiAppTab
 import io.github.flockstead.sdui.core.document.SduiAppTabTransition
 import io.github.flockstead.sdui.core.document.SduiNavigationStack
 import io.github.flockstead.sdui.core.document.SduiTabNavigation
@@ -94,7 +70,8 @@ import io.github.flockstead.sdui.core.style.SduiColor
  *   （前の画面が薄れて消えてから、次の画面が少し小さい所から浮かび上がる）。`none` ならすぐ切り替える。
  * - 骨格の `navigationBar` の背景・ボタンと題の色は、既定の [topBar]（[SduiTopAppBar]）が使う（`containerColor`・`contentColor` を
  *   渡せばそちらが勝つ）。
- * - 画面の端（状態バー・ナビゲーションバーの分の余白）はアプリが受け持つ。
+ * - 画面の端（切り欠き・ナビゲーションバー・キーボード）は、アプリが空けていない分だけホストが空ける（`SduiView` を描く画面だけ。
+ *   アプリが自分で描く画面は端まで置くので、余白はその画面が受け持つ）。
  * - [link] に URL を入れると（最初に出たときを含む）、骨格の `links`（仕様 18.2 節）で行き先を決め、選んでいるタブから JSON の
  *   `navigate` と同じく開く（`root` でタブの最初の画面ならそのタブに移る。ほかは選んでいるタブの履歴へ）。終わったら [onLink] に
  *   URL と開けたかを渡す（当たる対応が無い・[canOpen] が断った・上限で移れなかったら `false`）。
@@ -139,7 +116,8 @@ public fun SduiTabHost(
     // 操作は今の値（state.value）に当てる（同じフレームで続けて動かしても、前の操作を消さない）。
     // rememberSaveable は戻すときに鍵を比べないので、並びの印を保存に入れて、違う並びの履歴は戻さない。
     val generation = shape.hashCode()
-    val state = rememberSaveable(shape, stateSaver = tabsSaver(roots, generation)) { mutableStateOf(SduiTabNavigation.of(app)) }
+    val saver = rememberKeptSaver(rememberNavigationKeeper(), remember(roots, generation) { tabsSaver(roots, generation) })
+    val state = rememberSaveable(shape, stateSaver = saver) { mutableStateOf(SduiTabNavigation.of(app)) }
     val tabs = state.value
     // 最初に選ぶタブでないタブの最初の画面で OS の戻る操作を受けたら、最初に選ぶタブに移る（Material の決まり。判定はコア）。
     // 積んだ画面・モーダル・シートがあるときは受けない（中の NavDisplay・シートが閉じる）。最初に選ぶタブの最初の画面では
@@ -147,6 +125,7 @@ public fun SduiTabHost(
     // 戻る操作の受け口（dispatcher の持ち主）が無い入れ物（プレビューなど）では登録しない（落とさない）。
     val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
     val latestState by rememberUpdatedState(state)
+    val latestShape by rememberUpdatedState(shape)
     val initialTab by rememberUpdatedState(app.initialTab)
     if (LocalNavigationEventDispatcherOwner.current != null) {
         NavigationBackHandler(
@@ -182,6 +161,7 @@ public fun SduiTabHost(
             )
             CompositionLocalProvider(LocalSduiAppBarBackground provides barBackground, LocalSduiAppBarContent provides barContent) {
                 Column(modifier) {
+                    val showsTabBar = !WindowInsets.isImeVisible
                     // 骨格の tabBar（仕様 18 節）。`@color/…` は今の見た目のテーマの色で引く。無い色は Material 3 の既定のまま。
                     val tabBar = rememberSduiAppTabBar(app)
                     val tint = tabBar?.tint?.let(::composeColor)
@@ -190,10 +170,11 @@ public fun SduiTabHost(
                     // タブのバーの背景（ふつうは画面の背景と同じ色）、無ければテーマの背景で塗る（窓の既定の明るい色を見せない）。
                     val underlay = background ?: MaterialTheme.colorScheme.background
                     // 一度開いたタブは、ほかのタブを選んでいる間も画面を残す（戻ったときに読み直さない。SwiftUI の TabView と同じ）。
-                    // 選んでいないタブは測らず置かない（描かず、触れず、読み上げにも出ない）。戻る操作は選んでいるタブにだけ効かせる。
                     // 並べ方の印（shape）が変われば初めから（開いたタブも選んでいるものだけ）。
                     val visited = remember(shape) { mutableSetOf<String>() }
                     visited += app.tabs[tabs.selected].id
+                    // 開いたタブの、離れる前の確認（タブの番号 → 確認）。
+                    val guards = remember(shape) { mutableMapOf<Int, LeaveGuard>() }
                     val selectedId = app.tabs[tabs.selected].id
                     val animated = app.tabTransition == SduiAppTabTransition.STANDARD
                     val motion = rememberTabSwitchMotion(shape, selectedId, animated)
@@ -201,113 +182,56 @@ public fun SduiTabHost(
                     val latestSelected by rememberUpdatedState(selectedId)
                     val latestAnimated by rememberUpdatedState(animated)
                     val leavingId by remember(motion) { derivedStateOf { motion.frame(latestSelected, latestAnimated).leavingId } }
-                    Layout(
+                    TabStack(
+                        selectedId,
+                        leavingId,
+                        frame = { motion.frame(selectedId, animated) },
                         content = {
                             app.tabs.forEachIndexed { index, tab ->
                                 if (tab.id !in visited) return@forEachIndexed
                                 // 並びが変わったら、同じ id のタブでも画面と保存した状態を作り直す（古い state を掴んだハンドラを残さない）。
                                 key(shape, tab.id) {
-                                    // 薄れていく前のタブは、押せず・読み上げにも出さない（不透明度では当たり判定も意味の木も切れない）。
-                                    val input = endInputOnLeave(selected = tab.id == selectedId)
-                                    Box(Modifier.layoutId(tab.id).then(input).then(if (tab.id == leavingId) InactiveTab else Modifier)) {
-                                        TabBackScope(enabled = tab.id == selectedId) {
-                                            holder.SaveableStateProvider("$TAB_KEY_PREFIX$generation:${tab.id}") {
-                                                // 画面の見た目をホストに伝えるのは、選んでいるタブだけ。
-                                                CompositionLocalProvider(
-                                                    LocalSduiScreenAppearance provides screenAppearance.takeIf { tab.id == selectedId },
-                                                ) {
-                                                    TabContent(
-                                                        state,
-                                                        index,
-                                                        tab.id == selectedId,
-                                                        topBar,
-                                                        screen,
-                                                        { latestCanOpen },
-                                                        { latestOuter },
-                                                    )
-                                                }
+                                    TabLayer(tab.id, selectedId, leavingId) {
+                                        holder.SaveableStateProvider("$TAB_KEY_PREFIX$generation:${tab.id}") {
+                                            // 画面の見た目をホストに伝えるのは、選んでいるタブだけ。
+                                            CompositionLocalProvider(
+                                                LocalSduiScreenAppearance provides screenAppearance.takeIf { tab.id == selectedId },
+                                            ) {
+                                                TabContent(
+                                                    state,
+                                                    index,
+                                                    tab.id == selectedId,
+                                                    topBar,
+                                                    screen,
+                                                    { latestCanOpen },
+                                                    { latestOuter },
+                                                    isReplaced = { latestShape != shape },
+                                                    onGuard = { guards[index] = it },
+                                                )
                                             }
                                         }
                                     }
                                 }
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().weight(1f).background(underlay),
-                    ) { measurables, constraints ->
-                        // 切り替えの途中は、前のタブ（下）と選んだタブ（上）を重ねて置く。前のタブは薄れ切ったら置かない。
-                        // 同じ子を 2 回測ると落ちるので、選んだタブは前のタブとして測らない（tabSwitchStart はそうならないように決めるが、念のため）。
-                        val leaving = leavingId?.takeIf { it != selectedId }
-                        val under = leaving?.let { id -> measurables.firstOrNull { it.layoutId == id }?.measure(constraints) }
-                        val placeable = measurables.firstOrNull { it.layoutId == selectedId }?.measure(constraints)
-                        layout(constraints.maxWidth, constraints.maxHeight) {
-                            under?.placeWithLayer(0, 0) {
-                                val f = motion.frame(selectedId, animated)
-                                alpha = f.leavingAlpha
-                                scaleX = f.leavingScale
-                                scaleY = f.leavingScale
-                            }
-                            placeable?.placeWithLayer(0, 0) {
-                                val f = motion.frame(selectedId, animated)
-                                alpha = f.enteringAlpha
-                                scaleX = f.enteringScale
-                                scaleY = f.enteringScale
-                            }
-                        }
-                    }
-                    val itemColors =
-                        if (tint == null) {
-                            NavigationBarItemDefaults.colors()
-                        } else {
-                            NavigationBarItemDefaults.colors(
-                                selectedIconColor = tint,
-                                selectedTextColor = tint,
-                                indicatorColor = tint.copy(alpha = tint.alpha * INDICATOR_ALPHA),
-                            )
-                        }
+                        // 下の余白はタブのバーが受け持つ（バーを出していない間だけ、中の画面がキーボードの分を空ける）。
+                        modifier = Modifier.fillMaxWidth().weight(1f).background(underlay)
+                            .then(if (showsTabBar) Modifier.consumeWindowInsets(hostInsets.only(WindowInsetsSides.Bottom)) else Modifier),
+                    )
                     // キーボードを出している間は、タブのバーを出さない（キーボードの上に乗せない。iOS のタブのバーはキーボードの下に隠れる）。
                     // 入力欄の下にバーが重なって隠したり、打っている途中にタブを押してしまったりしないように。
                     val iconImages = rememberSduiTabIconImages(items, tabs.selected)
-                    if (!WindowInsets.isImeVisible) {
-                        NavigationBar(containerColor = background ?: NavigationBarDefaults.containerColor) {
-                            items.forEachIndexed { i, item ->
-                                val selected = i == tabs.selected
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { state.value.select(i)?.let { state.value = it } },
-                                    icon = { TabIcon(item, selected, iconImages(item, selected)) },
-                                    label = { Text(item.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    colors = itemColors,
-                                )
-                            }
+                    if (showsTabBar) {
+                        TabBar(items, tabs.selected, tint, background, iconImages) { index ->
+                            // 選んでいるタブの押し直しは積んだ画面を全部閉じるので、書きかけなら確かめる。
+                            val asks = index == state.value.selected && guards[index]?.asksToReturn() == true
+                            if (!asks) state.value.select(index)?.let { state.value = it }
                         }
                     }
                 }
             }
         }
     }
-}
-
-/**
- * 選ばれなくなったタブの中の欄に入力していたら、入力を終える。タブの画面は残すので、放っておくと見えない欄がフォーカスを持ち続け、
- * キーボードが新しいタブの上に残る（キーボードを出している間はタブのバーも出ない）。iOS は画面が窓から外れて閉じる。
- * フォーカスが中に残っているときだけ外すので、移った先の画面がすぐに欄へフォーカスを移していても邪魔しない。
- */
-@Composable
-private fun endInputOnLeave(selected: Boolean): Modifier {
-    val focus = LocalFocusManager.current
-    val holding = remember { booleanArrayOf(false) }
-    LaunchedEffect(selected) { if (!selected && holding[0]) focus.clearFocus() }
-    return Modifier.onFocusChanged { holding[0] = it.hasFocus }
-}
-
-/**
- * [enabled] でなければ、中の画面（`NavDisplay`）の戻る操作を止める。NavDisplay は `LocalNavigationEventDispatcherOwner` の
- * dispatcher に登録するので、子の dispatcher を挟んで、選んでいないタブの分を切る（残したタブが OS の戻る操作を取らないように）。
- */
-@Composable
-internal fun TabBackScope(enabled: Boolean, content: @Composable () -> Unit) {
-    val owner = rememberNavigationEventDispatcherOwner(enabled = enabled)
-    CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner, content = content)
 }
 
 /** 1 つのタブの画面の履歴。[index] のタブの履歴を [state] から読み書きする。 */
@@ -320,6 +244,8 @@ private fun TabContent(
     screen: @Composable (entry: SduiNavigationStack.Entry, navigator: SduiNavigator) -> Unit,
     latestCanOpen: () -> (String) -> Boolean,
     latestOuter: () -> SduiActionHandler?,
+    isReplaced: () -> Boolean,
+    onGuard: (LeaveGuard) -> Unit,
 ) {
     val intercept = remember(state, index) { tabIntercept(state, index) }
     val navigator = remember(state, index) { tabNavigator(state, index, intercept) }
@@ -337,6 +263,8 @@ private fun TabContent(
             intercept,
             // 選んでいないタブのシートは出さない（シートは別のウィンドウなので、タブを置かなくても画面に出てしまう）。
             showSheets = selected,
+            isReplaced = isReplaced,
+            onGuard = onGuard,
         )
     }
 }
@@ -368,68 +296,8 @@ internal fun tabNavigator(
         intercept,
     )
 
-/** タブのアイコンとバッジ。取れた画像 [image]（骨格の `iconImage`）があればそれ、無ければ名前の絵。アイコンの名前の決め方はコアの [SduiAppTab.iconName]（アプリの絵か組み込みにあるか）。 */
-@Composable
-private fun TabIcon(item: SduiAppTab, selected: Boolean, image: ImageBitmap?) {
-    val lookup = sduiIconLookup()
-    val vector = item.iconName(selected) { lookup(it) != null }?.let(lookup)
-    val badge = item.badge
-    BadgedBox(badge = { if (badge != null) (if (badge.isEmpty()) Badge() else Badge { Text(badge, maxLines = 1, overflow = TextOverflow.Ellipsis) }) }) {
-        // 絵が無いときも、場所を空けて並びを揃える（ラベルは読み上げに使うので、絵には付けない）。
-        when {
-            image != null -> Icon(image, contentDescription = null, modifier = Modifier.size(24.dp))
-            vector != null -> Icon(vector, contentDescription = null)
-            else -> Box(Modifier.size(24.dp))
-        }
-    }
-}
-
-/** 薄れていく途中の前のタブ。触れたものを中の画面より先に消費し、意味の木から外す。 */
-private val InactiveTab: Modifier =
-    Modifier
-        .clearAndSetSemantics {}
-        .pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-            }
-        }
-
 /** コアの色を Compose の色にする。 */
 private fun composeColor(c: SduiColor): Color = Color(c.red, c.green, c.blue, c.alpha)
 
-/** 選んだタブの印（溝）の不透明度。`tint` を薄くして敷く（Material 3 の secondaryContainer の役）。 */
-private const val INDICATOR_ALPHA = 0.16f
-
 /** 保存の鍵の頭（アプリの鍵とぶつけない）。 */
 private const val TAB_KEY_PREFIX = "io.github.flockstead.sdui.tab:"
-
-/**
- * 選んでいるタブと、タブごとの履歴の保存の形。`[並びの印, selected, タブ 0 の履歴, タブ 1 の履歴, …]`（履歴は [saveStack] の形）。
- * 履歴の大きさの上限は、全部のタブで [SduiStateSnapshot.MAX_BYTES] を分け合う（保存の合計を 1 画面ぶんに抑える）。
- * 読めない・並びの印やタブの数が合わないものは、ログに残して初めからにする。
- */
-internal fun tabsSaver(roots: List<SduiTabNavigation.Root>, generation: Int): Saver<SduiTabNavigation, ArrayList<Any>> =
-    Saver(
-        save = { tabs ->
-            val each = SduiStateSnapshot.MAX_BYTES / tabs.stacks.size.coerceAtLeast(1)
-            ArrayList<Any>().apply {
-                add(generation)
-                add(tabs.selected)
-                tabs.stacks.forEach { add(saveStack(it, maxBytes = each)) }
-            }
-        },
-        restore = { saved ->
-            val sameShape = saved.firstOrNull() == generation
-            val selected = saved.getOrNull(1) as? Int
-            val stacks = saved.drop(2).map { item -> (item as? List<*>)?.filterNotNull()?.let(::restoreStack) }
-            val restored =
-                if (sameShape && selected != null && stacks.all { it != null }) {
-                    SduiTabNavigation.restore(roots, stacks.filterNotNull(), selected)
-                } else {
-                    null
-                }
-            restored ?: null.also { Log.w(LOG_TAG, "could not restore the tabs; starting from the initial tab") }
-        },
-    )
-
-private const val LOG_TAG = "SduiNative"

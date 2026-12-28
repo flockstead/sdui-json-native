@@ -1,7 +1,7 @@
 extension SduiComponent {
     /// 横にめくる、1 項目 = 1 ページの並び（14.3 節）。項目が無いときはスロット `empty` を描く。
     /// 今のページは `bind` の Store の値で、めくって止まったら番号（0 から）を書いてから `onChange` を実行する。
-    public struct Pager: Sendable, Hashable {
+    @_spi(Renderer) public struct Pager: Sendable, Hashable {
         /// `indicatorColor` の既定（`#C8C8C8`）。
         public static let defaultIndicatorColor = SduiColor(red: 0xC8, green: 0xC8, blue: 0xC8)
         /// `indicatorActiveColor` の既定（`#5F6368`）。
@@ -12,7 +12,7 @@ extension SduiComponent {
         /// 今のページを読み書きする Store のパス（`state.` から始まる）。`nil` ならレンダラの中だけで持つ。
         public var bind: JsonPath?
         /// ページの印（点）を出すか。ページが 2 つ以上のときだけ出す。
-        public var showsIndicator: Bool
+        public var showsIndicators: Bool
         /// 今でないページの点の色。
         public var indicatorColor: SduiColor
         /// 今のページの点の色。
@@ -21,13 +21,13 @@ extension SduiComponent {
         public init(
             entries: [SduiListEntry] = [],
             bind: JsonPath? = nil,
-            showsIndicator: Bool = true,
+            showsIndicators: Bool = true,
             indicatorColor: SduiColor = Pager.defaultIndicatorColor,
             indicatorActiveColor: SduiColor = Pager.defaultIndicatorActiveColor
         ) {
             self.entries = entries
             self.bind = bind
-            self.showsIndicator = showsIndicator
+            self.showsIndicators = showsIndicators
             self.indicatorColor = indicatorColor
             self.indicatorActiveColor = indicatorActiveColor
         }

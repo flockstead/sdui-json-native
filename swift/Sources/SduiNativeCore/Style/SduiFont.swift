@@ -1,5 +1,5 @@
 /// 文字の書体（仕様 12 節の `fontFamily`）。
-public enum SduiFontFamily: Sendable, Hashable {
+@_spi(Renderer) public enum SduiFontFamily: Sendable, Hashable {
     /// プラットフォームの標準の書体（iOS は San Francisco、Android は Roboto など）。
     case system
     /// 明朝・セリフ体（iOS は New York、Android は Noto Serif など）。
@@ -35,7 +35,7 @@ public enum SduiFontFamily: Sendable, Hashable {
 }
 
 /// 文字の線（仕様 12 節の `textDecoration`）。
-public enum SduiTextDecoration: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiTextDecoration: String, Sendable, Hashable, CaseIterable {
     /// 線なし（名前付きのスタイルの線を消すとき）。
     case none
     /// 下線。
@@ -44,7 +44,7 @@ public enum SduiTextDecoration: String, Sendable, Hashable, CaseIterable {
     case strikethrough
 }
 
-extension SduiTextStyle {
+@_spi(Renderer) extension SduiTextStyle {
     /// 行の高さの上限（pt / sp）。
     static let maxLineHeight = 1_000.0
     /// 文字の間隔の絶対値の上限（pt / sp）。
@@ -77,7 +77,7 @@ extension PropReader {
     /// `textDecoration` を読む。
     func textDecoration() -> SduiTextDecoration? {
         read("textDecoration", "none, underline or strikethrough") { v in
-            v.stringValue.flatMap { s in SduiTextDecoration.allCases.first { $0.rawValue.unicodeScalars.elementsEqual(s.unicodeScalars) } }
+            v.stringValue.flatMap { s in SduiTextDecoration.allCases.first { sameText($0.rawValue, s) } }
         }
     }
 }

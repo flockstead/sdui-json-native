@@ -316,6 +316,262 @@
                 ]
               }
             ]
+          },
+          {
+            "type": "column",
+            "props": {
+              "spacing": 8,
+              "width": "fill"
+            },
+            "children": [
+              {
+                "type": "text",
+                "props": {
+                  "text": "子ごとに置き場所を決める（stackAlignment）",
+                  "fontSize": 13,
+                  "fontWeight": "semibold",
+                  "color": "@color/textSecondary",
+                  "accessibilityHeading": true
+                }
+              },
+              {
+                "type": "column",
+                "props": {
+                  "spacing": 12,
+                  "padding": 16,
+                  "background": "@color/surface",
+                  "cornerRadius": 12,
+                  "width": "fill"
+                },
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "width": "fill",
+                      "height": 140,
+                      "padding": 10,
+                      "background": "#C8873A33",
+                      "cornerRadius": 12,
+                      "alignment": "center"
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "text": "栗のラテ ☕️",
+                          "fontSize": 16,
+                          "color": "@color/text"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "props": {
+                          "text": "10%OFF",
+                          "fontSize": 12,
+                          "fontWeight": "bold",
+                          "color": "@color/onBrand",
+                          "background": "@color/brand",
+                          "cornerRadius": 6,
+                          "padding": {
+                            "horizontal": 8,
+                            "vertical": 4
+                          },
+                          "stackAlignment": "topStart"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "props": {
+                          "text": "NEW",
+                          "fontSize": 12,
+                          "fontWeight": "bold",
+                          "color": "#FFFFFF",
+                          "background": "@color/danger",
+                          "cornerRadius": 6,
+                          "padding": {
+                            "horizontal": 8,
+                            "vertical": 4
+                          },
+                          "stackAlignment": "topEnd"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "props": {
+                          "text": "¥580",
+                          "fontSize": 12,
+                          "fontWeight": "bold",
+                          "color": "@color/onBrand",
+                          "background": "@color/brand",
+                          "cornerRadius": 6,
+                          "padding": {
+                            "horizontal": 8,
+                            "vertical": 4
+                          },
+                          "stackAlignment": "bottomStart"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "props": {
+                          "text": "残りわずか",
+                          "fontSize": 12,
+                          "fontWeight": "bold",
+                          "color": "@color/onBrand",
+                          "background": "@color/brand",
+                          "cornerRadius": 6,
+                          "padding": {
+                            "horizontal": 8,
+                            "vertical": 4
+                          },
+                          "stackAlignment": "bottomEnd"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "{ \"type\": \"text\", \"props\": { \"text\": \"NEW\", \"stackAlignment\": \"topEnd\" } }",
+                  "fontFamily": "monospace",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary",
+                  "padding": {
+                    "horizontal": 10,
+                    "vertical": 8
+                  },
+                  "background": "@color/surfaceVariant",
+                  "cornerRadius": 8,
+                  "width": "fill"
+                }
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "stack のすぐ中の子に書きます。書かない子（まん中の名前）は、stack の alignment に従います。",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary"
+                }
+              }
+            ]
+          },
+          {
+            "type": "column",
+            "props": {
+              "spacing": 8,
+              "width": "fill"
+            },
+            "children": [
+              {
+                "type": "text",
+                "props": {
+                  "text": "写真の中の場所に印を置く（stackAlignment の x・y）",
+                  "fontSize": 13,
+                  "fontWeight": "semibold",
+                  "color": "@color/textSecondary",
+                  "accessibilityHeading": true
+                }
+              },
+              {
+                "type": "column",
+                "props": {
+                  "spacing": 12,
+                  "padding": 16,
+                  "background": "@color/surface",
+                  "cornerRadius": 12,
+                  "width": "fill"
+                },
+                "children": [
+                  {
+                    "type": "stack",
+                    "props": {
+                      "width": "fill",
+                      "height": 160,
+                      "cornerRadius": 12
+                    },
+                    "children": [
+                      {
+                        "type": "image",
+                        "props": {
+                          "url": "https://images.unsplash.com/photo-1461023058943-07fcbe16d735?w=800&h=600&fit=crop",
+                          "contentMode": "fill",
+                          "alt": "季節の飲み物",
+                          "width": "fill",
+                          "height": "fill"
+                        }
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "width": "fill",
+                          "height": "fill",
+                          "items": [
+                            {
+                              "x": 0.2,
+                              "y": 0.3
+                            },
+                            {
+                              "x": 0.5,
+                              "y": 0.5
+                            },
+                            {
+                              "x": 0.8,
+                              "y": 0.75
+                            }
+                          ]
+                        },
+                        "template": {
+                          "type": "text",
+                          "props": {
+                            "text": "${index + 1}",
+                            "fontSize": 12,
+                            "fontWeight": "bold",
+                            "color": "#1C1C1E",
+                            "textAlign": "center",
+                            "background": "#FFFFFF",
+                            "cornerRadius": 12,
+                            "padding": {
+                              "horizontal": 8,
+                              "vertical": 4
+                            },
+                            "stackAlignment": {
+                              "x": "${item.x}",
+                              "y": "${item.y}"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "{ \"type\": \"text\", \"props\": { \"text\": \"1\", \"stackAlignment\": { \"x\": 0.2, \"y\": 0.3 } } }",
+                  "fontFamily": "monospace",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary",
+                  "padding": {
+                    "horizontal": 10,
+                    "vertical": 8
+                  },
+                  "background": "@color/surfaceVariant",
+                  "cornerRadius": 8,
+                  "width": "fill"
+                }
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "印の真ん中が、写真の幅の 0.2・高さの 0.3 の所に来ます。印の数は、stack の items に並べた分です。",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary"
+                }
+              }
+            ]
           }
         ]
       }

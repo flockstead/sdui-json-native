@@ -19,8 +19,7 @@ class ScreenLoadStateTest {
     }
 
     private fun checkTable(fileName: String) {
-        val file = Samples.files("screen").firstOrNull { it.name == fileName } ?: fail("$fileName is missing")
-        val cases = Samples.load(file)["cases"]?.arrayValue ?: fail("cases are missing")
+        val cases = Samples.rows("screen/$fileName")
         assertTrue(cases.size > 10)
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"
@@ -38,6 +37,8 @@ class ScreenLoadStateTest {
                     "start" -> state.start()
                     "stop" -> state.stop()
                     "refresh" -> state.refresh()
+                    "touched" -> state.touched()
+                    "fingerDown" -> state.fingerDown()
                     else -> {
                         val entry = event.objectValue?.get("cacheLoaded")
                         when {
@@ -65,6 +66,14 @@ class ScreenLoadStateTest {
             }
             c["cache"]?.let { expected -> assertTrue(cache.strictlyEquals(expected), "$name: cache $cache, expected $expected") }
         }
+    }
+
+    /** 画面の出入り・時刻・スクロールで走るイベントは、触ったことにしない。 */
+    @Test
+    fun automaticEventsAreNotTouches() {
+        val table = Samples.table("screen/load.json")["userEvents"]?.objectValue ?: fail("userEvents")
+        assertTrue(table.size > 10)
+        for ((event, expected) in table) assertEquals(expected, JsonValue.Bool(SduiScreenLoadState.isUserEvent(event)), event)
     }
 
     /** NaN の経過と NaN の maxAge は古いとみなす（表の JSON には書けないので、ここで確かめる）。 */

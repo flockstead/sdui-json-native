@@ -12,10 +12,7 @@ import kotlin.test.fail
 
 /** `schema/samples/screen/state-reads.json`（と模型の表 `reads-model-random.json`）。Swift 側（`StateReadsTests`）と同じ表・同じ判定。 */
 class StateReadsTest {
-    private fun table(name: String = "state-reads.json"): JsonValue {
-        val file = Samples.files("screen").firstOrNull { it.name == name } ?: fail("$name is missing")
-        return Samples.load(file)
-    }
+    private fun table(name: String = "state-reads.json"): JsonValue = Samples.table("screen/$name")
 
     /** 読む範囲を表の形（キーの並びか "all"）にする。 */
     private fun shape(reads: SduiStateReads): JsonValue =

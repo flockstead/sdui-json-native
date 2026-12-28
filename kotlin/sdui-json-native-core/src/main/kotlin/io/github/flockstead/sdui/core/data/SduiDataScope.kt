@@ -3,6 +3,7 @@ package io.github.flockstead.sdui.core.data
 import io.github.flockstead.sdui.core.JsonKeys
 import io.github.flockstead.sdui.core.JsonPath
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.SduiStore
 
 /**
@@ -13,6 +14,7 @@ import io.github.flockstead.sdui.core.SduiStore
  * [SduiStore.scope] に範囲を渡して評価します。値は Store の `nodeData.<owner>.<名前>` に置かれます
  * （そのノードの [SduiDataSources] を `owner` 付きで作る）。
  */
+@SduiRendererApi
 public class SduiDataScope private constructor(
     /** 外側から順の段。 */
     public val layers: List<Layer>,

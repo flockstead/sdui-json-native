@@ -15,11 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.LayoutDirection
@@ -29,12 +26,8 @@ import io.github.flockstead.sdui.core.component.SduiAxis
 import io.github.flockstead.sdui.core.component.SduiScrollSection
 import io.github.flockstead.sdui.core.component.SduiScrollSpy
 import io.github.flockstead.sdui.core.document.SduiNode
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -43,69 +36,26 @@ import kotlin.math.roundToInt
  * 画面の中で `scrollTo`（仕様 9 節）が動かせる並び。自分でスクロールする `scroll`・`list`・`grid` が、出ている間 `id` で入る。
  * 画面のモデル（[SduiScreenModel]）が持つ（回転の後も続く列が、作り直した画面の並びを動かすように）。Swift の `SduiScrollTargets` と同じ。
  *
- * - 同じ `id` の並びが 2 つ以上出ていれば、後に出たものを動かす。それが消えたら、まだ出ている中で後に出たものに戻る。
  * - 行き先は次の描画の後に引く（同じ列の前の `setState` で増えた項目・出てきた並びが見えるように）。
  * - 動かし始めたら `Handled`。並びが無い・行き先が無い・画面が見えていないなら `NotHandled`（ランナーが報告して続ける）。
- * - どのメソッドもメインスレッドから呼ぶ（[scroll] は [frames] の中で表を引く）。
  */
 internal class SduiScrollTargets(
     /** 出ていない `id` の並びが、`firstFit` の下にあるか（`SduiHiddenScrollTargets`）。 */
     private val hidden: (String) -> Boolean = { false },
-) {
+) : SduiShownTargets<SduiScrollTargets.Scroller>() {
     /** 行き先へ動かし始めたら `true`。行き先が無ければ `false`。 */
     fun interface Scroller {
         fun scroll(position: SduiScrollRequest.Position, animated: Boolean): Boolean
     }
 
-    private class Entry(val token: Any, val scroller: Scroller)
-
-    /** `id` ごとの、出た順の並び（最後のものを動かす）。 */
-    private val entries = mutableMapOf<String, MutableList<Entry>>()
-
-    /** 見えている画面の、描画の時計を持つ scope（`SduiView` が入れる）。描いていない・選んでいないタブの画面なら `null`。 */
-    var frames: CoroutineScope? = null
-
-    /** [id] の並びが出た。いちばん後に出たものにする。 */
-    fun register(id: String, token: Any, scroller: Scroller) {
-        val list = entries.getOrPut(id) { mutableListOf() }
-        list.removeAll { it.token === token }
-        list += Entry(token, scroller)
-    }
-
-    /** [id] の並びが消えた。ほかの並び（[token] が違う）は残す。 */
-    fun unregister(id: String, token: Any) {
-        val list = entries[id] ?: return
-        list.removeAll { it.token === token }
-        if (list.isEmpty()) entries.remove(id)
-    }
-
-    /**
-     * 次の描画（書いた state の描き直しと配置）が済むまで待ってから、今出ている [request] の `target` の並びを動かす。
-     * 待っている間に画面が消えたら（[frames] が終わったら）`NotHandled`。列そのものが取り消されたら、そのまま取り消す。
-     */
-    suspend fun scroll(request: SduiScrollRequest): SduiActionResult {
-        val frames = frames ?: return SduiActionResult.NotHandled
-        val moved = frames.async {
-            // 1 つ目の描画で描き直し・配置が進み、2 つ目の描画の頭では、その配置が済んでいる。
-            withFrameNanos { }
-            withFrameNanos { }
-            scrollNow(request)
-        }
-        return try {
-            moved.await()
-        } catch (e: CancellationException) {
-            // 列が取り消されたなら、待っている分も止めて取り消す。画面が消えただけなら、動かす先が無い。
-            moved.cancel()
-            currentCoroutineContext().ensureActive()
-            SduiActionResult.NotHandled
-        }
-    }
+    /** 次の描画を待ってから、今出ている [request] の `target` の並びを動かす。 */
+    suspend fun scroll(request: SduiScrollRequest): SduiActionResult = afterFrame { scrollNow(request) }
 
     /** 待たずに、今出ている並びを動かす。`firstFit` の下の並びが出ていないだけなら、何もせずに済んだことにする（報告しない）。 */
     fun scrollNow(request: SduiScrollRequest): SduiActionResult {
-        val entry = entries[request.target]?.lastOrNull()
+        val scroller = shown(request.target)
             ?: return if (hidden(request.target)) SduiActionResult.Handled() else SduiActionResult.NotHandled
-        return if (entry.scroller.scroll(request.position, request.animated)) {
+        return if (scroller.scroll(request.position, request.animated)) {
             SduiActionResult.Handled()
         } else {
             SduiActionResult.NotHandled
@@ -185,7 +135,7 @@ internal suspend fun ScrollState.sduiScrollTo(
     position: SduiScrollRequest.Position,
     offset: Int?,
     animated: Boolean,
-    echo: NestedScrollDispatcher? = null,
+    echo: SduiScrollEcho? = null,
 ) {
     val target = when (position) {
         SduiScrollRequest.Position.Top -> 0
@@ -216,7 +166,7 @@ internal suspend fun LazyListState.sduiScrollTo(
     offset: Int,
     toEnd: Boolean,
     animated: Boolean,
-    echo: NestedScrollDispatcher? = null,
+    echo: SduiScrollEcho? = null,
     pinned: Set<Any> = emptySet(),
     center: Boolean = false,
 ) {
@@ -242,7 +192,7 @@ internal suspend fun LazyGridState.sduiScrollTo(
     offset: Int,
     toEnd: Boolean,
     animated: Boolean,
-    echo: NestedScrollDispatcher? = null,
+    echo: SduiScrollEcho? = null,
     center: Boolean = false,
 ) {
     val by: (Int) -> Int = { size -> if (center) centeredOffset(size, layoutInfo.viewportStartOffset, layoutInfo.viewportEndOffset) else offset }
@@ -273,9 +223,10 @@ internal fun centeredOffset(size: Int, start: Int, end: Int): Int = -(start + (e
  * 動ききる）。残りの距離は毎コマ [drawn]（今描いている項目と項目の間隔）から測り直す。行き先を描いていれば正確に分かり、描いて
  * いなければ見積もる（[remainingTo]）。見積もりが外れても、行き先が描かれたコマから正しい残りに切り替わるので、行き過ぎてから
  * 跳ね戻らない（上に大きな写真のある画面で、その大きさで見積もって下の段まで行き過ぎていた）。それでも外れた分は、この後の
- * [snapTo] が合わせる。
+ * [snapTo] が合わせる。端末の「アニメーションを削除」では動かさず、全部 [snapTo] に任せる（自分でコマを数えるので、Compose の動きと違って止まらない）。
  */
 private suspend fun ScrollableState.animateToItem(index: Int, offset: (Int) -> Int, drawn: () -> Pair<List<DrawnItem>, Int>) {
+    if (currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f) return
     val millis = SduiScrollRequest.ANIMATION_MILLIS.toFloat()
     scroll {
         val start = withFrameNanos { it }
@@ -358,15 +309,6 @@ private fun ScrollableState.placedSize(index: Int): Int? = when (this) {
 /** 末尾へ動かすときの残りの距離（px）。並びの端で止まるので、届けば足りる大きさにする（無限大は使わない）。 */
 private const val END_DISTANCE: Float = 1_000_000f
 
-/** `scrollTo` の動きを外へ伝える口（[echoScroll]）。自分でスクロールする縦の並びが持ち、[sduiScrollEcho] で付ける。 */
-@Composable
-internal fun rememberSduiScrollEcho(): NestedScrollDispatcher = remember { NestedScrollDispatcher() }
-
-/** [echo] を入れ子のスクロールの連鎖につなぐ（受け取る側にはならない）。[echo] が `null` なら何もしない。 */
-internal fun Modifier.sduiScrollEcho(echo: NestedScrollDispatcher?): Modifier = if (echo == null) this else nestedScroll(NoConsume, echo)
-
-private object NoConsume : NestedScrollConnection
-
 /**
  * [move]（`scrollTo` の動き）で中身が動いた量を、描画ごとに外の入れ子のスクロールへ渡す。指で動かしたときと同じに、
  * 大きなタイトルのバーが縮み（`titleDisplay: large`）、`scrollEdge` のバーに背景が付く（仕様 1.4 節。SwiftUI は中身の位置で
@@ -377,7 +319,7 @@ private object NoConsume : NestedScrollConnection
  *   iOS の `scrollTo` と同じ）。
  * - [echo] が `null` なら、ただ動かす。
  */
-internal suspend fun echoScroll(echo: NestedScrollDispatcher?, moved: () -> Float, move: suspend () -> Unit) {
+internal suspend fun echoScroll(echo: SduiScrollEcho?, moved: () -> Float, move: suspend () -> Unit) {
     if (echo == null) {
         move()
         return
@@ -391,16 +333,6 @@ internal suspend fun echoScroll(echo: NestedScrollDispatcher?, moved: () -> Floa
         }
         echo.echo(moved())
     }
-}
-
-/** 中身が先へ [forward] px 動いたことを、外の入れ子のスクロールへ渡す。 */
-internal fun NestedScrollDispatcher.echo(forward: Float) {
-    if (forward == 0f) return
-    // 入れ子のスクロールの向きは、指の向き（先へ進むと負）。
-    // 指で動かしたときと同じに、外が pre で受けた分（大きなタイトルが縮んだ分）を除いた残りを、中身が動いた分として post で渡す。
-    val delta = Offset(0f, -forward)
-    val taken = if (forward > 0f) dispatchPreScroll(delta, NestedScrollSource.SideEffect) else Offset.Zero
-    dispatchPostScroll(delta - taken, Offset.Zero, NestedScrollSource.SideEffect)
 }
 
 /**
@@ -441,7 +373,7 @@ internal fun stickyInset(item: Int, sections: List<SduiScrollSection>, state: La
  * 添字（並びの項目のキー）。並びの大きさは変えないので、描く位置だけが動く（読むのは描くときで、スクロールのたびに描き直す）。
  */
 internal fun LazyListState.stickyShift(header: Int, headers: Set<Int>, insetPx: Float): Float {
-    if (insetPx <= 0f) return 0f
+    if (insetPx <= 0f) return pinnedShift(header)
     // 材料の組み立て（すぐ後の子・次の見出し）はコアが決める。ここでは置かれた項目の枠を渡すだけ（キーは子の添字）。
     val frames = layoutInfo.visibleItemsInfo.mapNotNull { info ->
         (info.key as? Int)?.let { it to SduiScrollSpy.Frame(info.offset.toDouble(), (info.offset + info.size).toDouble()) }

@@ -2,8 +2,8 @@
 import Foundation
 import SwiftUI
 import XCTest
-@testable import SduiNative
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// SwiftUI のレンダラのテスト。macOS（CI）で回る。描いた結果の見た目は比べず、
 /// 写し方の対応・イベントの実行・見本を描いても落ちないことを確かめる。
@@ -97,7 +97,7 @@ final class SduiRendererTests: XCTestCase {
     func testScrollTargetsKeepTheLatestEntry() {
         let targets = SduiScrollTargets()
         var moved: [String] = []
-        func scroller(_ name: String) -> SduiScrollTargets.Scroller {
+        func scroller(_ name: String) -> SduiScroller {
             { _, _ in moved.append(name); return true }
         }
         func scroll(_ target: String) -> SduiActionResult {
@@ -139,7 +139,7 @@ final class SduiRendererTests: XCTestCase {
     func testSwipeTargetsKeepTheLatestEntry() async {
         let targets = SduiSwipeTargets()
         var swiped: [String] = []
-        func swiper(_ name: String) -> SduiSwipeTargets.Swiper {
+        func swiper(_ name: String) -> SduiSwiper {
             { direction in swiped.append("\(name) \(direction.rawValue)"); return true }
         }
         let first = UUID(), second = UUID(), third = UUID()
@@ -219,7 +219,7 @@ final class SduiRendererTests: XCTestCase {
         let start = model.revision
         let ticker = model.anyStateTicker
         let tick = ticker.tick
-        model.trigger(list, at: "body.onTap", gateKey: "body#onTap", locals: [:], runner: runner)
+        model.events.trigger(list, at: "body.onTap", gateKey: "body#onTap", locals: [:], runner: runner)
         try await waitUntil { model.store.value(at: JsonPath(["state", "count"])) == .number(2) && ticker.tick > tick }
         XCTAssertEqual(model.revision, start)
     }
@@ -236,12 +236,12 @@ final class SduiRendererTests: XCTestCase {
         defer { model.stop() }
         let runner = SduiActionRunner(store: model.store, actions: document.actions)
         let mark = model.activity.mark
-        model.trigger(try XCTUnwrap(document.body.events["onChange"]), at: "body.onChange", gateKey: "body#onChange", locals: [:], runner: runner)
+        model.events.trigger(try XCTUnwrap(document.body.events["onChange"]), at: "body.onChange", gateKey: "body#onChange", locals: [:], runner: runner)
         try await waitUntil { model.store.value(at: JsonPath(["state", "n"])) == .number(1) }
         XCTAssertEqual(model.activity.mark, mark + 1)
         XCTAssertFalse(model.activity.outside(since: mark, own: "body#onTap", path: JsonPath(["state", "draft"])))
         XCTAssertTrue(model.activity.outside(since: mark, own: "body#onTap", path: JsonPath(["state", "n"])))
-        model.trigger(try XCTUnwrap(document.body.events["onTap"]), at: "body.onTap", gateKey: "body#onTap", locals: [:], runner: runner)
+        model.events.trigger(try XCTUnwrap(document.body.events["onTap"]), at: "body.onTap", gateKey: "body#onTap", locals: [:], runner: runner)
         try await waitUntil { model.store.value(at: JsonPath(["state", "draft"])) == .string("") }
         XCTAssertTrue(model.activity.outside(since: mark, own: "body#onChange", path: JsonPath(["state", "draft"])))
     }
@@ -259,9 +259,9 @@ final class SduiRendererTests: XCTestCase {
         defer { model.stop() }
         let runner = SduiActionRunner(store: model.store, handler: handler)
         let list = try XCTUnwrap(document.body.events["onTap"])
-        model.trigger(list, at: "body.onTap", gateKey: "body#onTap", locals: [:], runner: runner)
+        model.events.trigger(list, at: "body.onTap", gateKey: "body#onTap", locals: [:], runner: runner)
         try await waitUntil { await handler.calls == 1 }
-        model.trigger(list, at: "body.onTap", gateKey: "body#onTap", locals: [:], runner: runner)
+        model.events.trigger(list, at: "body.onTap", gateKey: "body#onTap", locals: [:], runner: runner)
         await handler.release()
         try await waitUntil { await handler.finished == 1 }
         // 捨てた 2 回目が後から走らないこと。
@@ -284,8 +284,8 @@ final class SduiRendererTests: XCTestCase {
         defer { model.stop() }
         let runner = SduiActionRunner(store: model.store, handler: handler)
         let list = try XCTUnwrap(document.body.events["onRefresh"])
-        let action = SduiScreenModel.refreshAction(
-            model: model, list: list, at: "body.onRefresh", gateKey: "body#onRefresh", locals: [:], runner: runner
+        let action = model.events.refreshAction(
+            list: list, at: "body.onRefresh", gateKey: "body#onRefresh", locals: { [:] }, runner: runner
         )
         let done = RefreshFlags()
         Task { @MainActor in
@@ -319,9 +319,9 @@ final class SduiRendererTests: XCTestCase {
         let model = SduiScreenModel(document: document, env: .object([:]))
         defer { model.stop() }
         let runner = SduiActionRunner(store: model.store, handler: handler)
-        let action = SduiScreenModel.refreshAction(
-            model: model, list: try XCTUnwrap(document.body.events["onRefresh"]), at: "body.onRefresh",
-            gateKey: "body#onRefresh", locals: [:], runner: runner
+        let action = model.events.refreshAction(
+            list: try XCTUnwrap(document.body.events["onRefresh"]), at: "body.onRefresh",
+            gateKey: "body#onRefresh", locals: { [:] }, runner: runner
         )
         let done = RefreshFlags()
         let waiting = Task { @MainActor in
@@ -342,9 +342,9 @@ final class SduiRendererTests: XCTestCase {
         """#)
         let handler = BlockingHandler()
         var model: SduiScreenModel? = SduiScreenModel(document: document, env: .object([:]))
-        let action = try SduiScreenModel.refreshAction(
-            model: XCTUnwrap(model), list: XCTUnwrap(document.body.events["onRefresh"]), at: "body.onRefresh",
-            gateKey: "body#onRefresh", locals: [:], runner: SduiActionRunner(store: XCTUnwrap(model).store, handler: handler)
+        let action = try XCTUnwrap(model).events.refreshAction(
+            list: XCTUnwrap(document.body.events["onRefresh"]), at: "body.onRefresh",
+            gateKey: "body#onRefresh", locals: { [:] }, runner: SduiActionRunner(store: XCTUnwrap(model).store, handler: handler)
         )
         let done = RefreshFlags()
         Task { @MainActor in
@@ -369,7 +369,7 @@ final class SduiRendererTests: XCTestCase {
         let store = try XCTUnwrap(model).store
         let runner = SduiActionRunner(store: store, handler: handler)
         for event in ["onDisappear", "onTap"] {
-            try XCTUnwrap(model).trigger(
+            try XCTUnwrap(model).events.trigger(
                 XCTUnwrap(document.body.events[event]), at: "body.\(event)", gateKey: "body#\(event)", locals: [:], runner: runner
             )
         }
@@ -390,9 +390,9 @@ final class SduiRendererTests: XCTestCase {
         """#)
         let model = SduiScreenModel(document: document, env: .object([:]))
         defer { model.stop() }
-        let action = SduiScreenModel.refreshAction(
-            model: model, list: try XCTUnwrap(document.body.events["onRefresh"]), at: "body.onRefresh",
-            gateKey: "body#onRefresh", locals: [:], runner: SduiActionRunner(store: model.store)
+        let action = model.events.refreshAction(
+            list: try XCTUnwrap(document.body.events["onRefresh"]), at: "body.onRefresh",
+            gateKey: "body#onRefresh", locals: { [:] }, runner: SduiActionRunner(store: model.store)
         )
         let done = RefreshFlags()
         Task { @MainActor in
@@ -443,7 +443,7 @@ final class SduiRendererTests: XCTestCase {
         let document = try SduiDocument.parse(#"""
         {"state":{"n":0},"body":{"type":"list","onEndReached":{"do":[
           {"type":"custom","name":"wait"},
-          {"type":"setState","path":"n","value":"${state.n + 1}"}
+          {"type":"setState","path":"n","value":"${let.next}"}
         ],"debounceMs":50}}}
         """#)
         let handler = BlockingHandler()
@@ -451,23 +451,108 @@ final class SduiRendererTests: XCTestCase {
         defer { model.stop() }
         let runner = SduiActionRunner(store: model.store, handler: handler)
         let list = try XCTUnwrap(document.body.events["onEndReached"])
+        // 列を始めるたびに読む。やり直しは、前の列が書いた値から始まる（仕様 1.1 節）。
+        let locals: @MainActor () -> [String: JsonValue] = {
+            ["let": .object(["next": .number((model.store.value(at: JsonPath(["state", "n"])).numberValue ?? 0) + 1)])]
+        }
         func appeared(_ index: Int, count: Int) {
-            model.itemAppeared(
-                index: index, count: count, threshold: 5, edge: .end, list: list,
-                at: "body.onEndReached", gateKey: "body#onEndReached", locals: [:], runner: runner
+            model.events.itemAppeared(
+                index: index, count: count, owner: UUID(), threshold: 5, edge: .end, list: list,
+                at: "body.onEndReached", gateKey: "body#onEndReached", locals: locals, runner: runner
             )
         }
         appeared(0, count: 3)
         try await waitUntil { await handler.calls == 1 }
         // 1 回目の列が走っている間に続きが届き、末尾の範囲がまだ見えている。期限で捨てられる。
         appeared(3, count: 6)
-        try await Task.sleep(for: .milliseconds(150))
+        try await Task.sleep(for: .milliseconds(400))
         let before = await handler.calls
         XCTAssertEqual(before, 1)
         await handler.release()
         try await waitUntil { await handler.calls == 2 }
         await handler.release()
         try await waitUntil { model.store.value(at: JsonPath(["state", "n"])) == .number(2) }
+    }
+
+    /// 行が入れ替わり続ける一覧で、走り終えたイベントと、項目が全部消えた一覧の端の判定を覚え続けない。
+    func testFinishedEventsOfGoneRowsAreForgotten() async throws {
+        let document = try SduiDocument.parse(#"""
+        {"state":{"n":0},"body":{"type":"list","onEndReached":{"type":"setState","path":"n","value":"${state.n + 1}"}}}
+        """#)
+        let model = SduiScreenModel(document: document, env: .object([:]))
+        defer { model.stop() }
+        let runner = SduiActionRunner(store: model.store)
+        let list = try XCTUnwrap(document.body.events["onEndReached"])
+        for row in 0..<5 {
+            let owner = UUID()
+            model.events.itemAppeared(
+                index: 0, count: 1, owner: owner, threshold: 5, edge: .end, list: list,
+                at: "body.onEndReached", gateKey: "row\(row)#onEndReached", locals: { [:] }, runner: runner
+            )
+            try await waitUntil { model.store.value(at: JsonPath(["state", "n"])) == .number(Double(row + 1)) }
+            model.events.itemDisappeared(index: 0, count: 1, owner: owner, gateKey: "row\(row)#onEndReached")
+        }
+        try await waitUntil { model.events.rememberedEventCount == 0 }
+    }
+
+    /// 並べ直しの途中で一度描かれてすぐ消えた端の項目では onEndReached を走らせず、描かれたままなら 1 回だけ走らせる。
+    func testEndReachedIgnoresItemsDrawnOnlyForAMoment() async throws {
+        let document = try SduiDocument.parse(#"""
+        {"state":{"n":0},"body":{"type":"grid","onEndReached":{"type":"setState","path":"n","value":"${state.n + 1}"}}}
+        """#)
+        let model = SduiScreenModel(document: document, env: .object([:]))
+        defer { model.stop() }
+        let runner = SduiActionRunner(store: model.store)
+        let list = try XCTUnwrap(document.body.events["onEndReached"])
+        let path = JsonPath(["state", "n"])
+        let row = UUID()
+        func appeared(_ index: Int) {
+            model.events.itemAppeared(
+                index: index, count: 40, owner: row, threshold: 5, edge: .end, list: list,
+                at: "body.onEndReached", gateKey: "body#onEndReached", locals: { [:] }, runner: runner
+            )
+        }
+        for index in 35..<40 { appeared(index) }
+        for index in 35..<40 { model.events.itemDisappeared(index: index, count: 40, owner: row, gateKey: "body#onEndReached") }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(model.store.value(at: path), .number(0))
+        for index in 35..<40 { appeared(index) }
+        try await waitUntil { model.store.value(at: path) == .number(1) }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(model.store.value(at: path), .number(1))
+    }
+
+    /// 前の列の実行中に捨てられた分の見直しと、描かれているかを確かめている途中の分が重なっても、onEndReached は 1 回だけ走る。
+    func testEndReachedIsNotRunTwiceWhenTheRunEndsDuringTheCheck() async throws {
+        let document = try SduiDocument.parse(#"""
+        {"state":{},"body":{"type":"list","onEndReached":{"do":{"type":"custom","name":"wait"},"concurrency":"drop"}}}
+        """#)
+        let handler = BlockingHandler()
+        let model = SduiScreenModel(document: document, env: .object([:]))
+        defer { model.stop() }
+        let runner = SduiActionRunner(store: model.store, handler: handler)
+        let list = try XCTUnwrap(document.body.events["onEndReached"])
+        func appeared(_ index: Int, count: Int) {
+            model.events.itemAppeared(
+                index: index, count: count, owner: UUID(), threshold: 5, edge: .end, list: list,
+                at: "body.onEndReached", gateKey: "body#onEndReached", locals: { [:] }, runner: runner
+            )
+        }
+        appeared(0, count: 3)
+        try await waitUntil { await handler.calls == 1 }
+        // 走っている間に来た分は、確かめた後に捨てられる。
+        appeared(3, count: 6)
+        try await Task.sleep(for: .milliseconds(200))
+        // 次の続きを確かめている途中で、前の列が終わる。
+        appeared(6, count: 9)
+        await handler.release()
+        try await waitUntil { await handler.calls == 2 }
+        try await Task.sleep(for: .milliseconds(200))
+        await handler.release()
+        try await Task.sleep(for: .milliseconds(200))
+        let calls = await handler.calls
+        XCTAssertEqual(calls, 2)
+        await handler.release()
     }
 
     /// debounceMs の間に続けて来たイベントは、最後の 1 回だけを実行する（タイマーの経路）。
@@ -479,7 +564,7 @@ final class SduiRendererTests: XCTestCase {
         let runner = SduiActionRunner(store: model.store)
         let list = try XCTUnwrap(document.body.events["onTap"])
         for _ in 0..<3 {
-            model.trigger(list, at: "body.onTap", gateKey: "body#onTap", locals: [:], runner: runner)
+            model.events.trigger(list, at: "body.onTap", gateKey: "body#onTap", locals: [:], runner: runner)
         }
         XCTAssertEqual(model.store.value(at: JsonPath(["state", "n"])), .number(0))
         try await waitUntil { model.store.value(at: JsonPath(["state", "n"])) == .number(1) }
@@ -487,20 +572,21 @@ final class SduiRendererTests: XCTestCase {
         XCTAssertEqual(model.store.value(at: JsonPath(["state", "n"])), .number(1))
     }
 
-    /// 入力は bind に書いてから onChange を実行する（onChange はその書いた値を読める）。
+    /// 入力は bind に書いてから onChange を実行する（onChange はその書いた値と、書いた後に読む一時スコープを読める）。
     func testCommitInputWritesThenRunsOnChange() async throws {
         let document = try SduiDocument.parse(#"""
         {"state":{"form":{"name":""}},"body":{"type":"textField","props":{"bind":"form.name"},
-          "onChange":{"type":"setState","path":"echo","value":"${state.form.name}"}}}
+          "onChange":{"type":"setState","path":"echo","value":"${state.form.name}・${let.name}"}}}
         """#)
         let model = SduiScreenModel(document: document, env: .object([:]))
         let runner = SduiActionRunner(store: model.store)
         model.commitInput(
             .string("やまだ 🍣"), to: JsonPath(["state", "form", "name"]), onChange: document.body.events["onChange"],
-            at: "body", gateKey: "body#onChange", propsLocation: "body.props", locals: [:], runner: runner, report: nil
+            at: "body", gateKey: "body#onChange", propsLocation: "body.props",
+            locals: ["let": .object(["name": model.store.value(at: JsonPath(["state", "form", "name"]))])], runner: runner, report: nil
         )
         XCTAssertEqual(model.store.value(at: JsonPath(["state", "form", "name"])), .string("やまだ 🍣"))
-        try await waitUntil { model.store.value(at: JsonPath(["state", "echo"])) == .string("やまだ 🍣") }
+        try await waitUntil { model.store.value(at: JsonPath(["state", "echo"])) == .string("やまだ 🍣・やまだ 🍣") }
     }
 
     /// state の外には書けない。報告して onChange は実行しない。
@@ -510,7 +596,7 @@ final class SduiRendererTests: XCTestCase {
         """#)
         let model = SduiScreenModel(document: document, env: .object([:]))
         let runner = SduiActionRunner(store: model.store)
-        let reported = ReportedIssues()
+        let reported = CollectedIssues()
         model.commitInput(
             .string("x"), to: JsonPath(["env", "x"]), onChange: document.body.events["onChange"],
             at: "body", gateKey: "body#onChange", propsLocation: "body.props", locals: [:], runner: runner, report: { reported.append($0) }
@@ -529,7 +615,7 @@ final class SduiRendererTests: XCTestCase {
         let runner = SduiActionRunner(store: model.store)
         let list = try XCTUnwrap(document.body.events["onTap"])
         for key in ["k:a", "k:b"] {
-            model.trigger(
+            model.events.trigger(
                 list, at: "body.template.onTap",
                 gateKey: SduiDataScope.owner(location: "body.template", itemKeys: [key]) + "#onTap",
                 locals: [:], runner: runner
@@ -560,9 +646,7 @@ final class SduiRendererTests: XCTestCase {
 
     /// 見本の画面を全部描いても落ちないこと（ImageRenderer で 1 回描く）。
     func testDocumentSamplesRender() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("schema/samples/documents")
+        let root = samplesRoot.appendingPathComponent("documents")
         let files = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "json" }
         XCTAssertFalse(files.isEmpty)
@@ -583,25 +667,6 @@ final class SduiRendererTests: XCTestCase {
             }
             try await Task.sleep(for: .milliseconds(10))
         }
-    }
-}
-
-/// 報告を貯める。
-private final class ReportedIssues: @unchecked Sendable {
-    // 不変条件: `issues` は `lock` を持っている間だけ読み書きする。
-    private let lock = NSLock()
-    private var issues: [SduiIssue] = []
-
-    func append(_ issue: SduiIssue) {
-        lock.lock()
-        issues.append(issue)
-        lock.unlock()
-    }
-
-    var keys: [String] {
-        lock.lock()
-        defer { lock.unlock() }
-        return issues.map(\.key)
     }
 }
 

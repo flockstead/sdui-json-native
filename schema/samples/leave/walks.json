@@ -1,0 +1,241 @@
+{
+  "description": "離れる前の確認（仕様 1.4 節の navigation.confirmLeave）が、どの操作で出て、どの操作では出ないかの表。route が home の画面から始め、steps の do を順にかける。open は navigate（route と presentation）、confirm は route の画面の when を真・偽にする、button はいちばん上の画面の左上のボタン（← か ×）、sheetDown はいちばん上のシート（iOS は modal も）を下へ払う、systemBack は Android の OS の戻る操作、history は iOS の戻るボタンの長押しで、下から数えた番号の画面へ戻る、reselect は選んでいるタブの押し直し、back はいちばん上の画面からの back アクション、stay・leave は確認への答え。stack は終わった後の画面の並び、asks は出ている確認の画面（無ければ null）。only のある行は、その OS にしか無い操作。コアのテストは全部の行を、画面のテストは自分の OS の行をタブの入れ物の中で確かめる（ほかのタブの最初の画面は、表に出ない route にする）。",
+  "cases": [
+    {
+      "name": "push した画面の ← は確かめる。とどまれば何も変わらず、もう一度押せばまた確かめる。離れれば閉じる",
+      "steps": [
+        {"do": ["open", "a", "push"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["button"], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["stay"], "stack": ["home", "a"], "asks": null},
+        {"do": ["button"], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["leave"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "when が偽に戻った画面は、確かめずに閉じる",
+      "steps": [
+        {"do": ["open", "a", "push"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", false], "stack": ["home", "a"], "asks": null},
+        {"do": ["button"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "modal の × は確かめる",
+      "steps": [
+        {"do": ["open", "a", "modal"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["button"], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["leave"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "シートの × と、下に払うのは確かめる",
+      "steps": [
+        {"do": ["open", "a", "sheet"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["button"], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["stay"], "stack": ["home", "a"], "asks": null},
+        {"do": ["sheetDown"], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["stay"], "stack": ["home", "a"], "asks": null},
+        {"do": ["sheetDown"], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["leave"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "確認の無いシートは、払えばそのまま閉じる",
+      "steps": [
+        {"do": ["open", "a", "sheet"], "stack": ["home", "a"], "asks": null},
+        {"do": ["sheetDown"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "シートの中で 2 枚目に進むと、← は 2 枚目だけを閉じるので確かめず、払うと下の画面ごと閉じるので確かめる",
+      "steps": [
+        {"do": ["open", "a", "sheet"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["open", "b", "push"], "stack": ["home", "a", "b"], "asks": null},
+        {"do": ["sheetDown"], "stack": ["home", "a", "b"], "asks": "a"},
+        {"do": ["stay"], "stack": ["home", "a", "b"], "asks": null},
+        {"do": ["button"], "stack": ["home", "a"], "asks": null},
+        {"do": ["open", "c", "push"], "stack": ["home", "a", "c"], "asks": null},
+        {"do": ["sheetDown"], "stack": ["home", "a", "c"], "asks": "a"},
+        {"do": ["leave"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "閉じる画面のうち 2 枚に確認があれば、上のものを 1 回だけ出す",
+      "steps": [
+        {"do": ["open", "a", "sheet"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["open", "b", "push"], "stack": ["home", "a", "b"], "asks": null},
+        {"do": ["confirm", "b", true], "stack": ["home", "a", "b"], "asks": null},
+        {"do": ["sheetDown"], "stack": ["home", "a", "b"], "asks": "b"},
+        {"do": ["leave"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "閉じない下の画面の確認は出さない",
+      "steps": [
+        {"do": ["open", "a", "push"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["open", "b", "sheet"], "stack": ["home", "a", "b"], "asks": null},
+        {"do": ["sheetDown"], "stack": ["home", "a"], "asks": null},
+        {"do": ["button"], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["leave"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "back アクションでは確かめない（保存した後に閉じるなど）",
+      "steps": [
+        {"do": ["open", "a", "push"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["back"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "back アクションでは、シートでも確かめない",
+      "steps": [
+        {"do": ["open", "a", "sheet"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["back"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "root の navigate では確かめない",
+      "steps": [
+        {"do": ["open", "a", "push"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["open", "b", "root"], "stack": ["b"], "asks": null}
+      ]
+    },
+    {
+      "name": "選んでいるタブの押し直しは、積んだ画面を全部閉じるので、下の画面の確認も出す",
+      "steps": [
+        {"do": ["open", "a", "push"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["open", "b", "push"], "stack": ["home", "a", "b"], "asks": null},
+        {"do": ["reselect"], "stack": ["home", "a", "b"], "asks": "a"},
+        {"do": ["stay"], "stack": ["home", "a", "b"], "asks": null},
+        {"do": ["reselect"], "stack": ["home", "a", "b"], "asks": "a"},
+        {"do": ["leave"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "最初の画面の確認は出さない",
+      "steps": [
+        {"do": ["confirm", "home", true], "stack": ["home"], "asks": null},
+        {"do": ["reselect"], "stack": ["home"], "asks": null},
+        {"do": ["open", "a", "push"], "stack": ["home", "a"], "asks": null},
+        {"do": ["reselect"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "離れて閉じた画面の確認は、後から開いた画面に残らない",
+      "steps": [
+        {"do": ["open", "a", "push"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["button"], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["leave"], "stack": ["home"], "asks": null},
+        {"do": ["open", "b", "push"], "stack": ["home", "b"], "asks": null},
+        {"do": ["button"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "確かめている間にアクションが画面を閉じたら、確認も消える",
+      "steps": [
+        {"do": ["open", "a", "push"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["button"], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["back"], "stack": ["home"], "asks": null},
+        {"do": ["open", "b", "push"], "stack": ["home", "b"], "asks": null},
+        {"do": ["button"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "確かめている間に別の画面が開いたら（届いた URL など）、確認は消える。戻ってもう一度押せば確かめる",
+      "steps": [
+        {"do": ["open", "a", "push"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["button"], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["open", "b", "modal"], "stack": ["home", "a", "b"], "asks": null},
+        {"do": ["button"], "stack": ["home", "a"], "asks": null},
+        {"do": ["button"], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["open", "b", "push"], "stack": ["home", "a", "b"], "asks": null},
+        {"do": ["reselect"], "stack": ["home", "a", "b"], "asks": "a"},
+        {"do": ["back"], "stack": ["home", "a"], "asks": null},
+        {"do": ["button"], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["open", "c", "root"], "stack": ["c"], "asks": null}
+      ]
+    },
+    {
+      "name": "OS の戻る操作は、modal でも確かめる",
+      "only": "android",
+      "steps": [
+        {"do": ["open", "a", "modal"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["systemBack"], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["leave"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "OS の戻る操作は、push した画面で確かめる",
+      "only": "android",
+      "steps": [
+        {"do": ["open", "a", "push"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["systemBack"], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["stay"], "stack": ["home", "a"], "asks": null},
+        {"do": ["systemBack"], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["leave"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "上に積んだ画面から OS の戻る操作で戻るだけなら確かめない",
+      "only": "android",
+      "steps": [
+        {"do": ["open", "a", "push"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["open", "b", "push"], "stack": ["home", "a", "b"], "asks": null},
+        {"do": ["systemBack"], "stack": ["home", "a"], "asks": null},
+        {"do": ["systemBack"], "stack": ["home", "a"], "asks": "a"}
+      ]
+    },
+    {
+      "name": "シートの OS の戻る操作は、中で積んだ画面ごと閉じるので、下の画面の確認も出す",
+      "only": "android",
+      "steps": [
+        {"do": ["open", "a", "sheet"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["open", "b", "push"], "stack": ["home", "a", "b"], "asks": null},
+        {"do": ["systemBack"], "stack": ["home", "a", "b"], "asks": "a"},
+        {"do": ["leave"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "戻るボタンの長押しで、書きかけの画面ごと戻るのは確かめる",
+      "only": "ios",
+      "steps": [
+        {"do": ["open", "a", "push"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["open", "b", "push"], "stack": ["home", "a", "b"], "asks": null},
+        {"do": ["history", 0], "stack": ["home", "a", "b"], "asks": "a"},
+        {"do": ["stay"], "stack": ["home", "a", "b"], "asks": null},
+        {"do": ["history", 1], "stack": ["home", "a"], "asks": null},
+        {"do": ["history", 0], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["leave"], "stack": ["home"], "asks": null}
+      ]
+    },
+    {
+      "name": "modal を下に払うのは確かめる",
+      "only": "ios",
+      "steps": [
+        {"do": ["open", "a", "modal"], "stack": ["home", "a"], "asks": null},
+        {"do": ["confirm", "a", true], "stack": ["home", "a"], "asks": null},
+        {"do": ["sheetDown"], "stack": ["home", "a"], "asks": "a"},
+        {"do": ["leave"], "stack": ["home"], "asks": null}
+      ]
+    }
+  ]
+}

@@ -9,7 +9,7 @@ import { launchBrowser, renderSnapshot } from "./browser.ts";
 import { proxyFromEnv } from "./guard.ts";
 import { exploreRuntimeFromEnv, exploreScreen } from "./explore.ts";
 import { hostingFromEnv } from "./hosting.ts";
-import { REPO_ROOT } from "./reference.ts";
+import { REPO_ROOT } from "./reference-sources.ts";
 import { renderPicture } from "./picture.ts";
 import { createServer } from "./tools.ts";
 

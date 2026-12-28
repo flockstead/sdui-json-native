@@ -1,11 +1,12 @@
 // Cloudflare に置く。ふだんは Cloudflare の Workers Builds（main への push）がデプロイのコマンドとして動かす。
 // GitHub Actions の「Deploy hosting」（手動実行だけ）からも同じように動く。
 //
-// 1. D1 のデータベース jsonui-hosting を作る（あれば使う）し、表（migrations/）を当てる。
+// 1. D1 のデータベース（既定は sdui-hosting）を作る（あれば使う）し、表（migrations/）を当てる。
+//    名前は deploy.settings.json で変えられる。0.3.1 までの名前（jsonui-…）で置いてあれば、その名前を使い続ける（scripts/settings.mjs）。
 // 2. ログインの門（Access）のアプリを管理 API の Worker の住所に作る（あれば許可するメールを合わせる）。
 // 3. Worker を 2 つ置く。
-//    - jsonui-editor: 管理 API（Access の内側。エディタを build してあればそれも）。配信 API も返す。
-//    - jsonui-cdn: 配信 API だけ（ROLE=public。アプリはこちらを読む）。
+//    - sdui-editor: 管理 API（Access の内側。エディタを build してあればそれも）。配信 API も返す。
+//    - sdui-cdn: 配信 API だけ（ROLE=public。アプリはこちらを読む）。
 // 4. リポジトリの見本（tools/editor/samples と画面のテスト tools/editor/screen-tests）のうち、公開中から変わったものを公開する（scripts/publish-samples.ts）。
 //
 // 要る環境変数（Workers Builds の「ビルド変数とシークレット」、または GitHub の Environment「cloudflare」の Secrets）:
@@ -20,16 +21,11 @@ import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { publicWorkerConfig } from "./public-config.mjs";
-import { deploySettings } from "./settings.mjs";
+import { DEFAULT_SETTINGS, deploySettings, LEGACY_SETTINGS } from "./settings.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const DATABASE = "jsonui-hosting";
-// 名前と、D1 の書き出しを読んでよいリポジトリは、置く人ごとの設定から読む（無ければ既定の名前で、書き出しは閉じたまま）。
+// 名前（データベースを読んだ後で決める）と、D1 の書き出しを読んでよいリポジトリは、置く人ごとの設定から読む（無ければ既定の名前で、書き出しは閉じたまま）。
 const settingsPath = join(root, "deploy.settings.json");
-const settings = deploySettings(existsSync(settingsPath) ? readFileSync(settingsPath, "utf8") : null);
-const EDITOR_WORKER = settings.adminWorker;
-const PUBLIC_WORKER = settings.publicWorker;
-const ACCESS_APP = "JsonUI editor";
 
 const token = process.env.CLOUDFLARE_API_TOKEN ?? "";
 const account = process.env.CLOUDFLARE_ACCOUNT_ID ?? "";
@@ -62,8 +58,10 @@ if (token === "" || account === "" || emails.length === 0) {
 }
 
 // 途中で止まって、データベースや Access のアプリだけができた状態を残さない。
-if (!existsSync(join(root, "src", "generated", "document-validator.js"))) {
-  console.error("検査関数が無い。先に tools/hosting で pnpm run generate を回す。");
+// 検査関数はここで毎回作る。ビルドのコマンドがパッケージの古い名前（jsonui-hosting）を指していると、pnpm は何もせずに成功するため。
+const generated = spawnSync(process.execPath, [join(root, "scripts", "generate-validator.mjs")], { cwd: root, stdio: "inherit" });
+if (generated.status !== 0) {
+  console.error(`検査関数を作れない（${generated.status}）。`);
   process.exit(1);
 }
 
@@ -82,9 +80,9 @@ async function api(method, path, body) {
   return value.result;
 }
 
-// Workers Builds は、つないだ Worker（jsonui-editor）以外へ置かないよう、wrangler に名前の上書き
+// Workers Builds は、つないだ管理 API の Worker 以外へ置かないよう、wrangler に名前の上書き
 // （WRANGLER_CI_OVERRIDE_NAME）と照合（WRANGLER_CI_MATCH_TAG）を渡す。そのままだと配信用の設定を置いても
-// jsonui-editor が上書きされる（静的ファイルの無い ROLE=public になる）ので、配信用を置くときだけ外す。
+// 管理 API の Worker が上書きされる（静的ファイルの無い ROLE=public になる）ので、配信用を置くときだけ外す。
 function wrangler(args, { otherWorker = false } = {}) {
   const env = { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "true" };
   if (otherWorker) {
@@ -109,15 +107,22 @@ function writeConfig(file, config) {
   return file;
 }
 
+/** 名前がちょうど name の D1 のデータベース（無ければ undefined）。 */
+async function findDatabase(name) {
+  return (await api("GET", `/d1/database?name=${name}`)).find((db) => db.name === name);
+}
+
 // 1. データベース
-const databases = await api("GET", `/d1/database?name=${DATABASE}`);
-let database = databases.find((db) => db.name === DATABASE);
+const defaults = (await Promise.all([DEFAULT_SETTINGS.database, LEGACY_SETTINGS.database].map(findDatabase))).filter((db) => db !== undefined);
+const settings = deploySettings(existsSync(settingsPath) ? readFileSync(settingsPath, "utf8") : null, defaults.map((db) => db.name));
+const { database: DATABASE, adminWorker: EDITOR_WORKER, publicWorker: PUBLIC_WORKER, accessApp: ACCESS_APP } = settings;
+let database = await findDatabase(DATABASE);
 if (database === undefined) {
   database = await api("POST", "/d1/database", { name: DATABASE });
   summary(`D1 のデータベース ${DATABASE} を作った。`);
 }
 const base = readBaseConfig();
-base.d1_databases = base.d1_databases.map((db) => ({ ...db, database_id: database.uuid }));
+base.d1_databases = base.d1_databases.map((db) => ({ ...db, database_name: DATABASE, database_id: database.uuid }));
 
 const editorConfig = writeConfig("wrangler.editor.generated.json", { ...base, name: EDITOR_WORKER, workers_dev: true, preview_urls: false });
 const publicConfig = writeConfig("wrangler.public.generated.json", publicWorkerConfig(base, { name: PUBLIC_WORKER, vars: settings.exportVars }));

@@ -1,24 +1,31 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
-/// `contains(文字列, 文字列)` が長い文字列でもすぐ戻ること（#444。始点ごとに比べ直すと長さの積の時間かかった）。
+/// 文字を探す `contains`・`replace`・`split` が長い文字列でもすぐ戻ること（#444。始点ごとに比べ直すと長さの積の時間かかった）。
 final class ContainsTextTests: XCTestCase {
-    func testLongNearMissReturnsQuickly() throws {
+    func testLongNearMissReturnsQuickly() {
+        check("contains") { SduiBuiltinFunctions.contains([$0, $1]) == .bool(false) }
+    }
+
+    func testReplaceAndSplitReturnQuickly() {
+        check("replace") { SduiBuiltinFunctions.replace([$0, $1, .string("x")]) == $0 }
+        check("split") { SduiArrayFunctions.split([$0, $1]) == .array([$0]) }
+    }
+
+    private func check(_ name: String, _ run: @escaping @Sendable (JsonValue, JsonValue) -> Bool) {
         let haystack = String(repeating: "a", count: 300_000)
         let needle = String(repeating: "a", count: 150_000) + "b"
-        let h = Array(haystack.unicodeScalars)
-        let n = Array(needle.unicodeScalars)
         let done = DispatchSemaphore(value: 0)
         let box = ResultBox()
         // 時間切れを付ける（止まらない実装で、テストが待ち続けずに赤くなるように）。
         let thread = Thread {
-            box.set(SduiBuiltinFunctions.containsScalars(h, n))
+            box.set(run(.string(haystack), .string(needle)))
             done.signal()
         }
         thread.start()
-        XCTAssertEqual(done.wait(timeout: .now() + 5), .success, "contains が 5 秒で戻らない")
-        XCTAssertEqual(box.get(), false)
+        XCTAssertEqual(done.wait(timeout: .now() + 5), .success, "\(name) が 5 秒で戻らない")
+        XCTAssertEqual(box.get(), true, name)
     }
 }
 

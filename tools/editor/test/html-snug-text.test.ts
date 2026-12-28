@@ -1,14 +1,13 @@
-// 文字を描いた幅まで縮んだ札（fit-content のボタン・flex の子）を中身なりにする（html-geometry.ts の snugText、読み取りの textWidth）。
+// 文字を描いた幅まで縮んだ札（fit-content のボタン・flex の子）を中身なりにする（html-text-fit.ts の snugText、読み取りの textWidth）。
 // 伸ばす縦 flex の中の fit-content のボタンが描いた幅に決まり、Web の書体の無い端末・プレビューの少し広い字で 2 行に折れていた。
 // test/html/snug-text.html を Chromium で描いた結果（snug-text.snapshot.json）で確かめる。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import { htmlToDocument } from "../src/html-import.ts";
+import { readSnapshot } from "./html-page.ts";
 
 type Node = { type?: string; props?: Record<string, unknown>; children?: Node[] };
-const snapshot = JSON.parse(readFileSync(join(import.meta.dirname, "html", "snug-text.snapshot.json"), "utf8")) as SnapshotBox;
+const snapshot = readSnapshot("snug-text");
 
 /** 文字 `t` を包む枠の幅（外から順）。 */
 function widths(node: Node, t: string, out: unknown[] = []): unknown[] {

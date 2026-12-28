@@ -19,7 +19,7 @@ public struct SduiStrings: Sendable {
             // Swift の Dictionary は正規等価なキーを同一視するので、置いてある綴りと完全に同じかを確かめる。
             guard let index = table.index(forKey: key) else { return nil }
             let (stored, value) = table[index]
-            return stored.unicodeScalars.elementsEqual(key.unicodeScalars) ? value : nil
+            return sameText(stored, key) ? value : nil
         }
     }
 

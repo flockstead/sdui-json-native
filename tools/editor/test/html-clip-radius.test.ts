@@ -2,9 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
-
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
+import { plainBody as body, plainBox as box } from "./html-page.ts";
 
 function card(overflow: string | undefined): SnapshotBox {
   const photo = box({ tag: "img", name: "img", src: "https://example.com/a.jpg", x: 20, y: 0, width: 350, height: 400, style: { position: "absolute" } });

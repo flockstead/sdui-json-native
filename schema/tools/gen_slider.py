@@ -8,10 +8,11 @@
 
     python3 schema/tools/gen_slider.py schema/samples/components/slider.json schema/samples/inputs/slider.json
 """
-import json
 import math
 import sys
 from decimal import Decimal, ROUND_FLOOR
+
+from table_rows import write_table
 
 # ---- 仕様どおりの参照（13.1 節の slider）----
 
@@ -351,7 +352,5 @@ value_doc = {
                    "issues は値を読んだとき（props の読み方の報告も含む）の invalidProp の場所",
     "cases": value_cases,
 }
-for path, doc in ((sys.argv[1], comp_doc), (sys.argv[2], value_doc)):
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(doc, f, ensure_ascii=False, indent=2)
-        f.write("\n")
+write_table(sys.argv[1], comp_doc)
+write_table(sys.argv[2], value_doc)

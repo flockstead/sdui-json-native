@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 画面の状態をたどる検査（`SduiScreenExplorer`）を、共有の表 `schema/samples/screen-explore/` で確かめる。
 /// 見つけたものは種類・コード・場所・手順・テストで比べる（文言は比べない）。Kotlin 側（`ScreenExploreTableTest`）と同じ表・同じ判定。
@@ -12,7 +12,7 @@ final class ScreenExploreTableTests: XCTestCase {
         var total = 0
         var failures: [String] = []
         for file in files {
-            let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue, "\(file.lastPathComponent): no cases")
+            let cases = try Samples.rows(file)
             for c in cases {
                 total += 1
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "")"

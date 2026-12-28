@@ -103,9 +103,9 @@ def genChars (alphabet : List Nat) (maxLen : Nat) : Gen (List Nat) := do
 
 def genAuthor : Gen (List Nat) := do
   let mut cs ← genChars authorAlphabet 8
-  -- 境目を作りやすく：リンクの始まり・閉じと URL・値の直前の `\` に寄せる
+  -- 境目を作りやすく：リンクの始まり・閉じと URL（かっこ・`\` を含む）・値の直前の `\` に寄せる
   if (← below 4) == 0 then cs := [0x5B] ++ cs
-  if (← below 5) == 0 then cs := [0x5D, 0x28, 0x75, 0x29] ++ cs
+  if (← below 5) == 0 then cs := [0x5D, 0x28] ++ (← genChars [0x75, 0x28, 0x29, 0x5C] 5) ++ [0x29] ++ cs
   if (← below 4) == 0 then cs := cs ++ [0x5C]
   -- まれに作者の文の中の印（直後が記号なら印として読む）
   if (← below 25) == 0 then return cs ++ [markCp] ++ [← pick authorAlphabet] else return cs

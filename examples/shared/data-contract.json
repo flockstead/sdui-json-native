@@ -37,6 +37,26 @@
       "sample": {}
     },
     {
+      "description": "demo-responses.json の答え",
+      "match": {
+        "endpoint": "catalog.stamps"
+      },
+      "sample": {
+        "count": 3
+      }
+    },
+    {
+      "description": "demo-responses.json の答え",
+      "match": {
+        "endpoint": "catalog.stamps.add"
+      },
+      "sample": {
+        "stamps": {
+          "count": 4
+        }
+      }
+    },
+    {
       "description": "画面に書いたままの式（ページの番号で名前が変わる）。見本は 1 ページ目の答え",
       "match": {
         "endpoint": "catalog.history.${page.index + 1}"

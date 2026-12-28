@@ -12,7 +12,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /**
  * 式を評価する場所ごとに読める値（共有の表 `schema/samples/scopes/render.json`）。コアの表は評価器に範囲を渡した後を確かめるので、
@@ -26,8 +25,7 @@ class SduiScopeRenderTest {
 
     @Test
     fun everyPlaceReadsItsScope() {
-        val dir = checkNotNull(System.getProperty("sdui.samplesDir")) { "sdui.samplesDir is not set" }
-        val table = JsonValue.parse(File(dir, "scopes/render.json").readText())
+        val table = sampleTable("scopes/render.json")
         val document = SduiDocument.parse(checkNotNull(table["document"]))
         val seen = mutableListOf<String>()
         val handler = SduiActionHandler { action ->

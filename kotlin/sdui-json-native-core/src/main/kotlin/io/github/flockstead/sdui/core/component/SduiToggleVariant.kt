@@ -1,6 +1,9 @@
 package io.github.flockstead.sdui.core.component
 
+import io.github.flockstead.sdui.core.SduiRendererApi
+
 /** `toggle` の見た目（`variant`。13.1 節）。Swift の `SduiToggleVariant` と同じ。 */
+@SduiRendererApi
 public enum class SduiToggleVariant(
     /** JSON での書き方。 */
     public val rawValue: String,

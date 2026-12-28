@@ -1,11 +1,10 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/app/`。Kotlin 側（`AppDocumentTest`）と同じ表・同じ判定。
 final class AppDocumentTests: XCTestCase {
     func testAppTable() throws {
-        let table = try Samples.load(Samples.root.appendingPathComponent("app/app.json"))
-        let cases = try XCTUnwrap(table["cases"]?.arrayValue)
+        let cases = try Samples.rows("app/app.json")
         XCTAssertGreaterThan(cases.count, 15)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"
@@ -25,7 +24,7 @@ final class AppDocumentTests: XCTestCase {
                 continue
             }
             let app = try SduiAppDocument.parse(input)
-            let reported = IssueBox()
+            let reported = CollectedIssues()
             let scope = SduiScope(values: ["env": c["env"] ?? .object([:])])
             let tabs = app.resolve(in: scope) { reported.append($0) }
             // バーの色のトークンは、表の theme（無ければテーマなし）の scheme（無ければ light）の見た目で引く。
@@ -77,7 +76,7 @@ final class AppDocumentTests: XCTestCase {
         // tabs-model-random.json は Lean の模型（formal/navigation）が決めた表。
         var cases: [JsonValue] = []
         for file in ["app/tabs.json", "app/tabs-model-random.json"] {
-            cases += try XCTUnwrap(Samples.load(Samples.root.appendingPathComponent(file))["cases"]?.arrayValue, file)
+            cases += try Samples.rows(file)
         }
         var total = 0
         for c in cases {
@@ -266,23 +265,5 @@ private final class TabsHandler: SduiActionHandler {
         guard case let .navigate(route, params, presentation, _) = action, let route = route.stringValue else { return .notHandled }
         changed.append(tabs.navigate(route, params: params, presentation: presentation))
         return .handled()
-    }
-}
-
-/// 報告を集める（`SduiIssueReporter` は `@Sendable`）。
-private final class IssueBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var issues: [SduiIssue] = []
-
-    func append(_ issue: SduiIssue) {
-        lock.lock()
-        issues.append(issue)
-        lock.unlock()
-    }
-
-    var keys: [String] {
-        lock.lock()
-        defer { lock.unlock() }
-        return issues.map(\.key)
     }
 }

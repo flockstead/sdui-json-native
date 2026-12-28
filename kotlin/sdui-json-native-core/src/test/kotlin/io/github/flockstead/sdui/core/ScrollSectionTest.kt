@@ -4,7 +4,6 @@ import io.github.flockstead.sdui.core.component.SduiScrollSection
 import io.github.flockstead.sdui.core.component.SduiScrollSpy
 import io.github.flockstead.sdui.core.document.SduiDocument
 import io.github.flockstead.sdui.core.expression.SduiScope
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -14,7 +13,7 @@ import kotlin.test.fail
 class ScrollSectionTest {
     @Test
     fun stickyTable() {
-        val cases = Samples.load(File(Samples.root, "layout/sticky.json"))["cases"]?.arrayValue ?: fail("cases are missing")
+        val cases = Samples.rows("layout/sticky.json")
         assertTrue(cases.size >= 10)
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"
@@ -42,7 +41,7 @@ class ScrollSectionTest {
     /** 表の `shifts`（[SduiScrollSection.stickyShift]。`stickyInset` の所に貼り付ける）。 */
     @Test
     fun stickyShifts() {
-        val cases = Samples.load(File(Samples.root, "layout/sticky.json"))["shifts"]?.arrayValue ?: fail("shifts are missing")
+        val cases = Samples.rows("layout/sticky.json", "shifts")
         assertTrue(cases.size >= 10)
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"
@@ -60,7 +59,7 @@ class ScrollSectionTest {
     /** 表の `layouts`（[SduiScrollSection.stickyShifts]。測った枠から見出しごとにずらす長さを決める）。 */
     @Test
     fun stickyLayouts() {
-        val cases = Samples.load(File(Samples.root, "layout/sticky.json"))["layouts"]?.arrayValue ?: fail("layouts are missing")
+        val cases = Samples.rows("layout/sticky.json", "layouts")
         assertTrue(cases.size >= 8)
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"

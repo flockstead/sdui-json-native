@@ -52,8 +52,7 @@ private class CountingFetcher : SduiDataFetcher {
 class DataSourceRefreshExpressionTest {
     @Test
     fun intervalTable() {
-        val cases = Samples.load(java.io.File(Samples.root, "refresh/interval.json"))["cases"]?.arrayValue.orEmpty()
-        assertTrue(cases.isNotEmpty(), "refresh/interval.json: no cases")
+        val cases = Samples.rows("refresh/interval.json")
         for (c in cases) {
             val value = c["value"] ?: fail("refresh/interval.json: value is required: $c")
             val issues = mutableListOf<SduiIssue>()
@@ -66,12 +65,6 @@ class DataSourceRefreshExpressionTest {
             val expectedIssues = (c["issues"]?.arrayValue ?: fail("refresh/interval.json: issues is required: $c")).map { it.stringValue }
             assertEquals(expectedIssues, issues.map { it.key }, "$value: issues")
         }
-    }
-
-    private fun runTest(body: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(10_000) { body() } }
-
-    private suspend fun waitUntil(condition: () -> Boolean) {
-        withTimeout(5_000) { while (!condition()) delay(1) }
     }
 
     private fun CoroutineScope.sources(

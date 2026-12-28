@@ -1,5 +1,6 @@
 #if canImport(SwiftUI)
-@testable import SduiNative
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) import SduiNativeCore
 import XCTest
 
 /// 前に項目が入っても見ている項目の位置を保つ判定（``SduiKeepPosition``。仕様 14.1 節）。
@@ -170,10 +171,7 @@ final class SduiKeepPositionTests: XCTestCase {
     /// Lean の模型（`formal/layout` の `KeepPosition.lean`）が期待値を決めた表（`schema/samples/layout/keep-position.json`）。
     /// 場面ごとに、並びを受け取り・枠を測り・書き留め・測り直してから次の並びを受け取り、戻す先と伝えない項目を比べる。
     func testModelTable() throws {
-        let url = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("schema/samples/layout/keep-position.json")
-        let table = try JsonValue.parse(Data(contentsOf: url))
+        let table = try sampleTable("layout/keep-position.json")
         let cases = try XCTUnwrap(table["cases"]?.arrayValue)
         XCTAssertGreaterThanOrEqual(cases.count, 500)
         func ids(_ value: JsonValue?) -> [SduiKeepPosition.ID] { (value?.arrayValue ?? []).compactMap { $0.stringValue.map(id) } }

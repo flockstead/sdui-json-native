@@ -2,39 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { isObject, type Json, type JsonObject } from "../src/json.ts";
-import {
-  alignItemsOf,
-  backgroundOf,
-  blurOf,
-  cornersOf,
-  offsetOf,
-  borderOf,
-  collectionCellStyle,
-  color,
-  fontWeightOf,
-  isPlatform,
-  materialOf,
-  MAX_SPANS,
-  paddingOf,
-  PLATFORMS,
-  px,
-  sampleText,
-  shadowOf,
-  spansOf,
-  markdownPreview,
-  MAX_MARKDOWN_LENGTH,
-  markdownHeadingSize,
-  sharesColumnRemainder,
-  stackAlignOf,
-  STANDARD_BUTTON,
-  styleOf,
-  textDetailsOf,
-  clipHeightOf,
-  textStyleOf,
-  standardButtonDefaults,
-  withButtonDefaults,
-  stackTracks,
-} from "../src/preview-style.ts";
+import { isPlatform, PLATFORMS } from "../src/preview-look.ts";
+import { markdownPreview, MAX_MARKDOWN_LENGTH, markdownHeadingSize } from "../src/preview-markdown.ts";
+import { alignItemsOf, stackAlignOf, stackPlaceOf, stackTracks } from "../src/preview-align.ts";
+import { backgroundOf, color, materialOf } from "../src/preview-paint.ts";
+import { blurOf, cornersOf, offsetOf, rotationOf, borderOf, collectionCellStyle, paddingOf, px, sampleText, shadowOf, sharesColumnRemainder, STANDARD_BUTTON, styleOf, standardButtonDefaults, withButtonDefaults, emptyFrame, switchRoom } from "../src/preview-style.ts";
+import { fontWeightOf, MAX_SPANS, spansOf, textDetailsOf, clipHeightOf, textStyleOf } from "../src/preview-text.ts";
 
 test("長さは 0 以上 10000 以下の数だけ", () => {
   assert.equal(px(0), 0);
@@ -70,6 +43,19 @@ test("fontWeight は名前（大文字小文字を区別）か 100〜900 の 100
   assert.equal(fontWeightOf("toString"), undefined);
   assert.equal(fontWeightOf(500), 500);
   for (const bad of [0, 50, 150, 1000, 99.5]) assert.equal(fontWeightOf(bad), undefined);
+});
+
+test("枠線は場所を取らない（端末は枠の内側に重ねて描く）。余白から枠線の太さを引く", () => {
+  const sides = (props: JsonObject) => {
+    const { paddingTop, paddingBottom, paddingInlineStart, paddingInlineEnd } = styleOf(props);
+    return [paddingTop, paddingBottom, paddingInlineStart, paddingInlineEnd];
+  };
+  assert.deepEqual(sides({ padding: 13, border: { width: 3, color: "#333333" } }), [10, 10, 10, 10]);
+  assert.deepEqual(sides({ padding: { vertical: 1, start: 2 }, border: { color: "#333333" } }), [0, 0, 1, 0]);
+  assert.deepEqual(sides({ padding: 2, border: { width: 3, color: "#333333" } }), [0, 0, 0, 0]);
+  // 描かない枠線は引かない
+  assert.deepEqual(sides({ padding: 13, border: { width: 3 } }), [13, 13, 13, 13]);
+  assert.deepEqual(sides({ border: { width: 3, color: "#333333" } }), [undefined, undefined, undefined, undefined]);
 });
 
 test("border は色が読めなければ無し、幅は省略時・読めないとき 1", () => {
@@ -117,15 +103,15 @@ test("blur は標準偏差 blur ÷ 2 の filter にし、枠で切る（仕様 1
 });
 
 test("material は半透明の塗りと後ろのぼかしにし、background を上に重ねる（仕様 12 節）", () => {
-  assert.equal(materialOf("ultraThin"), "rgba(255, 255, 255, 0.35)");
-  assert.equal(materialOf("thick"), "rgba(255, 255, 255, 0.85)");
+  assert.equal(materialOf("ultraThin"), "rgba(var(--sdui-glass, 255, 255, 255), 0.35)");
+  assert.equal(materialOf("thick"), "rgba(var(--sdui-glass, 255, 255, 255), 0.85)");
   assert.equal(materialOf("Regular"), undefined);
   assert.equal(materialOf("toString"), undefined);
   assert.equal(materialOf(1), undefined);
   const glass = styleOf({ material: "thin" });
-  assert.equal(glass.background, "rgba(255, 255, 255, 0.55)");
+  assert.equal(glass.background, "rgba(var(--sdui-glass, 255, 255, 255), 0.55)");
   assert.equal(glass.backdropFilter, "blur(20px) saturate(180%)");
-  assert.equal(styleOf({ material: "thin", background: "#FFFFFF40" }).background, "linear-gradient(#FFFFFF40, #FFFFFF40), rgba(255, 255, 255, 0.55)");
+  assert.equal(styleOf({ material: "thin", background: "#FFFFFF40" }).background, "linear-gradient(#FFFFFF40, #FFFFFF40), rgba(var(--sdui-glass, 255, 255, 255), 0.55)");
   assert.equal(styleOf({ material: "nope", background: "#fff" }).background, "#fff");
   assert.equal(styleOf({ material: "nope" }).backdropFilter, undefined);
 });
@@ -156,6 +142,8 @@ test("書体・斜体・行の高さ・字間・線を CSS にする（仕様 12
     fontFamily: 'ui-monospace, "SF Mono", "Droid Sans Mono", Menlo, monospace',
     fontStyle: "italic",
     lineHeight: "max(24px, 1.25em)",
+    textBoxTrim: "trim-both",
+    textBoxEdge: "text",
     letterSpacing: "-0.5px",
     textDecoration: "underline",
   });
@@ -166,6 +154,16 @@ test("書体・斜体・行の高さ・字間・線を CSS にする（仕様 12
   // 本来の行の高さより小さい値（1.5 を倍率のつもりで書いたものなど）で行が重ならない。
   assert.equal(textStyleOf({ lineHeight: 1.5 }).lineHeight, "max(1.5px, 1.25em)");
   assert.equal(textStyleOf({}).lineHeight, 1.25);
+  // Android は、かな・漢字・全角の記号のある行を代わりの書体の高さまで広げる。英数字・絵文字だけの行と iOS は広げない。
+  for (const line of ["送料", "ｶﾞ", "Ｓ", "か\u3099", "S サイズ"]) {
+    assert.equal(textStyleOf({}, line, "android").lineHeight, 1.448, line);
+    assert.equal(textStyleOf({}, line, "ios").lineHeight, 1.25, line);
+  }
+  for (const line of ["WELCOME10", "❤️", "", undefined]) assert.equal(textStyleOf({}, line, "android").lineHeight, 1.25);
+  assert.equal(textStyleOf({ lineHeight: 18 }, "送料", "android").lineHeight, "max(18px, 1.448em)");
+  // box は 1 行目の上と最後の行の下にも足す（CSS の line-height のまま）。lineHeight が無ければ何もしない。
+  assert.deepEqual(textDetailsOf({ lineHeight: 24, lineHeightMode: "box" }), { lineHeight: "max(24px, 1.25em)" });
+  assert.deepEqual(textDetailsOf({ lineHeightMode: "between" }), {});
 });
 
 test("styleOf は指定の無いキーを出さない（後から重ねたときに前の指定を消さない）", () => {
@@ -267,6 +265,17 @@ test("stack の揃えの既定は topStart で、start / end は縦が中央", (
   assert.deepEqual(stackAlignOf("bottomEnd"), { alignItems: "end", justifyItems: "end" });
   assert.deepEqual(stackAlignOf("start"), { alignItems: "center", justifyItems: "start" });
   assert.deepEqual(stackAlignOf("constructor"), { alignItems: "start", justifyItems: "start" });
+});
+
+test("stack の子の置き場所は、書いたときだけ自分で決める（#1982）", () => {
+  assert.deepEqual(stackPlaceOf("bottomEnd"), { alignSelf: "end", justifySelf: "end" });
+  assert.deepEqual(stackPlaceOf("start"), { alignSelf: "center", justifySelf: "start" });
+  // 割合の場所は、子の真ん中を升目の割合の所へ。書いていない・読めない向きは真ん中（コアと同じ）。
+  const at = { alignSelf: "start", justifySelf: "left", transform: "translate(-50%, -50%)" };
+  assert.deepEqual(stackPlaceOf({ x: 0.25, y: 1 }), { ...at, left: "25%", top: "100%" });
+  assert.deepEqual(stackPlaceOf({ y: 0 }), { ...at, left: "50%", top: "0%" });
+  assert.deepEqual(stackPlaceOf({ x: 1.5, y: "a" }), { ...at, left: "50%", top: "50%" });
+  for (const value of [undefined, null, "constructor", "${state.a}", 1]) assert.deepEqual(stackPlaceOf(value), {});
 });
 
 test("プラットフォームの名前", () => {
@@ -440,13 +449,15 @@ test("markdown の見本は、共有の表（schema/samples/components/markdown.
 });
 
 test("markdown の見本は、長い入力でも長さに比例する時間で終え、20000 文字までを読む", () => {
-  const started = performance.now();
+  // 壁の時計ではなく CPU の時間で測る（同じ Mac で別の検査が動いていると、待たされた時間まで数えて落ちる）
+  const started = process.cpuUsage();
   markdownPreview("# a" + " \t".repeat(10_000) + "x");
   markdownPreview("**a ".repeat(5_000));
   markdownPreview("_a ".repeat(6_700));
   markdownPreview("[".repeat(20_000));
   markdownPreview("`".repeat(20_000));
-  assert.ok(performance.now() - started < 1_000);
+  const used = process.cpuUsage(started).user / 1_000;
+  assert.ok(used < 1_000, `${used} ms`);
   const length = (text: string) => markdownPreview(text).reduce((n, b) => n + (b.kind === "paragraph" ? Array.from(b.spans.map((span) => span.text).join("")).length : 0), 0);
   assert.equal(length("あ".repeat(MAX_MARKDOWN_LENGTH - 1)), MAX_MARKDOWN_LENGTH - 1);
   assert.equal(length("🌏".repeat(MAX_MARKDOWN_LENGTH)), MAX_MARKDOWN_LENGTH);
@@ -496,4 +507,25 @@ test("styleOf は幅・高さの下限と上限を CSS にする（読めない�
   assert.equal(style.maxWidth, 600);
   assert.equal(style.minHeight, 0);
   assert.equal("maxHeight" in style, false);
+});
+
+test("rotation は CSS の rotate にする（時計回りが正。読めない値・0 は書かない）", () => {
+  assert.equal(rotationOf(90), "90deg");
+  assert.equal(rotationOf(-7.5), "-7.5deg");
+  assert.equal(rotationOf(360), "360deg");
+  for (const value of [0, 360.001, -361, "90", null, undefined]) assert.equal(rotationOf(value), undefined);
+  assert.equal(styleOf({ rotation: 90, offset: { x: 48 } }).rotate, "90deg");
+});
+
+test("大きさを決めた空の飾り（線・丸）は、編集中もそのままの形で見せる", () => {
+  assert.deepEqual(emptyFrame({ width: 48, height: 3 }), {});
+  assert.deepEqual(emptyFrame({ height: 1, background: "#EEEEEE" }), { minWidth: 32 });
+  assert.deepEqual(emptyFrame({ height: 80 }), { minWidth: 32, border: "1px dashed #bbb" });
+  assert.deepEqual(emptyFrame({ width: 40 }), { minHeight: 32, border: "1px dashed #bbb" });
+  assert.deepEqual(emptyFrame({}), { minHeight: 32, minWidth: 32, border: "1px dashed #bbb" });
+});
+
+test("スイッチは、隣の長い文字に幅を取られない", () => {
+  assert.deepEqual(switchRoom(true, 52), { minWidth: 52, flexShrink: 0 });
+  assert.deepEqual(switchRoom(false, 52), { minWidth: 52 });
 });

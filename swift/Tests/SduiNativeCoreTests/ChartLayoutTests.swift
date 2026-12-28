@@ -1,12 +1,11 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 共有の表 `schema/samples/chart/layout.json`。Kotlin 側（`ChartLayoutTest`）と同じ表・同じ判定。
 final class ChartLayoutTests: XCTestCase {
     func testLayoutMatchesTheSharedTable() throws {
-        let table = try Samples.load(Samples.root.appendingPathComponent("chart/layout.json"))
-        let cases = try XCTUnwrap(table["cases"]?.arrayValue)
+        let cases = try Samples.rows("chart/layout.json")
         XCTAssertGreaterThanOrEqual(cases.count, 20)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"
@@ -153,7 +152,7 @@ final class ChartLayoutTests: XCTestCase {
             valuePrefix: "¥"
         )
         XCTAssertEqual(chart.spokenSummary, "1月: 売上 ¥1,200, 利益 -¥3.5; 2月: 売上 -, 利益 ¥4")
-        XCTAssertTrue(chart.showLegend)
+        XCTAssertTrue(chart.showsLegend)
         XCTAssertEqual(chart.legend.map(\.color), [SduiComponent.Chart.palette[0], SduiComponent.Chart.palette[1]])
         let pie = SduiComponent.Chart(variant: .donut, labels: ["A", "B", "C"], series: [SduiChartSeries(name: "", values: [1, 2, nil])])
         XCTAssertEqual(pie.spokenSummary, "A: 1 (33%); B: 2 (67%); C: - (0%)")

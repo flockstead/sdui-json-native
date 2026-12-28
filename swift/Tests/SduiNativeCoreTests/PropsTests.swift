@@ -1,4 +1,4 @@
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import XCTest
 
 /// `schema/samples/props/` の表。Kotlin 側（`PropsTest`）と同じ表・同じ判定。
@@ -9,7 +9,7 @@ final class PropsTests: XCTestCase {
         XCTAssertFalse(files.isEmpty, "props tables are missing")
         var total = 0
         for file in files {
-            let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue, file.lastPathComponent)
+            let cases = try Samples.rows(file)
             for c in cases {
                 total += 1
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "?")"

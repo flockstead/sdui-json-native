@@ -3,6 +3,7 @@ package io.github.flockstead.sdui.core.document
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.expression.SduiBinding
 import io.github.flockstead.sdui.core.expression.SduiScope
 import io.github.flockstead.sdui.core.style.PropReader
@@ -15,6 +16,7 @@ import io.github.flockstead.sdui.core.style.transition
  * 描くときは、使う側のスコープで [locals] を評価し、部品の中ではその結果だけを一時スコープ（`args`）にします
  * （使う側の `item`・`index` などは部品の中から見えない。`state`・`data`・`env` は画面のものが見える）。Swift と同じ。
  */
+@SduiRendererApi
 @ConsistentCopyVisibility
 public data class SduiComponentArgs internal constructor(
     /** 部品の名前（`@component/` の後ろ）。描き方には使わない（報告・道具で部品を見分けるため）。 */
@@ -94,6 +96,13 @@ internal class SduiComponentTable {
 
     /** 展開している部品（外側から順）。循環と深さを見る。 */
     val stack = mutableListOf<Expanding>()
+
+    /** 展開している部品の、使う側の `id`（外側から順。`id` の無い使う側は入れない）。 */
+    val useIds = mutableListOf<String>()
+
+    /** [id] を [useIds] の後ろにつないだ名前（[SduiNode.scopedId]）。 */
+    fun scopedId(id: String?): String? = if (id == null || useIds.isEmpty()) null else (useIds + id).joinToString("/")
+
     var expansions = 0
 
     /** 展開して作ったノードの数（[SduiComponentLimits.MAX_EXPANDED_NODES] まで）。 */
@@ -271,9 +280,15 @@ internal fun parseComponentUse(
         table.expansionIssues += SduiIssue(SduiIssue.Code.INVALID_NODE, "$location.type", message)
         return null
     }
-    val node = expand(body, name, definition, location, table) ?: return null
+    // 使う側に id が無ければ、中身のルートの id が使う側の id になる。
+    val useId = id ?: ((body as? JsonValue.Object)?.fields?.get("id") as? JsonValue.Str)?.value
+    useId?.let { table.useIds += it }
+    val expanded = expand(body, name, definition, location, table)
+    if (useId != null) table.useIds.removeAt(table.useIds.lastIndex)
+    val node = expanded ?: return null
     return node.copy(
-        id = id ?: node.id,
+        id = useId,
+        scopedId = table.scopedId(useId),
         visible = visible,
         sticky = sticky,
         transition = transition ?: node.transition,

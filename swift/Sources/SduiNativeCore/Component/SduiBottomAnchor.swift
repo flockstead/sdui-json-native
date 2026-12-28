@@ -12,7 +12,7 @@
 ///   プラットフォームの並びの仕事）。
 ///
 /// 表は `schema/samples/lists/bottom-anchor.json`。
-public struct SduiBottomAnchor: Sendable, Hashable {
+@_spi(Renderer) public struct SduiBottomAnchor: Sendable, Hashable {
     /// 下端に付いたままにする動き。
     public enum Action: String, Sendable, Hashable {
         /// 動かさない。
@@ -63,7 +63,7 @@ public struct SduiBottomAnchor: Sendable, Hashable {
     ) -> Action {
         let key = last.map { Array($0.unicodeScalars) }
         defer { lastKey = key }
-        guard count > 0, let last else {
+        guard count > 0, last != nil else {
             // 項目が無い間は、次に並んだときに下端から見せる。
             appeared = false
             atBottom = true

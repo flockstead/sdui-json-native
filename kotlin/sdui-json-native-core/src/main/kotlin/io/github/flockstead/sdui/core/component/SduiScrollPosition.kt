@@ -2,6 +2,7 @@ package io.github.flockstead.sdui.core.component
 
 import io.github.flockstead.sdui.core.JsonPath
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.PropReader
 import kotlin.math.abs
 
@@ -18,6 +19,7 @@ import kotlin.math.abs
  * @property travel 今の向きと逆に、続けて動いた量（符号付き。正は下へ送る向き）。向きを決めるためだけに持つ（`state` には書かない）。
  * @property offset 前に測った位置（`null` はまだ測っていない）。
  */
+@SduiRendererApi
 @ConsistentCopyVisibility
 public data class SduiScrollPosition internal constructor(
     val scrolled: Boolean,
@@ -101,6 +103,7 @@ public data class SduiScrollPosition internal constructor(
  * @property path 書く Store のパス（`state.` から始まる）。
  * @property threshold `scrolled` を真にする位置（pt / dp。0 以上 [SduiScrollPosition.MAX_THRESHOLD] 以下）。
  */
+@SduiRendererApi
 public data class SduiScrollStateBinding(val path: JsonPath, val threshold: Double = 0.0)
 
 /**

@@ -13,7 +13,7 @@ sdui-json-native の画面ドキュメントを保存・公開し、アプリへ
 | パス | 返すもの | キャッシュ |
 | --- | --- | --- |
 | `GET /v1/manifest` | 公開中の全画面 `{ "screens": { 名前: { "hash", "version" } } }`。テーマを公開していれば `"theme": { "hash" }`、アプリの骨格を公開していれば `"apps": { 名前: { "hash", "version" } }`、部品の束を公開していれば `"components": { 名前: { "hash", "version" } }`、名前付きのテーマを公開していれば `"themes": { 名前: { "hash", "version" } }` も。試す版（下の「段階的な公開」）のある画面は `"rollout": true` が付く | 30 秒・`ETag` |
-| `GET /v1/screens/<名前>` | 公開中の画面ドキュメント（試す版があれば、条件に合う端末にはそちら）。どちらを返したかは `X-JsonUI-Variant`（`published`・`rollout`） | 30 秒・`ETag` は中身の sha256。試す版があれば `private`（端末だけ） |
+| `GET /v1/screens/<名前>` | 公開中の画面ドキュメント（試す版があれば、条件に合う端末にはそちら）。どちらを返したかは `X-Sdui-Variant`（`published`・`rollout`） | 30 秒・`ETag` は中身の sha256。試す版があれば `private`（端末だけ） |
 | `GET /v1/screens/<名前>?channel=draft` | 下書き。`Authorization: Bearer <プレビュー用トークン>` が要る | しない |
 | `GET /v1/theme` | 公開中のテーマ（仕様 15 節の JSON。アプリが `SduiTheme.parse` で読む）。`?channel=draft` は画面と同じくプレビュー用トークンで下書き | 30 秒・`ETag` |
 | `GET /v1/apps/<名前>` | 公開中のアプリの骨格（仕様 18 節の JSON。アプリが `SduiAppDocument.parse` で読み、`SduiTabHost` で下のタブにする）。`?channel=draft` は画面と同じくプレビュー用トークンで下書き | 30 秒・`ETag` |
@@ -25,8 +25,8 @@ sdui-json-native の画面ドキュメントを保存・公開し、アプリへ
 
 | パス | すること |
 | --- | --- |
-| `GET /v1/admin/me` | ログイン中の人 |
-| `GET /v1/admin/screens` | 全画面の札 |
+| `GET /v1/admin/me` | ログイン中の人 `{"email", "place"?}`。`place` は、同じ住所でいくつもの店を持つ配信だけが付ける、どの店か |
+| `GET /v1/admin/screens` | 全画面の札（試す版のある画面には `"rollout": true`）。`?drafts=1` で下書きの中身 `draft` も付ける（合わせて 4 MB まで。付いていない画面は 1 つずつ読む） |
 | `GET /v1/admin/screens/<名前>` | 札・下書きの中身・履歴 |
 | `PUT /v1/admin/screens/<名前>/draft` | 下書きを保存する（本文は画面ドキュメント）。`If-Match: "<読んだ下書きのハッシュ>"` を付けると、別の保存で変わっていたら 412 で断る |
 | `POST /v1/admin/screens/<名前>/publish` | `{"hash": 今の下書きのハッシュ}` を公開する。下書きが変わっていれば 409 |
@@ -42,7 +42,7 @@ sdui-json-native の画面ドキュメントを保存・公開し、アプリへ
 | `GET /v1/admin/themes`・`GET /v1/admin/themes/<名前>`・`PUT …/draft`・`POST …/publish`・`POST …/rollback`・`DELETE /v1/admin/themes/<名前>` | 名前付きのテーマの一覧・下書き・公開・戻す・消す（アプリの骨格と同じ決まり。本文はテーマと同じ検査）。リリースの札の `kind` は `namedTheme` |
 | `GET /v1/admin/tests`・`GET /v1/admin/tests/<画面名>`・`PUT …/draft`・`POST …/publish`・`POST …/rollback`・`DELETE /v1/admin/tests/<画面名>` | 画面のテストの一覧・下書き・公開・戻す・消す（画面と同じ決まり）。本文は sdui-test.jar が読むファイルの形 `{"screen": 画面名, "tests": [テスト…]}`（`screen` は札の画面名と同じ、テストは `steps` を持つオブジェクトで 200 個まで、256 KB まで）。アプリには配らない（配信の API・manifest に出ない）。画面を消すとテストの札も消える。リリースの札の `kind` は `tests` |
 | `GET /v1/admin/releases`・`GET /v1/admin/releases/<id>` | リリース（下の「リリース」）の新しい順の一覧（50 件まで）・1 件 |
-| `POST /v1/admin/releases` | まとめて公開する。本文は `{"note"?: "メモ（500 文字まで）", "entries": [{"kind": "screen", "name": "home", "hash": "…"}, {"kind": "theme", "hash": "…"}, {"kind": "app", "name": "shop", "hash": "…"}]}`（1〜200 個、同じ札は 1 回まで）。1 つでも合わなければ何も公開せずに 409（合わなかった札は `conflicts`） |
+| `POST /v1/admin/releases` | まとめて公開する。本文は `{"note"?: "メモ（500 文字まで）", "entries": [{"kind": "screen", "name": "home", "hash": "…"}, {"kind": "theme", "hash": "…"}, {"kind": "app", "name": "shop", "hash": "…"}]}`（1〜200 個、同じ札は 1 回まで）。1 つでも合わなければ何も公開せずに 409（合わなかった札は `conflicts`）。画面の札に `"document"`（出す中身。`hash` はその sha256）と `"from": {"draft": "…", "published": "…"}` を書くと、下書きを変えずにその中身を公開する（下書きの変更の一部だけを先に出す。中身は下書きの保存と同じ検査を通し、下書きか公開中の版が `from` から変わっていれば 409。言語の版がある画面かどうかは見ないので、呼ぶ側が避ける） |
 | `POST /v1/admin/releases/<id>/rollback` | そのリリースをまとめて戻す（本文は `{"note"?: "…"}`）。後で公開し直した・消した札があれば何も戻さずに 409、もう戻してあれば 409（`alreadyReverted`） |
 | `GET /v1/admin/locales`・`GET /v1/admin/locales/<元の札>@<言語タグ>`・`PUT …/draft`・`POST …/publish`・`POST …/rollback`・`DELETE …` | 画面・アプリの骨格・部品の束の言語の版（下の「言語の版」）の一覧・下書き・公開・戻す・消す（画面と同じ決まり） |
 | `GET /v1/admin/translations`・`GET /v1/admin/translations/<言語タグ>`・`PUT …/draft`・`DELETE …` | 訳の表（下の「言語の版」）。下書きだけで、公開しない・配らない |
@@ -58,13 +58,14 @@ sdui-json-native の画面ドキュメントを保存・公開し、アプリへ
 
 | 見出し | 中身 | 使う条件 |
 | --- | --- | --- |
-| `X-JsonUI-Bucket` | 割り振りの ID。アプリを入れたときにアプリが作る乱数（英数字・`-`・`_` の 8〜128 文字。UUID でよい）。個人を特定できる値（アカウントの ID・メールなど）は送らない | `percent`（画面名と合わせてハッシュし、0〜99 の組に割る。同じ端末はいつも同じ側。100% なら ID が無くても返す） |
-| `X-JsonUI-App-Version` | アプリの版（`1.2.3` のような数字の区切り） | `minAppVersion`（この版より古いアプリには返さない。新しい部品を使う版を古いアプリに出さない） |
-| `X-JsonUI-Platform` | `ios`・`android`・`web` | `platforms` |
+| `X-Sdui-Bucket` | 割り振りの ID。アプリを入れたときにアプリが作る乱数（英数字・`-`・`_` の 8〜128 文字。UUID でよい）。個人を特定できる値（アカウントの ID・メールなど）は送らない | `percent`（画面名と合わせてハッシュし、0〜99 の組に割る。同じ端末はいつも同じ側。100% なら ID が無くても返す） |
+| `X-Sdui-App-Version` | アプリの版（`1.2.3` のような数字の区切り） | `minAppVersion`（この版より古いアプリには返さない。新しい部品を使う版を古いアプリに出さない） |
+| `X-Sdui-Platform` | `ios`・`android`・`web` | `platforms` |
 
 - 試す版を全員に広げるときは、そのハッシュを `publish` に渡します（試す版は止まり、公開の履歴に残る）。問題が出たら `DELETE …/rollout` で止めるか、`rollback` で戻します（どちらも全員に公開中の版を返す）。
 - 試す版がある間は、画面の応答を共有のキャッシュに置かせません（`Cache-Control: private`・`Vary`）。止めた後は 30 秒のキャッシュに戻ります。
-- 計測で比べるときは、応答の `X-JsonUI-Variant` か `ETag`（版のハッシュ）をアプリが `track` の値に入れます。
+- 古い名前の見出し（`X-JsonUI-…`。0.3.1 まで）も受けます。応答は新旧の両方の名前で付けます（下の「名前の移し方」）。
+- 計測で比べるときは、応答の `X-Sdui-Variant` か `ETag`（版のハッシュ）をアプリが `track` の値に入れます。
 - 試す版は公開したことのない版なので、`/v1/blobs` には出ません。
 
 ### 言語の版
@@ -74,20 +75,22 @@ sdui-json-native の画面ドキュメントを保存・公開し、アプリへ
 - 配信の `GET /v1/screens/<名前>`・`/v1/apps/<名前>`・`/v1/components/<名前>` は、`?locale=` か `Accept-Language` で版を選びます（規則は `src/locale.ts`、表は `schema/samples/locale/match.json`）。合う版が無ければ元の版です。選んだ言語は `Content-Language` に入れ、言語の版のある画面は `Vary: Accept-Language` を付けます。
 - 元の版の言語は Worker の変数 `BASE_LOCALE`（`wrangler.jsonc`。今は `ja`）。その言語を先に望む端末には、ほかの言語の版があっても元の版を返します。
 - 言語タグは形をそろえて書きます（`en-us` は 400 で、そろえた形 `en-US` を返す）。元の画面が無い言語の版は置けず、元の画面を消すと言語の版の札も消えます。
+- 元の札を前の公開に戻すと（`rollback`・リリースを戻す）、言語の版もその頃に公開中だったものに戻し、その頃まだ無かった言語の版は公開をやめます（下書きは残る。`src/locale-rollback.ts`）。元の札だけが戻って、その言語のお客さんに取り下げた中身が出続けることはありません。
+- 戻すのは頼んだ札（とその言語の版）だけです。共通のコンポーネント・色・画面を戻すと、いっしょに戻らないほかの画面で、置いたコンポーネントが空になる・入口が開かなくなる・色が無くなることがあるので、エディタが戻す前（コンポーネントと色は公開の前も）に、困る画面を名前で言います（`tools/editor/src/live-effects.ts`。操作ごとの表は `test/shared-operations.test.ts`）。
 - 言語の版は試す版（段階的な公開）を持ちません。古いライブラリのアプリ向けの版の選び方（下）は、言語の版ごとに同じように働きます。
 - 訳の表 `_translations.<言語タグ>`（`{"version": 1, "entries": {<元の札>: {<JSON Pointer>: {"source": 原文, "text": 訳, "owner"?: 部品}}}}`、1 MiB まで）は、訳したときの原文を覚えて、元の文が変わった訳を見分けるのに使います。配る訳は言語の版が持ちます。
 - manifest の画面・`apps`・`components` に、公開中の言語の版の言語タグを `locales` で出します（`hash` は元の版なので、`locales` のある画面はハッシュだけで取り直しを省かない）。
 
 ### 古いライブラリのアプリ
 
-下書きを置くとき、中身ごとに「読めるライブラリの一番古い版」を記録します（能力表 `schema/capabilities.json` の `since` の最大。計算は `tools/editor/src/release-library.ts`）。アプリが `X-JsonUI-Library-Version`（ライブラリの版。Swift `SduiNative.version`・Kotlin `SduiNative.VERSION`）を送ると、公開中（か試す版）がその版で読めないときは、公開・巻き戻しで配ったことのある版のうち読める一番新しいものを返します（`X-JsonUI-Variant: fallback`）。読める版が無ければ `406 libraryTooOld`（本文の `minLibrary` が要る版）で、アプリは同梱・手元の版で描きます。
+下書きを置くとき、中身ごとに「読めるライブラリの一番古い版」を記録します（能力表 `schema/capabilities.json` の `since` の最大。計算は `tools/editor/src/release-library.ts`）。アプリが `X-Sdui-Library-Version`（ライブラリの版。Swift `SduiNative.version`・Kotlin `SduiNative.VERSION`）を送ると、公開中（か試す版）がその版で読めないときは、公開・巻き戻しで配ったことのある版のうち読める一番新しいものを返します（`X-Sdui-Variant: fallback`）。読める版が無ければ `406 libraryTooOld`（本文の `minLibrary` が要る版）で、アプリは同梱・手元の版で描きます。
 
 - 見出しを送らないアプリ・読めない値（`x.y.z` でない）には、今までどおり公開中の版を返します。
-- 画面・骨格・部品の束・テーマのどれも同じです。下書きのプレビュー（`?channel=draft`）は選びません。
-- 応答は `Vary: X-JsonUI-Library-Version` を付けます。manifest のハッシュは公開中の版のままなので、古いライブラリのアプリでは手元のハッシュと合わず、取り直しが省けません（30 秒のキャッシュの中で取り直す）。
+- 画面・骨格・部品の束のどれも同じです。テーマは版で選ばず、どのアプリにも公開中のものを返します（古いアプリは、スタイルの中の知らないキーだけを外して使う。`check-screens --theme … --library <版>` が知らせます）。下書きのプレビュー（`?channel=draft`）は選びません。
+- 応答は `Vary: X-Sdui-Library-Version` を付けます。manifest のハッシュは公開中の版のままなので、古いライブラリのアプリでは手元のハッシュと合わず、取り直しが省けません（30 秒のキャッシュの中で取り直す）。
 - 列を足す前に置いた中身は、最初の版（0.1.0）で読めるものとして扱います。同じ中身を置き直すと、そのときの能力表で計算し直します（能力表に `since` を書き足したら、公開中の中身を置き直すと列が直ります）。
 - 探すのは新しい方から 50 版までです。画面を消して同じ名前で作り直したら、消した後の公開・巻き戻しからだけ選びます（管理者の `rollback` は前の履歴も使えます）。
-- 選ぶのは札（画面・骨格・部品の束・テーマ）ごとですが、画面は部品の束と組み合わせて選びます。部品の束のどれかがそのアプリに古い版で配られるか、画面が古い版に戻るときは、画面の版のうち「使う束の部品（画面の `components` に無い `@component/名前`）が、そのアプリに配る束の版のどれかにある」ものから一番新しいものを返します（束を今の版で読めるアプリと見出しの無いアプリには、今までどおり公開中の版）。読める版の無い束はそのアプリに配らないので、その束の部品は揃わないものとして扱います。突き合わせるのは配信の束のどれかの公開済みの版が定義したことのある名前だけです（アプリが同梱した束の部品・定義の無い部品は見ない）。揃う版が無ければ `406 libraryTooOld`（`reason: "componentsMissing"`、`missing` に足りない部品）です。
+- 選ぶのは札（画面・骨格・部品の束）ごとですが、画面は部品の束と組み合わせて選びます。部品の束のどれかがそのアプリに古い版で配られるか、画面が古い版に戻るときは、画面の版のうち「使う束の部品（画面の `components` に無い `@component/名前`）が、そのアプリに配る束の版のどれかにある」ものから一番新しいものを返します（束を今の版で読めるアプリと見出しの無いアプリには、今までどおり公開中の版）。読める版の無い束はそのアプリに配らないので、その束の部品は揃わないものとして扱います。突き合わせるのは配信の束のどれかの公開済みの版が定義したことのある名前だけです（アプリが同梱した束の部品・定義の無い部品は見ない）。揃う版が無ければ `406 libraryTooOld`（`reason: "componentsMissing"`、`missing` に足りない部品）です。
 - 骨格・テーマとの組み合わせ、束の部品が別の束の部品を使うことは見ません。組み合わせを選ぶときだけ本文を読みます（公開の時には記録しない）。ライブラリの版を送るアプリの画面の取得では、公開中の束の要る版を引くクエリが 1 回増え、束が古い版に戻るアプリでは取得のたびに束と画面の本文を読みます。
 
 ### リリース
@@ -140,10 +143,12 @@ pnpm run build  # バンドルだけ作る（デプロイしない）
 
 | Worker | 返すもの | 門 |
 | --- | --- | --- |
-| `jsonui-editor` | 管理 API・配信 API | Access（許可したメールだけ） |
-| `jsonui-cdn` | 配信 API だけ（`ROLE=public`） | なし（アプリが読む） |
+| `sdui-editor` | 管理 API・配信 API | Access（許可したメールだけ） |
+| `sdui-cdn` | 配信 API だけ（`ROLE=public`） | なし（アプリが読む） |
 
 Worker の名前は `deploy.settings.json`（無くてよい）で変えられます。配信の住所は `<publicWorker>.<アカウントのサブドメイン>.workers.dev` です。住所を移したいときは、新しい `publicWorker` で置き、アプリの住所を替えてから、古い名前を `retiredWorkers`（名前の配列）に書いて置き直すと、古い Worker を消します（D1 には触りません）。
+
+D1 のデータベースの名前は既定で `sdui-hosting` です。`database` に書けば変えられます。0.3.1 までの名前（`jsonui-hosting`）で置いてあれば、Worker も含めて古い名前のまま使い続けます。データベースだけを新しい名前に移すときは、`adminWorker`・`publicWorker` に今の Worker の名前（`jsonui-editor`・`jsonui-cdn`）も書きます。書かないと Worker も新しい名前になり、アプリが読む住所が変わります。
 
 ```json
 { "adminWorker": "screens-admin", "publicWorker": "screens" }
@@ -155,9 +160,22 @@ Worker の名前は `deploy.settings.json`（無くてよい）で変えられ�
 
 最後に、リポジトリの見本（`tools/editor/samples` の画面・テーマ・アプリの骨格と、`tools/editor/screen-tests` の画面のテスト。テストは札 `_tests.<画面名>`）のうち、公開中から変わったものを公開します（`scripts/publish-samples.ts`）。
 
+### 名前の移し方（0.3.1 までの `jsonui` から）
+
+0.3.1 の後で、残っていた古い名前を変えました。**先に配信の Worker を置き直し、それからアプリを新しい名前に変えます**（逆にすると、古い Worker は新しい見出しを知らないので、試す版と、古いライブラリ向けの版が選ばれません）。
+
+| 0.3.1 まで | その後 | すること |
+| --- | --- | --- |
+| 見出し `X-JsonUI-Bucket`・`-App-Version`・`-Platform`・`-Library-Version` | `X-Sdui-…` | 配信は両方を読む（両方あれば新しい方）。端末に入っているアプリはそのまま動く。アプリは次に出すときに変える |
+| 応答の見出し `X-JsonUI-Variant` | `X-Sdui-Variant` | 配信は両方を付ける。同上 |
+| Worker `jsonui-editor`・`jsonui-cdn`、D1 の `jsonui-hosting`、Access のアプリ `JsonUI editor` の既定の名前 | `sdui-editor`・`sdui-cdn`・`sdui-hosting`・`sdui editor` | 何もしない。D1 に `jsonui-hosting` があれば、`deploy.mjs` は古い名前のまま置き直す（アプリの読む住所もデータも変わらない） |
+| パッケージ `jsonui-hosting` | `sdui-hosting` | 何もしなくてよい（古い名前を指すコマンドは何もせずに終わり、検査関数は `deploy.mjs` が作る）。次に触るときに `pnpm --filter ./tools/hosting` に変える |
+
+古い名前の見出しは、1.0 までは読み続けます。
+
 ### 大量アクセスへの守り
 
-`jsonui-cdn` は誰でも読めるので、大量に呼ばれても D1 と CPU を使い切らないようにしています（判定は `src/public-guard.ts`、設定は `scripts/public-config.mjs`）。
+`sdui-cdn` は誰でも読めるので、大量に呼ばれても D1 と CPU を使い切らないようにしています（判定は `src/public-guard.ts`、設定は `scripts/public-config.mjs`）。
 
 - **キャッシュ。** 公開中の応答は、Worker の前の [Workers Cache](https://developers.cloudflare.com/workers/cache/) が返します。Worker も D1 も動きません。覚える秒数は上の表のとおりです。Worker が 5xx を返す間（D1 の 1 日の上限に達したときなど）は、覚えている中身を 1 日まで返してよい印（`stale-if-error`）を付けています。下書き・試す版のある画面・管理 API・書き出しは覚えません。
 - **使わないクエリは 400。** `?x=1` のようにクエリを変えてキャッシュを避ける要求を断ります。受けるのは、画面・骨格・部品の束の `channel`・`locale` と、テーマの `channel` だけです。
@@ -193,13 +211,13 @@ Worker を置いた後に、見本を 1 つずつ検査して公開します。�
 
 ### Workers Builds の設定
 
-GitHub のリポジトリとつなぐのは `jsonui-editor` だけです（スクリプトが `jsonui-cdn` も置くので、`jsonui-cdn` はつながない）。
+GitHub のリポジトリとつなぐのは `sdui-editor` だけです（スクリプトが `sdui-cdn` も置くので、`sdui-cdn` はつながない）。
 
 | 項目 | 値 |
 | --- | --- |
 | ブランチ | `main`（ほかのブランチのビルドは切る） |
 | ルートディレクトリ | `/`（リポジトリの直下。pnpm のワークスペースとロックファイルがここにあり、Workers Builds が直下の `package.json` の `packageManager`（pnpm 11.28.11）で `pnpm install` する。pnpm 11 なので `pnpm-workspace.yaml` の `allowBuilds` が効き、依存の install スクリプトは走らない） |
-| ビルドのコマンド | `pnpm --filter jsonui-hosting run generate` |
+| ビルドのコマンド | `pnpm --filter ./tools/hosting run generate` |
 | デプロイのコマンド | `node tools/hosting/scripts/deploy.mjs` |
 | API トークン | D1 と Access も触れる自分のトークン（自動で作られるトークンは Workers の権限だけなので足りない） |
 | ビルド変数とシークレット | シークレット `CLOUDFLARE_API_TOKEN`・`CLOUDFLARE_ACCOUNT_ID`・`ACCESS_ALLOWED_EMAILS`（カンマ区切り）。変数 `ACCESS_TEAM_DOMAIN`（任意。`<チーム名>.cloudflareaccess.com`。スクリプトは API で実際の値を先に調べ、調べられないときだけこれを使う） |
@@ -207,4 +225,4 @@ GitHub のリポジトリとつなぐのは `jsonui-editor` だけです（ス�
 
 Workers Builds では、シークレットが足りないとビルドを失敗にします（置かずに成功に見えないように）。
 
-アカウント ID・データベースの ID・Access の値・メールアドレスはリポジトリに置きません。`wrangler.jsonc` の `database_id` は仮の値で、スクリプトが実際の値を入れた設定（`*.generated.json`、リポジトリに入れない）を作って使います。手で `wrangler deploy` しないでください（名前 `jsonui-hosting` で手で置いた Worker があれば、Access の門が無いまま残るので、ダッシュボードで消してください）。
+アカウント ID・データベースの ID・Access の値・メールアドレスはリポジトリに置きません。`wrangler.jsonc` の `database_id` は仮の値で、スクリプトが実際の値を入れた設定（`*.generated.json`、リポジトリに入れない）を作って使います。手で `wrangler deploy` しないでください（名前 `jsonui-hosting` で手で置いた古い Worker があれば、Access の門が無いまま残るので、ダッシュボードで消してください）。

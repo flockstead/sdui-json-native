@@ -1,7 +1,7 @@
 import Foundation
 
 /// 行の端のどちら側のボタンか（`swipeActions` の `leading`・`trailing`。仕様 14.1 節）。
-public enum SduiSwipeSide: String, Sendable, Hashable {
+@_spi(Renderer) public enum SduiSwipeSide: String, Sendable, Hashable {
     /// 行の始まりの側（左から右の言語では左）。行を書き終わりの向きへずらすと出る。
     case leading
     /// 行の終わりの側（左から右の言語では右）。行を書き始めの向きへずらすと出る。
@@ -9,7 +9,7 @@ public enum SduiSwipeSide: String, Sendable, Hashable {
 }
 
 /// 指を離したときに行が落ち着く先（``SduiSwipeGesture/settle(_:velocity:leading:trailing:fullSwipe:width:)``）。
-public enum SduiSwipeSettle: Sendable, Hashable {
+@_spi(Renderer) public enum SduiSwipeSettle: Sendable, Hashable {
     /// 閉じる（ずれ 0）。
     case closed
     /// その側のボタンを出したまま止める。
@@ -23,7 +23,7 @@ public enum SduiSwipeSettle: Sendable, Hashable {
 ///
 /// ずれ（offset）は pt / dp で、行の書き終わりの向き（左から右の言語では右）が正。正なら `leading` のボタンが、負なら
 /// `trailing` のボタンが出る。描くときに右から左の言語の向きに直すのは描く側。
-public enum SduiSwipeGesture {
+@_spi(Renderer) public enum SduiSwipeGesture {
     /// 指を離した後に、落ち着く先へ動かす長さ（ミリ秒）。速さの変わり方は easeOut（3 次ベジェ 0, 0, 0.58, 1）。
     /// 払い切ったときは、行の幅まで動かし終えてから閉じ始める。
     public static let settleMillis = 250

@@ -1,6 +1,6 @@
 #if canImport(SwiftUI)
 import Foundation
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 
 /// 画面のデータソースが呼ぶ、アプリの fetcher・文言の表・報告先。描くたびに今のものに差し替える（仕様 11 節）。
 ///

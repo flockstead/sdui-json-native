@@ -45,7 +45,7 @@ import SduiNative
 
 SduiView(document: try SduiDocument.parse(json))
     .sduiDataFetcher(APIFetcher(api: api))     // data・request の取得（ライブラリは HTTP を叩かない）
-    .sduiActionHandler(Router { route in open(route) }) // navigate・openURL・custom など
+    .sduiActionHandler(Router { route in show(route) }) // navigate・openURL・custom など
 ```
 
 ```kotlin
@@ -54,7 +54,21 @@ SduiConfiguration(dataFetcher = fetcher, actionHandler = router) {
 }
 ```
 
-手順は [導入ガイド](docs/guide/getting-started.md)、画面の JSON の書き方は [入門](docs/guide/writing-screens.md)、全部入りのコードは [1 画面の完成形](docs/guide/complete-example.md)、アプリの部品を JSON から使うには [カスタムコンポーネント](docs/guide/custom-components.md)、既存のアプリに少しずつ入れるには [既存のアプリとの共存](docs/guide/coexistence.md)、大きな画面の速さは [パフォーマンス](docs/guide/performance.md)、AI に言葉から画面を組ませるには [AI に言葉から画面を組ませる](docs/guide/ai-compose.md) を見てください。
+`APIFetcher`・`Router`・`fetcher`・`router` は、アプリに書く型です。取得も遷移も無い画面なら、`SduiView(document)` だけで描けます。
+
+| 文書 | 中身 |
+| --- | --- |
+| [導入ガイド](docs/guide/getting-started.md) | アプリに足して、最初の画面を描く |
+| [1 画面の完成形](docs/guide/complete-example.md) | 取得・動き・画像・テーマを入れた、写して動くコード |
+| [2 画面の小さなアプリ](docs/guide/small-app.md) | 一覧から詳細へ移る・独自の部品・テーマを入れた、写して動くコード |
+| [画面の JSON の書き方](docs/guide/writing-screens.md) | 並べる・動かす・データを出す・移る、の入門 |
+| [公開の前に画面を検査する](docs/guide/check-screens.md) | 綴り違いなどの検査と、JSON で書く画面のテスト |
+| [アプリが受け持つこと](docs/guide/app-responsibilities.md) | キャッシュ・認証・テーマ・多言語・遷移 |
+| [既存のアプリとの共存](docs/guide/coexistence.md) | 1 画面ずつ入れる |
+| [カスタムコンポーネント](docs/guide/custom-components.md) | アプリの部品を JSON から使う |
+| [パフォーマンス](docs/guide/performance.md) | 大きな画面の速さ |
+| [AI に言葉から画面を組ませる](docs/guide/ai-compose.md) | MCP サーバの用意 |
+| [仕様](docs/spec/schema-v1.md) | 全部の決まり。JSON Schema は [`schema/sdui.schema.json`](schema/sdui.schema.json) |
 
 ## 仕組み
 
@@ -98,21 +112,21 @@ SduiConfiguration(dataFetcher = fetcher, actionHandler = router) {
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/flockstead/sdui-json-native.git", from: "0.3.0"),
+    .package(url: "https://github.com/flockstead/sdui-json-native.git", from: "0.4.0"),
 ]
 ```
 
 対応: iOS 16+ / macOS 13+
 
-### Android（Maven Central。この名前では `0.2.0` から）
+### Android（Maven Central）
 
 ```kotlin
 dependencies {
-    implementation("io.github.ryusei1026:sdui-json-native-compose:0.3.0")
+    implementation("io.github.ryusei1026:sdui-json-native-compose:0.4.0")
 }
 ```
 
-対応: minSdk 24。取り込み方と版の付け方は [取り込み方と版](docs/guide/installation.md)、変わったことは [CHANGELOG](CHANGELOG.md) にあります。
+対応: minSdk 24。アプリの `compileSdk` は 37 以上、Android Gradle Plugin は 9.1.0 以上、Kotlin は 2.2.0 以上が要ります。取り込み方と版の付け方は [取り込み方と版](docs/guide/installation.md)、変わったことは [CHANGELOG](CHANGELOG.md) にあります。
 
 ## 開発
 

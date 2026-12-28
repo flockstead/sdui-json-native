@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.component.SduiProps
 import io.github.flockstead.sdui.core.document.SduiNode
+import io.github.flockstead.sdui.core.document.SduiScreenLoadState
 
 /**
  * アプリが登録したコンポーネント（仕様 13.3 節）を描く Composable。共通のスタイル（`padding`・`background`・`width` など）・
@@ -91,8 +92,14 @@ public class SduiCustomNode internal constructor(
     /** [event]（`onTap` など）のアクション列があるか。 */
     public fun hasEvent(event: String): Boolean = node.events[event]?.isEmpty == false
 
-    /** [event] のアクション列を実行する（連打の扱いは組み込みのイベントと同じ。仕様 10 節）。無ければ何もしない。 */
+    /**
+     * [event] のアクション列を実行する（連打の扱いは組み込みのイベントと同じ。仕様 10 節）。列が無ければ何も実行しない。
+     *
+     * 列が無くても、利用者が画面を触ったことにはなる（[SduiScreenView] は、触った画面を後から届いた版で作り直さない）。
+     * 値を部品の中だけで持つ入力も、変わったら `fire("onChange")` を呼ぶ。
+     */
     public fun fire(event: String) {
+        if (SduiScreenLoadState.isUserEvent(event)) context.model.screenTouch?.touched()
         fireEvent(event)
     }
 }

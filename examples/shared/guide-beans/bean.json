@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "navigation": { "title": "${env.route.name}" },
+  "data": {
+    "bean": { "request": { "endpoint": "bean", "params": { "id": "${env.route.id}" } } }
+  },
+  "body": {
+    "type": "async",
+    "source": "bean",
+    "loading": { "type": "skeleton", "props": { "shape": "text", "lines": 3, "padding": 16 } },
+    "error": {
+      "type": "column",
+      "props": { "padding": 16, "spacing": 8 },
+      "children": [
+        { "type": "text", "props": { "text": "${data.bean.error.message}" } },
+        { "type": "button", "props": { "title": "もう一度" }, "onTap": { "type": "reload", "source": "bean" } }
+      ]
+    },
+    "content": {
+      "type": "column",
+      "props": { "padding": 16, "spacing": 12, "width": "fill" },
+      "children": [
+        { "type": "myapp.stars", "props": { "value": "${data.bean.value.stars}", "label": "評価 5 点中 ${data.bean.value.stars} 点" } },
+        { "type": "text", "props": { "text": "${data.bean.value.note}" } },
+        { "type": "text", "props": { "text": "${formatCurrency(data.bean.value.price, 'JPY')}", "fontSize": 20, "color": "@color/price" } },
+        { "type": "button", "props": { "title": "一覧に戻る" }, "onTap": { "type": "back" } }
+      ]
+    }
+  }
+}

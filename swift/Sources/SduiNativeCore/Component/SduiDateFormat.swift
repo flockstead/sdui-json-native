@@ -8,7 +8,7 @@
 /// - `d`: 日（`d`・`dd`）
 /// - `E`: 曜日（`E`〜`EEE` は短い名前、`EEEE` は長い名前）
 /// - `'…'` の中はそのまま出す（`''` は `'` 1 つ）。ほかの ASCII の英字は使えない。英字でない文字はそのまま出す。
-public struct SduiDateFormat: Sendable, Hashable {
+@_spi(Renderer) public struct SduiDateFormat: Sendable, Hashable {
     /// 月・曜日の名前の言語。
     public enum Language: String, Sendable, CaseIterable {
         case en
@@ -65,75 +65,37 @@ public struct SduiDateFormat: Sendable, Hashable {
 
     /// `allowsTime` なら、時刻の字（`H`・`h`・`m`・`s`・`a`）も読む（`formatDate`）。`datePicker` の書式では使えない。
     static func parse(_ pattern: String, language: Language, allowsTime: Bool) -> SduiDateFormat? {
-        let scalars = Array(pattern.unicodeScalars)
-        guard !scalars.isEmpty else { return nil }
+        guard let pieces = SduiDatePatternPiece.pieces(of: pattern) else { return nil }
         var tokens: [Token] = []
-        var literal = String.UnicodeScalarView()
-        func flush() {
-            if !literal.isEmpty { tokens.append(.literal(String(literal))) }
-            literal = String.UnicodeScalarView()
+        for piece in pieces {
+            switch piece {
+            case let .literal(text): tokens.append(.literal(text))
+            case let .letters(c, count):
+                guard let token = token(c, count, allowsTime: allowsTime) else { return nil }
+                tokens.append(token)
+            }
         }
-        var i = 0
-        while i < scalars.count {
-            let c = scalars[i]
-            if c == "'" {
-                // `''` は `'` 1 つ。`'…'` の中はそのまま（中の `''` も `'` 1 つ）。
-                if i + 1 < scalars.count, scalars[i + 1] == "'" {
-                    literal.append("'")
-                    i += 2
-                    continue
-                }
-                i += 1
-                var closed = false
-                while i < scalars.count {
-                    if scalars[i] == "'" {
-                        if i + 1 < scalars.count, scalars[i + 1] == "'" {
-                            literal.append("'")
-                            i += 2
-                            continue
-                        }
-                        closed = true
-                        i += 1
-                        break
-                    }
-                    literal.append(scalars[i])
-                    i += 1
-                }
-                if !closed { return nil }
-                continue
-            }
-            let isLetter = (0x41...0x5A).contains(c.value) || (0x61...0x7A).contains(c.value)
-            guard isLetter else {
-                literal.append(c)
-                i += 1
-                continue
-            }
-            var count = 1
-            while i + count < scalars.count, scalars[i + count] == c { count += 1 }
-            let token: Token
-            switch (c, count) {
-            case ("y", 1...4): token = .year(count)
-            case ("M", 1...4): token = .month(count)
-            case ("d", 1...2): token = .day(count)
-            case ("E", 1...4): token = .weekday(count)
-            case ("H", 1...2) where allowsTime: token = .hour24(count)
-            case ("h", 1...2) where allowsTime: token = .hour12(count)
-            case ("m", 1...2) where allowsTime: token = .minute(count)
-            case ("s", 1...2) where allowsTime: token = .second(count)
-            case ("a", 1) where allowsTime: token = .dayPeriod
-            default: return nil
-            }
-            flush()
-            tokens.append(token)
-            i += count
-        }
-        flush()
         return SduiDateFormat(pattern: pattern, language: language, tokens: tokens)
+    }
+
+    private static func token(_ c: Unicode.Scalar, _ count: Int, allowsTime: Bool) -> Token? {
+        switch (c, count) {
+        case ("y", 1...4): .year(count)
+        case ("M", 1...4): .month(count)
+        case ("d", 1...2): .day(count)
+        case ("E", 1...4): .weekday(count)
+        case ("H", 1...2) where allowsTime: .hour24(count)
+        case ("h", 1...2) where allowsTime: .hour12(count)
+        case ("m", 1...2) where allowsTime: .minute(count)
+        case ("s", 1...2) where allowsTime: .second(count)
+        case ("a", 1) where allowsTime: .dayPeriod
+        default: nil
+        }
     }
 
     /// 書式の文字列をコードポイントの並びで比べる（`String` の `==` は正規等価で比べ、Kotlin と食い違うため）。
     public static func == (a: SduiDateFormat, b: SduiDateFormat) -> Bool {
-        a.language == b.language && a.pattern.unicodeScalars.elementsEqual(b.pattern.unicodeScalars)
+        a.language == b.language && sameText(a.pattern, b.pattern)
     }
 
     public func hash(into hasher: inout Hasher) {

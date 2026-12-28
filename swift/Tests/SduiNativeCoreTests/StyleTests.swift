@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/style/` の表。Kotlin 側（`StyleTest`）と同じ表・同じ判定。
 final class StyleTests: XCTestCase {
@@ -8,8 +8,7 @@ final class StyleTests: XCTestCase {
         XCTAssertFalse(files.isEmpty, "style tables are missing")
         var total = 0
         for file in files {
-            let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue, file.lastPathComponent)
-            XCTAssertFalse(cases.isEmpty, file.lastPathComponent)
+            let cases = try Samples.rows(file)
             for c in cases {
                 total += 1
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "?")"
@@ -74,7 +73,7 @@ final class StyleTests: XCTestCase {
         var expandRows = 0
         var resolveRows = 0
         for file in files {
-            let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue, file.lastPathComponent)
+            let cases = try Samples.rows(file)
             for c in cases {
                 total += 1
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "?")"
@@ -216,9 +215,13 @@ final class StyleTests: XCTestCase {
             out["padding"] = ["top": .number(p.top), "start": .number(p.start), "bottom": .number(p.bottom), "end": .number(p.end)]
         }
         if let w = style.width { out["width"] = size(w) }
+        if style.hugsWidth { out["hugsWidth"] = true }
         if let n = style.minWidth { out["minWidth"] = .number(n) }
         if let n = style.maxWidth { out["maxWidth"] = .number(n) }
         if let n = style.minHeight { out["minHeight"] = .number(n) }
+        if let n = style.weight { out["weight"] = .number(n) }
+        if let p = style.stackPoint { out["stackAlignment"] = .object(["x": .number(p.x), "y": .number(p.y)]) }
+        if let a = style.stackAlignment { out["stackAlignment"] = .string(a.rawValue) }
         if let n = style.maxHeight { out["maxHeight"] = .number(n) }
         if let h = style.height { out["height"] = size(h) }
         if let r = style.aspectRatio { out["aspectRatio"] = .number(r) }
@@ -234,6 +237,7 @@ final class StyleTests: XCTestCase {
         } else if let r = style.cornerRadius {
             out["cornerRadius"] = .number(r)
         }
+        if let r = style.rotation { out["rotation"] = .number(r) }
         if let o = style.offset { out["offset"] = ["x": .number(o.x), "y": .number(o.y)] }
         if let b = style.border { out["border"] = ["width": .number(b.width), "color": .string(b.color.description)] }
         if let o = style.opacity { out["opacity"] = .number(o) }
@@ -260,6 +264,7 @@ final class StyleTests: XCTestCase {
         if let a = text.textAlign { out["textAlign"] = .string(a.rawValue) }
         if let m = text.maxLines { out["maxLines"] = .number(Double(m)) }
         if let f = text.minimumScaleFactor { out["minimumScaleFactor"] = .number(f) }
+        if let mode = text.lineHeightMode { out["lineHeightMode"] = .string(mode.rawValue) }
         if let o = text.textOverflow {
             out["textOverflow"] = .string(o.rawValue)
             // … なしで切るのが実際に効くか（縮める指定があれば効かない）。
@@ -283,8 +288,7 @@ final class StyleTests: XCTestCase {
 /// `schema/samples/points/points.json`。Kotlin 側（`PointTest`）と同じ表・同じ判定。
 final class PointTests: XCTestCase {
     func testPointTable() throws {
-        let file = try XCTUnwrap(try Samples.files("points").first { $0.lastPathComponent == "points.json" })
-        let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue)
+        let cases = try Samples.rows("points/points.json")
         XCTAssertEqual(cases.count, 18)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"
@@ -311,18 +315,7 @@ extension StyleTests {
 /// 共有の表 `schema/samples/corners/fit.json`（角ごとの半径を枠に収める）。Kotlin の `cornerFitTable` と同じ。
 final class CornerFitTableTests: XCTestCase {
     func testCornerFitTable() throws {
-        let file = try XCTUnwrap(Samples.files("corners").first { $0.lastPathComponent == "fit.json" })
-        let cases = try XCTUnwrap(try Samples.load(file)["cases"]?.arrayValue)
-        XCTAssertFalse(cases.isEmpty)
-        /// 数か、"Infinity" / "NaN" と書いた数。
-        func number(_ value: JsonValue?) throws -> Double {
-            switch value {
-            case let .number(n): return n
-            case .string("Infinity"): return .infinity
-            case .string("NaN"): return .nan
-            default: throw NSError(domain: "CornerFitTableTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "not a number: \(String(describing: value))"])
-            }
-        }
+        let cases = try Samples.rows("corners/fit.json")
         func radii(_ value: JsonValue?) throws -> SduiCornerRadii {
             SduiCornerRadii(
                 topStart: try number(value?["topStart"]), topEnd: try number(value?["topEnd"]),

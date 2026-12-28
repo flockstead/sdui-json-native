@@ -76,9 +76,17 @@ public class SduiLocale private constructor(
 
         /**
          * 端末の言語（JVM の既定のロケール。Android ではアプリごとの言語の設定も含む）。読めなければ `en`。
-         * Compose で言語の切り替えに合わせて読み直すときは、`LocalConfiguration.current.locales[0]` から [parse] で作ってください。
+         * Compose で言語の切り替えに合わせて読み直すときは、`LocalConfiguration.current.locales[0]` を渡してください。
          */
-        public fun device(): SduiLocale = parse(Locale.getDefault().toLanguageTag()) ?: FALLBACK
+        public fun device(): SduiLocale = device(Locale.getDefault())
+
+        /**
+         * 端末のロケール [locale]（`LocalConfiguration.current.locales[0]` など）の言語。読めなければ `en`。
+         * 端末は言語でない設定（数字の種類・暦・温度の単位など。`en-US-u-mu-celsius`）を後ろに付けることがあるので、外す
+         * （iOS の `Locale.preferredLanguages` には付かない）。
+         */
+        public fun device(locale: Locale): SduiLocale =
+            locale.toLanguageTag().split('-').let { tags -> parse(tags.takeWhile { it.length > 1 }.joinToString("-")) } ?: FALLBACK
 
         /** 言語タグの形をそろえる（読めなければ `null`）。ASCII だけを見るので、端末のロケールによらない。 */
         internal fun normalize(input: String): String? {

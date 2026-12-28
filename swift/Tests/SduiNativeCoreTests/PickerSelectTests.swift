@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `picker` で、今の値と同じ選択肢を選んだときは何も書かない（`select` は `nil`。仕様 13.1 節。`schema/samples/inputs/values.json` の `select`）。
 ///

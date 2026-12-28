@@ -12,20 +12,11 @@ import kotlin.test.fail
  * `deck-model-random.json`（`top`・`current`・`decide` だけ）。Swift の `SwipeDeckTests` と同じ表・同じ判定。
  */
 class SwipeDeckTest {
-    private val table: JsonValue = Samples.load(Samples.files("swipe").first { it.name == "deck.json" })
-    private val model: JsonValue = Samples.load(Samples.files("swipe").first { it.name == "deck-model-random.json" })
+    private val table: JsonValue = Samples.table("swipe/deck.json")
+    private val model: JsonValue = Samples.table("swipe/deck-model-random.json")
 
     private fun rows(section: String): List<JsonValue> =
         (table[section]?.arrayValue ?: fail("$section is missing")) + model[section]?.arrayValue.orEmpty()
-
-    /** 表の数。`"Infinity"`・`"NaN"` は文字列で書いてある。 */
-    private fun number(value: JsonValue?, name: String): Double = when {
-        value is JsonValue.Number -> value.value
-        value?.stringValue == "Infinity" -> Double.POSITIVE_INFINITY
-        value?.stringValue == "-Infinity" -> Double.NEGATIVE_INFINITY
-        value?.stringValue == "NaN" -> Double.NaN
-        else -> fail("$name: not a number")
-    }
 
     @Test
     fun top() {

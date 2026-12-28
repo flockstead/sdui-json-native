@@ -5,8 +5,9 @@
 
     python3 schema/tools/gen_refresh.py schema/samples/data/refresh.json
 """
-import json
 import sys
+
+from table_rows import write_table
 
 
 def pub(status, value=None, error=None):
@@ -97,11 +98,11 @@ cases = [
             step("reload", ["fetch 1"], pub("loading"), None),
             step({"succeeded": 1, "value": V1}, [], pub("success", V1), 60),
             step("refresh", ["fetch 2"], pub("loading", V1), None),
-            # 取得し直す途中で消えたら idle に戻り、manual は次の reload まで待たない。
+            # 取得し直す途中で消えたら idle に戻り、manual でも、また表示したらその取得をやり直す。
             step("stop", ["cancel 2"], pub("idle", V1), None),
-            step("start", [], pub("idle", V1), None),
-            step("refresh", [], pub("idle", V1), None),
-            step("reload", ["fetch 3"], pub("loading", V1), None),
+            step("start", ["fetch 3"], pub("loading", V1), None),
+            step("refresh", [], pub("loading", V1), None),
+            step("reload", ["cancel 3", "fetch 4"], pub("loading", V1), None),
         ],
     },
     {
@@ -173,6 +174,4 @@ doc = {
     "cases": cases,
 }
 
-with open(sys.argv[1], "w", encoding="utf-8") as f:
-    json.dump(doc, f, ensure_ascii=False, indent=2)
-    f.write("\n")
+write_table(sys.argv[1], doc)

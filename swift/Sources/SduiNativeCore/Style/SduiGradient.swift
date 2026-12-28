@@ -1,5 +1,5 @@
 /// グラデーションの 1 つの色と、その位置（仕様 12 節の `background` の `linear`）。
-public struct SduiGradientStop: Sendable, Hashable {
+@_spi(Renderer) public struct SduiGradientStop: Sendable, Hashable {
     /// 色。
     public var color: SduiColor
     /// 始点からの位置（0〜1）。
@@ -16,7 +16,7 @@ public struct SduiGradientStop: Sendable, Hashable {
 ///
 /// 線形（`radial` が `nil`）は、`from` から `to` へ、枠の中の 2 点を結ぶ向きに色を変える。点は `stack` の `alignment` と同じ 9 点で、
 /// `start` / `end` は書字方向に従う（右から左の画面では左右が入れ替わる）。放射状（`radial` がある）は ``SduiRadialGradient``。
-public struct SduiGradient: Sendable, Hashable {
+@_spi(Renderer) public struct SduiGradient: Sendable, Hashable {
     /// 色と位置。2 つ以上、位置の小さい順。
     public var stops: [SduiGradientStop]
     /// 始点（線形のとき）。
@@ -42,7 +42,7 @@ public struct SduiGradient: Sendable, Hashable {
 ///
 /// 中心から外へ色を変える。形は枠と同じ縦横比の楕円（正方形の枠なら円）で、横の半径は枠の幅 × `radius`、縦の半径は枠の高さ ×
 /// `radius`（中心が真ん中で `radius` が 0.5 なら、楕円が枠の 4 辺に接する）。楕円の外は最後の色。
-public struct SduiRadialGradient: Sendable, Hashable {
+@_spi(Renderer) public struct SduiRadialGradient: Sendable, Hashable {
     /// 中心の横の位置。枠の書き始めの辺が 0、書き終わりの辺が 1（右から左の画面では右が 0）。
     public var x: Double
     /// 中心の縦の位置。上が 0、下が 1。
@@ -107,7 +107,7 @@ extension PropReader {
         let pointExpected = "one of topStart, top, topEnd, start, center, end, bottomStart, bottom, bottomEnd"
         func point(_ name: String) -> SduiStackAlignment? {
             read(fields.exactValue(forKey: name), at: "\(at).\(name)", pointExpected) { v in
-                v.stringValue.flatMap { s in SduiStackAlignment.allCases.first { $0.rawValue.unicodeScalars.elementsEqual(s.unicodeScalars) } }
+                v.stringValue.flatMap { s in SduiStackAlignment.allCases.first { sameText($0.rawValue, s) } }
             }
         }
         // 片方だけ書いたときは、もう片方をその反対の点にする（`from: "bottom"` だけなら下 → 上）。
@@ -151,7 +151,7 @@ extension PropReader {
     private func radialCenter(_ value: JsonValue?, at: String) -> (x: Double, y: Double) {
         guard let value, !value.isNull else { return (0.5, 0.5) }
         if let name = value.stringValue {
-            if let point = SduiStackAlignment.allCases.first(where: { $0.rawValue.unicodeScalars.elementsEqual(name.unicodeScalars) }) {
+            if let point = SduiStackAlignment.allCases.first(where: { sameText($0.rawValue, name) }) {
                 return point.point(rightToLeft: false)
             }
             report?(SduiIssue(code, at: at, "expected one of topStart, top, topEnd, start, center, end, bottomStart, bottom, bottomEnd or {x, y}"))
@@ -202,9 +202,9 @@ extension PropReader {
     }
 }
 
-extension SduiStackAlignment {
+@_spi(Renderer) extension SduiStackAlignment {
     /// 中心について反対の点（`topStart` ↔ `bottomEnd`・`top` ↔ `bottom`・`center` は自分）。
-    public var opposite: SduiStackAlignment {
+    @_spi(Renderer) public var opposite: SduiStackAlignment {
         switch self {
         case .topStart: .bottomEnd
         case .top: .bottom
@@ -219,7 +219,7 @@ extension SduiStackAlignment {
     }
 
     /// 枠の中の点（左上が 0、右下が 1）。`start` / `end` は画面の向きで左右を決める（右から左の画面では x を 1 - x にする）。
-    public func point(rightToLeft: Bool) -> (x: Double, y: Double) {
+    @_spi(Renderer) public func point(rightToLeft: Bool) -> (x: Double, y: Double) {
         let (x, y): (Double, Double) = switch self {
         case .topStart: (0, 0)
         case .top: (0.5, 0)
@@ -236,13 +236,13 @@ extension SduiStackAlignment {
 }
 
 /// 背景に敷く「すりガラス」（仕様 12 節の `material`）。後ろにあるものを透かしてぼかす。後ろのものほど不透明。
-public enum SduiMaterial: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiMaterial: String, Sendable, Hashable, CaseIterable {
     case ultraThin, thin, regular, thick
 }
 
 /// 安全領域（状態バー・ナビゲーションバー・下のホームインジケータの帯）を無視して広げる辺（仕様 12 節の `ignoresSafeArea`）。
 /// 画像をバー・状態バーの下まで敷くのに使う。Kotlin の `SduiSafeAreaEdges` と同じ。
-public enum SduiSafeAreaEdges: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiSafeAreaEdges: String, Sendable, Hashable, CaseIterable {
     /// 上（状態バーと、透かしたナビゲーションバーの下まで）。
     case top
     /// 下（ホームインジケータ・ジェスチャーの帯の下まで）。
@@ -251,7 +251,7 @@ public enum SduiSafeAreaEdges: String, Sendable, Hashable, CaseIterable {
     case all
 }
 
-extension SduiSafeAreaEdges {
+@_spi(Renderer) extension SduiSafeAreaEdges {
     /// 上と下のどちらを含むかから作る（どちらも含まなければ `nil`）。
     static func edges(top: Bool, bottom: Bool) -> SduiSafeAreaEdges? {
         switch (top, bottom) {
@@ -268,7 +268,7 @@ extension SduiSafeAreaEdges {
     var includesBottom: Bool { self != .top }
 }
 
-extension SduiStyle {
+@_spi(Renderer) extension SduiStyle {
     /// 塗り（`background`・`material`）を安全領域の外まで広げる辺（仕様 12 節の `backgroundIgnoresSafeArea`）。Kotlin の
     /// `extendedBackgroundEdges` と同じ。
     ///
@@ -288,7 +288,7 @@ extension PropReader {
     /// `ignoresSafeArea`（`top`・`bottom`・`all`）。
     func safeAreaEdges(_ key: String) -> SduiSafeAreaEdges? {
         read(key, "top, bottom or all") { v in
-            v.stringValue.flatMap { s in SduiSafeAreaEdges.allCases.first { $0.rawValue.unicodeScalars.elementsEqual(s.unicodeScalars) } }
+            v.stringValue.flatMap { s in SduiSafeAreaEdges.allCases.first { sameText($0.rawValue, s) } }
         }
     }
 
@@ -300,7 +300,7 @@ extension PropReader {
     /// `material`（`ultraThin`・`thin`・`regular`・`thick`）。
     func material(_ key: String) -> SduiMaterial? {
         read(key, "ultraThin, thin, regular or thick") { v in
-            v.stringValue.flatMap { s in SduiMaterial.allCases.first { $0.rawValue.unicodeScalars.elementsEqual(s.unicodeScalars) } }
+            v.stringValue.flatMap { s in SduiMaterial.allCases.first { sameText($0.rawValue, s) } }
         }
     }
 }

@@ -11,7 +11,7 @@ import kotlin.test.fail
 
 /** 共有の表 `schema/samples/appear/visibility.json`（`appear` の見えたかの判定と動き始めの見た目）。Swift の `AppearTests` と同じ。 */
 class AppearTest {
-    private val table: JsonValue by lazy { Samples.load(Samples.files("appear").first { it.name == "visibility.json" }) }
+    private val table: JsonValue by lazy { Samples.table("appear/visibility.json") }
 
     @Test
     fun reachedTable() {
@@ -64,14 +64,5 @@ class AppearTest {
         val n = value?.arrayValue ?: fail("$label: rect")
         assertEquals(4, n.size, label)
         return SduiAppear.Rect(number(n[0]), number(n[1]), number(n[2]), number(n[3]))
-    }
-
-    // 数か、"Infinity" / "-Infinity" / "NaN" と書いた数。書き忘れは失敗にする。
-    private fun number(value: JsonValue?): Double = when (value) {
-        is JsonValue.Number -> value.value
-        JsonValue.Str("Infinity") -> Double.POSITIVE_INFINITY
-        JsonValue.Str("-Infinity") -> Double.NEGATIVE_INFINITY
-        JsonValue.Str("NaN") -> Double.NaN
-        else -> fail("not a number: $value")
     }
 }

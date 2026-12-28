@@ -2,11 +2,11 @@
 // 押せて、無ければ色が付くだけの文字になる（仕様 13.6・13.7 節）。Markdown はキャンバスと同じ読み手で読む。React に触れない。
 
 import { inlineMarkdown, type InlineSpan } from "./inline-markdown.ts";
-import { escapeToken, isObject, type Json, type JsonObject } from "./json.ts";
+import { isObject, type Json, type JsonObject, propsOf, visitObjects } from "./json.ts";
 import { isOpenable, openableUrl } from "./plain-url.ts";
-import { markdownPreview } from "./preview-style.ts";
+import { markdownPreview } from "./preview-markdown.ts";
 import type { Leftover } from "./release-leftovers.ts";
-import { segments } from "./sample.ts";
+import { segments } from "./embedded-text.ts";
 import { readsInlineMarks } from "./sample-data.ts";
 
 /** リンクをタップしたら、その URL を開く手順。 */
@@ -30,7 +30,7 @@ const urlsIn = (spans: readonly InlineSpan[]): string[] => spans.flatMap((span) 
 
 /** 部品 [node] の、直に書いた文にあるリンクの URL（届いたデータで決まる文は分からないので数えない。式で決まる URL は LATER を含む）。 */
 function linkUrls(node: JsonObject): string[] {
-  const props = isObject(node.props) ? node.props : {};
+  const props = propsOf(node);
   if (node.type === "text" && Array.isArray(props.spans)) return props.spans.flatMap((span) => (isObject(span) && typeof span.link === "string" && span.link !== "" ? [withoutExpressions(span.link)] : []));
   if (typeof props.text !== "string") return [];
   const text = withoutExpressions(props.text);
@@ -75,14 +75,10 @@ export const withOpenLinks = (node: JsonObject): JsonObject => ({ ...node, onLin
 export function deadLinks(screens: ReadonlyArray<{ name: string; draft: Json | null }>, labelOf: (name: string) => string): Leftover[] {
   return screens.flatMap(({ name, draft }) => {
     const found: string[] = [];
-    const visit = (value: Json, at: string, depth: number): void => {
-      if (depth > 256) return;
-      if (Array.isArray(value)) return value.forEach((child, i) => visit(child, `${at}/${i}`, depth + 1));
-      if (!isObject(value)) return;
-      if (typeof value.type === "string" && (hasDeadLinks(value) || unopenableLinks(value).length > 0)) found.push(at);
-      for (const [key, child] of Object.entries(value)) if (key !== "state" && key !== "props") visit(child as Json, `${at}/${escapeToken(key)}`, depth + 1);
+    const visit = (node: JsonObject, at: string): void => {
+      if (typeof node.type === "string" && (hasDeadLinks(node) || unopenableLinks(node).length > 0)) found.push(at);
     };
-    if (draft !== null) visit(draft, "", 0);
-    return found[0] === undefined ? [] : [{ screen: name, at: found[0], text: `画面「${labelOf(name)}」に、タップしても開かないリンクのある文が ${found.length} つあります。部品を選ぶと、右の「内容」に直し方が出ます` }];
+    if (draft !== null) visitObjects(draft, visit, (key) => key !== "state" && key !== "props");
+    return found[0] === undefined ? [] : [{ screen: name, at: found[0], text: `画面「${labelOf(name)}」に、タップしても開かないリンクのある文が ${found.length} か所あります。部品を選ぶと、右の「内容」に直し方が出ます` }];
   });
 }

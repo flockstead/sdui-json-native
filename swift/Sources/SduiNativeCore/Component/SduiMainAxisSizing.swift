@@ -5,7 +5,7 @@ extension SduiComponent {
     ///
     /// 主軸に固定の大きさがあれば分け合わない。`spacer`・中身のある `list`・`grid`・`pager`・`swipeCards`・`scroll` は分け合い、
     /// 入力系と `divider`・`markdown`・`html`・`marquee`・バーの `progress`・円でない `skeleton` は `row` の中で分け合い、`column` の中では
-    /// `height` が `fill` のときに分け合う。`column` の中の `height` の無い `pager` に `aspectRatio` があれば、比で高さが決まるので分け合わない
+    /// `height` が `fill` のときに分け合う（`width: hug` の `toggle`・`picker`・`datePicker` は `row` の中でも分け合わない）。`column` の中の `height` の無い `pager` に `aspectRatio` があれば、比で高さが決まるので分け合わない
     /// （14.3 節）。それ以外は主軸の大きさが `fill` のときだけ。交わる向きの `scroll`（`column` の中の横・`row` の中の縦）は主軸が `fill` のときだけ。
     ///
     /// - Parameters:
@@ -29,10 +29,20 @@ extension SduiComponent {
         case let .pager(pager): return !pager.entries.isEmpty || emptyShares
         case let .swipeCards(cards): return !cards.entries.isEmpty
         case .marquee: return !mainUnbounded && (axis == .horizontal || main == .fill)
-        case .divider, .markdown, .table, .chart, .textField, .toggle, .picker, .datePicker, .calendar, .slider: return axis == .horizontal || main == .fill
+        case .toggle, .picker, .datePicker: return (axis == .horizontal && !hugsWidth(style: style)) || main == .fill
+        case .divider, .markdown, .table, .chart, .textField, .calendar, .slider: return axis == .horizontal || main == .fill
         case let .progress(progress): return progress.shape == .bar ? axis == .horizontal || main == .fill : main == .fill
         case let .skeleton(skeleton): return skeleton.shape == .circle ? main == .fill : axis == .horizontal || main == .fill
         default: return main == .fill
+        }
+    }
+
+    /// `width: hug` で、横に広がらずに文字と印の幅になるか（仕様 13.1 節の大きさ）。幅を決める `aspectRatio` があれば、そちらが勝つ。
+    package func hugsWidth(style: SduiStyle) -> Bool {
+        guard style.hugsWidth, style.aspectRatio == nil else { return false }
+        switch self {
+        case .toggle, .picker, .datePicker: return true
+        default: return false
         }
     }
 
@@ -51,6 +61,9 @@ extension SduiComponent {
         guard style.aspectRatio == nil else { return false }
         // 上限があれば、ほかの子に合わせず、上限までの自分の大きさを取る（仕様 12 節）。
         guard (axis == .horizontal ? style.maxHeight : style.maxWidth) == nil else { return false }
+        // 折り返す row の幅は `fill` と同じに読むが、ほかの子には合わせず、親が使わせてよい幅を取る（合わせると、短い文字の下に並べた
+        // タグが、その文字の幅で 1 つずつ折り返す）。
+        if case let .row(row) = self, row.wrap, axis == .vertical { return false }
         let cross = axis == .horizontal ? style.height : style.width
         if cross == .fill { return true }
         // 固定の長さ（と今後増えうる指定）があれば、それを取る。

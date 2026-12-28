@@ -4,11 +4,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import { growZeroBoxes } from "../src/html-zero-box.ts";
+import { plainBody as body, plainBox as box } from "./html-page.ts";
+import { texts } from "./node-paths.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
 const text = (t: string, x: number, y: number): SnapshotBox => box({ kind: "text", tag: "span", name: "span", text: t, x, y, width: 120, height: 20, style: { "font-size": "16px" } });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
-const texts = (doc: unknown): string[] => [...JSON.stringify(doc).matchAll(/"text":"([^"]*)"/g)].map((m) => m[1]!);
 
 function words(): SnapshotBox {
   const items = ["靴", "帽子", "鞄"].map((w, i) => box({ tag: "li", name: "li", x: 60, y: 110 + i * 40, width: 120, height: 20, style: { position: "absolute" }, children: [text(w, 60, 110 + i * 40)] }));

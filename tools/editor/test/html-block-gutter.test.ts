@@ -1,12 +1,11 @@
-// block の中の、左だけに margin を取った子（左の余白）の揃えと余白（html-geometry.ts の leadingGutter・html-margin-text.ts の insetGutter）。
+// block の中の、左だけに margin を取った子（左の余白）の揃えと余白（html-align.ts の leadingGutter・html-margin-text.ts の insetGutter）。
 // test/html/block-gutter.html を Chromium で描いた結果（block-gutter.snapshot.json。描き直しは scripts/html-snapshots.ts）で確かめる。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import { htmlToDocument } from "../src/html-import.ts";
+import { readSnapshot } from "./html-page.ts";
 
-const snapshot = JSON.parse(readFileSync(join(import.meta.dirname, "html", "block-gutter.snapshot.json"), "utf8")) as SnapshotBox;
+const snapshot = readSnapshot("block-gutter");
 type Out = { type?: string; props?: Record<string, unknown>; children?: Out[] };
 const [card, panel] = ((htmlToDocument(snapshot).document.body as unknown as Out).children?.[0]?.children ?? []) as Out[];
 

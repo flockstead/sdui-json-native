@@ -3,13 +3,12 @@
 // 実在のページを一括で取り込んで、margin で狭めた入れ物の中の負の margin の列と、余白の入れ物の中の left: 50% と translateX(-50%) の列が、
 // 親の中身の幅に置かれて余白の分（20px）右へずれ、最初の札の左が空いていた。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import { liftBleedingScrolls } from "../src/html-bleed-scroll.ts";
+import { boxNamed, boxes, readSnapshot } from "./html-page.ts";
 
-const snapshot = JSON.parse(readFileSync(join(import.meta.dirname, "html", "bleed-scroll.snapshot.json"), "utf8")) as SnapshotBox;
+const snapshot = readSnapshot("bleed-scroll");
 
 type Node = { type: string; props?: Record<string, unknown>; children?: Node[] };
 
@@ -50,24 +49,17 @@ test("left: 50% と translateX(-50%) で窓の幅に出した横の列も、窓�
   assert.equal(leftOf(body, "Shop by room", "text"), 20);
 });
 
-test("張り出した列の兄弟が地を描くときは、広げると見た目が変わるので動かさない", () => {
+test("張り出した列の兄弟が地を描くときは、広げずに枠で包み、描く所を変えない", () => {
   const paint = (box: SnapshotBox): SnapshotBox => ({
     ...box,
     children: box.children.map((c) => (c.name === "div.stack" ? { ...c, children: c.children.map((k) => (k.kind === "text" ? { ...k, style: { ...k.style, "background-color": "rgb(255, 0, 0)" } } : k)) } : paint(c))),
   });
   const painted = paint(snapshot);
   const lifted = liftBleedingScrolls(painted);
-  const stack = (root: SnapshotBox): SnapshotBox | undefined => {
-    if (root.name === "div.stack") return root;
-    for (const c of root.children) {
-      const hit = stack(c);
-      if (hit !== undefined) return hit;
-    }
-    return undefined;
-  };
-  assert.equal(stack(lifted)?.x, stack(painted)?.x);
-  // 地が無ければ広げる（このテストが何もしない実装で通らないことの確かめ）。
-  assert.equal(stack(liftBleedingScrolls(snapshot))?.x, 0);
+  const red = (root: SnapshotBox): SnapshotBox | undefined => boxes(root).find((b) => b.style["background-color"] === "rgb(255, 0, 0)");
+  assert.equal(boxes(lifted).find((b) => b.name === "div.stack")?.x, 0);
+  assert.equal(red(lifted)?.x, red(painted)?.x);
+  assert.equal(red(lifted)?.width, red(painted)?.width);
 });
 
 test("同じ grid のセルに小さなボタンを先に重ね、下に真ん中寄せの棒を置いた列も、窓の左の端から始まる", () => {
@@ -87,10 +79,9 @@ test("窓の外まで出た列は、窓の端までしか持ち上げない（�
   const outer: SnapshotBox = { tag: "div", name: "div.padded", kind: "element", x: 0, y: 0, width: 390, height: 196, style: style({ "padding-left": "20px", "padding-right": "20px" }), children: [inner] };
   const root: SnapshotBox = { tag: "body", name: "body", kind: "element", x: 0, y: 0, width: 390, height: 196, viewportWidth: 390, viewportHeight: 800, style: style({}), children: [outer] };
   const lifted = liftBleedingScrolls(root);
-  const find = (b: SnapshotBox, name: string): SnapshotBox | undefined => (b.name === name ? b : b.children.map((c) => find(c, name)).find((x) => x !== undefined));
   const pad = (b: SnapshotBox | undefined): number => Number.parseFloat(b?.style["padding-left"] ?? "0");
   // 入れ物は窓の左の端（0）までで止まり、見出しの中身は 20 のまま。
-  assert.equal(find(lifted, "div.inner")?.x, 0);
-  const h = find(lifted, "h2");
+  assert.equal(boxNamed(lifted, "div.inner")?.x, 0);
+  const h = boxNamed(lifted, "h2");
   assert.equal((h?.x ?? 0) + pad(h), 20);
 });

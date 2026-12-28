@@ -1,0 +1,347 @@
+{
+  "about": "下書きの自動保存の流れの表。読み方は save-flows.test.ts。中身は並びの中の文字（色を付けるなら [文字, 色]）だけで書く。on を書かない行は、画面・店の共通のコンポーネント・アプリの色（theme）・アプリ全体の設定（app）の 4 つで回す。",
+  "cases": [
+    {
+      "name": "直すと、少し待って保存される",
+      "start": ["見出し", "本文"],
+      "steps": [{ "edit": ["春の見出し", "本文"] }, { "wait": 1000 }],
+      "expect": { "server": ["春の見出し", "本文"], "mine": ["春の見出し", "本文"], "saved": true }
+    },
+    {
+      "name": "使えない形の間は送らず「保存できていない」と言い、直すと保存する",
+      "on": ["screen", "app"],
+      "start": ["ホーム"],
+      "steps": [{ "edit": [["ホーム", "!"]] }, { "wait": 1000 }, { "saved": false }, { "unsaved": true }, { "edit": ["トップ"] }, { "wait": 1000 }],
+      "expect": { "server": ["トップ"], "mine": ["トップ"], "saved": true }
+    },
+    {
+      "name": "読み込み直すと、ほかの人が保存した版になる",
+      "on": ["shared", "theme", "app"],
+      "start": ["見出し", "本文"],
+      "steps": [{ "other": ["見出し", "夏の本文"] }, { "reload": true }],
+      "expect": { "server": ["見出し", "夏の本文"], "mine": ["見出し", "夏の本文"], "saved": true }
+    },
+    {
+      "name": "保存の答えを待つ間に読み込み直したら、遅れて届いた前の答えは使わない",
+      "on": ["shared", "theme", "app"],
+      "start": ["見出し", "本文"],
+      "steps": [{ "server": "held" }, { "edit": ["春の見出し", "本文"] }, { "wait": 1000 }, { "other": ["夏の見出し", "夏の本文"] }, { "reload": true }, { "server": "ok" }, { "edit": ["秋の見出し", "夏の本文"] }, { "wait": 1000 }],
+      "expect": { "server": ["秋の見出し", "夏の本文"], "mine": ["秋の見出し", "夏の本文"], "saved": true }
+    },
+    {
+      "name": "続けて 2 回読み込み直して、1 回目の答えが後から届いても、2 回目の版のまま",
+      "on": ["shared", "theme", "app"],
+      "start": ["見出し", "本文"],
+      "steps": [{ "server": "heldRead" }, { "reload": true }, { "other": ["見出し", "夏の本文"] }, { "server": "held" }, { "reload": true }, { "server": "ok" }],
+      "expect": { "server": ["見出し", "夏の本文"], "mine": ["見出し", "夏の本文"], "saved": true }
+    },
+    {
+      "name": "合わせるために読んでいる間に読み込み直したら、遅れて届いた答えで合わせない",
+      "on": ["shared", "theme", "app"],
+      "start": ["見出し", "本文"],
+      "steps": [{ "other": ["見出し", "夏の本文"] }, { "server": "heldRead" }, { "edit": ["春の見出し", "本文"] }, { "wait": 1000 }, { "other": ["秋の見出し", "秋の本文"] }, { "server": "held" }, { "reload": true }, { "server": "ok" }, { "wait": 1000 }],
+      "expect": { "server": ["秋の見出し", "秋の本文"], "mine": ["秋の見出し", "秋の本文"], "saved": true }
+    },
+    {
+      "name": "2 人が別々の所を直したら、両方残る",
+      "start": ["見出し", "本文", "ボタン"],
+      "steps": [{ "other": ["見出し", "本文", "買う"] }, { "edit": ["春の見出し", "本文", "ボタン"] }, { "wait": 1000 }],
+      "expect": { "server": ["春の見出し", "本文", "買う"], "mine": ["春の見出し", "本文", "買う"], "saved": true, "notice": "両方の変更を合わせて保存します" }
+    },
+    {
+      "name": "合わせるための読み込みに失敗しても止まったままにせず、後で合わせる",
+      "start": ["見出し", "本文"],
+      "steps": [{ "other": ["見出し", "夏の本文"] }, { "server": "unreadable" }, { "edit": ["春の見出し", "本文"] }, { "wait": 1000 }, { "saved": false }, { "server": "ok" }, { "wait": 6000 }],
+      "expect": { "server": ["春の見出し", "夏の本文"], "mine": ["春の見出し", "夏の本文"], "saved": true }
+    },
+    {
+      "name": "断られた後、相手の版を読むのに失敗しても止まったままにせず、後で合わせる",
+      "start": ["見出し", "本文"],
+      "steps": [{ "other": ["見出し", "夏の本文"] }, { "server": "readOnce" }, { "edit": ["春の見出し", "本文"] }, { "wait": 1000 }, { "saved": false }, { "server": "ok" }, { "wait": 6000 }],
+      "expect": { "server": ["春の見出し", "夏の本文"], "mine": ["春の見出し", "夏の本文"], "saved": true }
+    },
+    {
+      "name": "2 人が同じ所を違う値にしたら、上書きせずに止め、自分の変更も残す",
+      "start": ["見出し", "本文"],
+      "steps": [{ "other": ["夏の見出し", "本文"] }, { "edit": ["春の見出し", "本文"] }, { "wait": 1000 }],
+      "expect": { "server": ["夏の見出し", "本文"], "mine": ["春の見出し", "本文"], "saved": false }
+    },
+    {
+      "name": "2 人が同じ場所に足したら、両方残る",
+      "start": ["見出し"],
+      "steps": [{ "other": ["見出し", "相手の部品"] }, { "edit": ["見出し", "自分の部品"] }, { "wait": 1000 }],
+      "expect": { "server": ["見出し", "相手の部品", "自分の部品"], "mine": ["見出し", "相手の部品", "自分の部品"], "saved": true },
+      "on": ["screen", "shared", "app"]
+    },
+    {
+      "name": "合わせた後に取り消しても、相手の変更は残る",
+      "on": ["screen"],
+      "start": ["見出し", "本文", "ボタン"],
+      "steps": [{ "other": ["見出し", "本文", "買う"] }, { "edit": ["春の見出し", "本文", "ボタン"] }, { "wait": 1000 }, { "undo": true }, { "wait": 1000 }],
+      "expect": { "server": ["見出し", "本文", "買う"], "mine": ["見出し", "本文", "買う"], "saved": true }
+    },
+    {
+      "name": "選んでいる部品は、相手が前に足しても選んだまま",
+      "on": ["screen"],
+      "start": ["見出し", "本文"],
+      "steps": [{ "select": 1 }, { "other": ["お知らせ", "見出し", "本文"] }, { "edit": ["見出し", ["本文", "#FF0000"]] }, { "wait": 1000 }],
+      "expect": { "server": ["お知らせ", "見出し", ["本文", "#FF0000"]], "mine": ["お知らせ", "見出し", ["本文", "#FF0000"]], "saved": true, "selected": 2 }
+    },
+    {
+      "name": "保存の答えだけが届かず、その間に続けて直しても、部品が二重にならない",
+      "start": ["見出し"],
+      "steps": [{ "server": "lost" }, { "edit": ["見出し", "バナー"] }, { "wait": 1000 }, { "edit": ["見出し", "バナー", "ボタン"] }, { "server": "ok" }, { "wait": 6000 }],
+      "expect": { "server": ["見出し", "バナー", "ボタン"], "mine": ["見出し", "バナー", "ボタン"], "saved": true }
+    },
+    {
+      "name": "保存の答えが届かない間に相手も直したら、二重にせず両方残す",
+      "start": ["見出し"],
+      "steps": [
+        { "server": "lost" },
+        { "edit": ["見出し", "バナー"] },
+        { "wait": 1000 },
+        { "other": ["夏の見出し", "バナー"] },
+        { "edit": ["見出し", "バナー", "ボタン"] },
+        { "server": "ok" },
+        { "wait": 6000 }
+      ],
+      "expect": { "server": ["夏の見出し", "バナー", "ボタン"], "mine": ["夏の見出し", "バナー", "ボタン"], "saved": true }
+    },
+    {
+      "name": "保存の答えが届かないまま元に戻したら、戻した中身が保存される",
+      "start": ["見出し"],
+      "steps": [{ "server": "lost" }, { "edit": ["見出し", "バナー"] }, { "wait": 1000 }, { "edit": ["見出し"] }, { "server": "ok" }, { "wait": 6000 }],
+      "expect": { "server": ["見出し"], "mine": ["見出し"], "saved": true }
+    },
+    {
+      "name": "保存を送っている間に続けて直しても、後の分も保存される",
+      "start": ["見出し"],
+      "steps": [{ "server": "held" }, { "edit": ["見出し", "バナー"] }, { "wait": 1000 }, { "edit": ["見出し", "バナー", "ボタン"] }, { "wait": 1000 }, { "server": "ok" }, { "wait": 1000 }],
+      "expect": { "server": ["見出し", "バナー", "ボタン"], "mine": ["見出し", "バナー", "ボタン"], "saved": true }
+    },
+    {
+      "name": "つながらない間は保存できていないと言い、つながったら待たずに保存する",
+      "start": ["見出し"],
+      "steps": [{ "server": "down" }, { "edit": ["春の見出し"] }, { "wait": 1000 }, { "saved": false }, { "server": "ok" }, { "event": "online" }],
+      "expect": { "server": ["春の見出し"], "mine": ["春の見出し"], "saved": true },
+      "on": ["screen", "shared"]
+    },
+    {
+      "name": "サーバの調子が悪いだけなら、待って自分で保存する",
+      "start": ["見出し"],
+      "steps": [{ "server": 503 }, { "edit": ["春の見出し"] }, { "wait": 1000 }, { "server": "ok" }, { "wait": 6000 }],
+      "expect": { "server": ["春の見出し"], "mine": ["春の見出し"], "saved": true }
+    },
+    {
+      "name": "つながらない・ログインが切れたままでも、書いた分は残り、直れば自分で保存する",
+      "start": ["見出し"],
+      "steps": [{ "server": "down" }, { "edit": ["春の見出し"] }, { "wait": 1000 }, { "saved": false }, { "server": "ok" }, { "wait": 6000 }],
+      "expect": { "server": ["春の見出し"], "mine": ["春の見出し"], "saved": true }
+    },
+    {
+      "name": "ログインが切れたら、書いた分を残し、ログインし直して戻ると保存する",
+      "start": ["見出し"],
+      "steps": [{ "server": 401 }, { "edit": ["春の見出し"] }, { "wait": 1000 }, { "saved": false }, { "server": "ok" }, { "event": "focus" }],
+      "expect": { "server": ["春の見出し"], "mine": ["春の見出し"], "saved": true },
+      "on": ["screen", "shared"]
+    },
+    {
+      "name": "埋め込みで focus が来なくても、タブに戻ったら保存する",
+      "on": ["screen"],
+      "start": ["見出し"],
+      "steps": [{ "server": 401 }, { "edit": ["春の見出し"] }, { "wait": 1000 }, { "server": "ok" }, { "event": "visibilitychange" }],
+      "expect": { "server": ["春の見出し"], "mine": ["春の見出し"], "saved": true }
+    },
+    {
+      "name": "開いたままでも、戻ってくると相手の直した中身になる",
+      "start": ["見出し"],
+      "steps": [{ "other": ["夏の見出し"] }, { "wait": 31000 }, { "event": "focus" }],
+      "expect": { "server": ["夏の見出し"], "mine": ["夏の見出し"], "saved": true, "notice": "新しい中身にしました" }
+    },
+    {
+      "name": "公開の窓を開くと、待たずに相手の直した中身になる",
+      "start": ["見出し"],
+      "steps": [{ "other": ["夏の見出し"] }, { "release": true }],
+      "expect": { "server": ["夏の見出し"], "mine": ["夏の見出し"], "saved": true }
+    },
+    {
+      "name": "戻ってきたとき、保存できていない自分の変更は相手の版で消さない",
+      "start": ["見出し", "本文"],
+      "steps": [{ "server": 503 }, { "edit": ["春の見出し", "本文"] }, { "wait": 31000 }, { "other": ["見出し", "夏の本文"] }, { "server": "ok" }, { "event": "focus" }, { "wait": 60000 }],
+      "expect": { "server": ["春の見出し", "夏の本文"], "mine": ["春の見出し", "夏の本文"], "saved": true }
+    },
+    {
+      "name": "止まっていた保存が、取り消した後で届いても、取り消したものは戻らない",
+      "start": ["見出し", "本文"],
+      "steps": [{ "server": "late" }, { "edit": ["春の見出し", "本文"] }, { "wait": 1000 }, { "server": "ok" }, { "edit": ["見出し", "本文"] }, { "wait": 1000 }, { "arrive": true }, { "wait": 31000 }, { "event": "focus" }, { "wait": 1000 }],
+      "expect": { "server": ["見出し", "本文"], "mine": ["見出し", "本文"], "saved": true }
+    },
+    {
+      "name": "止まっていた保存が取り消した後で届き、ほかの人がその上に足しても、取り消したものは戻らず、足したものは残る",
+      "start": ["見出し", "本文"],
+      "steps": [{ "server": "late" }, { "edit": ["春の見出し", "本文"] }, { "wait": 1000 }, { "server": "ok" }, { "edit": ["見出し", "本文"] }, { "wait": 1000 }, { "arrive": true }, { "other": ["春の見出し", "本文", "ボタン"] }, { "wait": 31000 }, { "event": "focus" }, { "wait": 1000 }],
+      "expect": { "server": ["見出し", "本文", "ボタン"], "mine": ["見出し", "本文", "ボタン"], "saved": true }
+    },
+    {
+      "name": "止まっていた保存が、ほかの人が元に戻した後で届いたら、どちらを残すかを聞く",
+      "start": ["見出し", "本文"],
+      "steps": [{ "server": "late" }, { "edit": ["春の見出し", "本文"] }, { "wait": 1000 }, { "server": "ok" }, { "edit": ["見出し", "本文"] }, { "wait": 1000 }, { "other": ["見出し", "夏の本文"] }, { "wait": 31000 }, { "event": "focus" }, { "wait": 1000 }, { "other": ["見出し", "本文"] }, { "arrive": true }, { "wait": 31000 }, { "event": "focus" }, { "wait": 1000 }],
+      "expect": { "server": ["春の見出し", "本文"], "mine": ["見出し", "夏の本文"], "saved": false }
+    },
+    {
+      "name": "断られた後に、ほかの人が元の中身へ戻していたら、待つと保存される",
+      "start": ["見出し", "本文"],
+      "steps": [{ "other": ["見出し", "夏の本文"] }, { "server": "heldRead" }, { "edit": ["春の見出し", "本文"] }, { "wait": 1000 }, { "other": ["見出し", "本文"] }, { "server": "ok" }, { "wait": 6000 }],
+      "expect": { "server": ["春の見出し", "本文"], "mine": ["春の見出し", "本文"], "saved": true }
+    },
+    {
+      "name": "相手の版を読んだ後に取り消しても、相手の変更は残る",
+      "on": ["screen"],
+      "start": ["見出し", "本文"],
+      "steps": [{ "edit": ["春の見出し", "本文"] }, { "wait": 1000 }, { "other": ["春の見出し", "夏の本文"] }, { "wait": 31000 }, { "event": "focus" }, { "undo": true }, { "wait": 1000 }],
+      "expect": { "server": ["見出し", "夏の本文"], "mine": ["見出し", "夏の本文"], "saved": true }
+    },
+    {
+      "name": "相手が消した画面は一覧から外し、作り直さない",
+      "on": ["screen"],
+      "start": ["見出し"],
+      "steps": [{ "other": null }, { "wait": 31000 }, { "event": "focus" }],
+      "expect": { "server": null, "mine": null, "saved": true, "notice": "一覧から外しました" }
+    },
+    {
+      "name": "開いたときに読めなかった画面は、待つと読める",
+      "on": ["screen"],
+      "start": ["見出し"],
+      "unread": true,
+      "steps": [{ "saved": false }, { "wait": 6000 }],
+      "expect": { "server": ["見出し"], "mine": ["見出し"], "saved": true }
+    },
+    {
+      "name": "重なったとき、自分の変更を捨てると相手の版になり、その後の変更は保存される",
+      "on": ["screen"],
+      "start": ["見出し"],
+      "steps": [{ "other": ["夏の見出し"] }, { "edit": ["春の見出し"] }, { "wait": 1000 }, { "choose": "theirs" }, { "edit": ["夏の見出し", "ボタン"] }, { "wait": 1000 }],
+      "expect": { "server": ["夏の見出し", "ボタン"], "mine": ["夏の見出し", "ボタン"], "saved": true }
+    },
+    {
+      "name": "重なったとき、自分の変更は別の画面に残せる",
+      "on": ["screen"],
+      "start": ["見出し"],
+      "steps": [{ "other": ["夏の見出し"] }, { "edit": ["春の見出し"] }, { "wait": 1000 }, { "choose": "mine" }, { "wait": 1000 }],
+      "expect": { "server": ["夏の見出し"], "mine": ["夏の見出し"], "copy": ["春の見出し"], "saved": true }
+    },
+    {
+      "name": "重なった所だけ自分の方にすると、相手が足した部品も自分が足した部品も残る",
+      "on": ["screen", "shared", "theme", "app"],
+      "start": ["見出し", "本文"],
+      "steps": [{ "other": ["夏の見出し", "本文", "相手の写真"] }, { "edit": ["春の見出し", "自分の本文"] }, { "wait": 1000 }, { "saved": false }, { "choose": "pickMine" }, { "wait": 1000 }],
+      "expect": { "server": ["春の見出し", "自分の本文", "相手の写真"], "mine": ["春の見出し", "自分の本文", "相手の写真"], "saved": true }
+    },
+    {
+      "name": "重なった所だけ相手の方にすると、自分のほかの変更は残る",
+      "on": ["screen", "shared", "theme", "app"],
+      "start": ["見出し", "本文"],
+      "steps": [{ "other": ["夏の見出し", "本文", "相手の写真"] }, { "edit": ["春の見出し", "自分の本文"] }, { "wait": 1000 }, { "choose": "pickTheirs" }, { "wait": 1000 }],
+      "expect": { "server": ["夏の見出し", "自分の本文", "相手の写真"], "mine": ["夏の見出し", "自分の本文", "相手の写真"], "saved": true }
+    },
+    {
+      "name": "相手が画面を消していたら、重なった所だけは選べない",
+      "on": ["screen"],
+      "start": ["見出し"],
+      "steps": [{ "other": null }, { "edit": ["春の見出し"] }, { "wait": 1000 }, { "choose": "pickMine", "fails": true }],
+      "expect": { "server": null, "mine": ["春の見出し"], "saved": false }
+    },
+    {
+      "name": "相手が消した画面を残すと、自分の変更の入った中身で作り直され、その後の変更も保存される",
+      "on": ["screen"],
+      "start": ["見出し"],
+      "steps": [{ "other": null }, { "edit": ["春の見出し"] }, { "wait": 1000 }, { "saved": false }, { "choose": "revive" }, { "wait": 1000 }, { "edit": ["春の見出し", "足した"] }, { "wait": 1000 }],
+      "expect": { "server": ["春の見出し", "足した"], "mine": ["春の見出し", "足した"], "saved": true, "notice": "作り直します" }
+    },
+    {
+      "name": "消した画面を相手が元に戻していたら、作り直さずにもう一度選ぶ",
+      "on": ["screen"],
+      "start": ["見出し"],
+      "steps": [{ "other": null }, { "edit": ["春の見出し"] }, { "wait": 1000 }, { "other": ["夏の見出し"] }, { "choose": "revive", "fails": true }, { "choose": "pickMine" }, { "wait": 1000 }],
+      "expect": { "server": ["春の見出し"], "mine": ["春の見出し"], "saved": true }
+    },
+    {
+      "name": "重なった画面を相手が消していたら、自分の変更を捨てると一覧から外れる",
+      "on": ["screen"],
+      "start": ["見出し"],
+      "steps": [{ "other": null }, { "edit": ["春の見出し"] }, { "wait": 1000 }, { "saved": false }, { "choose": "theirs" }],
+      "expect": { "server": null, "mine": null, "saved": true, "notice": "ほかの人が消していました" }
+    },
+    {
+      "name": "重なった版を読めないうちは、別の画面に残す写しも作らない",
+      "on": ["screen"],
+      "start": ["見出し"],
+      "steps": [{ "other": ["夏の見出し"] }, { "edit": ["春の見出し"] }, { "wait": 1000 }, { "server": "unreadable" }, { "choose": "mine", "fails": true }],
+      "expect": { "server": ["夏の見出し"], "mine": ["春の見出し"], "copy": null, "saved": false }
+    },
+    {
+      "name": "まだ無い店に親が入れた中身も、下書きに保存する",
+      "on": ["theme", "app"],
+      "start": null,
+      "steps": [{ "parent": ["ホーム ❤️", "カート"] }, { "wait": 1000 }],
+      "expect": { "server": ["ホーム ❤️", "カート"], "mine": ["ホーム ❤️", "カート"], "saved": true }
+    },
+    {
+      "name": "親が変えた中身も下書きに保存し、その後の自分の直しも重ならずに保存できる",
+      "on": ["theme", "app"],
+      "start": ["見出し", "本文"],
+      "steps": [{ "parent": ["春の見出し", "本文"] }, { "wait": 1000 }, { "saved": true }, { "edit": ["春の見出し", "春の本文"] }, { "wait": 1000 }],
+      "expect": { "server": ["春の見出し", "春の本文"], "mine": ["春の見出し", "春の本文"], "saved": true }
+    },
+    {
+      "name": "親から同じ中身が来たら、保存し直さない",
+      "on": ["theme", "app"],
+      "start": ["見出し"],
+      "steps": [{ "server": "down" }, { "parent": ["見出し"] }, { "wait": 1000 }],
+      "expect": { "server": ["見出し"], "mine": ["見出し"], "saved": true }
+    },
+    {
+      "name": "通信が切れている間に閉じて開き直しても、変更が戻って保存される",
+      "start": ["見出し", "本文"],
+      "steps": [{ "server": "down" }, { "edit": ["春の見出し", "本文"] }, { "wait": 1000 }, { "server": "ok" }, { "reopen": true }, { "wait": 1000 }],
+      "expect": { "server": ["春の見出し", "本文"], "mine": ["春の見出し", "本文"], "saved": true, "notice": "戻しました" }
+    },
+    {
+      "name": "ログインが切れている間に、打ってすぐ閉じて開き直しても、変更が戻って保存される",
+      "start": ["見出し", "本文"],
+      "steps": [{ "server": 401 }, { "edit": ["春の見出し", "本文"] }, { "server": "ok" }, { "reopen": true }, { "wait": 1000 }],
+      "expect": { "server": ["春の見出し", "本文"], "mine": ["春の見出し", "本文"], "saved": true, "notice": "戻しました" }
+    },
+    {
+      "name": "戻った変更は、取り消すと外れる",
+      "on": ["screen"],
+      "start": ["見出し", "本文"],
+      "steps": [{ "server": "down" }, { "edit": ["春の見出し", "本文"] }, { "wait": 1000 }, { "server": "ok" }, { "reopen": true }, { "wait": 1000 }, { "undo": true }, { "wait": 1000 }],
+      "expect": { "server": ["見出し", "本文"], "mine": ["見出し", "本文"], "saved": true }
+    },
+    {
+      "name": "保存できた変更は、開き直しても戻さない",
+      "start": ["見出し", "本文"],
+      "steps": [{ "server": "down" }, { "edit": ["春の見出し", "本文"] }, { "wait": 1000 }, { "server": "ok" }, { "wait": 10000 }, { "saved": true }, { "other": ["夏の見出し", "本文"] }, { "reopen": true }, { "wait": 1000 }],
+      "expect": { "server": ["夏の見出し", "本文"], "mine": ["夏の見出し", "本文"], "saved": true }
+    },
+    {
+      "name": "閉じている間にほかの人が別の所を直していたら、戻した変更と合わせる",
+      "start": ["見出し", "本文"],
+      "steps": [{ "server": "down" }, { "edit": ["春の見出し", "本文"] }, { "wait": 1000 }, { "other": ["見出し", "夏の本文"] }, { "server": "ok" }, { "reopen": true }, { "wait": 1000 }],
+      "expect": { "server": ["春の見出し", "夏の本文"], "mine": ["春の見出し", "夏の本文"], "saved": true, "notice": "両方の変更を合わせて保存します" }
+    },
+    {
+      "name": "閉じている間にほかの人が同じ所を直していたら、戻した変更を残して選んでもらう",
+      "start": ["見出し", "本文"],
+      "steps": [{ "server": "down" }, { "edit": ["春の見出し", "本文"] }, { "wait": 1000 }, { "other": ["夏の見出し", "本文"] }, { "server": "ok" }, { "reopen": true }, { "wait": 1000 }],
+      "expect": { "server": ["夏の見出し", "本文"], "mine": ["春の見出し", "本文"], "saved": false, "notice": "戻しました" }
+    },
+    {
+      "name": "元の版が履歴に無い画面（別の店の同じ名前の画面など）には、変更を戻さない",
+      "start": ["見出し", "本文"],
+      "steps": [{ "server": "down" }, { "edit": ["春の見出し", "本文"] }, { "wait": 1000 }, { "other": null }, { "other": ["別の店"] }, { "server": "ok" }, { "reopen": true }, { "wait": 1000 }],
+      "expect": { "server": ["別の店"], "mine": ["別の店"], "saved": true }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 大きな画面のパース・評価の時間。Kotlin の `LargeDocumentTest` と同じ文書・同じ段。
 ///

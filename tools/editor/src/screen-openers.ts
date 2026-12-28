@@ -1,7 +1,7 @@
 // ある画面を、お客さんがどこから開くか（ほかの画面の部品・下のタブ・URL・店の共通のコンポーネント）。画面を選んだときの欄に出す。
 // 作った画面に入口が無いことは、公開の窓まで進まないと分からなかった。催しが終わったときに、開く所をまとめて次の画面へ付け替えるのもここ。React に触れない。
 
-import { scanNavigations } from "./board.ts";
+import { scanNavigations } from "./screen-links.ts";
 import { viewedComponent } from "./component-edit.ts";
 import { componentLabel } from "./component-labels.ts";
 import { isObject, type Json, type JsonObject } from "./json.ts";
@@ -43,13 +43,11 @@ export function screenOpeners(name: string, docs: ReadonlyMap<string, Json | nul
   appEntrances(app, name).forEach(add);
   // 読めていない設定・画面、コンポーネントの中身を直している間の写しは、開く所があっても見えない。
   let uncertain = app === null || [...docs].some(([screen, document]) => screen !== name && (document === null || viewedComponent(document) !== null));
-  {
-    // どの画面にも置いていない共通のコンポーネントは、開く所にならない。
-    const shared = usedLibrary(docs.values(), library);
-    const scan = scanNavigations(shared);
-    uncertain ||= hasDynamicRoute(shared, scan);
-    for (const component of new Set(scan.navigations.filter((n) => n.route === name).flatMap((n) => parsePointer(n.path)?.[1] ?? []))) add(`店の共通のコンポーネント「${componentLabel(component)}」`);
-  }
+  // どの画面にも置いていない共通のコンポーネントは、開く所にならない。
+  const shared = usedLibrary(docs.values(), library);
+  const scan = scanNavigations(shared);
+  uncertain ||= hasDynamicRoute(shared, scan);
+  for (const component of new Set(scan.navigations.filter((n) => n.route === name).flatMap((n) => parsePointer(n.path)?.[1] ?? []))) add(`店の共通のコンポーネント「${componentLabel(component)}」`);
   for (const [screen, document] of docs) {
     if (screen === name || document === null) continue;
     const scan = scanNavigations(document, library);
@@ -60,6 +58,9 @@ export function screenOpeners(name: string, docs: ReadonlyMap<string, Json | nul
   }
   return { openers, uncertain };
 }
+
+/** 画面 [name] を開く所のうち、画面の外にあるもの（下のタブ・URL・店の共通のコンポーネント）の呼び名。 */
+export const outsideOpeners = (...[name, docs, app, library]: Parameters<typeof screenOpeners>): string[] => screenOpeners(name, docs, app, library).openers.flatMap(({ screen, label }) => (screen === null ? [label] : []));
 
 export interface MovedOpeners {
   /** 変わる画面だけの、付け替えた後の中身。 */

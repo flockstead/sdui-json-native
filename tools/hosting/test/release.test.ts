@@ -1,33 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createApi } from "../src/api.ts";
 import { MAX_RELEASE_ENTRIES, MAX_RELEASE_NOTE, parseReleaseInput } from "../src/release-api.ts";
-import { Store } from "../src/store.ts";
-import { createTestDatabase } from "./sqlite-d1.ts";
+import { jsonCall, testApi, ticking } from "./test-api.ts";
 
 // リリース：いくつかの札（画面・テーマ・アプリの骨格）をまとめて公開し、まとめて戻す。
 
-const ORIGIN = "https://hosting.example";
 const screen = (text: string) => JSON.stringify({ body: { type: "text", props: { text } } });
 const theme = JSON.stringify({ appearance: "light", colors: { brand: "#6B4A2F" } });
 const app = JSON.stringify({ version: 1, initialTab: "home", tabs: [{ id: "home", label: "ホーム", icon: "house", route: "home" }] });
 const HASH_A = "a".repeat(64);
 
-function setup() {
-  const db = createTestDatabase();
-  let seed = 0;
-  let now = Date.UTC(2026, 11, 6, 0, 0, 0);
-  const api = createApi({
-    store: new Store(db),
-    authenticate: async () => ({ ok: true, email: "me@example.com" }),
-    now: () => (now += 1000),
-    randomBytes: (length) => new Uint8Array(length).fill(++seed),
-  });
-  return (method: string, path: string, body?: unknown) =>
-    api(new Request(`${ORIGIN}${path}`, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) }));
-}
+const setup = () => jsonCall(testApi({ now: ticking(Date.UTC(2026, 11, 6)) }).call);
 
 type Call = ReturnType<typeof setup>;
+
+async function sha256(text: string): Promise<string> {
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 async function draft(call: Call, path: string, text: string): Promise<string> {
   const response = await call("PUT", `${path}/draft`, text);
@@ -124,6 +113,8 @@ test("試す版（#223）をリリースに入れると全員に広がって試�
   await publishOne(call, "/v1/admin/screens/home", v1);
   const v2 = await draft(call, "/v1/admin/screens/home", screen("2"));
   assert.equal((await call("PUT", "/v1/admin/screens/home/rollout", { hash: v2, percent: 10 })).status, 200);
+  const marks = async () => ((await (await call("GET", "/v1/admin/screens")).json()) as { screens: Array<{ name: string; rollout?: true }> }).screens.map(({ name, rollout }) => [name, rollout]);
+  assert.deepEqual(await marks(), [["home", true]], "一覧で、試している画面が分かる");
   // 試す版のまま下書きを進めても、試す版のハッシュで入れられる。
   await draft(call, "/v1/admin/screens/home", screen("3"));
   const created = await call("POST", "/v1/admin/releases", { entries: [{ kind: "screen", name: "home", hash: v2 }] });
@@ -131,6 +122,7 @@ test("試す版（#223）をリリースに入れると全員に広がって試�
   const { release } = (await created.json()) as ReleaseBody;
   assert.equal(await served(call, "/v1/screens/home"), "2");
   assert.equal(((await (await call("GET", "/v1/admin/screens/home")).json()) as { rollout: unknown }).rollout, null);
+  assert.deepEqual(await marks(), [["home", undefined]]);
 
   assert.equal((await call("PUT", "/v1/admin/screens/home/rollout", { hash: (await draft(call, "/v1/admin/screens/home", screen("4"))), percent: 10 })).status, 200);
   assert.equal((await call("POST", `/v1/admin/releases/${release.id}/rollback`, {})).status, 201);
@@ -200,4 +192,52 @@ test("本文の検査：札の数の上限・同じ札・種類・名前・メ�
   assert.equal((await call("GET", "/v1/admin/releases/AAAAAAAAAAAAAAAA")).status, 404);
   assert.equal((await call("POST", "/v1/admin/releases/AAAAAAAAAAAAAAAA/rollback", {})).status, 404);
   assert.equal((await call("DELETE", "/v1/admin/releases")).status, 405);
+});
+
+test("画面の下書きの変更の一部だけを先に出す。下書きは変わらず、戻すと前の公開になる", async () => {
+  const call = setup();
+  const live = await draft(call, "/v1/admin/screens/home", screen("冬のセール"));
+  await publishOne(call, "/v1/admin/screens/home", live);
+  const work = await draft(call, "/v1/admin/screens/home", screen("春の書きかけ"));
+  const fixed = JSON.parse(screen("冬のセール（直し）")) as unknown;
+  const hash = await sha256(JSON.stringify(fixed));
+  const entry = { kind: "screen", name: "home", hash, document: fixed, from: { draft: work, published: live } };
+  // 作るときに読んだ版と違えば、何も出さない。
+  for (const from of [{ draft: live, published: live }, { draft: work, published: work }]) {
+    const refused = await call("POST", "/v1/admin/releases", { entries: [{ ...entry, from }] });
+    assert.equal(refused.status, 409);
+    assert.deepEqual(((await refused.json()) as { conflicts: unknown }).conflicts, [{ kind: "screen", name: "home" }]);
+    assert.equal(await served(call, "/v1/screens/home"), "冬のセール");
+  }
+  const done = await call("POST", "/v1/admin/releases", { entries: [entry] });
+  assert.equal(done.status, 201, await done.clone().text());
+  const { release } = (await done.json()) as ReleaseBody;
+  assert.deepEqual(release.entries, [{ kind: "screen", name: "home", hash, previousHash: live }]);
+  assert.equal(await served(call, "/v1/screens/home"), "冬のセール（直し）");
+  const now = (await (await call("GET", "/v1/admin/screens/home")).json()) as { draftHash: string; publishedHash: string; history: Array<{ kind: string; partial?: true }> };
+  assert.deepEqual([now.draftHash, now.publishedHash], [work, hash]);
+  assert.deepEqual(now.history.map(({ kind, partial }) => [kind, partial]), [["publish", true], ["draft", undefined], ["publish", undefined], ["draft", undefined]]);
+  assert.equal((await call("POST", "/v1/admin/releases", { entries: [entry] })).status, 409, "2 回目は、公開中の版がもう違う");
+  assert.equal((await call("POST", `/v1/admin/releases/${release.id}/rollback`, {})).status, 201);
+  assert.equal(await served(call, "/v1/screens/home"), "冬のセール");
+});
+
+test("出す中身は、下書きの保存と同じ検査を通す。形の違う札は断る", async () => {
+  const call = setup();
+  const live = await draft(call, "/v1/admin/screens/home", screen("前"));
+  await publishOne(call, "/v1/admin/screens/home", live);
+  const work = await draft(call, "/v1/admin/screens/home", screen("後"));
+  const from = { draft: work, published: live };
+  const document = JSON.parse(screen("直し")) as unknown;
+  const hash = await sha256(JSON.stringify(document));
+  const send = async (entry: Record<string, unknown>) => (await call("POST", "/v1/admin/releases", { entries: [{ kind: "screen", name: "home", hash, document, from, ...entry }] })).status;
+  assert.equal(await send({ hash: HASH_A }), 400, "ハッシュが中身と違う");
+  assert.equal(await send({ from: undefined }), 400);
+  assert.equal(await send({ from: { draft: work } }), 400);
+  assert.equal(await send({ document: undefined }), 400);
+  assert.equal(await send({ kind: "app" }), 400);
+  assert.equal(await send({ document: "文字" }), 422, "画面の形でない");
+  assert.equal(await send({ document: JSON.parse(screen("あ".repeat(100_000))) as unknown }), 413, "大きすぎる");
+  assert.equal(await served(call, "/v1/screens/home"), "前");
+  assert.equal(await send({}), 201);
 });

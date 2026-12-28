@@ -46,77 +46,45 @@ public object SduiTestCli {
     private const val TIMEOUT_MS = 10_000L
 
     /** [args] で回し、終わりの番号を返す（[exitProcess] は呼ばない）。 */
-    public fun run(args: List<String>, out: PrintStream, err: PrintStream): Int {
-        if (args.firstOrNull() == "explore") return ExploreCommand.run(args.drop(1), out, err)
-        if (args.firstOrNull() == "contract") return ContractCommand.run(args.drop(1), out, err)
-        val options = HashMap<String, String>()
-        val paths = mutableListOf<String>()
-        var json = false
-        var i = 0
-        while (i < args.size) {
-            val arg = args[i]
-            when {
-                arg == "--json" -> json = true
-                arg in VALUE_OPTIONS -> {
-                    val value = args.getOrNull(i + 1)
-                    if (value == null || value.startsWith("--") || arg in options) return usage(err, null)
-                    options[arg] = value
-                    i++
-                }
-                arg.startsWith("--") -> return usage(err, "知らないオプション: $arg")
-                else -> paths += arg
-            }
-            i++
+    public fun run(args: List<String>, out: PrintStream, err: PrintStream): Int = try {
+        when (args.firstOrNull()) {
+            "explore" -> ExploreCommand.run(args.drop(1), out)
+            "contract" -> ContractCommand.run(args.drop(1), out)
+            else -> runTests(args, out, err)
         }
-        if (paths.size != 2) return usage(err, null)
+    } catch (e: CliFailure) {
+        err.println(e.message)
+        USAGE
+    }
+
+    private fun runTests(args: List<String>, out: PrintStream, err: PrintStream): Int {
+        val input = CliInput.parse(args, VALUE_OPTIONS, USAGE_TEXT)
+        val paths = input.paths
+        if (paths.size != 2) throw CliFailure(USAGE_TEXT)
         val screens = File(paths[0])
         val tests = File(paths[1])
         for (dir in listOf(screens, tests)) {
-            if (!dir.isDirectory) {
-                err.println("フォルダが無い: $dir")
-                return USAGE
-            }
+            if (!dir.isDirectory) throw CliFailure("フォルダが無い: $dir")
         }
-        val contract = options["--data"]?.let { path ->
-            readJson(path, "データの契約", err)?.let { DataContract.parse(it) }?.getOrElse {
-                err.println("データの契約が読めない（$path）: ${it.message}")
-                return USAGE
-            } ?: return USAGE
-        }
-        val library = options["--component-library"]?.let { path ->
-            val value = readJson(path, "部品の束", err) ?: return USAGE
-            try {
-                SduiComponentLibrary.parse(value)
-            } catch (e: SduiDocumentException) {
-                err.println("部品の束のルートが読めない（$path）: ${e.message}")
-                return USAGE
-            }
-        } ?: SduiComponentLibrary.EMPTY
+        val contract = input.contract()
+        val library = input.library(input.libraryJson())
         // 束の中身の誤りは画面のパースでは報告されない（束を読んだ側が出す）。落ちにはせず、注意として出す。
         if (library.issues.isNotEmpty()) {
             err.println("注意 部品の束: ${library.issues.size} 件の報告（${library.issues.take(3).joinToString { "${it.code.rawValue} ${it.location}" }}）")
         }
-        val files = tests.walkTopDown().filter { it.isFile && it.extension == "json" }.sortedBy { it.relativeTo(tests).invariantSeparatorsPath }.toList()
-        if (files.isEmpty()) {
-            err.println("テストのファイル（*.json）が無い: $tests")
-            return USAGE
-        }
+        val files = jsonFiles(tests)
+        if (files.isEmpty()) throw CliFailure("テストのファイル（*.json）が無い: $tests")
         val outcomes = mutableListOf<Outcome>()
         for (file in files) {
             val relative = file.relativeTo(tests).invariantSeparatorsPath
-            val loaded = load(file, screens, library)
-            if (loaded is Loaded.Error) {
-                err.println("$relative: ${loaded.message}")
-                return USAGE
-            }
-            loaded as Loaded.Ok
+            val loaded = load(file, relative, screens, library)
             for ((index, written) in loaded.tests.withIndex()) {
                 val test = contract?.withDefaults(loaded.document, written) ?: written
                 val result = runBlocking { withTimeoutOrNull(TIMEOUT_MS) { SduiScreenTest.run(loaded.document, test) } }
                 outcomes += Outcome(relative, loaded.screen, index, result, loaded.document.issues)
             }
         }
-        if (json) printJson(outcomes, out) else printText(outcomes, out)
+        if (input.json) printJson(outcomes, out) else printText(outcomes, out)
         return if (outcomes.all { it.result?.passed == true }) PASSED else FAILED
     }
 
@@ -125,56 +93,40 @@ public object SduiTestCli {
         val label: String get() = result?.name ?: "#$index"
     }
 
-    private sealed interface Loaded {
-        class Ok(val screen: String, val document: SduiDocument, val tests: List<JsonValue>) : Loaded
+    /** 1 つのテストのファイル。 */
+    private class Loaded(val screen: String, val document: SduiDocument, val tests: List<JsonValue>)
 
-        class Error(val message: String) : Loaded
-    }
-
-    private fun load(file: File, screens: File, library: SduiComponentLibrary): Loaded {
+    private fun load(file: File, relative: String, screens: File, library: SduiComponentLibrary): Loaded {
+        fun fail(message: String): Nothing = throw CliFailure("$relative: $message")
         val value = try {
             JsonValue.parse(file.readBytes())
         } catch (e: IOException) {
-            return Loaded.Error("読めない: ${e.message}")
+            fail("読めない: ${e.message}")
         } catch (e: JsonValueParseException) {
-            return Loaded.Error("JSON として読めない: ${e.message}")
+            fail("JSON として読めない: ${e.message}")
         }
-        val screen = value["screen"]?.stringValue ?: return Loaded.Error("screen（画面の名前）が無い")
-        val tests = value["tests"]?.arrayValue ?: return Loaded.Error("tests（テストの配列）が無い")
+        val screen = value["screen"]?.stringValue ?: fail("screen（画面の名前）が無い")
+        val tests = value["tests"]?.arrayValue ?: fail("tests（テストの配列）が無い")
         // 画面の名前でフォルダの外を指さない（`../` や絶対パスを断る）。
         val screenFile = File(screens, "$screen.json")
         val inside = screenFile.canonicalFile.toPath().startsWith(screens.canonicalFile.toPath())
-        if (screen.isEmpty() || !inside) return Loaded.Error("画面の名前が不正: $screen")
-        if (!screenFile.isFile) return Loaded.Error("画面が無い: $screenFile")
+        if (screen.isEmpty() || !inside) fail("画面の名前が不正: $screen")
+        if (!screenFile.isFile) fail("画面が無い: $screenFile")
         val document = try {
             SduiDocument.parse(JsonValue.parse(screenFile.readBytes()), library)
         } catch (e: IOException) {
-            return Loaded.Error("画面が読めない: ${e.message}")
+            fail("画面が読めない: ${e.message}")
         } catch (e: JsonValueParseException) {
-            return Loaded.Error("画面が JSON として読めない: ${e.message}")
+            fail("画面が JSON として読めない: ${e.message}")
         } catch (e: SduiDocumentException) {
-            return Loaded.Error("画面のルートが読めない: ${e.message}")
+            fail("画面のルートが読めない: ${e.message}")
         }
-        return Loaded.Ok(screen, document, tests)
+        return Loaded(screen, document, tests)
     }
+
+    private const val USAGE_TEXT = "使い方: java -jar sdui-test.jar <画面のフォルダ> <テストのフォルダ> [--json] [--data <データの契約>] [--component-library <部品の束>]"
 
     private val VALUE_OPTIONS = setOf("--data", "--component-library")
-
-    private fun usage(err: PrintStream, detail: String?): Int {
-        err.println("使い方: java -jar sdui-test.jar <画面のフォルダ> <テストのフォルダ> [--json] [--data <データの契約>] [--component-library <部品の束>]")
-        if (detail != null) err.println(detail)
-        return USAGE
-    }
-
-    private fun readJson(path: String, label: String, err: PrintStream): JsonValue? = try {
-        JsonValue.parse(File(path).readBytes())
-    } catch (e: IOException) {
-        err.println("${label}が読めない（$path）: ${e.message}")
-        null
-    } catch (e: JsonValueParseException) {
-        err.println("${label}が JSON として読めない（$path）: ${e.message}")
-        null
-    }
 
     private fun printText(outcomes: List<Outcome>, out: PrintStream) {
         val warned = mutableSetOf<String>()

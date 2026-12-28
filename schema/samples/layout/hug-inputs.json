@@ -1,0 +1,33 @@
+{
+  "description": "幅に上限がある所（横いっぱいの column・row の中）に width: hug で置いた、文字を持つ入力の大きさ（仕様 13.1 節の大きさ）。読み方は unbounded-inputs.json と同じ。隣にほかの子があっても残りを分け合わず、文字と印の幅になる。",
+  "document": {
+    "version": 1,
+    "state": { "sort": "new", "day": "2026-11-23", "on": true },
+    "body": {
+      "type": "column", "props": { "width": "fill", "height": "fill" },
+      "children": [
+        { "type": "text", "id": "pickerAlone", "props": { "text": "安い順", "fontSize": 20 } },
+        { "type": "text", "id": "dayAlone", "props": { "text": "2026-11-23", "fontSize": 20 } },
+        { "type": "text", "id": "switchAlone", "props": { "text": "在庫", "fontSize": 20 } },
+        { "type": "text", "id": "checkboxAlone", "props": { "text": "同意します", "fontSize": 20 } },
+        { "type": "picker", "id": "picker", "props": { "width": "hug", "bind": "sort", "fontSize": 20, "options": [{ "value": "new", "label": "安い順" }, { "value": "low", "label": "高い順" }] } },
+        { "type": "datePicker", "id": "day", "props": { "width": "hug", "bind": "day", "fontSize": 20 } },
+        {
+          "type": "row", "props": { "width": "fill", "spacing": 8 },
+          "children": [
+            { "type": "toggle", "id": "switch", "props": { "width": "hug", "bind": "on", "label": "在庫", "fontSize": 20 } },
+            { "type": "picker", "id": "pickerInRow", "props": { "width": "hug", "bind": "sort", "fontSize": 20, "options": [{ "value": "new", "label": "安い順" }] } }
+          ]
+        },
+        { "type": "toggle", "id": "checkbox", "props": { "width": "hug", "bind": "on", "label": "同意します", "variant": "checkbox", "fontSize": 20 } }
+      ]
+    }
+  },
+  "cases": [
+    { "input": "picker", "alone": "pickerAlone" },
+    { "input": "day", "alone": "dayAlone" },
+    { "input": "switch", "alone": "switchAlone" },
+    { "input": "pickerInRow", "alone": "pickerAlone" },
+    { "input": "checkbox", "alone": "checkboxAlone" }
+  ]
+}

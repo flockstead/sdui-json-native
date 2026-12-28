@@ -3,7 +3,6 @@ package io.github.flockstead.sdui.core
 import io.github.flockstead.sdui.core.document.SduiAppDocument
 import io.github.flockstead.sdui.core.document.SduiComponentLibrary
 import io.github.flockstead.sdui.core.document.SduiDocument
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -16,7 +15,7 @@ import kotlin.test.fail
 class VersionModelTest {
     @Test
     fun versionTable() {
-        val cases = Samples.load(File(Samples.root, "version/model-random.json"))["cases"]?.arrayValue ?: fail("cases")
+        val cases = Samples.rows("version/model-random.json")
         assertTrue(cases.size >= 100)
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"

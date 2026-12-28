@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 final class StyleNaNTests: XCTestCase {
     func testGradientStopsRejectNaN() {

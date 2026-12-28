@@ -2,8 +2,8 @@
 import Foundation
 import SwiftUI
 import XCTest
-@testable import SduiNative
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `firstFit`（仕様 13 節）が描かなかった子は、出たことにならない（`onAppear`・`data` の取得・締め切り）。
 /// どれを描くかは共有の表 `schema/samples/layout/frames.json`。Compose の `SduiFirstFitTest` と同じ画面。
@@ -31,11 +31,7 @@ final class SduiFirstFitTests: XCTestCase {
             AnyView(SduiView(document: document).sduiDataFetcher(Fetcher(log: log)).sduiActionHandler(Recorder(log: log)).frame(width: width))
         }
         let hosting = NSHostingView(rootView: screen(150))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
-        // close() で窓を解放させない（ARC が持つ窓を二重に解放して落ちる）。
-        window.isReleasedWhenClosed = false
-        window.contentView = hosting
-        window.orderFront(nil)
+        let window = openWindow(hosting)
         defer { window.close() }
         try await expect(["appear:narrow", "expire:narrow", "fetch:narrow"], log)
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Json } from "../src/json.ts";
+import type { Json, JsonObject } from "../src/json.ts";
 import { exploreRelease } from "../src/release-explore.ts";
 
 // 公開の窓が裏でたどった結果を、運営の人に分かる言葉にする（release-explore.ts）。
@@ -62,7 +62,7 @@ test("データを読む画面では、データが届いた後にだけ出る�
   const panel = (data: boolean): Json => ({
     ...(data ? { data: { items: { request: { url: "/items" } } } } : {}),
     state: { open: false },
-    body: { type: "column", children: [{ type: "panel", props: { bind: "open" }, children: [{ type: "button", props: { title: "閉じる" }, onTap: [{ type: "setState", path: "open", value: false }] }] }] },
+    body: { type: "column", children: [{ type: "column", visible: "${state.open}", children: [{ type: "button", props: { title: "閉じる" }, onTap: [{ type: "setState", path: "open", value: false }] }] }] },
   });
   assert.deepEqual((await run({ s: panel(false) })).map((n) => n.text), ["「閉じる」が、どんなときも押せません（出てこないか、押せないままです）。"]);
   assert.deepEqual(await run({ s: panel(true) }), []);
@@ -135,4 +135,81 @@ test("画面に無いデータの条件で隠れた部品は「押せません�
   const library = { promoBanner: { args: { title: "" }, body: { type: "column", children: [button("見る")] } } };
   const placed = await exploreRelease(["s"], new Map([["s", { state: { on: false }, body: { type: "column", children: [{ type: "@component/promoBanner", args: { title: "春" }, visible: "${state.on}" }] } }]]), library);
   assert.match(placed.notices[0]?.text ?? "", /^◆ お知らせのバナー「春」が、どんなときも押せません/);
+});
+
+test("よくある質問を 6 つ並べただけの画面は、全部の開け閉めを試し終える（途中まで、と言わない）", async () => {
+  const faq = (count: number): Json => ({
+    version: 1,
+    body: {
+      type: "column",
+      children: Array.from({ length: count }, (_, i): Json => ({
+        type: "column",
+        children: [
+          { type: "row", onTap: [{ type: "setState", path: `faq.q${i}`, value: `\${!(state.faq.q${i} ?? false)}` }], children: [{ type: "text", props: { text: `質問 ${i}` } }] },
+          { type: "text", visible: `\${state.faq.q${i} == true}`, props: { text: "答え" } },
+        ],
+      })),
+    },
+  });
+  const report = await exploreRelease(["six", "ten"], new Map([["six", faq(6)], ["ten", faq(10)]]), {});
+  assert.deepEqual(report, { notices: [], unchecked: ["ten"] });
+});
+
+test("入力欄に何も入れずに送る・渡すのは知らせない。どの入力欄も入れない値を送るのは知らせる", async () => {
+  const screen = (path: string): Json => ({
+    version: 1,
+    body: {
+      type: "column",
+      children: [
+        { type: "textField", props: { bind: "mail", placeholder: "メール" } },
+        { type: "button", props: { title: "送る" }, onTap: [{ type: "request", request: { url: "/api/send", params: { email: `\${state.${path}}` } } }] },
+      ],
+    },
+  });
+  assert.deepEqual(await run({ s: screen("mail") }), []);
+  assert.equal((await run({ s: screen("name") })).length, 1);
+});
+
+test("手順で使う値が空のときは、部品に出る値とは言わない。もう無い入力欄の答えは、ここでは重ねて言わない", async () => {
+  const send = (value: string): Json => ({ body: { type: "column", children: [{ type: "button", props: { title: "登録" }, onTap: [{ type: "request", request: { endpoint: "news.join", params: { email: value } } }] }] } });
+  const texts = async (value: string) => (await report({ home: send(value) })).notices.map(({ text }) => text);
+  assert.deepEqual(await texts("${state.mail}"), ["「登録」をタップしたとき、手順で使う値が見つからず、空のまま進みます。"]);
+  assert.deepEqual(await texts("${state.form.textField}"), []);
+});
+
+test("コンポーネントの中のボタンを、置いた所の設定で出さないと選んだものは「ずっと押せない」と言わない", async () => {
+  const library: JsonObject = {
+    heading: {
+      args: { more: true },
+      body: { type: "row", children: [{ type: "text", props: { text: "新着" } }, { type: "row", visible: "${args.more}", children: [{ type: "button", props: { title: "すべて見る" }, onTap: [{ type: "openURL", url: "https://example.com" }] }] }] },
+    },
+    broken: { args: {}, body: { type: "column", children: [{ type: "button", visible: "${state.never}", props: { title: "進む" }, onTap: [{ type: "openURL", url: "https://example.com" }] }] } },
+  };
+  const found = async (node: Json) => (await exploreRelease(["a"], new Map([["a", { version: 1, state: { never: false }, body: { type: "column", children: [node] } }]]), library)).notices.length;
+  assert.equal(await found({ type: "@component/heading", args: { more: false } }), 0);
+  assert.equal(await found({ type: "@component/heading" }), 0);
+  // 画面の値を渡しているときは決めない（たどった結果のとおり知らせる）。
+  assert.equal(await found({ type: "@component/heading", args: { more: "${state.never}" } }), 1);
+  // 画面の値のために出てこないものは、これまでどおり知らせる。
+  assert.equal(await found({ type: "@component/broken" }), 1);
+});
+
+test("読み込んだ内容をシェアする・開くボタンは、見本が無くて空なだけなので知らせない。書いた値が空のものは知らせる", async () => {
+  const bar = (url: string): Json => ({
+    data: { item: { request: { endpoint: "shop.item" } } },
+    navigation: { title: "商品", actions: [{ id: "share", label: "共有", icon: "share", onTap: { type: "share", text: "", url } }] },
+    body: { type: "text", props: { text: "商品" } },
+  });
+  assert.deepEqual(await run({ item: bar("${data.item.value.url}") }), []);
+  assert.equal((await run({ item: bar("") })).length, 1);
+});
+
+test("どこからも開かないパネルの中のボタンは、パネルの知らせがあるので「押せません」と重ねて言わない", async () => {
+  const button = (title: string, onTap: Json): Json => ({ type: "button", props: { title }, onTap });
+  const page = (opener: Json[], close: Json = {}): Json => ({ version: 1, body: { type: "column", children: [...opener, { type: "panel", props: { bind: "news" }, children: [{ ...(button("閉じる ❤️", { type: "setState", path: "news", value: false }) as JsonObject), ...(close as JsonObject) }] }] } });
+  const open = button("お知らせ", { type: "setState", path: "news", value: true });
+  const found = async (json: Json) => (await report({ s: json })).notices.map(({ text }) => text);
+  assert.deepEqual(await found(page([button("ほか", { type: "setState", path: "x", value: 1 })])), []);
+  // 開くパネルの中で押せないものは、今までどおり言う。
+  assert.deepEqual(await found(page([open], { visible: "${state.never}" })), ["「閉じる ❤️」が、どんなときも押せません（出てこないか、押せないままです）。"]);
 });

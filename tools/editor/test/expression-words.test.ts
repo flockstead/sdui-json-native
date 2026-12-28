@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isAutoValue, conditionNote, expressionNote, expressionWords, readableText } from "../src/expression-words.ts";
+import { isAutoValue, isPlacedValue, conditionNote, expressionNote, expressionWords, readableText } from "../src/expression-words.ts";
 
 test("式が何を読むかを、運営の人の言葉で言う", () => {
   assert.equal(expressionWords("${item.name}"), "一覧の各行の名前");
@@ -53,4 +53,9 @@ test("公開期間のほかに出す条件があれば、何しだいで出る�
 test("アプリで入る値だけの式と、決まった文字を含む式を見分ける", () => {
   for (const value of ["${data.cart.value.subtotal}", " ${item.handle} ", "-${item.discount}%", "${(isEmpty(item.a) ? '' : item.a + '・') + '× ' + item.n}"]) assert.equal(isAutoValue(value), true, value);
   for (const value of ["${item.name} の商品", "${state.on ? '春 🌸' : '冬'}", "春", "", "${読めない", "${a}と${b}", 3, undefined]) assert.equal(isAutoValue(value), false, String(value));
+});
+
+test("コンポーネントの引数をそのまま渡す値を見分ける", () => {
+  for (const value of ["${args.title}", "${ args.more }"]) assert.equal(isPlacedValue(value), true, value);
+  for (const value of ["${args.item}", "${args.a + args.b}", "${args.name} 様", "${item.title}", "春", "", null, undefined]) assert.equal(isPlacedValue(value), false, String(value));
 });

@@ -1,10 +1,12 @@
 package io.github.flockstead.sdui.core.component
 
+import io.github.flockstead.sdui.core.SduiRendererApi
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
 /** 行の端のどちら側のボタンか（`swipeActions` の `leading`・`trailing`。仕様 14.1 節）。 */
+@SduiRendererApi
 public enum class SduiSwipeSide(public val rawValue: String) {
     /** 行の始まりの側（左から右の言語では左）。行を書き終わりの向きへずらすと出る。 */
     LEADING("leading"),
@@ -14,6 +16,7 @@ public enum class SduiSwipeSide(public val rawValue: String) {
 }
 
 /** 指を離したときに行が落ち着く先（[SduiSwipeGesture.settle]）。 */
+@SduiRendererApi
 public sealed interface SduiSwipeSettle {
     /** 閉じる（ずれ 0）。 */
     public data object Closed : SduiSwipeSettle
@@ -32,6 +35,7 @@ public sealed interface SduiSwipeSettle {
  * ずれ（offset）は pt / dp で、行の書き終わりの向き（左から右の言語では右）が正。正なら `leading` のボタンが、負なら
  * `trailing` のボタンが出る。描くときに右から左の言語の向きに直すのは描く側。
  */
+@SduiRendererApi
 public object SduiSwipeGesture {
     /**
      * 指を離した後に、落ち着く先へ動かす長さ（ミリ秒）。速さの変わり方は easeOut（3 次ベジェ 0, 0, 0.58, 1）。

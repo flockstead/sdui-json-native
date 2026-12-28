@@ -1299,6 +1299,1563 @@
       }
     },
     {
+      "name": "地図のピン・表の行は item の番号で選んで押し、その要素を item・番号を index として実行する。省くと番号がいちばん小さいもの（表の並べ替えは見ない）。描いていない番号（読めない・範囲の外・上限の外・整数でない）と、ほかのイベントの item は手順の失敗",
+      "screen": {
+        "state": {
+          "got": [],
+          "sort": {
+            "column": 0,
+            "descending": true
+          },
+          "manyPins": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            {
+              "id": "c",
+              "latitude": 35,
+              "longitude": 135,
+              "name": "本店❤️"
+            },
+            {
+              "id": "c",
+              "latitude": 35,
+              "longitude": 135,
+              "name": "本店❤️"
+            }
+          ],
+          "none": [],
+          "n": 0,
+          "rows": [
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            [
+              499
+            ],
+            [
+              500
+            ]
+          ],
+          "pins": [
+            1,
+            {
+              "latitude": 90.5,
+              "longitude": 0
+            },
+            {
+              "id": "c",
+              "latitude": 35,
+              "longitude": 135,
+              "name": "本店❤️"
+            },
+            {
+              "id": "d",
+              "latitude": -90,
+              "longitude": 180
+            }
+          ],
+          "sizes": [
+            "x",
+            [
+              "S",
+              3
+            ],
+            {
+              "size": "M"
+            }
+          ]
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "map",
+              "id": "map",
+              "props": {
+                "pins": "${state.pins}"
+              },
+              "onPinTap": [
+                {
+                  "type": "setState",
+                  "path": "got",
+                  "value": "${append(append(state.got, item), index)}"
+                }
+              ]
+            },
+            {
+              "type": "table",
+              "id": "table",
+              "props": {
+                "columns": [
+                  {
+                    "title": "サイズ",
+                    "key": "size"
+                  }
+                ],
+                "rows": "${state.sizes}"
+              },
+              "onRowTap": [
+                {
+                  "type": "setState",
+                  "path": "got",
+                  "value": "${append(append(state.got, item), index)}"
+                }
+              ]
+            },
+            {
+              "type": "map",
+              "id": "noPins",
+              "props": {
+                "pins": []
+              },
+              "onPinTap": [
+                {
+                  "type": "setState",
+                  "path": "got",
+                  "value": "${append(append(state.got, item), index)}"
+                }
+              ]
+            },
+            {
+              "type": "table",
+              "id": "noRows",
+              "props": {
+                "columns": [
+                  {
+                    "title": "サイズ"
+                  }
+                ],
+                "rows": []
+              },
+              "onRowTap": [
+                {
+                  "type": "setState",
+                  "path": "got",
+                  "value": "${append(append(state.got, item), index)}"
+                }
+              ]
+            },
+            {
+              "type": "table",
+              "id": "noColumns",
+              "props": {
+                "columns": "${state.none}",
+                "rows": [
+                  [
+                    1
+                  ]
+                ]
+              },
+              "onRowTap": [
+                {
+                  "type": "setState",
+                  "path": "got",
+                  "value": "${append(append(state.got, item), index)}"
+                }
+              ]
+            },
+            {
+              "type": "table",
+              "id": "many",
+              "props": {
+                "columns": [
+                  {
+                    "title": "番号"
+                  }
+                ],
+                "rows": "${state.rows}"
+              },
+              "onRowTap": [
+                {
+                  "type": "setState",
+                  "path": "got",
+                  "value": "${append(append(state.got, item), index)}"
+                }
+              ]
+            },
+            {
+              "type": "map",
+              "id": "manyPins",
+              "props": {
+                "pins": "${state.manyPins}"
+              },
+              "onPinTap": [
+                {
+                  "type": "setState",
+                  "path": "got",
+                  "value": "${append(append(state.got, item), index)}"
+                }
+              ]
+            },
+            {
+              "type": "table",
+              "id": "sorted",
+              "props": {
+                "bind": "sort",
+                "columns": [
+                  {
+                    "title": "番号",
+                    "sortable": true
+                  }
+                ],
+                "rows": [
+                  [
+                    1
+                  ],
+                  [
+                    2
+                  ]
+                ]
+              },
+              "onRowTap": [
+                {
+                  "type": "setState",
+                  "path": "got",
+                  "value": "${append(append(state.got, item), index)}"
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "plain",
+              "props": {
+                "title": "ふつう"
+              },
+              "onTap": [
+                {
+                  "type": "setState",
+                  "path": "n",
+                  "value": "${state.n + 1}"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "event": {
+              "id": "map",
+              "name": "onPinTap"
+            }
+          },
+          {
+            "event": {
+              "id": "map",
+              "name": "onPinTap",
+              "item": 3
+            }
+          },
+          {
+            "event": {
+              "id": "map",
+              "name": "onPinTap",
+              "item": 0
+            }
+          },
+          {
+            "event": {
+              "id": "map",
+              "name": "onPinTap",
+              "item": 1
+            }
+          },
+          {
+            "event": {
+              "id": "map",
+              "name": "onPinTap",
+              "item": 4
+            }
+          },
+          {
+            "event": {
+              "id": "map",
+              "name": "onPinTap",
+              "item": -1
+            }
+          },
+          {
+            "event": {
+              "id": "map",
+              "name": "onPinTap",
+              "item": 2.5
+            }
+          },
+          {
+            "event": {
+              "id": "map",
+              "name": "onPinTap",
+              "item": "2"
+            }
+          },
+          {
+            "event": {
+              "id": "map",
+              "name": "onPinTap",
+              "item": null
+            }
+          },
+          {
+            "event": {
+              "id": "map",
+              "name": "onPinTap",
+              "item": true
+            }
+          },
+          {
+            "event": {
+              "id": "table",
+              "name": "onRowTap"
+            }
+          },
+          {
+            "event": {
+              "id": "table",
+              "name": "onRowTap",
+              "item": 2
+            }
+          },
+          {
+            "event": {
+              "id": "table",
+              "name": "onRowTap",
+              "item": 0
+            }
+          },
+          {
+            "event": {
+              "id": "table",
+              "name": "onRowTap",
+              "item": 3
+            }
+          },
+          {
+            "event": {
+              "id": "noPins",
+              "name": "onPinTap"
+            }
+          },
+          {
+            "event": {
+              "id": "noRows",
+              "name": "onRowTap"
+            }
+          },
+          {
+            "event": {
+              "id": "noRows",
+              "name": "onRowTap",
+              "item": 0
+            }
+          },
+          {
+            "event": {
+              "id": "noColumns",
+              "name": "onRowTap"
+            }
+          },
+          {
+            "event": {
+              "id": "many",
+              "name": "onRowTap",
+              "item": 499
+            }
+          },
+          {
+            "event": {
+              "id": "many",
+              "name": "onRowTap",
+              "item": 500
+            }
+          },
+          {
+            "event": {
+              "id": "manyPins",
+              "name": "onPinTap",
+              "item": 499
+            }
+          },
+          {
+            "event": {
+              "id": "manyPins",
+              "name": "onPinTap",
+              "item": 500
+            }
+          },
+          {
+            "event": {
+              "id": "sorted",
+              "name": "onRowTap"
+            }
+          },
+          {
+            "event": {
+              "id": "sorted",
+              "name": "onRowTap",
+              "item": 1
+            }
+          },
+          {
+            "event": {
+              "id": "sorted",
+              "name": "onRowTap",
+              "item": -0.0
+            }
+          },
+          {
+            "event": {
+              "id": "plain",
+              "name": "onTap",
+              "item": 0
+            }
+          },
+          {
+            "event": {
+              "id": "plain",
+              "name": "onTap"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "n": 1,
+                "got": [
+                  {
+                    "id": "c",
+                    "latitude": 35,
+                    "longitude": 135,
+                    "name": "本店❤️"
+                  },
+                  2,
+                  {
+                    "id": "d",
+                    "latitude": -90,
+                    "longitude": 180
+                  },
+                  3,
+                  [
+                    "S",
+                    3
+                  ],
+                  1,
+                  {
+                    "size": "M"
+                  },
+                  2,
+                  [
+                    499
+                  ],
+                  499,
+                  {
+                    "id": "c",
+                    "latitude": 35,
+                    "longitude": 135,
+                    "name": "本店❤️"
+                  },
+                  499,
+                  [
+                    1
+                  ],
+                  0,
+                  [
+                    2
+                  ],
+                  1,
+                  [
+                    1
+                  ],
+                  0
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 2,
+            "check": "step",
+            "target": "map"
+          },
+          {
+            "step": 3,
+            "check": "step",
+            "target": "map"
+          },
+          {
+            "step": 4,
+            "check": "step",
+            "target": "map"
+          },
+          {
+            "step": 5,
+            "check": "step",
+            "target": "map"
+          },
+          {
+            "step": 6,
+            "check": "step",
+            "target": "map"
+          },
+          {
+            "step": 7,
+            "check": "step",
+            "target": "map"
+          },
+          {
+            "step": 8,
+            "check": "step",
+            "target": "map"
+          },
+          {
+            "step": 9,
+            "check": "step",
+            "target": "map"
+          },
+          {
+            "step": 12,
+            "check": "step",
+            "target": "table"
+          },
+          {
+            "step": 13,
+            "check": "step",
+            "target": "table"
+          },
+          {
+            "step": 14,
+            "check": "step",
+            "target": "noPins"
+          },
+          {
+            "step": 15,
+            "check": "step",
+            "target": "noRows"
+          },
+          {
+            "step": 16,
+            "check": "step",
+            "target": "noRows"
+          },
+          {
+            "step": 17,
+            "check": "step",
+            "target": "noColumns"
+          },
+          {
+            "step": 19,
+            "check": "step",
+            "target": "many"
+          },
+          {
+            "step": 21,
+            "check": "step",
+            "target": "manyPins"
+          },
+          {
+            "step": 25,
+            "check": "step",
+            "target": "plain"
+          }
+        ]
+      }
+    },
+    {
       "name": "calendar・datePicker の input は、描画で選べない日（範囲の外・disabledDates、範囲の間の選べない日）なら手順の失敗。日付でない値はそのまま書く（#1479）",
       "screen": {
         "state": {
@@ -7176,7 +8733,13 @@
             {
               "type": "map",
               "props": {
-                "bind": "a"
+                "bind": "a",
+                "pins": [
+                  {
+                    "latitude": 0,
+                    "longitude": 0
+                  }
+                ]
               },
               "children": [],
               "id": "n8",
@@ -7204,7 +8767,15 @@
             {
               "type": "table",
               "props": {
-                "bind": "a"
+                "bind": "a",
+                "columns": [
+                  "番号"
+                ],
+                "rows": [
+                  [
+                    1
+                  ]
+                ]
               },
               "children": [],
               "id": "n10",
@@ -7724,7 +9295,6 @@
         "invalidProp@body.children.17.props.url",
         "invalidProp@body.children.19.props.url",
         "invalidProp@body.children.22.props.url",
-        "invalidProp@body.children.10.props.columns",
         "invalidNode@body.children.12.template",
         "invalidNode@body.children.14.template"
       ]
@@ -10450,6 +12020,83 @@
       }
     },
     {
+      "name": "stack の template の項目を番号で指して押せる（#2065）",
+      "screen": {
+        "state": {
+          "tags": [
+            {
+              "id": "shirt",
+              "x": 0.2,
+              "y": 0.3
+            },
+            {
+              "id": "hat",
+              "x": 0.8,
+              "y": 0.1
+            }
+          ]
+        },
+        "body": {
+          "type": "stack",
+          "props": {
+            "width": 300,
+            "height": 200,
+            "items": "${state.tags}",
+            "key": "id"
+          },
+          "template": {
+            "type": "button",
+            "id": "mark",
+            "props": {
+              "title": "${index + 1}",
+              "stackAlignment": {
+                "x": "${item.x}",
+                "y": "${item.y}"
+              }
+            },
+            "onTap": [
+              {
+                "type": "setState",
+                "path": "open",
+                "value": "${item.id}"
+              }
+            ]
+          }
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "expect": {
+              "visible": [
+                "mark[0]",
+                "mark[1]"
+              ],
+              "hidden": [
+                "mark[2]"
+              ],
+              "text": {
+                "mark[1]": "2"
+              }
+            }
+          },
+          {
+            "tap": "mark[1]"
+          },
+          {
+            "expect": {
+              "state": {
+                "open": "hat"
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
       "name": "reorder: 縦の list の行を動かした配列を bind に 1 回書いてから、動かした項目の item・新しい番号の index で onReorder。元の場所なら何もしない。番号が無い・型が違うは手順の失敗",
       "screen": {
         "state": {
@@ -11485,6 +13132,2006 @@
         "invalidProp@body.children.8.props.section",
         "invalidProp@body.children.9.props.axis"
       ]
+    },
+    {
+      "name": "let: 付けたノードの props・子孫・イベントから let.名前 で読む。state が変わると名前の値も変わり、値の型（数・null）はそのまま",
+      "screen": {
+        "state": {
+          "price": 1200,
+          "rate": 0.5,
+          "log": null
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "text",
+              "id": "own",
+              "props": {
+                "text": "${let.sale} 円 が❤️"
+              },
+              "let": {
+                "sale": "${state.price * state.rate}"
+              }
+            },
+            {
+              "type": "column",
+              "let": {
+                "sale": "${state.price * state.rate}",
+                "名前": "読まない",
+                "none": null
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "id": "child",
+                  "props": {
+                    "text": "${let.sale + 1}・${let.none == null}"
+                  }
+                },
+                {
+                  "type": "button",
+                  "id": "buy",
+                  "props": {
+                    "title": "${let.sale} 円で買う"
+                  },
+                  "onTap": [
+                    {
+                      "type": "setState",
+                      "path": "rate",
+                      "value": 1
+                    },
+                    {
+                      "type": "setState",
+                      "path": "log",
+                      "value": "${let.sale}"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "expect": {
+              "text": {
+                "own": "600 円 が❤️",
+                "child": "601・true",
+                "buy": "600 円で買う"
+              }
+            }
+          },
+          {
+            "tap": "buy"
+          },
+          {
+            "expect": {
+              "text": {
+                "own": "1200 円 が❤️",
+                "child": "1201・true",
+                "buy": "1200 円で買う"
+              },
+              "state": {
+                "log": 600
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      },
+      "issues": [
+        "invalidNode@body.children.1.let.名前"
+      ]
+    },
+    {
+      "name": "let: 同じ名前は内側が優先し、内側の値の式は外側の同じ名前を読む（自分と同じ名前だけ）。ほかの並べた名前は、外側に同じ名前があっても並べた値を読む。外側のほかの名前はそのまま見える",
+      "screen": {
+        "state": {
+          "n": 2
+        },
+        "body": {
+          "type": "column",
+          "let": {
+            "a": "${state.n}",
+            "b": "外"
+          },
+          "children": [
+            {
+              "type": "column",
+              "let": {
+                "a": "${let.a * 10}",
+                "c": "${let.a}",
+                "d": "${let.c}"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "id": "inner",
+                  "props": {
+                    "text": "${let.a}・${let.b}・${let.c}・${let.d}"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "outer",
+              "props": {
+                "text": "${let.a}・${let.b}・${let.c}"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "expect": {
+              "text": {
+                "inner": "20・外・20・20",
+                "outer": "2・外・"
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "let: 自分の visible は外側の範囲で評価する（自分の名前は見えず、外側の同じ名前を読む）。子の visible からは見える",
+      "screen": {
+        "body": {
+          "type": "column",
+          "let": {
+            "on": true
+          },
+          "children": [
+            {
+              "type": "text",
+              "id": "self",
+              "props": {
+                "text": "x"
+              },
+              "visible": "${let.on}",
+              "let": {
+                "on": false
+              }
+            },
+            {
+              "type": "text",
+              "id": "own-only",
+              "props": {
+                "text": "x"
+              },
+              "visible": "${let.mine}",
+              "let": {
+                "mine": true
+              }
+            },
+            {
+              "type": "column",
+              "let": {
+                "on": false
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "id": "child",
+                  "props": {
+                    "text": "x"
+                  },
+                  "visible": "${let.on}"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "expect": {
+              "visible": [
+                "self"
+              ],
+              "hidden": [
+                "own-only",
+                "child"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "let: list の template では項目ごとに評価する。項目のイベントも同じ名前を読む",
+      "screen": {
+        "state": {
+          "items": [
+            {
+              "price": 100,
+              "off": 10
+            },
+            {
+              "price": 200,
+              "off": 50
+            }
+          ],
+          "log": null
+        },
+        "body": {
+          "type": "list",
+          "props": {
+            "items": "${state.items}"
+          },
+          "template": {
+            "type": "column",
+            "let": {
+              "sale": "${item.price - item.off}"
+            },
+            "children": [
+              {
+                "type": "text",
+                "id": "sale",
+                "props": {
+                  "text": "${index}: ${let.sale}"
+                }
+              },
+              {
+                "type": "button",
+                "id": "pick",
+                "props": {
+                  "title": "選ぶ"
+                },
+                "onTap": [
+                  {
+                    "type": "setState",
+                    "path": "log",
+                    "value": "${let.sale}"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "expect": {
+              "text": {
+                "sale[0]": "0: 90",
+                "sale[1]": "1: 150"
+              }
+            }
+          },
+          {
+            "tap": "pick[1]"
+          },
+          {
+            "expect": {
+              "state": {
+                "log": 150
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "let: 部品の中からは使う所の名前が見えない（args で渡す）。部品の中身のルートの let は args を読む。部品を使うノードに書いた let は報告して読まない",
+      "screen": {
+        "components": {
+          "card": {
+            "args": {
+              "price": 0
+            },
+            "body": {
+              "type": "column",
+              "let": {
+                "tax": "${args.price * 0.1}"
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "id": "t",
+                  "props": {
+                    "text": "${let.tax}・${let.out == null}"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "body": {
+          "type": "column",
+          "let": {
+            "out": 1000
+          },
+          "children": [
+            {
+              "type": "@component/card",
+              "id": "a",
+              "args": {
+                "price": "${let.out}"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "expect": {
+              "text": {
+                "a/t": "100・true"
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "let: 名前付きのアクション（call）の中からは見えない（args で渡す）。request の onSuccess の中からは見える",
+      "screen": {
+        "state": {
+          "a": 1,
+          "b": 1
+        },
+        "actions": {
+          "save": {
+            "args": {
+              "v": 0
+            },
+            "do": [
+              {
+                "type": "setState",
+                "path": "a",
+                "value": "${args.v}"
+              },
+              {
+                "type": "setState",
+                "path": "b",
+                "value": "${let.v}"
+              }
+            ]
+          }
+        },
+        "body": {
+          "type": "column",
+          "let": {
+            "v": 7
+          },
+          "children": [
+            {
+              "type": "button",
+              "id": "call",
+              "props": {
+                "title": "x"
+              },
+              "onTap": [
+                {
+                  "type": "call",
+                  "name": "save",
+                  "args": {
+                    "v": "${let.v}"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "send",
+              "props": {
+                "title": "x"
+              },
+              "onTap": [
+                {
+                  "type": "request",
+                  "request": {
+                    "path": "/x",
+                    "v": "${let.v}"
+                  },
+                  "onSuccess": [
+                    {
+                      "type": "setState",
+                      "path": "b",
+                      "value": "${let.v + result.n}"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "test": {
+        "given": {
+          "fetch": [
+            {
+              "ok": {
+                "n": 1
+              }
+            }
+          ]
+        },
+        "steps": [
+          {
+            "tap": "call"
+          },
+          {
+            "expect": {
+              "state": {
+                "a": 7,
+                "b": null
+              }
+            }
+          },
+          {
+            "tap": "send"
+          },
+          {
+            "expect": {
+              "state": {
+                "b": 8
+              },
+              "requests": [
+                {
+                  "path": "/x",
+                  "v": 7
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "let: オブジェクトの名前は中のパスも読める。取得したデータに付けた名前は、読み込む前は null",
+      "screen": {
+        "data": {
+          "item": {
+            "request": {
+              "path": "/item"
+            }
+          }
+        },
+        "body": {
+          "type": "column",
+          "let": {
+            "p": "${data.item.value.product}"
+          },
+          "children": [
+            {
+              "type": "text",
+              "id": "t",
+              "props": {
+                "text": "${let.p.name ?? '…'}"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "given": {
+          "data": {
+            "item": {
+              "status": "success",
+              "value": {
+                "product": {
+                  "name": "がばん"
+                }
+              },
+              "error": null
+            }
+          }
+        },
+        "steps": [
+          {
+            "expect": {
+              "text": {
+                "t": "がばん"
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "value: 取得した値を映すスイッチ。入れた値は onChange の ${value} で読め、送って取り直す。state には書かない",
+      "screen": {
+        "data": {
+          "settings": {
+            "request": {
+              "path": "/settings"
+            }
+          }
+        },
+        "state": {},
+        "body": {
+          "type": "toggle",
+          "id": "push",
+          "props": {
+            "label": "通知🔔",
+            "value": "${data.settings.value.push}"
+          },
+          "onChange": [
+            {
+              "type": "request",
+              "request": {
+                "path": "/push",
+                "on": "${value}"
+              },
+              "onSuccess": [
+                {
+                  "type": "setState",
+                  "path": "sent",
+                  "value": "${value}"
+                },
+                {
+                  "type": "reload",
+                  "source": "settings"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "test": {
+        "given": {
+          "data": {
+            "settings": {
+              "status": "success",
+              "value": {
+                "push": false
+              },
+              "error": null
+            }
+          },
+          "fetch": [
+            {
+              "ok": null
+            },
+            {
+              "ok": {
+                "push": true
+              }
+            }
+          ]
+        },
+        "steps": [
+          {
+            "input": {
+              "id": "push",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "sent": true,
+                "push": null
+              },
+              "requests": [
+                {
+                  "path": "/push",
+                  "on": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "value: 今出ている値と同じ値は何もしない。null のスイッチはオフ、slider は初めの位置と同じ",
+      "screen": {
+        "state": {
+          "on": true,
+          "none": null,
+          "log": []
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "toggle",
+              "id": "a",
+              "props": {
+                "value": "${state.on}"
+              },
+              "onChange": [
+                {
+                  "type": "setState",
+                  "path": "log",
+                  "value": "a"
+                }
+              ]
+            },
+            {
+              "type": "toggle",
+              "id": "b",
+              "props": {
+                "value": "${state.none}"
+              },
+              "onChange": [
+                {
+                  "type": "setState",
+                  "path": "log",
+                  "value": "b"
+                }
+              ]
+            },
+            {
+              "type": "slider",
+              "id": "c",
+              "props": {
+                "value": "${state.none}",
+                "max": 10
+              },
+              "onChange": [
+                {
+                  "type": "setState",
+                  "path": "log",
+                  "value": "c"
+                }
+              ]
+            },
+            {
+              "type": "picker",
+              "id": "d",
+              "props": {
+                "value": "${state.none}",
+                "options": [
+                  {
+                    "value": "が"
+                  }
+                ]
+              },
+              "onChange": [
+                {
+                  "type": "setState",
+                  "path": "log",
+                  "value": "${value}"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "a",
+              "value": true
+            }
+          },
+          {
+            "input": {
+              "id": "b",
+              "value": false
+            }
+          },
+          {
+            "input": {
+              "id": "c",
+              "value": 0
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "log": []
+              }
+            }
+          },
+          {
+            "input": {
+              "id": "d",
+              "value": "が"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "log": "が",
+                "none": null
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "value: list の項目ごとに映し、onChange は item と value の両方を読む。onChange の外の value は null",
+      "screen": {
+        "state": {
+          "items": [
+            {
+              "id": 1,
+              "on": false
+            },
+            {
+              "id": 2,
+              "on": true
+            }
+          ],
+          "log": null
+        },
+        "body": {
+          "type": "list",
+          "props": {
+            "items": "${state.items}",
+            "key": "id"
+          },
+          "template": {
+            "type": "column",
+            "children": [
+              {
+                "type": "toggle",
+                "id": "t",
+                "props": {
+                  "value": "${item.on}"
+                },
+                "onChange": [
+                  {
+                    "type": "setState",
+                    "path": "log",
+                    "value": "${item.id}:${value}"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "id": "out",
+                "props": {
+                  "text": "[${value}]"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "t[1]",
+              "value": false
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "log": "2:false"
+              },
+              "text": {
+                "out[0]": "[]"
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "value: 名前付きのアクション（call）の中からは見えない（args で渡す）",
+      "screen": {
+        "state": {
+          "on": false,
+          "a": 1,
+          "b": 1
+        },
+        "actions": {
+          "save": {
+            "args": {
+              "v": 0
+            },
+            "do": [
+              {
+                "type": "setState",
+                "path": "a",
+                "value": "${args.v}"
+              },
+              {
+                "type": "setState",
+                "path": "b",
+                "value": "${value}"
+              }
+            ]
+          }
+        },
+        "body": {
+          "type": "toggle",
+          "id": "t",
+          "props": {
+            "value": "${state.on}"
+          },
+          "onChange": [
+            {
+              "type": "call",
+              "name": "save",
+              "args": {
+                "v": "${value}"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "t",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "a": true,
+                "b": null,
+                "on": false
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "setData は data.<名前> の値を替え、success・error null にする（取得も記録もしない）。同じ列の後ろと、次の手順から見える",
+      "screen": {
+        "data": {
+          "cart": {
+            "request": {
+              "path": "/cart"
+            }
+          }
+        },
+        "state": {
+          "seen": null
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "text",
+              "id": "count",
+              "props": {
+                "text": "${data.cart.status}：${data.cart.value.count}点🛒"
+              }
+            },
+            {
+              "type": "text",
+              "id": "failed",
+              "props": {
+                "text": "${data.cart.error.message}"
+              },
+              "visible": "${data.cart.error != null}"
+            },
+            {
+              "type": "button",
+              "id": "add",
+              "props": {
+                "title": "入れる"
+              },
+              "onTap": [
+                {
+                  "type": "request",
+                  "request": {
+                    "path": "/cart/add"
+                  },
+                  "onSuccess": [
+                    {
+                      "type": "setData",
+                      "source": "cart",
+                      "value": "${result.cart}"
+                    },
+                    {
+                      "type": "setState",
+                      "path": "seen",
+                      "value": "${data.cart.value.count}"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "test": {
+        "given": {
+          "data": {
+            "cart": {
+              "status": "error",
+              "value": null,
+              "error": {
+                "message": "圏外です",
+                "data": null
+              }
+            }
+          },
+          "fetch": [
+            {
+              "ok": {
+                "cart": {
+                  "count": 2
+                }
+              }
+            }
+          ]
+        },
+        "steps": [
+          {
+            "expect": {
+              "text": {
+                "count": "error：点🛒"
+              },
+              "visible": [
+                "failed"
+              ]
+            }
+          },
+          {
+            "tap": "add"
+          },
+          {
+            "expect": {
+              "text": {
+                "count": "success：2点🛒"
+              },
+              "hidden": [
+                "failed"
+              ],
+              "state": {
+                "seen": 2
+              },
+              "actions": [],
+              "issues": []
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "setData は、その場所から見える data にだけ書く（画面の data・given.data・手順のノードと先祖の data）。見えない名前は、書かずに actionNotHandled を報告して続ける",
+      "screen": {
+        "data": {
+          "cart": {
+            "request": {
+              "path": "/cart"
+            }
+          }
+        },
+        "state": {
+          "after": 0
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "text",
+              "id": "t",
+              "props": {
+                "text": "${data.cart.value}・${data.given.value}"
+              }
+            },
+            {
+              "type": "column",
+              "data": {
+                "node": {
+                  "request": {
+                    "path": "/n"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "text",
+                  "id": "n",
+                  "props": {
+                    "text": "${data.node.value ?? 'なし'}"
+                  }
+                },
+                {
+                  "type": "button",
+                  "id": "ok",
+                  "props": {
+                    "title": "書く"
+                  },
+                  "onTap": [
+                    {
+                      "type": "setData",
+                      "source": "node",
+                      "value": "が"
+                    },
+                    {
+                      "type": "setData",
+                      "source": "cart",
+                      "value": 2
+                    },
+                    {
+                      "type": "setData",
+                      "source": "given",
+                      "value": "❤️"
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "open",
+                  "props": {
+                    "title": "開く"
+                  },
+                  "onTap": [
+                    {
+                      "type": "navigate",
+                      "route": "x",
+                      "onResult": [
+                        {
+                          "type": "setData",
+                          "source": "node",
+                          "value": "${result}"
+                        },
+                        {
+                          "type": "setState",
+                          "path": "after",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "typo",
+              "props": {
+                "title": "間違い"
+              },
+              "onTap": [
+                {
+                  "type": "setData",
+                  "source": "crat",
+                  "value": 1
+                },
+                {
+                  "type": "setState",
+                  "path": "after",
+                  "value": 2
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "id": "out",
+              "props": {
+                "title": "外"
+              },
+              "onTap": [
+                {
+                  "type": "setData",
+                  "source": "node",
+                  "value": 9
+                },
+                {
+                  "type": "setState",
+                  "path": "after",
+                  "value": 3
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "test": {
+        "given": {
+          "data": {
+            "given": {
+              "status": "success",
+              "value": 1,
+              "error": null
+            }
+          },
+          "actions": {
+            "navigate": {
+              "handled": "結果"
+            }
+          }
+        },
+        "steps": [
+          {
+            "tap": "out"
+          },
+          {
+            "expect": {
+              "text": {
+                "n": "なし"
+              },
+              "state": {
+                "after": 3
+              },
+              "issues": [
+                "actionNotHandled"
+              ]
+            }
+          },
+          {
+            "tap": "ok"
+          },
+          {
+            "expect": {
+              "text": {
+                "t": "2・❤️",
+                "n": "が"
+              },
+              "issues": [
+                "actionNotHandled"
+              ]
+            }
+          },
+          {
+            "tap": "out"
+          },
+          {
+            "tap": "typo"
+          },
+          {
+            "tap": "open"
+          },
+          {
+            "expect": {
+              "text": {
+                "n": "が"
+              },
+              "state": {
+                "after": 1
+              },
+              "issues": [
+                "actionNotHandled",
+                "actionNotHandled",
+                "actionNotHandled",
+                "actionNotHandled"
+              ]
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "value: onChange の無い入力は見せるだけで、入れると手順の失敗",
+      "screen": {
+        "state": {
+          "on": true
+        },
+        "body": {
+          "type": "toggle",
+          "id": "t",
+          "props": {
+            "value": "${state.on}"
+          }
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "t",
+              "value": false
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": [
+          {
+            "step": 0,
+            "check": "step",
+            "target": "t"
+          }
+        ]
+      }
+    },
+    {
+      "name": "value: bind があれば bind を使う（value は無いのと同じ）。bind が null なら value を使う",
+      "screen": {
+        "state": {
+          "on": false,
+          "log": null
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "toggle",
+              "id": "both",
+              "props": {
+                "bind": "on",
+                "value": null
+              },
+              "onChange": [
+                {
+                  "type": "setState",
+                  "path": "log",
+                  "value": "${value == null}"
+                }
+              ]
+            },
+            {
+              "type": "datePicker",
+              "id": "day",
+              "props": {
+                "bind": null,
+                "value": "2026-12-24"
+              },
+              "onChange": [
+                {
+                  "type": "setState",
+                  "path": "log",
+                  "value": "${value}"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "both",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "on": true,
+                "log": true
+              }
+            }
+          },
+          {
+            "input": {
+              "id": "day",
+              "value": "2026-12-25"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "log": "2026-12-25"
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "text の spans（部分ごとに装飾した文字）は、部分の文字をつないで比べる。text は使わず、読めない部分は空文字、1000 個より後ろは描かない",
+      "screen": {
+        "state": {
+          "q": "デニム",
+          "n": 3,
+          "a": [
+            {
+              "text": ""
+            },
+            {
+              "text": ""
+            },
+            {
+              "text": ""
+            },
+            {
+              "text": ""
+            },
+            {
+              "text": ""
+            }
+          ],
+          "last": {
+            "text": "超"
+          }
+        },
+        "body": {
+          "type": "column",
+          "let": {
+            "b": "${concat(state.a, state.a)}",
+            "c": "${concat(let.b, let.b)}",
+            "d": "${concat(let.c, let.c)}",
+            "e": "${concat(let.d, let.d)}",
+            "f": "${concat(let.e, let.e)}",
+            "g": "${concat(let.f, let.f)}",
+            "h": "${concat(let.g, let.g)}",
+            "all": "${append(concat(concat(let.h, let.g), let.d), state.last)}"
+          },
+          "children": [
+            {
+              "type": "text",
+              "id": "cap",
+              "props": {
+                "spans": "${slice(let.all, 1)}"
+              }
+            },
+            {
+              "type": "text",
+              "id": "over",
+              "props": {
+                "spans": "${let.all}"
+              }
+            },
+            {
+              "type": "text",
+              "id": "hit",
+              "props": {
+                "text": "使わない",
+                "spans": [
+                  {
+                    "text": "ワイド"
+                  },
+                  {
+                    "text": "${state.q}",
+                    "fontWeight": "bold"
+                  },
+                  {
+                    "text": "が❤️"
+                  },
+                  {
+                    "text": "${state.n}"
+                  },
+                  {
+                    "text": true
+                  }
+                ]
+              }
+            },
+            {
+              "type": "text",
+              "id": "odd",
+              "props": {
+                "spans": [
+                  {
+                    "color": "#FF0000"
+                  },
+                  {
+                    "text": null
+                  },
+                  {
+                    "text": [
+                      "x"
+                    ]
+                  },
+                  "y",
+                  null,
+                  {
+                    "text": "z"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "text",
+              "id": "none",
+              "props": {
+                "spans": []
+              }
+            },
+            {
+              "type": "text",
+              "id": "unset",
+              "props": {
+                "text": "そのまま",
+                "spans": null
+              }
+            },
+            {
+              "type": "button",
+              "id": "other",
+              "props": {
+                "title": "ボタン",
+                "spans": [
+                  {
+                    "text": "x"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "expect": {
+              "text": {
+                "cap": "超",
+                "over": "",
+                "hit": "ワイドデニムが❤️3true",
+                "odd": "z",
+                "none": "",
+                "unset": "そのまま",
+                "other": "ボタン"
+              }
+            }
+          }
+        ]
+      },
+      "issues": [
+        "invalidProp@body.children.3.props.spans.2.text",
+        "invalidProp@body.children.3.props.spans.3"
+      ],
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "let: 入力の onChange は、bind に書いた後の state で評価し直した値を読む。外側の let を読む let も同じ。列の途中の setState では変わらない",
+      "screen": {
+        "state": {
+          "zip": "",
+          "log": null,
+          "hit": 0
+        },
+        "body": {
+          "type": "column",
+          "let": {
+            "ok": "${matches(state.zip, '[0-9]{3}')}"
+          },
+          "children": [
+            {
+              "type": "textField",
+              "id": "zip",
+              "let": {
+                "label": "${let.ok ? '🏠' + state.zip : 'まだ'}"
+              },
+              "props": {
+                "bind": "zip"
+              },
+              "onChange": [
+                {
+                  "type": "setState",
+                  "path": "log",
+                  "value": "${let.label}"
+                },
+                {
+                  "type": "setState",
+                  "path": "zip",
+                  "value": "${let.ok ? 'が' : state.zip}"
+                },
+                {
+                  "type": "if",
+                  "condition": "${let.ok}",
+                  "then": [
+                    {
+                      "type": "setState",
+                      "path": "hit",
+                      "value": "${state.hit + 1}"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "zip",
+              "value": "12"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "zip": "12",
+                "log": "まだ",
+                "hit": 0
+              }
+            }
+          },
+          {
+            "input": {
+              "id": "zip",
+              "value": "123"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "zip": "が",
+                "log": "🏠123",
+                "hit": 1
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "let: 項目の中の入力の onChange でも let だけを評価し直し、item は描いたときの値のまま。部品の中からは使う所の let が見えない",
+      "screen": {
+        "state": {
+          "rows": [
+            {
+              "n": 1,
+              "on": false
+            },
+            {
+              "n": 2,
+              "on": false
+            }
+          ],
+          "on": false,
+          "log": null,
+          "inner": "前"
+        },
+        "components": {
+          "sw": {
+            "body": {
+              "type": "column",
+              "children": [
+                {
+                  "type": "toggle",
+                  "id": "t",
+                  "props": {
+                    "bind": "on"
+                  },
+                  "onChange": [
+                    {
+                      "type": "setState",
+                      "path": "inner",
+                      "value": "${let.sum ?? '無い'}"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "body": {
+          "type": "column",
+          "children": [
+            {
+              "type": "list",
+              "props": {
+                "items": "${state.rows}"
+              },
+              "template": {
+                "type": "column",
+                "let": {
+                  "now": "${item.n}:${item.on}:${state.rows[index].on}"
+                },
+                "children": [
+                  {
+                    "type": "toggle",
+                    "id": "n",
+                    "props": {
+                      "bind": "rows.${index}.on"
+                    },
+                    "onChange": [
+                      {
+                        "type": "setState",
+                        "path": "log",
+                        "value": "${let.now}"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "column",
+              "let": {
+                "sum": 1
+              },
+              "children": [
+                {
+                  "type": "@component/sw",
+                  "id": "c"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "n[1]",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "log": "2:false:true"
+              }
+            }
+          },
+          {
+            "input": {
+              "id": "c/t",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "inner": "無い"
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "let: swipeCards・reorder も、書いた後の state で評価し直す",
+      "screen": {
+        "state": {
+          "top": 0,
+          "rows": [
+            "a",
+            "b"
+          ],
+          "log": null
+        },
+        "body": {
+          "type": "column",
+          "let": {
+            "left": "${2 - state.top}",
+            "first": "${state.rows[0]}"
+          },
+          "children": [
+            {
+              "type": "swipeCards",
+              "id": "deck",
+              "props": {
+                "items": [
+                  "x",
+                  "y"
+                ],
+                "bind": "top"
+              },
+              "template": {
+                "type": "text",
+                "props": {
+                  "text": "${item}"
+                }
+              },
+              "onSwipeLeft": [
+                {
+                  "type": "setState",
+                  "path": "log",
+                  "value": "${item}・残り ${let.left}"
+                }
+              ]
+            },
+            {
+              "type": "list",
+              "id": "rows",
+              "props": {
+                "items": "${state.rows}",
+                "reorder": {
+                  "bind": "rows"
+                }
+              },
+              "template": {
+                "type": "text",
+                "props": {
+                  "text": "${item}"
+                }
+              },
+              "onReorder": [
+                {
+                  "type": "setState",
+                  "path": "log",
+                  "value": "${item}・先頭 ${let.first}"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "swipe": {
+              "id": "deck",
+              "direction": "left"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "log": "x・残り 1"
+              }
+            }
+          },
+          {
+            "reorder": {
+              "id": "rows",
+              "from": 1,
+              "to": 0
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "log": "b・先頭 b"
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "args: 部品に渡した値も、入力の onChange では bind に書いた後の state で評価し直す。部品の body のルートに書いた let でも、その内側に書いた let でも同じ",
+      "screen": {
+        "state": {
+          "on": false,
+          "log": null
+        },
+        "components": {
+          "root": {
+            "args": {
+              "v": null,
+              "fixed": "既定"
+            },
+            "body": {
+              "type": "column",
+              "let": {
+                "n": "${args.v}"
+              },
+              "children": [
+                {
+                  "type": "toggle",
+                  "id": "t",
+                  "props": {
+                    "bind": "on"
+                  },
+                  "onChange": [
+                    {
+                      "type": "setState",
+                      "path": "log",
+                      "value": "${args.v}・${let.n}・${args.fixed}"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "inner": {
+            "args": {
+              "v": null,
+              "fixed": "既定"
+            },
+            "body": {
+              "type": "column",
+              "children": [
+                {
+                  "type": "column",
+                  "let": {
+                    "n": "${args.v}"
+                  },
+                  "children": [
+                    {
+                      "type": "toggle",
+                      "id": "s",
+                      "props": {
+                        "bind": "on"
+                      },
+                      "onChange": [
+                        {
+                          "type": "setState",
+                          "path": "log",
+                          "value": "${args.v}・${let.n}・${args.fixed}"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "body": {
+          "type": "column",
+          "let": {
+            "out": "${state.on ? 'が❤️' : 'オフ'}"
+          },
+          "children": [
+            {
+              "type": "@component/root",
+              "id": "a",
+              "args": {
+                "v": "${let.out}"
+              }
+            },
+            {
+              "type": "@component/inner",
+              "id": "b",
+              "args": {
+                "v": "${let.out}"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "a/t",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "log": "が❤️・が❤️・既定"
+              }
+            }
+          },
+          {
+            "input": {
+              "id": "b/s",
+              "value": false
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "log": "オフ・オフ・既定"
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
+    },
+    {
+      "name": "let: value を映す入力の onChange では、let と入れた値の両方を読める。検索欄の onChange からは、前に押したノードの let が見えない",
+      "screen": {
+        "state": {
+          "q": "",
+          "n": 1,
+          "log": null
+        },
+        "navigation": {
+          "title": "x",
+          "search": {
+            "bind": "q",
+            "onChange": [
+              {
+                "type": "setState",
+                "path": "log",
+                "value": "${let.n ?? '無い'}"
+              }
+            ]
+          }
+        },
+        "body": {
+          "type": "column",
+          "let": {
+            "n": "${state.n}"
+          },
+          "children": [
+            {
+              "type": "toggle",
+              "id": "t",
+              "props": {
+                "value": false
+              },
+              "onChange": [
+                {
+                  "type": "setState",
+                  "path": "log",
+                  "value": "${let.n}・${value}"
+                }
+              ]
+            },
+            {
+              "type": "toggle",
+              "id": "u",
+              "props": {
+                "bind": "on"
+              }
+            }
+          ]
+        }
+      },
+      "test": {
+        "steps": [
+          {
+            "input": {
+              "id": "t",
+              "value": true
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "log": "1・true"
+              }
+            }
+          },
+          {
+            "input": {
+              "id": "navigation.search",
+              "value": "が"
+            }
+          },
+          {
+            "expect": {
+              "state": {
+                "log": "無い"
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "failures": []
+      }
     }
   ]
 }

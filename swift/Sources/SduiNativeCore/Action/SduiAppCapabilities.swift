@@ -148,7 +148,7 @@ private final class SduiAppParamsSpy: Decoder {
         var allKeys: [K] {
             // SduiAppProbe と同じく、スカラーの並びが同じ名前だけ。
             let name = spy.name
-            return K(stringValue: name).flatMap { $0.stringValue.unicodeScalars.elementsEqual(name.unicodeScalars) ? [$0] : nil } ?? []
+            return K(stringValue: name).flatMap { sameText($0.stringValue, name) ? [$0] : nil } ?? []
         }
 
         func contains(_ key: K) -> Bool { key.stringValue == spy.name }

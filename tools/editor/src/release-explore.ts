@@ -1,12 +1,23 @@
 // まとめて公開（リリース）の前に、出す画面の押せる所を自動で全部たどり（explore.ts）、困る所を運営の人に分かる言葉にする。
 // テストを書かなくても、押すと先へ進めなくなる・表示が空になる・ずっと押せないボタンなどを公開の前に知らせる。React に触れない。
 
+import { dataLabel } from "./arg-labels.ts";
 import { isObject, type Json, type JsonObject } from "./json.ts";
 import { parseScreenDocument, ScreenDocumentError, type ScreenDocument, type ScreenNode } from "./screen-doc.ts";
 import { hiddenByLostData } from "./lost-condition.ts";
+import { readsOnlyArgs } from "./expression-reads.ts";
+import { segments } from "./embedded-text.ts";
+import { resolve } from "./sample.ts";
 import { placeLabel } from "./place-label.ts";
 import { exploreScreens } from "./explore-screens.ts";
+import { valueAtPointer } from "./navigation.ts";
+import { typedInputs } from "./typed-inputs.ts";
+import { lostPartners } from "./lost-partner.ts";
+import { idlePanels } from "./panel-steps.ts";
 import type { ExploreFinding, ExploreResult, ExploreStep } from "./explore.ts";
+
+/** 式が、読み込んだ内容（data）を読んでいるか。 */
+const READS_DATA = /\$\{[^}]*\bdata\./;
 
 /** 運営の人に出す知らせ 1 つ。text は平易な文、detail は開発する人向けの中身（「くわしく」に畳む）。 */
 export interface ExploreNotice {
@@ -31,11 +42,18 @@ const MAX_LABEL = 24;
 const TIMEOUT_MS = 20_000;
 /** 選んだ画面を全部たどる時間の上限。届かなかった画面は unchecked。 */
 const TOTAL_MS = 60_000;
+/** 公開の窓でたどる上限。手数は、開け閉めする所がいくつも並ぶ画面（よくある質問 6 つなど）でも全部の組み合わせに届くように多めにし、時間は状態の数で抑える。 */
+export const RELEASE_LIMITS = { maxDepth: 40, maxStates: 800 } as const;
+/** 文に並べる手の数の上限。多ければ終わりのほうだけを書く。 */
+const MAX_SHOWN_STEPS = 6;
 /** 続けてたどってよい時間。過ぎたら画面の描き直しに順を譲る。 */
 const YIELD_MS = 12;
 /** 部品の束ごとの、画面の JSON → 1 回目のたどりの結果の控え（チェックを付け外しするたびにたどり直さない）。 */
 const CACHE = new WeakMap<JsonObject, Map<string, ExploreResult>>();
 const MAX_CACHED = 200;
+
+/** 部品のイベントに書いた手順の中の場所。 */
+const IN_STEPS = /\.on[A-Z]\w*\./;
 
 const TYPE_NAMES: Readonly<Record<string, string>> = {
   button: "ボタン",
@@ -132,6 +150,35 @@ function ownerLocation(doc: ScreenDocument | null, location: string): string {
 }
 
 /**
+ * [location] の部品か、それを包む部品が、置いたコンポーネントに渡した値（args）だけで隠れているか（「すべて見る」を出さない、など）。
+ * 右の欄で出さないと選んだものなので、押せなくてよい。画面の値（式）を渡しているときは、変わりうるので決めない。
+ */
+function hiddenByChoice(doc: ScreenDocument | null, location: string): boolean {
+  const parts = location.split(".");
+  if (doc === null || parts[0] !== "body") return false;
+  let node: ScreenNode | undefined = doc.body;
+  let args: JsonObject | null = null;
+  for (let i = 1; node !== undefined; i++) {
+    // コンポーネントを置いた所の visible は使う側の条件なので、中へ入ってから args を替える。
+    if (args !== null && typeof node.visible === "string" && readsArgsOnly(node.visible) && !JSON.stringify(args).includes("${")) {
+      const shown = resolve(node.visible, { state: null, data: null, args });
+      if (shown === null || shown === false || shown === undefined) return true;
+    }
+    if (node.componentArgs !== null) args = { ...node.componentArgs.defaults, ...node.componentArgs.given };
+    const part = parts[i];
+    if (part === undefined) return false;
+    node = part === "children" ? node.children[Number(parts[++i])] : node.slots.find(([key]) => key === part)?.[1];
+  }
+  return false;
+}
+
+/** 条件が、コンポーネントに渡した値だけを読むか。 */
+const readsArgsOnly = (visible: string): boolean => {
+  const sources = segments(visible).flatMap((part) => (part.kind === "expression" ? [part.source] : []));
+  return sources.length > 0 && sources.every(readsOnlyArgs);
+};
+
+/**
  * 見つけたものが、検査に渡していない材料のせいか（知らせない）。hasSamples は画面のデータソースの全部に見本を渡してたどったか。
  * - 見本が無いと、データが届いた後にだけ出る入口をたどれないので、データを読む画面の「ずっと押せない」は決められない。
  */
@@ -157,7 +204,7 @@ function stepText(doc: ScreenDocument | null, step: ExploreStep): string {
   const failed = step.outcomes.some((o) => o.startsWith("failure"));
   const suffix = failed ? "（うまくいかなかった）" : "";
   if (step.event === "data") {
-    const name = step.location.replace(/^data\./, "");
+    const name = dataLabel(step.location.replace(/^data\./, ""));
     const status = isObject(step.value) ? step.value.status : null;
     if (status === "loading") return `データ「${name}」を読み込んでいる間`;
     if (status === "error") return `データ「${name}」を読み込めなかった`;
@@ -184,7 +231,8 @@ function stepText(doc: ScreenDocument | null, step: ExploreStep): string {
 /** 手順を「〜を押して、〜を入れたとき、」の形にする（手順が無ければ「画面を開いたとき、」）。 */
 function whenText(doc: ScreenDocument | null, steps: readonly ExploreStep[]): string {
   if (steps.length === 0) return "画面を開いたとき、";
-  return `${steps.map((s) => stepText(doc, s)).join(" → ")}とき、`;
+  const shown = steps.length > MAX_SHOWN_STEPS ? steps.slice(-3) : steps;
+  return `${shown.length < steps.length ? "いくつか操作した後に、" : ""}${shown.map((s) => stepText(doc, s)).join(" → ")}とき、`;
 }
 
 /** 見つけたものを、運営の人に分かる文にする。 */
@@ -203,6 +251,8 @@ export function findingText(doc: ScreenDocument | null, finding: ExploreFinding)
       return `${when}${which}同時に出ます。`;
     }
     case "undefinedRead":
+      // 手順の中で使う値は、その部品に出るものではない。
+      if (IN_STEPS.test(finding.location)) return `${when}手順で使う値が見つからず、空のまま進みます。`;
       return `${when}${where}に出す値が見つからず、空のまま出ます。`;
     case "typeMismatch":
       return `${when}${where}の計算や比べ方が合わず、空のまま出ます。`;
@@ -237,6 +287,7 @@ export async function exploreRelease(
   }
   const outcomes = await exploreScreens(list, {
     library: components,
+    limits: RELEASE_LIMITS,
     timeoutMs: TIMEOUT_MS,
     deadline: Date.now() + TOTAL_MS,
     yieldMs: YIELD_MS,
@@ -256,12 +307,25 @@ export async function exploreRelease(
     }
     const seen = new Set<string>();
     const json = screens.get(outcome.name) ?? null;
+    const answers = new Set(json === null ? [] : typedInputs(json).map(({ value }) => value.slice(2, -1)));
+    const alone = [{ name: outcome.name, draft: json }];
+    const [lost, idle] = [lostPartners(alone, library, (name) => name), idlePanels(alone, library, (name) => name)].map((told) => told.map(({ at }) => at)) as [string[], string[]];
     for (const finding of outcome.result.findings) {
       // 出す条件が原因なら、その部品を公開の窓が別に知らせる（release-plain.ts）。「押せません」を重ねて言わない。
       if (finding.kind === "neverOperable" && json !== null && hiddenByLostData(json, finding.location)) continue;
+      if (finding.kind === "neverOperable" && hiddenByChoice(doc, finding.location)) continue;
+      // 入力欄の答えをまだ何も入れずに送る・渡すのは、ふつうのこと（受け取る側が決める）。
+      if (finding.kind === "undefinedRead" && IN_STEPS.test(finding.location) && answers.has(finding.code)) continue;
+      // もう無い入力欄・スイッチの答えを読む所は、直し方を添えて別に知らせる（lost-partner.ts）。
+      const isIn = (places: readonly string[]) => places.some((place) => `/${finding.location.replaceAll(".", "/")}/`.startsWith(`${place}/`));
+      if (finding.kind === "undefinedRead" && isIn(lost)) continue;
+      // どこからも開かないパネルの中は、パネルのほうを知らせる（panel-steps.ts）。
+      if (finding.kind === "neverOperable" && isIn(idle)) continue;
       // エディタにはデータの見本が無い。
       if (isUncertainFinding(doc, finding, false)) continue;
       const at = `/${finding.location.replaceAll(".", "/")}`;
+      // 読み込んだ内容を使う手順（商品の URL のシェアなど）が、見本の無いここで空の値のためにできないのも、同じ。
+      if (finding.code === "actionFailed" && json !== null && READS_DATA.test(JSON.stringify(valueAtPointer(json, at)))) continue;
       const place = json === null ? null : placeLabel(json, at);
       // コンポーネントの中の部品は、置いたコンポーネントの呼び名で言う（中の部品の名前では、どれか分からない）。
       const text = finding.kind === "neverOperable" && place?.startsWith("◆") === true ? `${place}が、どんなときも押せません（出てこないか、押せないままです）。` : findingText(doc, finding);

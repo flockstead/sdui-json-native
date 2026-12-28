@@ -5,18 +5,28 @@ import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
 import io.github.flockstead.sdui.core.expression.SduiTemplate
+import io.github.flockstead.sdui.core.nonEmptyString
 import io.github.flockstead.sdui.core.style.PropReader
 import io.github.flockstead.sdui.core.style.SduiColor
+import io.github.flockstead.sdui.core.style.colorOrGradient
 
 /** 文字として読む。無い・`null` は空文字。数値・bool は `${}` の埋め込みと同じ形。配列・オブジェクトは報告して空文字。 */
 internal fun PropReader.text(key: String): String =
     read(key, "a string, number or bool") { v -> if (v is JsonValue.Array || v is JsonValue.Object) null else SduiTemplate.embed(v) } ?: ""
 
+/** 空でない文字列。空の文字列と文字列でない値は報告して `null`。 */
+internal fun PropReader.nonEmptyText(key: String): String? = read(key, "a non-empty string") { it.nonEmptyString }
+
+/** 読み上げの文字 `alt`。空の文字列は、書いていないのと同じ（報告しない）。 */
+internal fun PropReader.alt(): String? = read("alt", "a string") { it.stringValue }?.takeIf { it.isNotEmpty() }
+
 internal fun PropReader.bool(key: String): Boolean? = read(key, "true or false") { it.boolValue }
 
 /** 決まった名前のどれか。 */
-internal fun <T : Any> PropReader.choice(key: String, cases: List<T>, name: (T) -> String): T? =
-    read(key, cases.joinToString(", ") { name(it) }) { v -> v.stringValue?.let { s -> cases.firstOrNull { name(it) == s } } }
+internal fun <T : Any> PropReader.choice(key: String, cases: List<T>, name: (T) -> String): T? {
+    if (!isWritten(key)) return null
+    return read(key, cases.joinToString(", ") { name(it) }) { v -> v.stringValue?.let { s -> cases.firstOrNull { name(it) == s } } }
+}
 
 /** `progress` の `props.value` を読む。無い・`null` は `null`（終わりの見えない形）。0〜1 の外の数値は収めて報告、数値でなければ報告して `null`。 */
 internal fun readProgressValue(props: Map<String, JsonValue>, location: String, report: SduiIssueReporter?): Double? {
@@ -36,12 +46,12 @@ internal fun readProgressValue(props: Map<String, JsonValue>, location: String, 
 
 /** `image` の `props`。`url` が無ければ報告する（描くときはプレースホルダ）。 */
 internal fun PropReader.image(): SduiComponent.Image {
-    val url = read("url", "a non-empty string") { v -> v.stringValue?.takeIf { it.isNotEmpty() } }
+    val url = nonEmptyText("url")
     if (!props.containsKey("url")) reportAt("url", "image needs a url")
     return SduiComponent.Image(
         url,
         choice("contentMode", SduiContentMode.entries) { it.rawValue } ?: SduiContentMode.FIT,
-        read("alt", "a string") { it.stringValue }?.takeIf { it.isNotEmpty() },
+        alt(),
         bool("zoomable") ?: false,
     )
 }
@@ -77,14 +87,14 @@ private fun PropReader.blocks(
 
 /** `icon` の `props`。`name` のキーが無ければ報告する。`color` はグラデーションも書け、そのときの単色は最初の色。 */
 internal fun PropReader.icon(): SduiComponent.Icon {
-    val name = read("name", "a non-empty string") { v -> v.stringValue?.takeIf { it.isNotEmpty() } }
+    val name = nonEmptyText("name")
     if (!props.containsKey("name")) reportAt("name", "icon needs a name")
     val (color, gradient) = colorOrGradient("color", "color")
     return SduiComponent.Icon(
         name = name,
         size = length("size") ?: SduiComponent.Icon.DEFAULT_SIZE,
         color = color ?: gradient?.stops?.firstOrNull()?.color,
-        alt = read("alt", "a string") { it.stringValue }?.takeIf { it.isNotEmpty() },
+        alt = alt(),
         colorGradient = gradient,
     )
 }
@@ -137,7 +147,8 @@ internal fun PropReader.grid(): SduiComponent.Grid {
 internal fun PropReader.pager(): SduiComponent.Pager = SduiComponent.Pager(
     entries = entries(readsSection = false),
     bind = optionalBind(),
-    showsIndicator = bool("showsIndicator") ?: true,
+    // 後ろは 0.3 までの名前。
+    showsIndicators = bool("showsIndicators") ?: bool("showsIndicator") ?: true,
     indicatorColor = color("indicatorColor") ?: SduiComponent.Pager.DEFAULT_INDICATOR_COLOR,
     indicatorActiveColor = color("indicatorActiveColor") ?: SduiComponent.Pager.DEFAULT_INDICATOR_ACTIVE_COLOR,
 )

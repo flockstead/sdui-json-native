@@ -1,4 +1,5 @@
-import SduiNative
+@_spi(Renderer) import SduiNative
+@_spi(Renderer) import SduiNativeCore
 import UIKit
 import XCTest
 
@@ -74,7 +75,7 @@ final class OpenedSample {
 @MainActor
 enum OverlappedDrawing {
     /// 同時に開く窓の数。1 なら重ねない。`SDUI_SCREENSHOT_OVERLAP` で変える（重ねる前との比べ・調べるとき）。
-    static let width = ProcessInfo.processInfo.environment["SDUI_SCREENSHOT_OVERLAP"].flatMap(Int.init).map { max(1, $0) } ?? 3
+    static let width = ProcessInfo.processInfo.environment["SDUI_SCREENSHOT_OVERLAP"].flatMap(Int.init).map { max(1, $0) } ?? 5
 
     /// 1 回に run loop を回す長さ（秒）。
     static let slice: TimeInterval = 0.05

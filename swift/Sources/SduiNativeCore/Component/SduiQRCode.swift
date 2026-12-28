@@ -3,7 +3,7 @@ import Foundation
 /// QR コードの升目（仕様 13 節の `qrCode`）。文字列を UTF-8 のバイトモードで符号化し（ECI は付けない）、型番は誤り訂正の段階で
 /// 入る最小のもの、マスクは JIS X 0510（ISO/IEC 18004）の失点がいちばん小さいもの（同点なら番号の小さいもの）にする。
 /// Kotlin の `SduiQRCode` と同じ升目になる（共有の表 `schema/samples/qr/codes.json`）。
-public struct SduiQRCode: Sendable, Hashable {
+@_spi(Renderer) public struct SduiQRCode: Sendable, Hashable {
     /// 型番（1〜40）。
     public let version: Int
     /// 選んだマスクの番号（0〜7）。
@@ -435,7 +435,7 @@ private struct QRBuilder {
 
 extension SduiComponent {
     /// QR コード（13 節）。`value` が空なら何も描かない。升目は ``code``（空・長すぎるときは `nil`）。
-    public struct QRCode: Sendable, Hashable {
+    @_spi(Renderer) public struct QRCode: Sendable, Hashable {
         /// 符号化する文字列（UTF-8。正規化しない）。
         public var value: String
         /// 誤り訂正の段階。既定は `medium`。

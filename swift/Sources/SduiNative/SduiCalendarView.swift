@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `calendar`（仕様 13.1 節）。月の見出しと送りの矢印、曜日の見出し、日の升目を、iOS の暦の形の `DatePicker` に寄せて描く
@@ -30,6 +31,7 @@ struct SduiCalendarView: View {
                 SwiftUI.Text(verbatim: calendar.title(of: month))
                     .font(.headline)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.leading, 8)
                 chevron(forward: false, month: month, accent: accent)
@@ -42,6 +44,7 @@ struct SduiCalendarView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.5)
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -65,14 +68,17 @@ struct SduiCalendarView: View {
             }
             .contentShape(Rectangle())
             // 横に払って月を送る（縦の動きは親のスクロールに譲る）。左へ払うと次の月（右から左の画面では逆）。
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 20).onEnded { value in
-                    let dx = value.translation.width
-                    guard abs(dx) >= 48, abs(dx) > abs(value.translation.height) else { return }
-                    move((dx < 0) != (layoutDirection == .rightToLeft) ? 1 : -1, from: month)
-                }
-            )
+            .sduiHorizontalPan(isEnabled: enabled, SduiHorizontalPanHandlers(
+                changed: { _, _ in }, ended: { start, location, _ in swiped(from: start, to: location, in: month) }, cancelled: {}
+            )) {
+                $0.simultaneousGesture(
+                    DragGesture(minimumDistance: 20).onEnded { swiped(from: $0.startLocation, to: $0.location, in: month) }
+                )
+            }
         }
+        // 見出し・曜日・日は、丸と 7 等分の升に入る大きさ（標準の約 1.6 倍）で止める。それより大きいと 10 日から後が「…」になる。
+        // それでも入りきらない狭い升では縮める。
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .disabled(!enabled)
         // 選べないときに薄くするのは SduiNodeView（背景・枠線を含めて。dimsWhenDisabled）。
     }
@@ -83,6 +89,12 @@ struct SduiCalendarView: View {
     private func current(today: SduiDate?) -> SduiCalendarMonth {
         guard let shown else { return calendar.openingMonth(selection: selection, deviceToday: today) }
         return Swift.min(Swift.max(shown, calendar.firstMonth), calendar.lastMonth)
+    }
+
+    private func swiped(from start: CGPoint, to end: CGPoint, in month: SduiCalendarMonth) {
+        let dx = end.x - start.x
+        guard abs(dx) >= 48, abs(dx) > abs(end.y - start.y) else { return }
+        move((dx < 0) != (layoutDirection == .rightToLeft) ? 1 : -1, from: month)
     }
 
     private func move(_ delta: Int, from month: SduiCalendarMonth) {
@@ -126,6 +138,7 @@ struct SduiCalendarView: View {
                         .font(.body.weight(isToday || filled ? .semibold : .regular))
                         .foregroundStyle(filled ? AnyShapeStyle(onAccent) : isToday ? AnyShapeStyle(accent) : AnyShapeStyle(.primary))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.5)
                 }
                 .frame(height: 40)
                 if let label = calendar.labels[day], !label.isEmpty {

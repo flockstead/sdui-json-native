@@ -1,7 +1,7 @@
 // 行き先を引数で受けるコンポーネント（入口のバナーなど）の遷移を、使う所ごとに矢印にし、付け替える。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { argRouteName, buildGraph, routeArgsOf, scanNavigations } from "../src/board.ts";
+import { argRouteName, buildGraph, routeArgsOf, scanNavigations } from "../src/screen-links.ts";
 import type { Json, JsonObject } from "../src/json.ts";
 import { argRoutePointer, navigationOrigins, removeNavigations, retargetScreens, setPresentation, setRoute, setRoutes, valueAtPointer } from "../src/navigation.ts";
 
@@ -152,4 +152,29 @@ test("同じ引数を出し方の違う遷移が使えば、出し方ごとに�
     ["winter-sale", "sheet"],
     ["cart", "push"],
   ]);
+});
+
+test("コンポーネントの入口は、タップする部品の中の文字で呼ぶ（ほかの部品の「売り切れ」などは使わない）", () => {
+  const words = (value: string): Json => ({ type: "text", props: { text: value } });
+  const label = (tapped: Json[]) => {
+    const link: Json = { type: "row", onTap: { type: "navigate", route: "ranking" }, children: tapped };
+    const body: Json = { type: "column", children: [words("読み込めませんでした"), { type: "list", props: { items: "${data.items}" }, template: words("売り切れ") }, link] };
+    return navigationOrigins({ version: 1, components: { ranking: { body } }, body: { type: "@component/ranking" } }, ["/components/ranking/body/children/2/onTap"])[0]?.label;
+  };
+  assert.equal(label([words("${data.title}")]), "◆ ランキング");
+  assert.equal(label([words("もっと見る ❤️")]), "◆ ランキング「もっと見る ❤️」");
+});
+
+test("コンポーネントの中のコンポーネントから開くときは、画面に置いているほうを指す。上の帯の検索はその名前で呼ぶ", () => {
+  const card: Json = { body: { type: "column", onTap: { type: "navigate", route: "product" }, children: [{ type: "text", props: { text: "-${args.off}%" } }] } };
+  const shelf: Json = { body: { type: "row", children: [{ type: "@component/productCard" }] } };
+  const document: Json = {
+    version: 1,
+    components: { productCard: card, productShelf: shelf },
+    navigation: { search: { onSubmit: { type: "navigate", route: "product" } } },
+    body: { type: "column", children: [{ type: "text" }, { type: "@component/productShelf" }] },
+  };
+  const [inner, search] = navigationOrigins(document, ["/components/productCard/body/onTap", "/navigation/search/onSubmit"]);
+  assert.deepEqual([inner?.label, inner?.path], ["◆ 商品の棚", [{ slot: "children", index: 1 }]]);
+  assert.equal(search?.label, "上の帯の検索の欄");
 });

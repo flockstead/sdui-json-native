@@ -1,6 +1,7 @@
 package io.github.flockstead.sdui.core.component
 
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.PropReader
 import io.github.flockstead.sdui.core.style.SduiColor
 import kotlin.math.PI
@@ -8,6 +9,7 @@ import kotlin.math.cos
 import kotlin.math.truncate
 
 /** スケルトン（`skeleton`）の形。 */
+@SduiRendererApi
 public enum class SduiSkeletonShape(
     /** JSON での書き方。 */
     public val rawValue: String,

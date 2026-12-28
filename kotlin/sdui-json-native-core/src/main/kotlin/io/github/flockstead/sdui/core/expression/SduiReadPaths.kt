@@ -22,7 +22,7 @@ internal fun SduiBinding.readPaths(): Set<String> {
 }
 
 private fun collect(node: ExpressionNode, out: MutableSet<String>) {
-    path(node)?.let {
+    pathText(node)?.let {
         out += it
         // 添字の中の式も読む。
         indexes(node, out)
@@ -60,10 +60,11 @@ private fun indexes(node: ExpressionNode, out: MutableSet<String>) {
     }
 }
 
-private fun path(node: ExpressionNode): String? = when (node) {
+/** 名前から始まるパスの文字。定数でない添字は `[…]` にして、手前のパスを残す（`state.m[…]`）。 */
+internal fun pathText(node: ExpressionNode): String? = when (node) {
     is ExpressionNode.Identifier -> node.name
-    is ExpressionNode.Member -> path(node.base)?.let { "$it.${node.name}" }
-    is ExpressionNode.Index -> path(node.base)?.let { base ->
+    is ExpressionNode.Member -> pathText(node.base)?.let { "$it.${node.name}" }
+    is ExpressionNode.Index -> pathText(node.base)?.let { base ->
         when (val key = (node.index as? ExpressionNode.Literal)?.value) {
             is io.github.flockstead.sdui.core.JsonValue.Str -> "$base.${key.value}"
             null -> "$base[…]"

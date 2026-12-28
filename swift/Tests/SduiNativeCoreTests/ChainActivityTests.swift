@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/events/activity.json`。Kotlin 側（`ChainActivityTest`）と同じ表・同じ判定。
 final class ChainActivityTests: XCTestCase {
@@ -10,9 +10,7 @@ final class ChainActivityTests: XCTestCase {
 
     @MainActor
     func testChainActivityTable() async throws {
-        let table = try Samples.load(Samples.root.appendingPathComponent("events/activity.json"))
-        let cases = try XCTUnwrap(table["cases"]?.arrayValue)
-        XCTAssertFalse(cases.isEmpty)
+        let cases = try Samples.rows("events/activity.json")
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"
             let activity = SduiChainActivity()
@@ -30,6 +28,21 @@ final class ChainActivityTests: XCTestCase {
                     XCTFail("\(name): unknown step \(step)")
                 }
             }
+        }
+    }
+
+    /// `schema/samples/events/unfinished.json`（と、でたらめに作った `unfinished-walks.json`）：保存する `state` から、実行中・取り消した列の途中の値を外す。
+    @MainActor
+    func testUnfinishedTables() async throws {
+        for c in try Samples.rows("events/unfinished.json") + Samples.rows("events/unfinished-walks.json") {
+            let name = c["name"]?.stringValue ?? "?"
+            let walk = ChainWalk(name: name, state: try XCTUnwrap(c["state"], name), actions: c["actions"]?.objectValue ?? [:])
+            defer { walk.close() }
+            for step in c["steps"]?.arrayValue ?? [] { try await walk.apply(step) }
+            let live = walk.live
+            XCTAssertTrue(live.strictlyEquals(try XCTUnwrap(c["live"])), "\(name): live \(live)")
+            let saved = walk.saved
+            XCTAssertTrue(saved.strictlyEquals(try XCTUnwrap(c["saved"])), "\(name): saved \(saved)")
         }
     }
 

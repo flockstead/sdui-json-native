@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fieldFrame, fieldLook } from "../src/html-field.ts";
-import type { SnapshotBox } from "../src/html-import.ts";
+import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import type { JsonObject } from "../src/json.ts";
+import { readSnapshot } from "./html-page.ts";
 
 const box = (style: Record<string, string>): SnapshotBox => ({ tag: "input", name: "input", kind: "element", x: 0, y: 0, width: 200, height: 20, style, children: [] }) as SnapshotBox;
 const solid = (side: string, width: string, color: string) => ({ [`border-${side}-width`]: width, [`border-${side}-style`]: "solid", [`border-${side}-color`]: color });
@@ -34,4 +36,24 @@ test("入力欄の枠: 高さで決めた 1 行の欄は、余りを上下の余
   assert.equal(node.paddingBottom, 15);
   const area = fieldFrame({ ...tall, field: { type: "textarea" } } as SnapshotBox, ["textarea"], { warnings: [] });
   assert.equal(area.paddingTop, 0);
+});
+
+// test/html/field-names.html を Chromium で描いた結果（scripts/html-snapshots.ts）。
+test("欄の見出し（label 要素・aria-labelledby・aria-label・title の順）を読み上げの名前にする。中の欄の文字は混ぜず、${} は式にしない", () => {
+  const snapshot = readSnapshot("field-names");
+  const names = new Map<string, unknown>();
+  const visit = (node: { props?: JsonObject; children?: unknown }): void => {
+    if (typeof node.props?.bind === "string") names.set(node.props.bind, node.props.accessibilityLabel);
+    if (Array.isArray(node.children)) for (const child of node.children) visit(child as { props?: JsonObject });
+  };
+  visit((htmlToDocument(snapshot).document as { body: { props?: JsonObject } }).body);
+  assert.deepEqual(Object.fromEntries(names), {
+    "form.mail": "メール アドレス 必須",
+    "form.area": "お届け先",
+    "form.note": "メモ",
+    "form.word": "合言葉 $${x}",
+    "form.year": "生まれた 年",
+    "form.nick": "呼び名",
+    "form.plain": undefined,
+  });
 });

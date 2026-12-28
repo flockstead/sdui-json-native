@@ -3,7 +3,7 @@ import Foundation
 extension SduiComponent {
     /// 紙吹雪を一度だけ舞わせる（仕様 13 節）。各片の位置・向き・色は ``pieces(atMilliseconds:width:height:)`` で決め、
     /// 両プラットフォームで同じにする（乱数は `seed` から作る mulberry32）。
-    public struct Confetti: Sendable, Hashable {
+    @_spi(Renderer) public struct Confetti: Sendable, Hashable {
         /// 片の数（1 以上 ``maxCount`` 以下）。
         public private(set) var count: Int
         /// 片の色（1 以上 ``maxColors`` 以下）。片ごとに乱数で選ぶ。
@@ -142,7 +142,7 @@ extension SduiComponent {
 }
 
 /// 紙吹雪をどこから出すか。
-public enum SduiConfettiOrigin: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiConfettiOrigin: String, Sendable, Hashable, CaseIterable {
     /// 枠の下の 3 か所（中央・左右の端の近く）から打ち上げ、ひらひら落とす（既定）。
     case bottom
     /// 枠の上から降らせる。
@@ -150,7 +150,7 @@ public enum SduiConfettiOrigin: String, Sendable, Hashable, CaseIterable {
 }
 
 /// 紙吹雪の片の形。
-public enum SduiConfettiShape: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiConfettiShape: String, Sendable, Hashable, CaseIterable {
     /// 細長い短冊。
     case strip
     /// 正方形。
@@ -160,7 +160,7 @@ public enum SduiConfettiShape: String, Sendable, Hashable, CaseIterable {
 }
 
 /// ある時刻の紙吹雪の 1 片（``SduiComponent/Confetti/pieces(atMilliseconds:width:height:)``）。
-public struct SduiConfettiPiece: Sendable, Hashable {
+@_spi(Renderer) public struct SduiConfettiPiece: Sendable, Hashable {
     /// 何番目の片か。
     public var index: Int
     public var shape: SduiConfettiShape

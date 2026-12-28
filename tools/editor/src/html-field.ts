@@ -1,6 +1,7 @@
 // HTML 取り込み：入力欄（input・textarea）の見た目。両 OS の textField は枠も地も無い素の欄なので、ページが描いた地の色・枠線・余白・
 // 文字の色と大きさを写す（html-import.ts の field から呼ぶ）。React にも DOM にも触れない。
 
+import { literal } from "./layout-convert.ts";
 import type { FigmaNode } from "./layout-tree.ts";
 import { fontFamilyOf } from "./html-fonts.ts";
 import type { HtmlImportWarning, SnapshotBox, SnapshotStyle } from "./html-import.ts";
@@ -8,7 +9,7 @@ import { background, border, colorHex, paints, parseColor, px } from "./html-sty
 import type { JsonObject } from "./json.ts";
 
 /** 変換した枠の props のうち、textField にも書ける共通の見た目（仕様 12 節）。 */
-export const FIELD_PROPS = ["width", "maxWidth", "padding", "background", "border", "cornerRadius", "opacity"] as const;
+export const FIELD_PROPS = ["width", "maxWidth", "weight", "padding", "background", "border", "cornerRadius", "opacity"] as const;
 
 const SIDES = ["top", "right", "bottom", "left"] as const;
 
@@ -50,6 +51,14 @@ export function fieldFrame(box: SnapshotBox, path: string[], mapper: { warnings:
     node.strokeWeight = widths[0]!;
   }
   return node;
+}
+
+/**
+ * 欄の読み上げの名前（label 要素・aria-label など。読み取りの field.label）を accessibilityLabel にする。書かないと、値を入れた後の欄は
+ * 値だけを読み、何の欄か分からない（仕様 12.1 節）。
+ */
+export function fieldName(field: Readonly<Record<string, string>>): JsonObject {
+  return field.label === undefined || field.label === "" ? {} : { accessibilityLabel: literal(field.label) };
 }
 
 /** 入力した文字の見た目（色・大きさ・太さ・書体）。書いていない・読めない値は省く（OS の既定）。 */

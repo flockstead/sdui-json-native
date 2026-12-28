@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 日時を値に持つ行き先とアクション。
 private enum DatedRoute: SduiAppRoute, Equatable {

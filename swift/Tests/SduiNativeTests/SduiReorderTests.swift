@@ -1,6 +1,6 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
-@testable import SduiNative
+@_spi(Renderer) import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
 import XCTest
 
 /// 指で動かしている間の行のずれと、離すまでの状態（``SduiReorderMove``・``SduiReorderBox``。仕様 14.1 節の `reorder`）。

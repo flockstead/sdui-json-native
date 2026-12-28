@@ -3,6 +3,7 @@ package io.github.flockstead.sdui.core.component
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.style.PropReader
 
 /** `swipeCards` のカードを払った向き（画面の左右。書字方向では入れ替えない）。 */
@@ -21,6 +22,7 @@ public enum class SduiSwipeDirection(
  * `swipeCards`（仕様 14.4 節）の、指の動きから決めること。レンダラは指の動き・速さ・カードの幅を渡し、ここで決めた値で描く。
  * Swift の `SduiSwipeDeck` と同じ。長さは pt / dp、速さは 1 秒あたりの pt / dp、角度は度。表は `schema/samples/swipe/deck.json`。
  */
+@SduiRendererApi
 public object SduiSwipeDeck {
     /** 重ねて描く枚数の既定。 */
     public const val DEFAULT_VISIBLE_COUNT: Int = 3

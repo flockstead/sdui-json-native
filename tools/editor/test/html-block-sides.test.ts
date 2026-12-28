@@ -19,7 +19,7 @@ function page(left: number, right: number): SnapshotBox {
   return box({ tag: "body", name: "body", height: 120, viewportWidth: 390, viewportHeight: 800, children: [inner] });
 }
 
-const kids = (root: SnapshotBox): Out[] => ((htmlToDocument(root).document.body as unknown as Out).children?.[0]?.children?.[0]?.children ?? []) as Out[];
+const kids = (root: SnapshotBox): Out[] => ((htmlToDocument(root).document.body as unknown as Out).children?.[0]?.children ?? []) as Out[];
 const find = (nodes: Out[], text: string): Out | undefined => nodes.find((n) => JSON.stringify(n).includes(text));
 
 test("左右に同じ margin を取った幅を決めた子は、真ん中に寄せる枠で包む（描いた幅のまま）", () => {

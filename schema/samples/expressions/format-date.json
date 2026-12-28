@@ -1,5 +1,5 @@
 {
-  "description": "日付と時刻の整形（formatDate(値, 書式, 言語, 時差)。仕様 5.4 節）。値は YYYY-MM-DD か YYYY-MM-DDTHH:mm[:ss[.小数]][Z|±HH:MM]。時差は Z・UTC・±HH:MM で、値に時差があるときだけ直す（無ければ書いたまま）。書式は datePicker の y・M・d・E に H・h・m・s・a を足したもの。言語は ja・en・zh-Hant・zh-Hans・ko（ほかは en）。読めない値は null。生成は schema/tools/gen_format_date.py",
+  "description": "日付と時刻の整形（formatDate(値, 書式, 言語, 時差)。仕様 5.4 節）。値は YYYY-MM-DD・エポックからのミリ秒の数（時差が要る）・YYYY-MM-DDTHH:mm[:ss[.小数]][Z|±HH:MM]。時差は Z・UTC・±HH:MM で、値に時差があるときだけ直す（無ければ書いたまま）。書式は datePicker の y・M・d・E に H・h・m・s・a を足したもの。言語は ja・en・zh-Hant・zh-Hans・ko（ほかは en）。読めない値は null。生成は schema/tools/gen_format_date.py",
   "scope": {
     "state": {
       "createdAt": "2026-11-23T10:00:00Z",
@@ -778,6 +778,198 @@
     },
     {
       "template": "${formatDate(20261123, 'yyyy')}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(1782226800000, 'yyyy-MM-dd HH:mm:ss', 'en', 'Z')}",
+      "expect": "2026-06-23 15:00:00"
+    },
+    {
+      "template": "${formatDate(1782226800000, 'yyyy-MM-dd HH:mm:ss', 'en', 'UTC')}",
+      "expect": "2026-06-23 15:00:00"
+    },
+    {
+      "template": "${formatDate(1782226800000, 'yyyy-MM-dd HH:mm:ss', 'en', '+09:00')}",
+      "expect": "2026-06-24 00:00:00"
+    },
+    {
+      "template": "${formatDate(1782226800000, 'yyyy-MM-dd HH:mm:ss', 'en', '-05:30')}",
+      "expect": "2026-06-23 09:30:00"
+    },
+    {
+      "template": "${formatDate(1782226800000, 'yyyy-MM-dd HH:mm:ss', 'en', '+23:59')}",
+      "expect": "2026-06-24 14:59:00"
+    },
+    {
+      "template": "${formatDate(1782226800000, 'yyyy-MM-dd HH:mm:ss', 'en', '-23:59')}",
+      "expect": "2026-06-22 15:01:00"
+    },
+    {
+      "template": "${formatDate(1782226799999, 'yyyy-MM-dd HH:mm:ss', 'en', '+09:00')}",
+      "expect": "2026-06-23 23:59:59"
+    },
+    {
+      "template": "${formatDate(1782226799000, 'yyyy-MM-dd HH:mm:ss', 'en', '+09:00')}",
+      "expect": "2026-06-23 23:59:59"
+    },
+    {
+      "template": "${formatDate(1782226800999, 'yyyy-MM-dd HH:mm:ss', 'en', '+09:00')}",
+      "expect": "2026-06-24 00:00:00"
+    },
+    {
+      "template": "${formatDate(1782226800999.9, 'yyyy-MM-dd HH:mm:ss', 'en', '+09:00')}",
+      "expect": "2026-06-24 00:00:00"
+    },
+    {
+      "template": "${formatDate(1782226800000.5, 'yyyy-MM-dd HH:mm:ss', 'en', '+09:00')}",
+      "expect": "2026-06-24 00:00:00"
+    },
+    {
+      "template": "${formatDate(0, 'yyyy-MM-dd HH:mm:ss', 'en', '+09:00')}",
+      "expect": "1970-01-01 09:00:00"
+    },
+    {
+      "template": "${formatDate(999, 'yyyy-MM-dd HH:mm:ss', 'en', '+09:00')}",
+      "expect": "1970-01-01 09:00:00"
+    },
+    {
+      "template": "${formatDate(1000, 'yyyy-MM-dd HH:mm:ss', 'en', '+09:00')}",
+      "expect": "1970-01-01 09:00:01"
+    },
+    {
+      "template": "${formatDate(-1, 'yyyy-MM-dd HH:mm:ss', 'en', '+09:00')}",
+      "expect": "1970-01-01 08:59:59"
+    },
+    {
+      "template": "${formatDate(-0.5, 'yyyy-MM-dd HH:mm:ss', 'en', '+09:00')}",
+      "expect": "1970-01-01 08:59:59"
+    },
+    {
+      "template": "${formatDate(-1000, 'yyyy-MM-dd HH:mm:ss', 'en', '+09:00')}",
+      "expect": "1970-01-01 08:59:59"
+    },
+    {
+      "template": "${formatDate(-1001, 'yyyy-MM-dd HH:mm:ss', 'en', '+09:00')}",
+      "expect": "1970-01-01 08:59:58"
+    },
+    {
+      "template": "${formatDate(-86400000, 'yyyy-MM-dd HH:mm:ss', 'en', '+09:00')}",
+      "expect": "1969-12-31 09:00:00"
+    },
+    {
+      "template": "${formatDate(-86400001, 'yyyy-MM-dd HH:mm:ss', 'en', '+09:00')}",
+      "expect": "1969-12-31 08:59:59"
+    },
+    {
+      "template": "${formatDate(1782226800000, 'M月d日(E) H:mm', 'ja', '+09:00')}",
+      "expect": "6月24日(水) 0:00"
+    },
+    {
+      "template": "${formatDate(1782226800000, 'yyyy')}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(1782226800000, 'yyyy', 'ja')}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(1782226800000, 'yyyy', 'ja', null)}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(1782226800000, 'yyyy', null, 'Z')}",
+      "expect": "2026"
+    },
+    {
+      "template": "${formatDate(1782226800000, 'yyyy', 'ja', 'Asia/Tokyo')}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(1782226800000, 'yyyy Q', 'ja', 'Z')}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(1782226800000 + 3 * 86400000, 'yyyy-MM-dd', 'ja', '+09:00')}",
+      "expect": "2026-06-27"
+    },
+    {
+      "template": "${formatDate(timestamp('2026-12-31T00:00:00+09:00') + 86400000, 'yyyy-MM-dd', 'ja', '+09:00')}",
+      "expect": "2027-01-01"
+    },
+    {
+      "template": "${formatDate(timestamp('2028-02-28T00:00:00+09:00') + 86400000, 'M/d', 'ja', '+09:00')}",
+      "expect": "2/29"
+    },
+    {
+      "template": "${formatDate(timestamp('2027-03-01T00:00:00+09:00') - 86400000, 'M/d', 'ja', '+09:00')}",
+      "expect": "2/28"
+    },
+    {
+      "template": "${formatDate(timestamp(state.createdAt), 'M/d H:mm', env.locale, env.timeZone)}",
+      "expect": "11/23 19:00"
+    },
+    {
+      "template": "${formatDate(timestamp(state.birthday), 'M/d', env.locale, env.timeZone)}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(-1 / 0, 'yyyy', 'en', 'Z')}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(-62135596800000, 'yyyy-MM-dd HH:mm:ss', 'en', 'Z')}",
+      "expect": "0001-01-01 00:00:00"
+    },
+    {
+      "template": "${formatDate(-62135596800001, 'yyyy-MM-dd HH:mm:ss', 'en', 'Z')}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(-62135596800001, 'yyyy-MM-dd HH:mm:ss', 'en', '+00:01')}",
+      "expect": "0001-01-01 00:00:59"
+    },
+    {
+      "template": "${formatDate(-62135596800000, 'yyyy-MM-dd HH:mm:ss', 'en', '-00:01')}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(253402300799999, 'yyyy-MM-dd HH:mm:ss', 'en', 'Z')}",
+      "expect": "9999-12-31 23:59:59"
+    },
+    {
+      "template": "${formatDate(253402300800000, 'yyyy-MM-dd HH:mm:ss', 'en', 'Z')}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(253402300800000, 'yyyy-MM-dd HH:mm:ss', 'en', '-00:01')}",
+      "expect": "9999-12-31 23:59:00"
+    },
+    {
+      "template": "${formatDate(253402300799999, 'yyyy-MM-dd HH:mm:ss', 'en', '+00:01')}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(999999999999999, 'yyyy-MM-dd HH:mm:ss', 'en', 'Z')}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(1000000000000000, 'yyyy-MM-dd HH:mm:ss', 'en', 'Z')}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(1000000000000001, 'yyyy-MM-dd HH:mm:ss', 'en', 'Z')}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(-1000000000000000, 'yyyy-MM-dd HH:mm:ss', 'en', 'Z')}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(true, 'yyyy', 'en', 'Z')}",
+      "expect": null
+    },
+    {
+      "template": "${formatDate(null, 'yyyy', 'en', 'Z')}",
       "expect": null
     },
     {

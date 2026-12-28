@@ -64,11 +64,14 @@ def sizingKinds : List (String × List (String × Json) × Kind) :=
    ("pager", items true, .pager true), ("pager", items false, .pager false),
    ("swipeCards", items true, .swipeCards true), ("swipeCards", items false, .swipeCards false),
    ("marquee", [], .marquee)] ++
-  (["divider", "markdown", "textField", "toggle", "picker", "datePicker", "calendar", "slider"].map fun t => (t, [], Kind.wide)) ++
+  (["divider", "markdown", "textField"].map fun t => (t, [], Kind.wide)) ++
+  (["toggle", "picker", "datePicker"].map fun t => (t, [], Kind.huggable)) ++
+  (["calendar", "slider"].map fun t => (t, [], Kind.wide)) ++
   [("progress", [("shape", .str "bar")], .progress true), ("progress", [("shape", .str "circle")], .progress false),
    ("skeleton", [("shape", .str "circle")], .skeleton true), ("skeleton", [("shape", .str "text")], .skeleton false),
    ("skeleton", [("shape", .str "rect")], .skeleton false)] ++
-  (["text", "image", "button", "column", "row", "stack", "firstFit"].map fun t => (t, [], Kind.other))
+  (["text", "image", "button", "column", "row", "stack", "firstFit"].map fun t => (t, [], Kind.other)) ++
+  [("row", [("wrap", .bool true)], .wrapRow)]
 
 def sizeJson : Size → Option Json
   | .none => none
@@ -83,7 +86,8 @@ def sizingTable : Array Json := Id.run do
     let emptyChoices := match kind with
       | .list false | .grid false | .pager false => [false, true]
       | _ => [false]
-    for w in sizes do
+    -- `width: hug` は `width` の無い指定に印を付けたもの
+    for (w, hug) in sizes.map (·, false) ++ [(Size.none, true)] do
       for h in sizes do
         for ar in [false, true] do
           for axis in [Axis.vertical, .horizontal] do
@@ -91,8 +95,8 @@ def sizingTable : Array Json := Id.run do
              -- 上限は、aspectRatio と親の上限の有無に関わらず同じ所にしか効かないので、どちらも無い組だけで試す
              for (mw, mh) in (if ar || unbounded then [(false, false)] else [(false, false), (true, false), (false, true)]) do
               for ef in emptyChoices do
-                let style : Style := { width := w, height := h, aspectRatio := ar, maxWidth := mw, maxHeight := mh }
-                let props := base ++ ((sizeJson w).map (("width", ·))).toList ++ ((sizeJson h).map (("height", ·))).toList ++
+                let style : Style := { width := w, height := h, aspectRatio := ar, maxWidth := mw, maxHeight := mh, hugsWidth := hug }
+                let props := base ++ ((if hug then some (.str "hug") else sizeJson w).map (("width", ·))).toList ++ ((sizeJson h).map (("height", ·))).toList ++
                   (if ar then [("aspectRatio", toJson (1.5 : Float))] else []) ++
                   (if mw then [("maxWidth", toJson (200 : Nat))] else []) ++ (if mh then [("maxHeight", toJson (200 : Nat))] else [])
                 rows := rows.push (Json.mkObj [
@@ -242,17 +246,21 @@ def genLinear (idx : Nat) : Gen Json := do
   for _ in [0:n] do
     let kind ← below 5
     let fl ← pick [2, 10, 24, 40, 60]
+    let weight ← pick [1, 1, 1, 2, 3, 5]
     let c : Linear.Child := match kind with
       | 0 | 1 => .fixed fl
-      | 2 | 3 => .fill
-      | _ => .spacer
+      | 2 | 3 => .fill weight
+      | _ => .spacer weight
     let fillCross := (← below 3) == 0
     let w := 2 * ((← below (inner / 2)) + 1)
     let cw : Option Nat := if fillCross then none else some w
     kids := kids ++ [(c, cw)]
   let cs := kids.map (·.1)
-  let k := Linear.stretchCount cs
-  let q ← pick [1, 10, 25, 40, 64]
+  let k := Linear.weightSum cs
+  let sharing := (cs.filter (·.weight > 0)).length
+  let q ← pick [1, 8, 10, 25, 40, 64]
+  -- 比をみな同じ数だけ倍にした書き方（10 分の 1 倍なら小数の比）。長さは変わらない（`lengths_scale`）
+  let scale : Rat ← pick [1, 1, 1, 10, 1/10]
   let mainLimit := if vertical then 480 else 320
   let slack ← below 40
   let mainLen := 2 * pad + spacing * (n - 1) + Linear.fixedSum cs + k * q + (if k == 0 then slack else 0)
@@ -274,11 +282,14 @@ def genLinear (idx : Nat) : Gen Json := do
     let crossPos := pad + off
     let mainJson : Json := match c with | .fixed l => toJson l | _ => .str "fill"
     let crossJson : Json := match cw with | some w => toJson w | none => .str "fill"
+    -- 1 倍の比 1 は書かない（書かなければ 1）
+    let written : Rat := (c.weight : Rat) * scale
+    let weightProps : List (String × Json) := if c.weight == 0 || written == 1 then [] else [("weight", ratInt written)]
     match c with
-    | .spacer => children := children.push (Json.mkObj [("type", .str "spacer")])
+    | .spacer _ => children := children.push (Json.mkObj ([("type", .str "spacer")] ++ (if weightProps.isEmpty then [] else [("props", Json.mkObj weightProps)])))
     | _ =>
       let id := s!"k{i}"
-      let props := if vertical then [("width", crossJson), ("height", mainJson)] else [("width", mainJson), ("height", crossJson)]
+      let props := (if vertical then [("width", crossJson), ("height", mainJson)] else [("width", mainJson), ("height", crossJson)]) ++ weightProps
       children := children.push (Json.mkObj [("type", .str "stack"), ("id", .str id), ("props", Json.mkObj props)])
       let f := if vertical then [toJson crossPos, ratInt pos, toJson crossSize, ratInt len]
                else [ratInt pos, toJson crossPos, ratInt len, toJson crossSize]
@@ -288,7 +299,7 @@ def genLinear (idx : Nat) : Gen Json := do
   let body := Json.mkObj [("type", .str "column"), ("id", .str "root"), ("props", Json.mkObj [("width", .str "fill"), ("height", .str "fill")]),
     ("children", .arr #[Json.mkObj [("type", .str (if vertical then "column" else "row")), ("id", .str "c"),
       ("props", Json.mkObj containerProps), ("children", .arr children)]])]
-  return Json.mkObj [("name", .str s!"model {idx}: {if vertical then "column" else "row"} of {n} children, {k} sharing"),
+  return Json.mkObj [("name", .str s!"model {idx}: {if vertical then "column" else "row"} of {n} children, {sharing} sharing"),
     ("document", Json.mkObj [("version", toJson (1 : Nat)), ("body", body)]), ("frames", Json.mkObj frames)]
 
 def main (args : List String) : IO UInt32 := do

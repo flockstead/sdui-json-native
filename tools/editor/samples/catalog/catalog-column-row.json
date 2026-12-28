@@ -1567,6 +1567,203 @@
               {
                 "type": "text",
                 "props": {
+                  "text": "weight（残りを割合で分ける）",
+                  "fontSize": 13,
+                  "fontWeight": "semibold",
+                  "color": "@color/textSecondary",
+                  "accessibilityHeading": true
+                }
+              },
+              {
+                "type": "column",
+                "props": {
+                  "spacing": 12,
+                  "padding": 16,
+                  "background": "@color/surface",
+                  "cornerRadius": 12,
+                  "width": "fill"
+                },
+                "children": [
+                  {
+                    "type": "row",
+                    "props": {
+                      "spacing": 8,
+                      "width": "fill"
+                    },
+                    "children": [
+                      {
+                        "type": "column",
+                        "props": {
+                          "padding": {
+                            "horizontal": 12,
+                            "vertical": 10
+                          },
+                          "background": "#C8873A33",
+                          "cornerRadius": 8,
+                          "width": "fill"
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "1",
+                              "fontSize": 13,
+                              "color": "@color/text"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "column",
+                        "props": {
+                          "padding": {
+                            "horizontal": 12,
+                            "vertical": 10
+                          },
+                          "background": "#3E9B5F33",
+                          "cornerRadius": 8,
+                          "width": "fill",
+                          "weight": 2
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "2",
+                              "fontSize": 13,
+                              "color": "@color/text"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "row",
+                    "props": {
+                      "width": "fill"
+                    },
+                    "children": [
+                      {
+                        "type": "column",
+                        "props": {
+                          "padding": {
+                            "horizontal": 12,
+                            "vertical": 10
+                          },
+                          "background": "#C8873A33",
+                          "cornerRadius": 8,
+                          "width": "fill",
+                          "weight": 2
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "40%",
+                              "fontSize": 13,
+                              "color": "@color/text"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "spacer",
+                        "props": {
+                          "weight": 3
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "props": {
+                      "spacing": 8,
+                      "height": 160,
+                      "width": "fill"
+                    },
+                    "children": [
+                      {
+                        "type": "stack",
+                        "props": {
+                          "width": "fill",
+                          "height": "fill",
+                          "background": "#C8873A33",
+                          "cornerRadius": 8,
+                          "alignment": "center"
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "縦の 1",
+                              "fontSize": 13,
+                              "color": "@color/text"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "stack",
+                        "props": {
+                          "width": "fill",
+                          "height": "fill",
+                          "weight": 3,
+                          "background": "#3E9B5F33",
+                          "cornerRadius": 8,
+                          "alignment": "center"
+                        },
+                        "children": [
+                          {
+                            "type": "text",
+                            "props": {
+                              "text": "縦の 3",
+                              "fontSize": 13,
+                              "color": "@color/text"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "{ \"width\": \"fill\", \"weight\": 2 }",
+                  "fontFamily": "monospace",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary",
+                  "padding": {
+                    "horizontal": 10,
+                    "vertical": 8
+                  },
+                  "background": "@color/surfaceVariant",
+                  "cornerRadius": 8,
+                  "width": "fill"
+                }
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "残りを分ける割合です。書かなければ 1 で、1 と 2 を並べると 1:2 になります。40% にするときは、weight: 2 の隣に weight: 3 の spacer を置きます。",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary"
+                }
+              }
+            ]
+          },
+          {
+            "type": "column",
+            "props": {
+              "spacing": 8,
+              "width": "fill"
+            },
+            "children": [
+              {
+                "type": "text",
+                "props": {
                   "text": "minWidth と maxWidth（下限と上限）",
                   "fontSize": 13,
                   "fontWeight": "semibold",

@@ -156,6 +156,46 @@
       "issues": []
     },
     {
+      "name": "rotation can be written in a named style (a null in the node keeps the style's value)",
+      "theme": {
+        "styles": {
+          "sticker": {
+            "rotation": -8,
+            "opacity": 0.9
+          }
+        }
+      },
+      "type": "text",
+      "props": {
+        "style": "@style/sticker",
+        "rotation": null
+      },
+      "expect": {
+        "rotation": -8,
+        "opacity": 0.9
+      },
+      "issues": []
+    },
+    {
+      "name": "rotation in the node wins over a named style (0 stands it upright)",
+      "theme": {
+        "styles": {
+          "sticker": {
+            "rotation": -8
+          }
+        }
+      },
+      "type": "text",
+      "props": {
+        "style": "@style/sticker",
+        "rotation": 0
+      },
+      "expect": {
+        "rotation": 0
+      },
+      "issues": []
+    },
+    {
       "name": "offset and per-corner cornerRadius can be written in a named style (objects are not merged with the node's)",
       "theme": {
         "styles": {
@@ -2995,12 +3035,13 @@
       "issues": []
     },
     {
-      "name": "textScaling and textOverflow can be in a style, and the node wins",
+      "name": "textScaling, textOverflow and lineHeightMode can be in a style, and the node wins",
       "theme": {
         "styles": {
           "clock": {
             "textScaling": "fixed",
             "textOverflow": "clip",
+            "lineHeightMode": "box",
             "maxLines": 1
           }
         }
@@ -3014,6 +3055,7 @@
       "expect": {
         "textScaling": 1.3,
         "textOverflow": "clip",
+        "lineHeightMode": "box",
         "maxLines": 1,
         "text": "9:41"
       },

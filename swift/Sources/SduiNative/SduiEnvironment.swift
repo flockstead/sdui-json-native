@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// 画像を描くビューを作る、アプリの実装。ライブラリは HTTP を叩かないので、画像の取得・キャッシュはアプリが持つ。

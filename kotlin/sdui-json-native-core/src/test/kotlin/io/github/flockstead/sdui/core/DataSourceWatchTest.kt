@@ -42,17 +42,6 @@ class DataSourceWatchTest {
         return SduiDataSources(store, table, fetcher, this, report = report)
     }
 
-    private suspend fun waitUntil(condition: () -> Boolean) {
-        withTimeout(5_000) { while (!condition()) delay(1) }
-    }
-
-    private suspend fun waitFor(store: SduiStore, path: JsonPath, expected: JsonValue) {
-        withTimeout(5_000) { store.values(path).first { it.strictlyEquals(expected) } }
-    }
-
-    /** 時間切れ付きで回す。取得・購読はこのブロックの中で動くので、時間切れで止まり、待ち続けずに赤くなる。 */
-    private fun runTest(body: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(10_000) { body() } }
-
     private val value = JsonPath.of("data", "s", "value")
     private val status = JsonPath.of("data", "s", "status")
 

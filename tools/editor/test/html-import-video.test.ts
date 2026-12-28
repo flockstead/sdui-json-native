@@ -1,33 +1,14 @@
 // video 要素の取り込み（実在のページを一括で取り込んで、ヒーローの後ろに敷いた動画が消え、白い文字が白い地に乗っていたもの）。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
-import type { Json, JsonObject } from "../src/json.ts";
-import { createValidator } from "../src/validate.ts";
-
-const repo = join(import.meta.dirname, "..", "..", "..");
-const validate = createValidator(JSON.parse(readFileSync(join(repo, "schema", "sdui.schema.json"), "utf8")) as Json);
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
-const props = (n: JsonObject | undefined): JsonObject => (n?.props ?? {}) as JsonObject;
-function nodes(value: unknown): JsonObject[] {
-  const out: JsonObject[] = [];
-  const walk = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v !== null && typeof v === "object") {
-      const o = v as JsonObject;
-      if (typeof o.type === "string") out.push(o);
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk(value);
-  return out;
-}
+import type { JsonObject } from "../src/json.ts";
+import { plainBody as body, plainBox as box, readSnapshot } from "./html-page.ts";
+import { nodes, props } from "./node-paths.ts";
+import { validate } from "./schema.ts";
 
 test("ヒーローの後ろに敷いた動画は、video の部品（自動再生・繰り返し・消音・操作なし・埋める）にして文字の後ろに重ねる", () => {
-  const snapshot = JSON.parse(readFileSync(join(import.meta.dirname, "html", "media.snapshot.json"), "utf8")) as SnapshotBox;
+  const snapshot = readSnapshot("media");
   const { document, warnings } = htmlToDocument(snapshot);
   assert.deepEqual(validate(document), []);
   const videos = nodes(document).filter((n) => n.type === "video");

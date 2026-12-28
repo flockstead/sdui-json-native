@@ -11,7 +11,8 @@
 import { isObject, type Json } from "./json.ts";
 import { forEachExpressionString } from "./release-expressions.ts";
 import { documentLabel, type NamedDocument, type SchemaIssue } from "./release-schema.ts";
-import { MAX_DEPTH, parseExpression, segments, type ExpressionAst } from "./sample.ts";
+import { segments } from "./embedded-text.ts";
+import { MAX_DEPTH, parseExpression, type ExpressionAst } from "./expression.ts";
 import type { DocumentValidator, ReleaseValidators } from "./validate.ts";
 
 /** 式の値になりうる文字の定数（書いた順。同じ文字は 1 つ）。 */

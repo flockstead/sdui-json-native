@@ -1,13 +1,12 @@
-// 真ん中に置く縦の枠の中の、真ん中揃えの 1 行の文字の写し方（html-geometry.ts の hugSingleLineTexts の centered）。実在のページを一括で
+// 真ん中に置く縦の枠の中の、真ん中揃えの 1 行の文字の写し方（html-text-fit.ts の hugSingleLineTexts の centered）。実在のページを一括で
 // 取り込んで、align-items: center で中身なりに縮んだ見出し・ボタンが描いた幅に決まり、Web フォントの無いプレビュー・端末の字が
 // ブラウザより広いだけで 2 行に折れていた。
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
-import type { JsonObject } from "../src/json.ts";
+import { body, box } from "./html-page.ts";
+import { objects, props } from "./node-paths.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
 const centered = (children: SnapshotBox[], height = 200): SnapshotBox =>
   box({ name: "div.hero", x: 16, y: 0, width: 358, height, style: { display: "flex", "flex-direction": "column", "align-items": "center", "row-gap": "16px" }, children });
 
@@ -33,23 +32,10 @@ function button(t: string, x: number, y: number, width: number): SnapshotBox {
   return box({ name: "div.actions", x, y, width, height: 59, style: { display: "flex", "flex-direction": "column", "align-items": "center" }, children: [a] });
 }
 
-function nodes(value: unknown): JsonObject[] {
-  const out: JsonObject[] = [];
-  const walk = (n: unknown): void => {
-    if (Array.isArray(n)) n.forEach(walk);
-    else if (n !== null && typeof n === "object") {
-      out.push(n as JsonObject);
-      Object.values(n as JsonObject).forEach(walk);
-    }
-  };
-  walk(value);
-  return out;
-}
-const props = (n: JsonObject | undefined): JsonObject => (n?.props as JsonObject | undefined) ?? {};
 /** `t` の文字を子孫に持つ枠（`t` だけを持つもの）の幅を、外から順に。 */
 function widthsAround(document: unknown, t: string): unknown[] {
-  return nodes(document)
-    .filter((n) => (n.type === "column" || n.type === "stack") && JSON.stringify(n).includes(t) && nodes(n).filter((k) => k.type === "text").length === 1)
+  return objects(document)
+    .filter((n) => (n.type === "column" || n.type === "stack") && JSON.stringify(n).includes(t) && objects(n).filter((k) => k.type === "text").length === 1)
     .map((n) => props(n).width);
 }
 /** 描いた幅（`drawn`）に決めた枠があるか（真ん中に置く外の枠は幅 358 を持つので数えない）。 */

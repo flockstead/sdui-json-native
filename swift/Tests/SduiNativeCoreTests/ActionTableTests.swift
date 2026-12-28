@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// アプリへの呼び出しの記録（ハンドラ・Fetcher・reload の順番をまとめて見る）。
 @MainActor
@@ -128,9 +128,7 @@ final class ActionTableTests: XCTestCase {
         XCTAssertFalse(files.isEmpty, "action tables are missing")
         var total = 0
         for file in files {
-            let table = try Samples.load(file)
-            let cases = try XCTUnwrap(table["cases"]?.arrayValue, file.lastPathComponent)
-            XCTAssertFalse(cases.isEmpty, file.lastPathComponent)
+            let cases = try Samples.rows(file)
             for c in cases {
                 total += 1
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "?")"
@@ -163,6 +161,12 @@ final class ActionTableTests: XCTestCase {
                     loadMore: c["loadMore"].map { response in
                         { @MainActor source in
                             log.calls.append("loadMore \(JsonValue.object(["source": .string(source)]).canonicalJSON)")
+                            return ScriptedHandler.result(response)
+                        }
+                    },
+                    setData: c["setData"].map { response in
+                        { @MainActor source, value in
+                            log.calls.append("setData \(JsonValue.object(["source": .string(source), "value": value]).canonicalJSON)")
                             return ScriptedHandler.result(response)
                         }
                     },
@@ -395,15 +399,14 @@ struct BlockingFetcher: SduiDataFetcher {
 
 final class EventGateTests: XCTestCase {
     func testEventGateTables() throws {
-        // events/ のほかの表（activity.json・expire.json・expire-model-random.json）は、それぞれのテストが読む。表が増えたら、読むテストを決めてここに足す。
+        // events/ のほかの表（activity.json・expire.json・expire-model-random.json・unfinished.json・unfinished-walks.json）は、それぞれのテストが読む。表が増えたら、読むテストを決めてここに足す。
         let all = try Samples.files("events")
-        XCTAssertEqual(Set(all.map(\.lastPathComponent)), ["activity.json", "expire.json", "expire-model-random.json", "gate.json", "gate-model-random.json"])
+        XCTAssertEqual(Set(all.map(\.lastPathComponent)), ["activity.json", "expire.json", "expire-model-random.json", "gate.json", "gate-model-random.json", "unfinished.json", "unfinished-walks.json"])
         // gate-model-random.json は Lean の模型（formal/events）が期待値を決めた表（同じ形）。
         let files = all.filter { ["gate.json", "gate-model-random.json"].contains($0.lastPathComponent) }
         XCTAssertFalse(files.isEmpty, "event tables are missing")
         for file in files {
-            let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue, file.lastPathComponent)
-            XCTAssertFalse(cases.isEmpty, file.lastPathComponent)
+            let cases = try Samples.rows(file)
             for c in cases {
                 let name = "\(file.lastPathComponent): \(c["name"]?.stringValue ?? "?")"
                 let concurrency = try XCTUnwrap(SduiConcurrency(rawValue: c["concurrency"]?.stringValue ?? "drop"), name)
@@ -483,18 +486,29 @@ final class EventGateTests: XCTestCase {
 }
 
 final class FocusRegistryTests: XCTestCase {
+    /// 共有の表 `schema/samples/focus/registry.json` の `scopedIds`（部品の中の欄を指す名前）。
+    func testScopedIdTable() throws {
+        let cases = try Samples.rows("focus/registry.json", "scopedIds")
+        func visit(_ node: SduiNode) -> [JsonValue] {
+            let own: [JsonValue] = node.id.map { [.array([.string($0), node.scopedId.map { .string($0) } ?? .null])] } ?? []
+            let slots = node.slots.sorted { $0.key.utf16.lexicographicallyPrecedes($1.key.utf16) }
+            return own + node.children.flatMap(visit) + slots.flatMap { visit($0.value) }
+        }
+        for c in cases {
+            let actual = JsonValue.array(visit(try SduiDocument.parse(c["document"] ?? .null).body))
+            XCTAssertTrue(actual.strictlyEquals(c["scoped"] ?? .null), "\(c["name"]?.stringValue ?? "?"): \(actual)")
+        }
+    }
+
     /// 共有の表 `schema/samples/focus/registry.json`。
     func testFocusRegistryTable() throws {
-        let file = try XCTUnwrap(Samples.files("focus").first { $0.lastPathComponent == "registry.json" })
-        let table = try Samples.load(file)
-        let cases = try XCTUnwrap(table["cases"]?.arrayValue)
-        XCTAssertFalse(cases.isEmpty)
+        let cases = try Samples.rows("focus/registry.json")
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"
             var registry = SduiFocusRegistry()
             for step in c["steps"]?.arrayValue ?? [] {
                 if let id = step["register"]?.stringValue {
-                    XCTAssertEqual(Double(registry.register(id)), step["expect"]?.numberValue, name)
+                    XCTAssertEqual(Double(registry.register(id, scopedId: step["scoped"]?.stringValue)), step["expect"]?.numberValue, name)
                 } else if let token = step["unregister"]?.numberValue {
                     registry.unregister(Int(token))
                 } else if let id = step["target"]?.stringValue {

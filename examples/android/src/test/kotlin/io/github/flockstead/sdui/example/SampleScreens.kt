@@ -10,6 +10,7 @@ import io.github.flockstead.sdui.core.style.SduiTheme
 import io.github.flockstead.sdui.serialization.sduiAppRequests
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * スクショのテストが描く、見本の画面（`tools/editor/samples`）の読み込み。
@@ -52,7 +53,11 @@ internal object SampleScreens {
             ?: throw IllegalStateException("${file.path} に screens が無い")
     }
 
-    fun document(app: String, screen: String): SduiDocument = SduiDocument.parse(File(dir, "$app/$screen.json").readBytes(), componentLibrary)
+    private val documents = ConcurrentHashMap<String, SduiDocument>()
+
+    /** 画面のドキュメント。どのテストも同じアプリの全画面を読むので、一度読んだもの（書き換わらない値）を使い回す。 */
+    fun document(app: String, screen: String): SduiDocument =
+        documents.getOrPut("$app/$screen") { SduiDocument.parse(File(dir, "$app/$screen.json").readBytes(), componentLibrary) }
 
     /** 画面の JSON を [mutate] で書き換えてから読む（過去の崩れを見本に戻した版。[LayoutRegressionTest]）。 */
     fun document(app: String, screen: String, mutate: (JSONObject) -> Unit): SduiDocument {

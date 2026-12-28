@@ -2,6 +2,7 @@ package io.github.flockstead.sdui.core.document
 
 import io.github.flockstead.sdui.core.JsonPath
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.SduiStore
 import io.github.flockstead.sdui.core.expression.ExpressionNode
 import io.github.flockstead.sdui.core.expression.SduiBinding
@@ -18,6 +19,7 @@ import kotlin.math.floor
  *
  * 時計を読むのはレンダラ。ここの関数は今の時刻を引数で受け取る（Swift の `SduiNowClock` と同じ）。
  */
+@SduiRendererApi
 public object SduiNowClock {
     /** `env` のキー。 */
     public const val KEY: String = "now"
@@ -54,11 +56,11 @@ public object SduiNowClock {
             node.menu.any { it.label.readsNow() } ||
             node.swipeActions?.buttons.orEmpty().any { it.label.readsNow() } ||
             node.fields.values.any(::containsReader) ||
-            node.componentArgs?.binding?.readsNow() == true
+            node.componentArgs?.binding?.readsNow() == true || node.letBinding?.readsNow() == true
         if (own) return true
         // 空の並びは empty の主軸の大きさで残りを分け合うかを決めるので、empty の props・部品の args も見る（仕様 14.1 節）。
         val empty = node.slots["empty"]
-        if (empty != null && (empty.propsBinding.readsNow() || empty.componentArgs?.binding?.readsNow() == true)) return true
+        if (empty != null && (empty.propsBinding.readsNow() || empty.componentArgs?.binding?.readsNow() == true || empty.letBinding?.readsNow() == true)) return true
         val placed = node.children.asSequence() + node.slots.values.asSequence()
         return placed.any { it.visible?.readsNow() == true || it.sticky?.readsNow() == true }
     }

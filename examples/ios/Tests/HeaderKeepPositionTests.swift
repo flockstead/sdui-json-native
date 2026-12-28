@@ -1,4 +1,5 @@
-import SduiNative
+@_spi(Renderer) import SduiNative
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 import UIKit
 import XCTest
@@ -74,32 +75,6 @@ final class HeaderKeepPositionTests: XCTestCase {
             XCTAssertFalse(visible(hidden), "前に足した項目が見えている")
         }
     }
-
-    /// [view] を新しい窓に描いて [read] で読む。
-    private func render(view: some View, read: (UIWindow) throws -> Void) throws {
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
-            throw XCTSkip("窓の場面が無い（テストはアプリの中で回す）")
-        }
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: view)
-        window.makeKeyAndVisible()
-        defer {
-            window.isHidden = true
-            window.rootViewController = nil
-        }
-        try read(window)
-    }
-
-    private static func waitUntil(seconds: TimeInterval, _ condition: () -> Bool) {
-        let deadline = Date().addingTimeInterval(seconds)
-        while !condition(), Date() < deadline {
-            wait(seconds: 0.05)
-        }
-    }
-
-    private static func wait(seconds: TimeInterval) {
-        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
-    }
 }
 
 /// probe の部品の窓の中の枠（文字 → 枠。消えたら外す）。
@@ -135,17 +110,5 @@ private struct Probe: View {
                 .onChange(of: proxy.frame(in: .global)) { frames.set(name, $0, by: token) }
                 .onDisappear { frames.remove(name, by: token) }
         }
-    }
-}
-
-/// `track` の名前を順に残す。
-@MainActor
-private final class TrackRecorder: SduiActionHandler {
-    private(set) var names: [String] = []
-
-    func handle(_ action: SduiAction) async -> SduiActionResult {
-        guard case let .track(name, _) = action, let text = name.stringValue else { return .notHandled }
-        names.append(text)
-        return .handled()
     }
 }

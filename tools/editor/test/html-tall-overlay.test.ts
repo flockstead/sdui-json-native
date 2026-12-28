@@ -1,17 +1,12 @@
 // 長さの上限（スキーマの 10000）より高い枠に重ねた absolute の層（html-overlay-mapper.ts）と、可変の書体の太さ（html-field.ts）のテスト。
 // 実在のページの一括の取り込みで、ページ全体の包み（高さ 1 万を超える）に重ねた層の高さと、入力欄の太さ 450 がスキーマに通らなかった。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { fieldLook } from "../src/html-field.ts";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
-import type { Json, JsonObject } from "../src/json.ts";
-import { createValidator } from "../src/validate.ts";
-
-const validate = createValidator(JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", "schema", "sdui.schema.json"), "utf8")) as Json);
-
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
+import type { JsonObject } from "../src/json.ts";
+import { plainBox as box } from "./html-page.ts";
+import { validate } from "./schema.ts";
 
 /** 高さ height の relative の包みに、上から top の所へ absolute の札を置いたページ。 */
 function page(height: number, top: number): SnapshotBox {

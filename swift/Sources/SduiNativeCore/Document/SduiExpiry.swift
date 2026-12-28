@@ -13,7 +13,7 @@
 /// ``decide(expiresAt:now:mark:location:report:)`` を呼び、返った ``Decision/mark`` を覚え、``Decision/fires`` なら
 /// `onExpire` の列を実行する。覚える単位はノードの場所と、囲む `list` / `grid` の項目のキー
 /// （`SduiDataScope.owner(location:itemKeys:)`。連打の扱いのゲートと同じ）（Kotlin の `SduiExpiry` と同じ）。
-public enum SduiExpiry {
+@_spi(Renderer) public enum SduiExpiry {
     /// ノードの締め切りのキー（報告の場所 `<ノード>.expiresAt` に使う）。
     public static let key = "expiresAt"
     /// 締め切りに達したときのイベント。

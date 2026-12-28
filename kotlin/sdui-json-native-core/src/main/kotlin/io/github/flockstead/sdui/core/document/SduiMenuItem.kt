@@ -3,6 +3,7 @@ package io.github.flockstead.sdui.core.document
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.expression.SduiBinding
 import io.github.flockstead.sdui.core.expression.SduiScope
 import io.github.flockstead.sdui.core.expression.SduiTemplate
@@ -12,6 +13,7 @@ import io.github.flockstead.sdui.core.expression.SduiTemplate
  *
  * 押すとメニューが開き、項目を選ぶと [onTap] を実行します。並びは JSON の順です。
  */
+@SduiRendererApi
 @ConsistentCopyVisibility
 public data class SduiMenuItem internal constructor(
     /** 項目の文字（`${}` を書ける。描くときに評価する）。 */

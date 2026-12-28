@@ -3,6 +3,7 @@ import Foundation
 import SwiftUI
 import XCTest
 @testable import SduiNative
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// ライブラリ標準の画面の遷移（仕様 1.5 節）のハンドラ。履歴の規則はコアの表で確かめるので、ここではつなぎ方を見る
 /// （Kotlin の `SduiNavigationHostTest`）。
@@ -85,6 +86,107 @@ final class SduiNavigationHostTests: XCTestCase {
         let document = try SduiDocument.parse(#"{"body":{"type":"text","props":{"text":"あ"}}}"#)
         _ = SduiView(document: document).sduiNavigationResults(results)
         _ = SduiView(document: document).sduiNavigationResults(nil)
+    }
+
+    /// 離れる前の確認（仕様 1.4 節の `confirmLeave`）。利用者の操作で閉じるときは、閉じる画面のうち、いちばん上の確認を出す。
+    /// 答えるまで履歴は変えない。`back` アクションと、最初の画面では確かめない。
+    func testAsksBeforeTheUserLeaves() async {
+        let model = SduiNavigationModel(stack: SduiNavigationStack(root: "home"))
+        let confirm = SduiNavigationBar.ConfirmLeave(title: "破棄しますか？", message: nil, leave: "破棄", stay: "続ける")
+        model.setConfirmLeave(confirm, entry: 0)
+        model.leave(from: 0)
+        XCTAssertFalse(model.asksToReturn())
+        XCTAssertNil(model.leaveGuard.asking)
+        _ = await model.handle(.navigate(route: "書く", params: .null, presentation: .push()), from: 0)
+        _ = await model.handle(.navigate(route: "色", params: .null, presentation: .push()), from: 1)
+        model.setConfirmLeave(confirm, entry: 1)
+        let rest = Array(model.stack.entries.dropFirst())
+        // 上の画面だけを戻るのは確かめない。戻るボタンの長押しで下の画面ごと戻るのは確かめる。
+        model.pathChanged(rest: rest, path: [])
+        XCTAssertEqual(model.leaveGuard.asking, .init(id: 1, top: 2, confirm: confirm))
+        XCTAssertEqual(model.stack.entries.map(\.route), ["home", "書く", "色"])
+        model.answerLeave(nil)
+        XCTAssertNil(model.leaveGuard.asking)
+        model.leave(from: 2)
+        XCTAssertEqual(model.stack.entries.map(\.route), ["home", "書く"])
+        // 選んでいるタブの押し直し。離れると答えたら、最初の画面まで閉じる。
+        XCTAssertTrue(model.asksToReturn())
+        XCTAssertEqual(model.stack.entries.map(\.route), ["home", "書く"])
+        model.answerLeave(model.leaveGuard.asking)
+        XCTAssertEqual(model.stack.entries.map(\.route), ["home"])
+        XCTAssertNil(model.leaveGuard.confirm(1), "消えた画面の確認が残っている")
+        // 確認の無い画面に替わった・back アクション。
+        _ = await model.handle(.navigate(route: "書く", params: .null, presentation: .sheet()), from: 0)
+        model.setConfirmLeave(confirm, entry: 3)
+        _ = await model.handle(.back(result: nil), from: 3)
+        XCTAssertEqual(model.stack.entries.map(\.route), ["home"])
+        XCTAssertNil(model.leaveGuard.asking)
+        _ = await model.handle(.navigate(route: "書く", params: .null, presentation: .sheet()), from: 0)
+        model.setConfirmLeave(confirm, entry: 4)
+        model.setConfirmLeave(nil, entry: 4)
+        model.leave(from: 4)
+        XCTAssertEqual(model.stack.entries.map(\.route), ["home"])
+    }
+
+    /// 確認がどの操作で出るかの共有の表（`schema/samples/leave/walks.json`）を、標準のホストのモデルにかける（判定だけはコアの
+    /// `LeaveGuardTests`、本物のバーとシートは見本のアプリの `LeaveGuardTests`。Kotlin の `SduiLeaveWalkTest`）。
+    func testLeaveWalks() async throws {
+        let cases = try XCTUnwrap(sampleTable("leave/walks.json")["cases"]?.arrayValue)
+        XCTAssertGreaterThan(cases.count, 10)
+        for c in cases where c["only"]?.stringValue != "android" {
+            let name = try XCTUnwrap(c["name"]?.stringValue)
+            let app = try SduiAppDocument.parse(#"{"version": 1, "tabs": [{"id": "a", "label": "A", "route": "home"}, {"id": "b", "label": "B", "route": "other"}]}"#)
+            let host = SduiTabModel(app: app)
+            let model = try XCTUnwrap(host.tabs.first)
+            for step in try XCTUnwrap(c["steps"]?.arrayValue, name) {
+                let operation = try XCTUnwrap(step["do"]?.arrayValue, name)
+                try await leave(operation, host, model)
+                let at = "\(name): \(operation.map(\.canonicalJSON))"
+                XCTAssertEqual(model.stack.entries.map { Optional($0.route) }, step["stack"]?.arrayValue?.map(\.stringValue), at)
+                XCTAssertEqual(model.leaveGuard.asking?.confirm.title, step["asks"]?.stringValue, at)
+            }
+        }
+    }
+
+    /// 表の操作 1 つを、画面の配管が呼ぶのと同じ口にかける。
+    private func leave(_ operation: [JsonValue], _ host: SduiTabModel, _ model: SduiNavigationModel) async throws {
+        let route = operation.dropFirst().first?.stringValue ?? ""
+        let entries = model.stack.entries
+        let top = try XCTUnwrap(entries.last).id
+        switch operation.first?.stringValue {
+        case "open":
+            let ways: [String: SduiPresentation] = ["push": .push(), "modal": .modal(), "sheet": .sheet(), "root": .root]
+            let way = try XCTUnwrap(ways[operation[2].stringValue ?? ""])
+            _ = await model.handle(.navigate(route: .string(route), params: .null, presentation: way), from: top)
+        case "confirm":
+            let entry = try XCTUnwrap(entries.last { $0.route == route })
+            model.setConfirmLeave(operation[2].boolValue == true ? .init(title: route, leave: "破棄", stay: "続ける") : nil, entry: entry.id)
+        case "button": model.leave(from: top)
+        case "sheetDown": model.leave(from: try XCTUnwrap(model.stack.layers.last?.first).id)
+        case "history":
+            let to = Int(try XCTUnwrap(operation[1].numberValue))
+            let rest = Array(entries.dropFirst())
+            model.pathChanged(rest: rest, path: rest.prefix(to).map(SduiNavigationDestination.init))
+        case "reselect": host.select(host.selected)
+        case "back": _ = await model.handle(.back(result: nil), from: top)
+        case "stay": model.answerLeave(nil)
+        case "leave": model.answerLeave(try XCTUnwrap(model.leaveGuard.asking))
+        default: XCTFail("unknown operation: \(operation.map(\.canonicalJSON))")
+        }
+    }
+
+    /// 確認が出ないまま残っていても（OS が窓を出せなかった）、もう一度閉じようとすると出し直す。
+    func testAsksAgainWhenTheFirstQuestionWasLost() async throws {
+        let model = SduiNavigationModel(stack: SduiNavigationStack(root: "home"))
+        _ = await model.handle(.navigate(route: "書く", params: .null, presentation: .push()), from: 0)
+        model.setConfirmLeave(.init(title: "破棄しますか？", message: nil, leave: "破棄", stay: "続ける"), entry: 1)
+        model.leave(from: 1)
+        XCTAssertNotNil(model.leaveGuard.asking)
+        model.leave(from: 1)
+        XCTAssertNil(model.leaveGuard.asking)
+        for _ in 0..<100 where model.leaveGuard.asking == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertNotNil(model.leaveGuard.asking)
+        XCTAssertEqual(model.stack.entries.map(\.route), ["home", "書く"])
     }
 
     func testHandlesNavigateAndBackAndForwardsTheRest() async {

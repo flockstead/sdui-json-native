@@ -1,8 +1,10 @@
+import Foundation
+
 /// 一覧の末尾に近づいたこと（`list`・`grid` の `onEndReached`。仕様 14.1 節）を決める、純粋な型。
 ///
 /// レンダラは項目が描かれた（`appeared`）・消えた（`disappeared`）ことを伝え、`appeared` が `true` を返したときだけ
 /// `onEndReached` の列を実行する。末尾の `threshold` 個（「末尾の範囲」）のどれかが描かれたときに、次のどちらかなら実行する。
-/// - 前に実行したときから項目の数が変わった（続きを足した・読み直した）。
+/// - 前に実行した後に項目の数が変わった（続きを足した・読み直した。足した後に読み直して、実行したときと同じ数に戻ったときも）。
 /// - 末尾の範囲に、ほかに描かれている項目が無い（範囲に入り直した。読み直して同じ数になったときも、もう一度スクロールすれば実行する）。
 ///
 /// 末尾の範囲の中でスクロールしても、項目の数が変わるまでは繰り返さない。
@@ -13,7 +15,7 @@
 ///
 /// `edge` が `.start` なら、先頭の `threshold` 個で同じことを決める（`onStartReached`。チャットの古いページを上に足す一覧）。
 /// 添字は末尾から数え直して覚えるので、前に項目を足しても、描かれている項目の覚えはずれない。
-public struct SduiEndReachedGate: Sendable {
+@_spi(Renderer) public struct SduiEndReachedGate: Sendable {
     /// どちらの端の範囲を見るか。
     public enum Edge: Sendable {
         /// 末尾（`onEndReached`・`endThreshold`）。
@@ -34,10 +36,12 @@ public struct SduiEndReachedGate: Sendable {
     public let edge: Edge
     /// 描かれている項目の添字（`edge` が `.start` なら末尾から数えた添字）。
     private var visible: Set<Int> = []
-    /// 前に実行したときの項目の数。
-    private var firedCount: Int?
-    /// 最後に `true` を返す前の `firedCount`（`dropped` で戻す）。
-    private var previousFiredCount: Int?
+    /// 描かれている項目の、描いている行の印（行の印を渡したときだけ）。
+    private var owners: [Int: UUID] = [:]
+    /// 今の項目の数になってから実行したか。
+    private var fired = false
+    /// 最後に `true` を返す前の `fired`（`dropped` で戻す）。
+    private var previousFired = false
     /// 最後に伝えられた項目の数。
     private var lastCount = 0
     /// 実行を捨てられたので、列が終わったら見直す。
@@ -61,17 +65,21 @@ public struct SduiEndReachedGate: Sendable {
         // 範囲の中に、すでに描かれている項目があるか（同じ項目が消えずにもう一度来たときも含む）。
         let zoneVisible = zoneVisible(count: count)
         visible.insert(index)
+        if count != lastCount {
+            fired = false
+            previousFired = false
+        }
         lastCount = count
         guard count > 0, index >= start, index < count else { return false }
-        guard firedCount != count || !zoneVisible else { return false }
-        previousFiredCount = firedCount
-        firedCount = count
+        guard !fired || !zoneVisible else { return false }
+        previousFired = fired
+        fired = true
         return true
     }
 
     /// 最後に `true` を返した実行が、イベントのゲートに捨てられた（`debounceMs` があれば期限のとき）。実行しなかったことにして、`idle` で見直す。
     public mutating func dropped() {
-        firedCount = previousFiredCount
+        fired = previousFired
         pending = true
     }
 
@@ -80,10 +88,17 @@ public struct SduiEndReachedGate: Sendable {
         guard pending else { return false }
         pending = false
         guard lastCount > 0, zoneVisible(count: lastCount) else { return false }
-        previousFiredCount = firedCount
-        firedCount = lastCount
+        previousFired = fired
+        fired = true
         return true
     }
+
+    /// 最後に伝えられた項目の数で、見る端の範囲の項目が今も描かれているか。SwiftUI の `LazyVGrid` は、幅が変わった並べ直しの途中で
+    /// 遠い項目まで一度描いてすぐ消すので、`appeared` が `true` を返しても、少し待ってこれを確かめてから実行する。
+    package var isZoneVisible: Bool { zoneVisible(count: lastCount) }
+
+    /// 描かれている項目が 1 つも無いか。無ければ、出直したときに新しいゲートで初めから判定しても同じ結果になる。
+    package var isEmpty: Bool { visible.isEmpty }
 
     private func zoneVisible(count: Int) -> Bool {
         let start = max(0, count - threshold)
@@ -98,6 +113,21 @@ public struct SduiEndReachedGate: Sendable {
     /// 添字 `index` の項目が消えた。`count` はそのときの項目の数（`edge` が `.start` のときに要る。`nil` なら最後に伝えられた数）。
     public mutating func disappeared(index: Int, count: Int?) {
         visible.remove(key(index, count: count ?? lastCount))
+    }
+
+    /// ``appeared(index:count:)`` に、描いた行の印 `owner` を付けたもの。SwiftUI は、項目が別の項目に替わったとき、新しい行が出た後に
+    /// 同じ添字の古い行が消えたことを伝えることがある。印が無いと、出ている行まで消えたと数える。
+    package mutating func appeared(index: Int, count: Int, owner: UUID) -> Bool {
+        owners[key(index, count: count)] = owner
+        return appeared(index: index, count: count)
+    }
+
+    /// ``disappeared(index:count:)`` に、消えた行の印 `owner` を付けたもの。その添字を今描いている行が別なら何もしない。
+    package mutating func disappeared(index: Int, count: Int, owner: UUID) {
+        let position = key(index, count: count)
+        guard owners[position] == owner else { return }
+        owners[position] = nil
+        visible.remove(position)
     }
 
     /// `props.endThreshold` を読む。無い・`null` は既定値。1〜100 の整数でなければ `invalidProp` を報告して既定値。

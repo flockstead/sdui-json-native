@@ -72,7 +72,7 @@ class SduiScreenVisibilityTest {
            {"type": "button", "props": {"title": "back $route"}, "onTap": {"type": "back"}},
            {"type": "textField", "id": "field $route", "props": {"bind": "q", "placeholder": "入力 $route"}},
            {"type": "button", "props": {"title": "slow focus $route"}, "onTap": [
-             {"type": "request", "request": {"path": "slow"}}, {"type": "focus", "id": "field $route"}]},
+             {"type": "request", "request": {"path": "slow"}}, {"type": "focus", "target": "field $route"}]},
            {"type": "button", "props": {"title": "slow swipe $route"}, "onTap": [
              {"type": "request", "request": {"path": "slow"}}, {"type": "swipeCard", "target": "deck $route", "direction": "left"}]},
            {"type": "swipeCards", "id": "deck $route", "props": {"items": ["1", "2"], "bind": "card", "height": 40},
@@ -134,13 +134,7 @@ class SduiScreenVisibilityTest {
 
     private fun tap(title: String) {
         rule.onNodeWithText(title).performClick()
-        settle()
-    }
-
-    private fun settle() {
-        rule.waitForIdle()
-        ShadowLooper.idleMainLooper()
-        rule.waitForIdle()
+        rule.settle()
     }
 
     private fun taken(): List<String> = rule.runOnIdle { events.toList().also { events.clear() } }
@@ -157,7 +151,7 @@ class SduiScreenVisibilityTest {
     @Test
     fun unselectedTabStops() {
         show()
-        settle()
+        rule.settle()
         assertEquals(listOf("in a"), taken())
         assertTrue(refreshed("a"))
         assertTrue(refreshed("node a"))
@@ -181,7 +175,7 @@ class SduiScreenVisibilityTest {
     @Test
     fun coveredScreenStopsOnAnUnselectedTab() {
         show()
-        settle()
+        rule.settle()
         tap("modal a")
         assertEquals(listOf("in a", "in m"), taken())
         assertTrue(refreshed("a"))
@@ -200,7 +194,7 @@ class SduiScreenVisibilityTest {
     @Test
     fun changingTabsWhileAModalOpensStopsTheScreen() {
         show()
-        settle()
+        rule.settle()
         taken()
         rule.mainClock.autoAdvance = false
         rule.onNodeWithText("modal a").performClick()
@@ -210,7 +204,7 @@ class SduiScreenVisibilityTest {
         }
         rule.onNodeWithText("TabB").performClick()
         rule.mainClock.autoAdvance = true
-        settle()
+        rule.settle()
         assertTrue("out a" in taken())
         assertFalse(refreshed("a"))
         assertFalse(refreshed("node a"))
@@ -220,17 +214,17 @@ class SduiScreenVisibilityTest {
     @Test
     fun changingTabsEndsTheInput() {
         show()
-        settle()
+        rule.settle()
         rule.onNode(field("a")).performClick()
-        settle()
+        rule.settle()
         rule.onNode(field("a")).assertIsFocused()
         // タブのバーはキーボードを出すと隠れるので、画面の中から移る。
         rule.onNodeWithText("go b").performSemanticsAction(SemanticsActions.OnClick)
-        settle()
+        rule.settle()
         rule.onNodeWithText("b n=0").assertExists()
         assertFalse(editing())
         rule.onNode(field("b")).performClick()
-        settle()
+        rule.settle()
         assertTrue(editing())
         tap("TabA")
         assertFalse(editing())
@@ -242,16 +236,16 @@ class SduiScreenVisibilityTest {
         val reply = CompletableDeferred<JsonValue>()
         slow = reply
         show()
-        settle()
+        rule.settle()
         rule.onNodeWithText("slow focus a").performSemanticsAction(SemanticsActions.OnClick)
-        settle()
+        rule.settle()
         tap("TabB")
         reply.complete(JsonValue.Str("ok"))
-        settle()
+        rule.settle()
         assertFalse(editing())
         // 見えている画面では、同じ列でフォーカスが移る。
         rule.onNodeWithText("slow focus b").performSemanticsAction(SemanticsActions.OnClick)
-        settle()
+        rule.settle()
         assertTrue(editing())
     }
 
@@ -261,18 +255,18 @@ class SduiScreenVisibilityTest {
         val reply = CompletableDeferred<JsonValue>()
         slow = reply
         show()
-        settle()
+        rule.settle()
         rule.onNodeWithText("slow swipe a").performSemanticsAction(SemanticsActions.OnClick)
-        settle()
+        rule.settle()
         tap("TabB")
         taken()
         reply.complete(JsonValue.Str("ok"))
-        settle()
+        rule.settle()
         tap("TabA")
         assertEquals(listOf("in a", "out b"), taken().sorted())
         // 見えている画面では、同じ列で払える。
         rule.onNodeWithText("slow swipe a").performSemanticsAction(SemanticsActions.OnClick)
-        settle()
+        rule.settle()
         assertEquals(listOf("swiped a"), taken())
     }
 
@@ -282,17 +276,17 @@ class SduiScreenVisibilityTest {
         val reply = CompletableDeferred<JsonValue>()
         slow = reply
         show { rows(it, onAppear = "[]") }
-        settle()
+        rule.settle()
         assertEquals("top", place("a"))
         rule.onNodeWithText("slow bottom a").performSemanticsAction(SemanticsActions.OnClick)
-        settle()
+        rule.settle()
         tap("TabB")
         reply.complete(JsonValue.Str("ok"))
-        settle()
+        rule.settle()
         tap("TabA")
         assertEquals("top", place("a"))
         rule.onNodeWithText("slow bottom a").performSemanticsAction(SemanticsActions.OnClick)
-        settle()
+        rule.settle()
         assertEquals("bottom", place("a"))
     }
 
@@ -300,10 +294,10 @@ class SduiScreenVisibilityTest {
     @Test
     fun scrollToOnAppearMovesWhenTheTabComesBack() {
         show { rows(it, onAppear = """{"type": "scrollTo", "target": "s", "to": "bottom", "animated": false}""") }
-        settle()
+        rule.settle()
         assertEquals("bottom", place("a"))
         rule.onNodeWithText("top a").performSemanticsAction(SemanticsActions.OnClick)
-        settle()
+        rule.settle()
         assertEquals("top", place("a"))
         tap("TabB")
         tap("TabA")
@@ -315,13 +309,13 @@ class SduiScreenVisibilityTest {
     @Test
     fun panelDoesNotStayOverAnotherTab() {
         show()
-        settle()
+        rule.settle()
         for (title in listOf("close, b", "b, close", "only b")) {
             rule.onNodeWithText("open a").performSemanticsAction(SemanticsActions.OnClick)
-            settle()
+            rule.settle()
             rule.onNodeWithText("menu a").assertExists()
             rule.onNodeWithText(title).performSemanticsAction(SemanticsActions.OnClick)
-            settle()
+            rule.settle()
             assertEquals(title, 0, rule.onAllNodes(hasText("menu a")).fetchSemanticsNodes().size)
             rule.onNodeWithText("b n=0").assertExists()
             tap("TabA")
@@ -338,14 +332,14 @@ class SduiScreenVisibilityTest {
     @Test
     fun screenGoesOnUnderASheet() {
         show()
-        settle()
+        rule.settle()
         taken()
         tap("sheet a")
         assertEquals(listOf("in s"), taken())
         assertEquals(mapOf("a" to SduiScreenVisibility.OVERLAID, "s" to SduiScreenVisibility.SHOWN), visibility)
         assertTrue(refreshed("a"))
         rule.onNodeWithText("back s").performSemanticsAction(SemanticsActions.OnClick)
-        settle()
+        rule.settle()
         assertEquals(listOf("out s"), taken())
         assertEquals(SduiScreenVisibility.SHOWN, visibility["a"])
     }

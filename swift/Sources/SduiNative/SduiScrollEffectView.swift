@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `scrollEffect`（仕様 13.9 節）を描く。自分でスクロールする縦の `scroll` に ``SduiScrollEffectHost`` を、
@@ -178,25 +178,25 @@ private struct ScrollEffectContentKey: EnvironmentKey {
 
 extension EnvironmentValues {
     /// いちばん近い、効果のある子を持つ縦の `scroll` の、中身が止まっているときの上の位置（上の安全領域）。
-    fileprivate var sduiScrollEffectRestTop: CGFloat {
+    var sduiScrollEffectRestTop: CGFloat {
         get { self[ScrollEffectRestTopKey.self] }
         set { self[ScrollEffectRestTopKey.self] = newValue }
     }
 
     /// いちばん近い、効果のある子を持つ縦の `scroll` の、末尾を越えて引っ張った長さ。
-    fileprivate var sduiScrollEffectBottomExcess: CGFloat {
+    var sduiScrollEffectBottomExcess: CGFloat {
         get { self[ScrollEffectBottomExcessKey.self] }
         set { self[ScrollEffectBottomExcessKey.self] = newValue }
     }
 
     /// iOS 18 以降で、いちばん近い、効果のある子を持つ縦の `scroll` のスクロールの量（`nil` なら印で測る）。
-    fileprivate var sduiScrollEffectOffset: CGFloat? {
+    var sduiScrollEffectOffset: CGFloat? {
         get { self[ScrollEffectOffsetKey.self] }
         set { self[ScrollEffectOffsetKey.self] = newValue }
     }
 
     /// 中身の枠を ``SduiScrollEffectHost`` に渡す。
-    fileprivate var sduiScrollEffectContent: (@MainActor (CGRect) -> Void)? {
+    var sduiScrollEffectContent: (@MainActor (CGRect) -> Void)? {
         get { self[ScrollEffectContentKey.self] }
         set { self[ScrollEffectContentKey.self] = newValue }
     }

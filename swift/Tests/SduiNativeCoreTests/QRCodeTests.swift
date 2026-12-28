@@ -1,11 +1,11 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 共有の表 `schema/samples/qr/codes.json`。Kotlin 側（`QRCodeTest`）と同じ表・同じ判定。
 final class QRCodeTests: XCTestCase {
     private func table() throws -> JsonValue {
-        try Samples.load(Samples.root.appendingPathComponent("qr/codes.json"))
+        try Samples.table("qr/codes.json")
     }
 
     private func level(_ raw: String?) throws -> SduiQRCode.ErrorCorrection {

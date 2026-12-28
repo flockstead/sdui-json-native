@@ -4,11 +4,15 @@
 // 入るほうを選ぶ並び（firstFit）に置き換える。純粋な関数（DOM に触らない）。
 import type { FigmaCounterAlign, FigmaNode, FigmaPrimaryAlign } from "./layout-tree.ts";
 import { edgeLinesOf } from "./html-edges.ts";
-import { heldInMinimum, itemAlign, lineGap, toColumns } from "./html-columns.ts";
-import { fillsInside, mainAlign, singleLine } from "./html-geometry.ts";
+import { heldInMinimum, itemAlign, lineGap, mergeCardLines, toColumns } from "./html-columns.ts";
+import { mainAlign } from "./html-align.ts";
+import { fillsInside } from "./html-geometry.ts";
+import { singleLine } from "./html-text-fit.ts";
 import type { JsonObject } from "./json.ts";
 import { centeredByMargins, fitsOneLine, heldByMax, heldByMin } from "./html-min-size.ts";
 import type { SnapshotBox } from "./html-snapshot-types.ts";
+import { weighRow, weighStacked } from "./html-weights.ts";
+import { flowsInline, wrapAlign } from "./html-wrap.ts";
 import { border, cssGap, innerWidth, px } from "./html-style.ts";
 
 export interface LimitContext {
@@ -16,12 +20,16 @@ export interface LimitContext {
   boxOf: (node: FigmaNode) => SnapshotBox | undefined;
   /** 変換した後のノードに足す手直し。 */
   later: (node: FigmaNode, change: (out: Record<string, unknown>) => void) => void;
+  /** 同じ幅の列に並べる row（minColumnWidth）を書いてよいか。読めない版のアプリでは 1 行に 1 つずつになる。 */
+  columns: boolean;
 }
 
 /** 位置・幅の比べの許し（px）。 */
 const EPSILON = 1.5;
 /** 折り返す並びにするのに要る空き（中身の幅に対する割合）。 */
 const TIGHT = 0.05;
+/** これ以下の間は、子の margin で空けた間とみなす（px）。 */
+const NARROW_GAP = 24;
 /** 長さの上限（schema/sdui.schema.json の lengthValue の maximum）。 */
 const MAX_LENGTH = 10000;
 /** 並びを 2 通り書く（firstFit）とき、1 通りのノードの数の上限。長い中身を 2 度書かない。 */
@@ -32,23 +40,27 @@ const MAX_CHOICE_NODES = 16;
  * 幅の決まらない枠（中身なり）の中では、残りを取る幅・折り返しは書けないので、最小の大きさだけを写す。
  */
 export function applyLimits(root: FigmaNode, context: LimitContext): void {
-  visit(root, root.layoutSizingHorizontal !== "HUG", true, context);
+  visit(root, root.layoutSizingHorizontal !== "HUG", true, root.width, context);
 }
 
-/** `stacked` は、横並びの直接の子でないか。firstFit は親の残りを分け合わないので、横並びの子の並びは 2 通りにしない（1 つ目が幅を全部取る）。 */
-function visit(node: FigmaNode, definite: boolean, stacked: boolean, context: LimitContext): void {
+/** `room` は、`node` が残りを取る幅のときの幅。`stacked` は、横並びの直接の子でないか。firstFit は親の残りを分け合わないので、横並びの子の並びは 2 通りにしない（1 つ目が幅を全部取る）。 */
+function visit(node: FigmaNode, definite: boolean, stacked: boolean, room: number, context: LimitContext): void {
   const box = context.boxOf(node);
+  const inner = box === undefined ? (node.layoutSizingHorizontal === "FILL" ? room : node.width) - (node.paddingLeft ?? 0) - (node.paddingRight ?? 0) : innerWidth(box);
   if (box !== undefined) holdMinimum(node, box);
-  const columns = definite && box !== undefined && toColumns(node, box, context.boxOf);
+  const columns = context.columns && definite && box !== undefined && toColumns(node, box, context.boxOf);
   if (definite && !columns) {
+    if (context.columns) mergeCardLines(node, inner, context.boxOf);
     if (node.layoutMode === "VERTICAL") for (const child of node.children ?? []) capWidth(child, context.boxOf(child));
     if (node.layoutMode === "HORIZONTAL" && box !== undefined) {
       shareGrowing(node, box, context);
       wrapRow(node, box, stacked, context);
     }
+    if (node.layoutMode === "HORIZONTAL") weighRow(node, inner, context);
     if (node.layoutMode === "VERTICAL" && box !== undefined) unstackRow(node, box, stacked, context);
+    if (node.layoutMode === "VERTICAL") weighStacked(node, box, inner, context);
   }
-  for (const child of node.children ?? []) visit(child, child.layoutSizingHorizontal === "FIXED" || (definite && child.layoutSizingHorizontal === "FILL"), node.layoutMode !== "HORIZONTAL", context);
+  for (const child of node.children ?? []) visit(child, child.layoutSizingHorizontal === "FIXED" || (definite && child.layoutSizingHorizontal === "FILL"), node.layoutMode !== "HORIZONTAL", inner, context);
 }
 
 // ---- 幅の上限（max-width）----
@@ -185,7 +197,8 @@ function holdWidth(node: FigmaNode, box: SnapshotBox): void {
 
 // ---- 伸びる子（flex-grow）・折り返し（flex-wrap）----
 
-function isRow(box: SnapshotBox): boolean {
+/** 子を横に並べる flex か。 */
+export function isRow(box: SnapshotBox): boolean {
   const display = box.style.display ?? "";
   return (display === "flex" || display === "inline-flex") && !(box.style["flex-direction"] ?? "row").startsWith("column");
 }
@@ -216,13 +229,19 @@ function shareGrowing(node: FigmaNode, box: SnapshotBox, context: LimitContext):
  * - 両端に配る並びは、折り返す row では書けないので、入ればその並び、入らなければ折り返す row を選ぶ（firstFit）
  */
 function wrapRow(node: FigmaNode, box: SnapshotBox, stacked: boolean, context: LimitContext): void {
-  if (!isRow(box) || box.style["flex-wrap"] !== "wrap" || node.layoutWrap === "WRAP" || node.overflowDirection === "HORIZONTAL") return;
-  if (node.layoutSizingHorizontal !== "FILL") return;
+  if (node.layoutWrap === "WRAP" || node.overflowDirection === "HORIZONTAL" || node.layoutSizingHorizontal !== "FILL") return;
   const children = node.children ?? [];
+  // ふつうの箱の中のインラインの箱（inline-block のタグ）の並びも、入らなければ折り返す。
+  const inline = flowsInline(box, children.flatMap((k) => context.boxOf(k) ?? []));
+  if (!inline && (!isRow(box) || box.style["flex-wrap"] !== "wrap")) return;
   if (children.length < 2 || children.some((k) => k.layoutSizingHorizontal === "FILL" || context.boxOf(k) === undefined || fillsInside(k).length > 0)) return;
   // 描いた幅にほとんど空きの無い並びは、端末の字が少し広いだけで折り返すので、今までどおり字を縮めて 1 行に収める。
   const boxes = children.map((k) => context.boxOf(k)!);
-  const used = boxes.reduce((n, b) => n + b.width, 0) + cssGap(box) * (boxes.length - 1);
+  // 割合の幅（width: 45%）のインラインの箱は、どの幅でも折り返さない。割合のまま写す（html-weights.ts）。
+  if (inline && boxes.some((b) => b.written?.width === "ratio")) return;
+  // 子の margin で空けた間（アイコンと文字の 8px）も数える。広い間は、残りを配ったもの（margin: auto・両端に配る揃え）なので数えない。
+  const between = Math.max(cssGap(box), (node.itemSpacing ?? 0) <= NARROW_GAP ? (node.itemSpacing ?? 0) : 0);
+  const used = boxes.reduce((n, b) => n + b.width, 0) + between * (boxes.length - 1);
   if (innerWidth(box) - used < innerWidth(box) * TIGHT) return;
   const lines = lineGap(box, boxes);
   // 2 つ目の子を margin-left: auto で端へ寄せた並び（見出しとタブ）は、描いた間（列の間より広い）で行をちょうど埋める。両端に配るのと同じ。
@@ -230,7 +249,7 @@ function wrapRow(node: FigmaNode, box: SnapshotBox, stacked: boolean, context: L
   if (children.length === 2 && (node.primaryAxisAlignItems ?? "MIN") === "MIN" && drawn > cssGap(box) + EPSILON && Math.abs(innerWidth(box) - boxes[0]!.width - boxes[1]!.width - drawn) <= EPSILON) node.primaryAxisAlignItems = "SPACE_BETWEEN";
   const align = node.primaryAxisAlignItems ?? "MIN";
   if (!align.startsWith("SPACE_")) {
-    if (align !== "MIN" || mainAlign(box.style["justify-content"]) === "MIN") toLines(node, align, lines);
+    if (align !== "MIN" || wrapAlign(box) === "MIN") toLines(node, align, lines);
     return;
   }
   if (!stacked || align !== "SPACE_BETWEEN" || children.some((k) => !plain(k)) || children.reduce((n, k) => n + size(k), 1) > MAX_CHOICE_NODES) return;

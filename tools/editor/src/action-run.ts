@@ -6,9 +6,13 @@
 
 import { pathIndex, valueAt } from "./array-functions.ts";
 import { canonicalJson, canonicalNumber } from "./canonical-json.ts";
-import { isObject, type Json, type JsonObject } from "./json.ts";
+import { measure } from "./state-size.ts";
+import { isObject, type Json, type JsonObject, objectOf } from "./json.ts";
 import { existingKey } from "./json-keys.ts";
-import { embedText, resolveReporting, type EvaluationNote, type Scope } from "./sample.ts";
+import { embedText } from "./embedded-text.ts";
+import { type Scope, truthy } from "./evaluate.ts";
+import { type EvaluationNote } from "./expression-functions.ts";
+import { resolveReporting } from "./sample.ts";
 import type { Action, ActionList, Issue } from "./action-parse.ts";
 
 export type RunOutcome = "completed" | "failed";
@@ -56,6 +60,8 @@ export interface RunnerOptions {
   report?: (issue: Issue) => void;
   reload?: (source: string) => Promise<ActionResult> | ActionResult;
   loadMore?: (source: string) => Promise<ActionResult> | ActionResult;
+  /** `setData` で呼ぶ、データソースの値の差し替え（仕様 11.5 節）。 */
+  setData?: (source: string, value: Json) => ActionResult;
   scroll?: (request: { target: string; to?: "top" | "bottom"; key?: string; align?: "center"; animated: boolean }) => Promise<ActionResult> | ActionResult;
   focus?: (id: string | null) => Promise<boolean> | boolean;
   swipe?: (target: string, direction: "left" | "right") => Promise<ActionResult> | ActionResult;
@@ -67,35 +73,6 @@ export interface RunnerOptions {
 export const MAX_CALL_DEPTH = 32;
 export const MAX_ACTIONS = 1000;
 export const MAX_STATE_PATH_SEGMENTS = 256;
-
-/** setState が書いた後の state の上限（仕様 9 節。両実装の SduiStateLimits）。 */
-const MAX_STATE_DEPTH = 512;
-const MAX_STATE_VALUES = 100_000;
-const MAX_STATE_STRING_LENGTH = 1_000_000;
-
-type Size = { depth: number; values: number; length: number };
-
-/** 値の大きさ。上限を超えていれば null。 */
-function measure(value: Json): Size | null {
-  let depth = 0;
-  let values = 0;
-  let length = 0;
-  const walk = (v: Json, enclosing: number): boolean => {
-    values++;
-    if (values > MAX_STATE_VALUES) return false;
-    if (typeof v === "string") {
-      length += v.length;
-      return length <= MAX_STATE_STRING_LENGTH;
-    }
-    if (Array.isArray(v) || isObject(v)) {
-      if (enclosing + 1 > MAX_STATE_DEPTH) return false;
-      depth = Math.max(depth, enclosing + 1);
-      for (const child of Array.isArray(v) ? v : Object.values(v)) if (!walk(child, enclosing + 1)) return false;
-    }
-    return true;
-  };
-  return walk(value, 0) ? { depth, values, length } : null;
-}
 
 /** すでに上限を超えた state で、その書き込み（片付け）を通してよいか。 */
 function allowsShrinking(next: Json, old: Json | undefined): boolean {
@@ -184,7 +161,7 @@ export class ActionRunner {
 
   /** 値の `${}` を評価する（報告は場所付きで出す）。reported は報告が出たかを返す受け口。 */
   private evaluate(value: Json, location: string, locals: Readonly<Record<string, Json>>, reported?: { any: boolean }): Json {
-    const scope: Record<string, Json> = { ...(this.options.scope?.() ?? {}), state: this.options.getState() };
+    const scope: Record<string, Json> = { ...this.options.scope?.(), state: this.options.getState() };
     for (const [k, v] of Object.entries(locals)) scope[k] = v;
     const context = {
       ...(this.options.functions === undefined ? {} : { functions: this.options.functions }),
@@ -210,6 +187,20 @@ export class ActionRunner {
           return "completed";
         }
         return this.callApp(location, () => call(action.source));
+      }
+      case "setData": {
+        const write = this.options.setData;
+        if (write === undefined) {
+          this.issue("actionNotHandled", location);
+          return "completed";
+        }
+        const value = ev(action.value, "value");
+        // 今の値を包み直す・つなぐ JSON で膨らみ続けないよう、書く値にも state と同じ上限を付ける（仕様 9 節）。
+        if (measure(value) === null) {
+          this.issue("actionFailed", location);
+          return "failed";
+        }
+        return this.callApp(location, () => write(action.source, value));
       }
       case "request":
         return this.request(action, location, locals, depth, budget);
@@ -244,7 +235,7 @@ export class ActionRunner {
       case "back":
         return this.delegate(action.result === undefined ? { type: "back" } : { type: "back", result: ev(action.result, "result") }, location);
       case "focus":
-        return this.focus(action.id, location, locals);
+        return this.focus(action.target, location, locals);
       case "track":
         return this.delegate({ type: "track", name: ev(action.name, "name"), params: ev(action.params, "params") }, location);
       case "alert":
@@ -283,7 +274,7 @@ export class ActionRunner {
       case "unknown": {
         // 未知のアクションのパラメータは type 以外のキーそのものなので、場所はアクションの直下。
         const params = this.evaluate(action.params, location, locals);
-        return this.delegate({ ...(isObject(params) ? params : {}), type: action.name }, location);
+        return this.delegate({ ...objectOf(params), type: action.name }, location);
       }
     }
   }
@@ -359,6 +350,7 @@ export class ActionRunner {
     });
     const reply = answer as ActionResult;
     if (reply !== "notHandled" && "handled" in reply) return this.execute(action.onSuccess, `${location}.onSuccess`, { ...locals, result: reply.handled }, depth, budget);
+    // アプリに見せる形なので、両 OS と同じ handled・failed のキーで分ける。
     if (reply !== "notHandled" && "failed" in reply) return this.onFailure(action.onFailure, reply.failed, reply.data ?? null, location, locals, depth, budget);
     return outcome;
   }
@@ -415,7 +407,7 @@ export class ActionRunner {
   /** focus の id は空でない文字列か null。式の誤りで null になったときはフォーカスを外さない（失敗）。 */
   private async focus(id: Json, location: string, locals: Readonly<Record<string, Json>>): Promise<RunOutcome> {
     const reported = { any: false };
-    const target = this.evaluate(id, `${location}.id`, locals, reported);
+    const target = this.evaluate(id, `${location}.target`, locals, reported);
     if (reported.any || !(target === null || (typeof target === "string" && target !== ""))) {
       this.issue("actionFailed", location);
       return "failed";
@@ -461,7 +453,6 @@ export class ActionRunner {
   }
 }
 
-const truthy = (v: Json) => v !== null && v !== false;
 
 /** 表・テストに書く形（`type {中身の正規化した JSON}`）。 */
 export function describeAppAction(action: AppAction): string {

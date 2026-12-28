@@ -1,10 +1,19 @@
 // 「Web ページ・電話・メールを開く」の欄に、運営の人が普通に打ったもの（03-1234-5678・shop@example.com・example.com）を、アプリが開ける URL にする。
 // 動画の部品で再生できない、動画サイトのページの URL も見分ける。React に触れない。
 
-import { escapeToken, isObject, type Json } from "./json.ts";
+import { isObject, type Json, type JsonObject, visitObjects } from "./json.ts";
 import type { Leftover } from "./release-leftovers.ts";
 
-const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+/** 頭の言葉（https: など）。1 文字のものは、手元のファイル（C:\\…）。 */
+const SCHEME = /^[a-z][a-z0-9+.-]+:/i;
+/** 打っても、アプリでは何も開かない頭の言葉。 */
+const DEAD_SCHEME = /^(?:javascript|vbscript|data|file|about|blob):/i;
+/** https:// の打ち間違い・写し損ね（htps://・ttps://・https:/・https：//）。 */
+const MISTYPED = /^h*t{1,3}p{1,2}(s?)\s*[:：;；]\s*[/／]+(?=[^/／\s])/i;
+/** 文から写したときに付いてくる囲み。 */
+const WRAPPED = /^(?:<([^<>]+)>|「([^「」]+)」|『([^『』]+)』|（([^（）]+)）|"([^"]+)"|“([^“”]+)”)$/;
+/** 「TEL：」「メール：」などの見出し（後ろが電話番号・メールアドレスのときだけ外す）。 */
+const LABEL = /^(?:tel|phone|電話(?:番号)?|お?電話|mail|e-?mail|メール(?:アドレス)?)\s*[:：.]?\s*/i;
 /** 足したときの「https://」を残したまま、後ろに URL を貼ったもの。 */
 const DOUBLED = /^(?:https?:\/\/)+(?=(?:[a-z][a-z0-9+.-]*:\/\/|tel:|mailto:)\S)/i;
 const EMAIL = /^[^\s@/:?#]+@[^\s@/:?#]+\.[^\s@/:?#.]+$/;
@@ -19,18 +28,39 @@ function phoneOf(text: string): string | null {
   return /^\+?\d{6,15}$/.test(digits) ? digits : null;
 }
 
+/** 文から写したときの囲み・終わりの句読点・https:// の打ち間違いを直す。 */
+function tidied(text: string): string {
+  const inner = WRAPPED.exec(text)?.slice(1).find((part) => part !== undefined)?.trim() ?? text;
+  return inner.replace(MISTYPED, (_, secure: string) => `http${secure.toLowerCase()}://`).replace(/^(\S+?)[、。，．]+$/, "$1");
+}
+
+/** 見出し（TEL：）や、後ろの断り書き（（平日 9 時〜））を外せば電話番号・メールアドレスになるもの。 */
+function contactOf(text: string): string | null {
+  const plain = text.replace(LABEL, "").replace(/\s*\([^()]*[^\d\s()-][^()]*\)$/, "");
+  const phone = phoneOf(plain);
+  return phone !== null ? `tel:${phone}` : EMAIL.test(plain) ? `mailto:${plain}` : null;
+}
+
 /** 打ったもの [text] を、アプリが開ける URL にする。式・もう URL になっているもの・何か分からないものは、前後の空白を除くだけ。 */
 export function openableUrl(text: string): string {
-  const url = text.trim().replace(DOUBLED, "");
-  if (url.includes("${")) return text;
+  if (text.includes("${")) return text;
+  const url = tidied(text.trim()).replace(DOUBLED, "");
   // 「https://」の後ろに、電話番号やメールアドレスを打ったもの。
   const rest = url.replace(/^https?:\/\//i, "").normalize("NFKC").trim();
-  const phone = phoneOf(rest);
-  if (phone !== null) return `tel:${phone}`;
-  if (EMAIL.test(rest)) return `mailto:${rest}`;
+  const contact = phoneOf(rest) !== null || !/^(?:tel|mailto):/i.test(url) ? contactOf(rest) : null;
+  if (contact !== null) return contact;
   if (/^tel:/i.test(url)) return `tel:${phoneOf(url.slice(4).normalize("NFKC").trim()) ?? url.slice(4).trim()}`;
   if (SCHEME.test(url) && !/^[a-z0-9.-]+\.[a-z]+:\d/i.test(url)) return url;
   return DOMAIN.test(rest) ? `https://${rest}` : url;
+}
+
+/** 文の中の、電話番号（区切りを含む）・メールアドレスらしい所。 */
+const CONTACTS = /\+?\d[\d() -]{7,}\d|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+
+/** 文 [text]（「お電話：03-1234-5678（平日）」など）に書いてある、ただ 1 つの電話番号・メールアドレスを開く URL。無い・いくつもあるなら null。 */
+export function contactIn(text: string): string | null {
+  const found = text.normalize("NFKC").replace(/[‐-―−ー]/g, "-").match(CONTACTS) ?? [];
+  return found.length === 1 && found[0] !== undefined ? contactOf(found[0]) : null;
 }
 
 /** 開く URL を、押すと何が起きるかの一言にする（書きかけ・式なら null）。problem は、アプリで開けないもの。 */
@@ -38,13 +68,26 @@ export function openNote(url: string): { text: string; problem: boolean } | null
   if (url.includes("${") || /^(?:https?:\/\/)?$/i.test(url.trim())) return null;
   const ready = openableUrl(url);
   if (/^tel:/i.test(ready)) return !/[\d#*]/.test(ready) ? { text: "電話番号を確かめてください。", problem: true } : { text: `タップすると、${ready.slice(4).replace(/^\/\//, "")} に電話をかけます。`, problem: false };
-  if (/^mailto:/i.test(ready)) return { text: `タップすると、${ready.slice(7).split("?")[0]} へのメールを書く画面が開きます。`, problem: false };
+  if (/^mailto:/i.test(ready)) return !/^mailto:[^\s@]+@[^\s@]/i.test(ready) ? { text: "メールアドレスを確かめてください。", problem: true } : { text: `タップすると、${ready.slice(7).split("?")[0]} へのメールを書く画面が開きます。`, problem: false };
   return isOpenable(ready) ? null : { text: "このままではアプリで開けません。https:// で始まる URL・電話番号・メールアドレスのどれかを入れてください。", problem: true };
+}
+
+/** シェアする URL [text] を、相手が開ける形にする。Web ページのものにならなければ（電話番号など）、そのまま。 */
+export function sharedUrl(text: string): string {
+  const ready = openableUrl(text);
+  return /^https?:/i.test(ready) ? ready : text;
+}
+
+/** シェアする URL が、受け取った相手の開けないものなら、その一言（空・書きかけ・式なら null）。 */
+export function sharedNote(url: string): string | null {
+  if (url.includes("${") || /^(?:https?:\/\/)?$/i.test(url.trim())) return null;
+  const ready = sharedUrl(url);
+  return isOpenable(ready) ? null : "送った相手が開けません。https:// で始まる URL を入れてください。URL が無いときは空にできます。";
 }
 
 /** アプリが開ける形の URL か（http(s) は行き先の名前まで、ほかはアプリ・OS が決めるので頭の言葉だけを見る）。 */
 export function isOpenable(url: string): boolean {
-  if (!SCHEME.test(url) || /\s/.test(url)) return false;
+  if (!SCHEME.test(url) || /\s/.test(url) || DEAD_SCHEME.test(url)) return false;
   return !/^https?:/i.test(url) || (/^https?:\/\/[^/?#]/i.test(url) && URL.canParse(url));
 }
 
@@ -69,15 +112,11 @@ export function videoSite(url: Json | undefined): string | null {
 export function unplayableVideos(screens: ReadonlyArray<{ name: string; draft: Json | null }>, labelOf: (name: string) => string): Leftover[] {
   return screens.flatMap(({ name, draft }) => {
     const found: Leftover[] = [];
-    const visit = (value: Json, at: string, depth: number): void => {
-      if (depth > 256) return;
-      if (Array.isArray(value)) return value.forEach((child, i) => visit(child, `${at}/${i}`, depth + 1));
-      if (!isObject(value)) return;
-      const site = value.type === "video" && isObject(value.props) ? videoSite(value.props.url) : null;
-      if (site !== null) found.push({ screen: name, at, text: `画面「${labelOf(name)}」の動画は、${site} のページの URL なので再生できません。動画のファイル（mp4 など）の URL にするか、画像とボタンで ${site} を開くようにしてください` });
-      for (const [key, child] of Object.entries(value)) if (key !== "state") visit(child as Json, `${at}/${escapeToken(key)}`, depth + 1);
+    const visit = (node: JsonObject, at: string): void => {
+      const site = node.type === "video" && isObject(node.props) ? videoSite(node.props.url) : null;
+      if (site !== null) found.push({ screen: name, at, text: `画面「${labelOf(name)}」の動画は、${site} のページの URL なので再生できません。動画のファイル（mp4 など）の URL にするか、部品を押して出る「押すと ${site} が開く画像にする」で替えてください` });
     };
-    if (draft !== null) visit(draft, "", 0);
+    if (draft !== null) visitObjects(draft, visit, (key) => key !== "state");
     return found;
   });
 }

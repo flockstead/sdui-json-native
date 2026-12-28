@@ -1,24 +1,24 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/events/expire.json`（と模型の表 `expire-model-random.json`）。Kotlin 側（`ExpiryTest`）と同じ表・同じ判定。
 final class ExpiryTests: XCTestCase {
     private func table() throws -> JsonValue {
-        try Samples.load(Samples.root.appendingPathComponent("events/expire.json"))
+        try Samples.table("events/expire.json")
     }
 
     func testDecide() throws {
         let cases = try XCTUnwrap(table()["decide"]?.arrayValue)
         XCTAssertGreaterThan(cases.count, 20)
         // expire-model-random.json は Lean の模型（formal/events の Expiry.lean）が期待値を決めた表（decide と同じ形）。
-        let model = try XCTUnwrap(Samples.load(Samples.root.appendingPathComponent("events/expire-model-random.json"))["decide"]?.arrayValue)
+        let model = try Samples.rows("events/expire-model-random.json", "decide")
         XCTAssertGreaterThan(model.count, 100)
         for c in cases + model {
             let name = c["name"]?.stringValue ?? "?"
             var mark: SduiExpiry.Mark?
             for (i, step) in try XCTUnwrap(c["steps"]?.arrayValue, name).enumerated() {
-                let issues = ExpiryIssueBox()
+                let issues = CollectedIssues()
                 let decision = SduiExpiry.decide(
                     expiresAt: step["expiresAt"] ?? .null, now: step["now"] ?? .null, mark: mark,
                     location: "body.expiresAt", report: { issues.append($0) }
@@ -57,23 +57,5 @@ final class ExpiryTests: XCTestCase {
         let decision = SduiExpiry.decide(expiresAt: .string("x"), now: .number(1), mark: nil, location: "body.expiresAt", report: nil)
         XCTAssertFalse(decision.fires)
         XCTAssertNil(decision.mark.fired)
-    }
-}
-
-/// 報告を集める（`SduiIssueReporter` は `@Sendable`）。
-private final class ExpiryIssueBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var issues: [SduiIssue] = []
-
-    func append(_ issue: SduiIssue) {
-        lock.lock()
-        issues.append(issue)
-        lock.unlock()
-    }
-
-    var all: [SduiIssue] {
-        lock.lock()
-        defer { lock.unlock() }
-        return issues
     }
 }

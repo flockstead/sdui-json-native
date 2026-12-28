@@ -11,7 +11,7 @@ class SduiScreenCoverHoldTest {
     private val middle = SduiScreenCover(outer) { false }
     private val inner = SduiScreenCover(middle) { false }
 
-    private fun hold() = inner.hold("a", SduiScreenCover.Held({ calls += "leave" }, { calls += "discard" }))
+    private fun hold() = inner.hold("a", SduiScreenCover.Held({ calls += "leave" }, {})) { calls += "discard" }
 
     @Test
     fun leavingReachesTheInnerScreens() {
@@ -30,6 +30,17 @@ class SduiScreenCoverHoldTest {
         outer.close()
         outer.close()
         assertEquals(listOf("discard"), calls)
+    }
+
+    /** 覆われずに外れた（上に画面を積んだ）だけのものも、画面が消えたら捨てる。 */
+    @Test
+    fun closingDiscardsTheScreensThatWereNotCovered() {
+        inner.hold("a", null) { calls += "discard" }
+        inner.leave()
+        assertEquals(emptyList<String>(), calls)
+        outer.close()
+        assertEquals(listOf("discard"), calls)
+        assertEquals(true, inner.isClosed)
     }
 
     @Test

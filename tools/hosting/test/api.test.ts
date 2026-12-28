@@ -2,43 +2,25 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createApi, PREVIEW_TOKEN_TTL_MS } from "../src/api.ts";
+import { PREVIEW_TOKEN_TTL_MS } from "../src/admin-api.ts";
+import { createApi } from "../src/api.ts";
 import { sha256Hex } from "../src/document.ts";
 import { Store } from "../src/store.ts";
-import { createTestDatabase } from "./sqlite-d1.ts";
+import { ORIGIN, testApi } from "./test-api.ts";
 
-const ORIGIN = "https://hosting.example";
 const hello = readFileSync(join(import.meta.dirname, "../../../schema/samples/documents/hello.json"), "utf8");
 const other = JSON.stringify({ body: { type: "text", props: { text: "二つ目" } } });
 
 function setup() {
-  const db = createTestDatabase();
-  let now = Date.UTC(2026, 10, 21, 0, 0, 0);
-  let seed = 0;
-  const api = createApi({
-    store: new Store(db),
-    // テストでは X-Test-User があればその人としてログイン済みとみなす。
-    authenticate: async (request) => {
-      const user = request.headers.get("X-Test-User");
-      return user ? { ok: true, email: user } : { ok: false, reason: "Access の署名が無い" };
-    },
-    now: () => now,
-    randomBytes: (length) => new Uint8Array(length).fill(++seed),
-  });
-  const call = (method: string, path: string, init: { body?: string; headers?: Record<string, string>; user?: string | null } = {}) => {
-    const headers: Record<string, string> = { ...init.headers };
-    if (init.user !== null) headers["X-Test-User"] = init.user ?? "me@example.com";
-    if (init.body !== undefined && headers["Content-Type"] === undefined) headers["Content-Type"] = "application/json";
-    return api(new Request(`${ORIGIN}${path}`, { method, headers, body: init.body }));
-  };
+  let now = Date.UTC(2026, 10, 21);
   const advance = (ms: number) => {
     now += ms;
   };
-  return { db, call, advance };
+  return { ...testApi({ now: () => now }), advance };
 }
 
-async function saveDraft(call: ReturnType<typeof setup>["call"], name: string, text: string): Promise<string> {
-  const response = await call("PUT", `/v1/admin/screens/${name}/draft`, { body: text });
+async function saveDraft(call: ReturnType<typeof setup>["call"], name: string, text: string, user?: string): Promise<string> {
+  const response = await call("PUT", `/v1/admin/screens/${name}/draft`, { body: text, ...(user === undefined ? {} : { user }) });
   assert.equal(response.status, 200, await response.clone().text());
   return ((await response.json()) as { draftHash: string }).draftHash;
 }
@@ -235,6 +217,11 @@ test("知らない経路は 404、空の区切りも 404", async () => {
   }
 });
 
+test("いくつもの店を持つ配信は、ログイン中の人と一緒に、どの店かを言う", async () => {
+  const api = createApi({ store: new Store(setup().db), authenticate: async () => ({ ok: true, email: "staff:1", place: "a.example" }), now: Date.now, randomBytes: (length) => new Uint8Array(length) });
+  assert.deepEqual(await (await api(new Request("https://hosting.example/v1/admin/me"))).json(), { email: "staff:1", place: "a.example" });
+});
+
 test("管理 API の一覧と詳細、ログイン中の人", async () => {
   const { call } = setup();
   const hash = await saveDraft(call, "home", hello);
@@ -383,6 +370,19 @@ test("下書きの保存が続いても、前に公開した版が履歴から�
   assert.equal(await historyAfter(200), true);
 });
 
+test("1 人が何度も下書きを保存しても、ほかの人の最後の保存が履歴に残る。境界は 49・50 回", async () => {
+  for (const count of [0, 49, 50, 60]) {
+    const { call } = setup();
+    await call("PUT", "/v1/admin/screens/home/draft", { body: other, user: "aoi@example.com" });
+    const theirs = await saveDraft(call, "home", hello, "aoi@example.com");
+    for (let i = 0; i < count; i++) await saveDraft(call, "home", JSON.stringify({ body: { type: "text", props: { text: `編集 ${i}` } } }));
+    const { history } = (await (await call("GET", "/v1/admin/screens/home")).json()) as { history: Array<{ actor: string; hash: string }> };
+    const found = history.filter(({ actor }) => actor === "aoi@example.com");
+    assert.equal(found[0]?.hash, theirs, `${count} 回`);
+    assert.equal(history.at(-1)?.actor, "aoi@example.com", "順は新しい順のまま");
+  }
+});
+
 test("If-None-Match は弱い比較で見る: W/ 付き・複数並べたもの・* でも、今の版と合えば 304", async () => {
   const { call } = setup();
   const hash = await saveDraft(call, "home", hello);
@@ -419,7 +419,6 @@ test("If-None-Match: * を付けた下書きの保存は、まだ無い名前に
   assert.deepEqual(detail.history.map((event) => [event.kind, event.actor]), [["draft", "a@example.com"]]);
 });
 
-
 test("?published=1 で公開中の版の中身も返す（公開していなければ null、付けなければ返さない）", async () => {
   const { call } = setup();
   const first = await saveDraft(call, "home", hello);
@@ -432,4 +431,18 @@ test("?published=1 で公開中の版の中身も返す（公開していなけ�
   assert.deepEqual(after.draft, JSON.parse(other));
   const plain = (await (await call("GET", "/v1/admin/screens/home")).json()) as Record<string, unknown>;
   assert.equal(Object.hasOwn(plain, "published"), false);
+});
+
+test("?published=<ハッシュ> で、前に公開した版の中身を返す（公開したことの無い版・ハッシュでないものは null）", async () => {
+  const { call } = setup();
+  const publish = async (hash: string) => assert.equal((await call("POST", "/v1/admin/screens/home/publish", { body: JSON.stringify({ hash }) })).status, 200);
+  const first = await saveDraft(call, "home", hello);
+  await publish(first);
+  const second = await saveDraft(call, "home", other);
+  const at = async (hash: string) => ((await (await call("GET", `/v1/admin/screens/home?published=${hash}`)).json()) as Record<string, unknown>).published;
+  assert.equal(await at(second), null);
+  await publish(second);
+  assert.deepEqual(await at(first), JSON.parse(hello));
+  assert.deepEqual(await at("1"), JSON.parse(other));
+  for (const hash of ["f".repeat(64), "x", ""]) assert.equal(await at(hash), null);
 });

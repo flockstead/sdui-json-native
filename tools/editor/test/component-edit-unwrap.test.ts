@@ -3,19 +3,15 @@
 // 部品の中身を直している間（component-edit.ts の写し）に根の枠を「外す」と、中の 1 つがそのままルートになる。
 // その 1 つがルートに置けないものなら、外さない（null）か、書き戻した画面がスキーマに通る形にする。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { realDocs, viewDocs, type EditingComponent } from "../src/component-edit.ts";
 import { componentsOf, expandForPreview } from "../src/components.ts";
 import { unwrapNode } from "../src/group.ts";
-import type { Json, JsonObject } from "../src/json.ts";
+import type { JsonObject } from "../src/json.ts";
 import { rootOf, withRoot } from "../src/tree.ts";
-import { createValidator } from "../src/validate.ts";
 import { withDoc, type Docs } from "../src/workspace.ts";
+import { validate } from "./schema.ts";
 
-const repo = join(import.meta.dirname, "..", "..", "..");
-const validate = createValidator(JSON.parse(readFileSync(join(repo, "schema", "sdui.schema.json"), "utf8")) as Json);
 const t = (text: string): JsonObject => ({ type: "text", props: { text } });
 const editing: EditingComponent = { screen: "home", name: "card" };
 

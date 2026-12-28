@@ -17,7 +17,7 @@ class CalendarTest {
         // 手で書いた表と、Lean の模型（formal/calendar）が期待値を決めた表。
         val files = Samples.files("calendar").filter { it.name == "behavior.json" || it.name == "model-random.json" }
         assertEquals(2, files.size, "calendar tables")
-        val cases = files.flatMap { Samples.load(it)["cases"]?.arrayValue ?: fail("${it.name}: cases") }
+        val cases = files.flatMap { Samples.rows(it) }
         assertTrue(cases.size > 50, "cases")
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"

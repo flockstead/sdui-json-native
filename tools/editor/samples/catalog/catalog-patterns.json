@@ -232,7 +232,8 @@
                         "props": {
                           "name": "${state.faqOpen ? 'chevronUp' : 'chevronDown'}",
                           "size": 18,
-                          "color": "@color/textSecondary"
+                          "color": "@color/textSecondary",
+                          "accessibilityLabel": "${state.faqOpen ? '閉じる' : '開く'}"
                         }
                       }
                     ],
@@ -441,7 +442,8 @@
                           },
                           "fontSize": 14,
                           "background": "${state.size == 's' ? '@color/brand' : '@color/background'}",
-                          "color": "${state.size == 's' ? '@color/onBrand' : '@color/text'}"
+                          "color": "${state.size == 's' ? '@color/onBrand' : '@color/text'}",
+                          "accessibilitySelected": "${state.size == 's'}"
                         },
                         "onTap": {
                           "type": "setState",
@@ -460,7 +462,8 @@
                           },
                           "fontSize": 14,
                           "background": "${state.size == 'm' ? '@color/brand' : '@color/background'}",
-                          "color": "${state.size == 'm' ? '@color/onBrand' : '@color/text'}"
+                          "color": "${state.size == 'm' ? '@color/onBrand' : '@color/text'}",
+                          "accessibilitySelected": "${state.size == 'm'}"
                         },
                         "onTap": {
                           "type": "setState",
@@ -479,7 +482,8 @@
                           },
                           "fontSize": 14,
                           "background": "${state.size == 'l' ? '@color/brand' : '@color/background'}",
-                          "color": "${state.size == 'l' ? '@color/onBrand' : '@color/text'}"
+                          "color": "${state.size == 'l' ? '@color/onBrand' : '@color/text'}",
+                          "accessibilitySelected": "${state.size == 'l'}"
                         },
                         "onTap": {
                           "type": "setState",

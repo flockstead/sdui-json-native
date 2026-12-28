@@ -7,6 +7,7 @@ package io.github.flockstead.sdui.core
  * `initial` が今の文書の初めの `state` と同じ（[JsonValue.strictlyEquals]）ときの `state` だけ（サーバが画面を
  * 変えた後に、前の形の値を戻さない）。`data`・`env` は保存しない（取り直す・アプリが渡し直す）。
  */
+@SduiRendererApi
 public object SduiStateSnapshot {
     /** 保存する文字列の上限（UTF-8 のバイト数）。Android の保存先（`Bundle`）を大きくしすぎないため。 */
     public const val MAX_BYTES: Int = 65_536

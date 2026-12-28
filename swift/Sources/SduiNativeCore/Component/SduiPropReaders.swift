@@ -1,4 +1,10 @@
 extension PropReader {
+    /// 空でない文字列。空の文字列と文字列でない値は報告して `nil`。
+    func nonEmptyText(_ key: String) -> String? { read(key, "a non-empty string") { $0.nonEmptyString } }
+
+    /// 読み上げの文字 `alt`。空の文字列は、書いていないのと同じ（報告しない）。
+    func alt() -> String? { read("alt", "a string") { $0.stringValue }.flatMap { $0.isEmpty ? nil : $0 } }
+
     /// `markdown` の `props`。`text` は ``SduiMarkdown/maxLength`` 文字（コードポイント）まで読み、超えた分は報告して捨てる。
     func markdown() -> SduiComponent.Markdown {
         blocks(maxLength: SduiMarkdown.maxLength) { SduiMarkdown.parse($0, linkColor: $1, codeBackground: $2, onCapped: $3) }
@@ -38,21 +44,21 @@ extension PropReader {
 
     /// `image` の `props`。`url` のキーが無ければ報告する（描くときはプレースホルダ）。
     func image() -> SduiComponent.Image {
-        let url = read("url", "a non-empty string") { value in value.stringValue.flatMap { $0.isEmpty ? nil : $0 } }
+        let url = nonEmptyText("url")
         if props.exactValue(forKey: "url") == nil {
             report?(SduiIssue(.invalidProp, at: "\(location).url", "image needs a url"))
         }
         return SduiComponent.Image(
             url: url,
             contentMode: choice("contentMode", SduiContentMode.allCases) ?? .fit,
-            alt: read("alt", "a string") { $0.stringValue }.flatMap { $0.isEmpty ? nil : $0 },
+            alt: alt(),
             zoomable: bool("zoomable") ?? false
         )
     }
 
     /// `icon` の `props`。`name` のキーが無ければ報告する。`color` はグラデーションも書け、そのときの単色は最初の色。
     func icon() -> SduiComponent.Icon {
-        let name = read("name", "a non-empty string") { value in value.stringValue.flatMap { $0.isEmpty ? nil : $0 } }
+        let name = nonEmptyText("name")
         if props.exactValue(forKey: "name") == nil {
             report?(SduiIssue(.invalidProp, at: "\(location).name", "icon needs a name"))
         }
@@ -62,7 +68,7 @@ extension PropReader {
             size: length("size") ?? SduiComponent.Icon.defaultSize,
             color: color ?? gradient?.stops.first?.color,
             colorGradient: gradient,
-            alt: read("alt", "a string") { $0.stringValue }.flatMap { $0.isEmpty ? nil : $0 }
+            alt: alt()
         )
     }
 
@@ -123,7 +129,8 @@ extension PropReader {
         return Pager(
             entries: entries(readsSection: false),
             bind: optionalBind(),
-            showsIndicator: bool("showsIndicator") ?? true,
+            // 後ろは 0.3 までの名前。
+            showsIndicators: bool("showsIndicators") ?? bool("showsIndicator") ?? true,
             indicatorColor: color("indicatorColor") ?? Pager.defaultIndicatorColor,
             indicatorActiveColor: color("indicatorActiveColor") ?? Pager.defaultIndicatorActiveColor
         )

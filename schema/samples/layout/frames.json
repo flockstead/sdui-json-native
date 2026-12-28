@@ -278,6 +278,255 @@
       }
     },
     {
+      "name": "stack places every child by its own alignment",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "e",
+              "props": {
+                "width": 100,
+                "height": 60,
+                "alignment": "bottomEnd"
+              },
+              "children": [
+                {
+                  "type": "column",
+                  "id": "ea",
+                  "props": {
+                    "width": 40,
+                    "height": 20
+                  }
+                },
+                {
+                  "type": "column",
+                  "id": "eb",
+                  "props": {
+                    "width": 20,
+                    "height": 30
+                  }
+                },
+                {
+                  "type": "column",
+                  "id": "ec",
+                  "props": {
+                    "width": 140,
+                    "height": 20
+                  }
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "id": "m",
+              "props": {
+                "width": 100,
+                "height": 60,
+                "alignment": "center"
+              },
+              "children": [
+                {
+                  "type": "column",
+                  "id": "ma",
+                  "props": {
+                    "width": 40,
+                    "height": 20
+                  }
+                },
+                {
+                  "type": "column",
+                  "id": "mb",
+                  "props": {
+                    "width": 20,
+                    "height": 30
+                  }
+                },
+                {
+                  "type": "column",
+                  "id": "mc",
+                  "props": {
+                    "width": 140,
+                    "height": 20
+                  }
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "id": "h",
+              "props": {
+                "alignment": "center"
+              },
+              "children": [
+                {
+                  "type": "column",
+                  "id": "ha",
+                  "props": {
+                    "width": 40,
+                    "height": 20
+                  }
+                },
+                {
+                  "type": "column",
+                  "id": "hb",
+                  "props": {
+                    "width": 20,
+                    "height": 30
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "e": [0, 0, 100, 60],
+        "ea": [60, 40, 40, 20],
+        "eb": [80, 30, 20, 30],
+        "ec": [-40, 40, 140, 20],
+        "m": [0, 60, 100, 60],
+        "ma": [30, 80, 40, 20],
+        "mb": [40, 75, 20, 30],
+        "mc": [-20, 80, 140, 20],
+        "h": [0, 120, 40, 30],
+        "ha": [0, 125, 40, 20],
+        "hb": [10, 120, 20, 30]
+      }
+    },
+    {
+      "name": "stack places every child by its own alignment in rtl",
+      "direction": "rtl",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "e",
+              "props": {
+                "width": 100,
+                "height": 60,
+                "alignment": "bottomEnd"
+              },
+              "children": [
+                {
+                  "type": "column",
+                  "id": "ea",
+                  "props": {
+                    "width": 40,
+                    "height": 20
+                  }
+                },
+                {
+                  "type": "column",
+                  "id": "eb",
+                  "props": {
+                    "width": 20,
+                    "height": 30
+                  }
+                },
+                {
+                  "type": "column",
+                  "id": "ec",
+                  "props": {
+                    "width": 140,
+                    "height": 20
+                  }
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "id": "m",
+              "props": {
+                "width": 100,
+                "height": 60,
+                "alignment": "center"
+              },
+              "children": [
+                {
+                  "type": "column",
+                  "id": "ma",
+                  "props": {
+                    "width": 40,
+                    "height": 20
+                  }
+                },
+                {
+                  "type": "column",
+                  "id": "mb",
+                  "props": {
+                    "width": 20,
+                    "height": 30
+                  }
+                },
+                {
+                  "type": "column",
+                  "id": "mc",
+                  "props": {
+                    "width": 140,
+                    "height": 20
+                  }
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "id": "h",
+              "props": {
+                "alignment": "center"
+              },
+              "children": [
+                {
+                  "type": "column",
+                  "id": "ha",
+                  "props": {
+                    "width": 40,
+                    "height": 20
+                  }
+                },
+                {
+                  "type": "column",
+                  "id": "hb",
+                  "props": {
+                    "width": 20,
+                    "height": 30
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "e": [220, 0, 100, 60],
+        "ea": [220, 40, 40, 20],
+        "eb": [220, 30, 20, 30],
+        "ec": [220, 40, 140, 20],
+        "m": [220, 60, 100, 60],
+        "ma": [250, 80, 40, 20],
+        "mb": [260, 75, 20, 30],
+        "mc": [200, 80, 140, 20],
+        "h": [280, 120, 40, 30],
+        "ha": [280, 125, 40, 20],
+        "hb": [290, 120, 20, 30]
+      }
+    },
+    {
       "name": "stack default alignment topStart",
       "document": {
         "version": 1,
@@ -24390,6 +24639,6255 @@
           10
         ]
       }
-    }
+    },
+    {
+      "name": "row wrap: a horizontal scroll does not follow the others and keeps the height of its content",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "row",
+              "id": "w",
+              "props": {
+                "wrap": true,
+                "lineSpacing": 10,
+                "alignment": "start"
+              },
+              "children": [
+                {
+                  "type": "scroll",
+                  "id": "s",
+                  "props": {
+                    "axis": "horizontal",
+                    "width": "fill"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "id": "a",
+                      "props": {
+                        "width": 50,
+                        "height": 30
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "b",
+                  "props": {
+                    "width": 40,
+                    "height": 20
+                  }
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "id": "below",
+              "props": {
+                "width": 20,
+                "height": 10
+              }
+            }
+          ]
+        }
+      },
+      "frames": {
+        "w": [
+          0,
+          0,
+          320,
+          60
+        ],
+        "s": [
+          0,
+          0,
+          320,
+          30
+        ],
+        "a": [
+          0,
+          0,
+          50,
+          30
+        ],
+        "b": [
+          0,
+          40,
+          40,
+          20
+        ],
+        "below": [
+          0,
+          60,
+          20,
+          10
+        ]
+      }
+    },
+    {
+      "name": "row with only followers and a spacer has no height",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "row",
+              "id": "r",
+              "props": {
+                "width": "fill"
+              },
+              "children": [
+                {
+                  "type": "scroll",
+                  "id": "s",
+                  "props": {
+                    "axis": "horizontal",
+                    "width": 100
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "id": "a",
+                      "props": {
+                        "width": 50,
+                        "height": 30
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "spacer"
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "id": "below",
+              "props": {
+                "width": 20,
+                "height": 10
+              }
+            }
+          ]
+        }
+      },
+      "frames": {
+        "r": [
+          0,
+          0,
+          320,
+          0
+        ],
+        "s": [
+          0,
+          0,
+          100,
+          0
+        ],
+        "below": [
+          0,
+          0,
+          20,
+          10
+        ]
+      }
+    },
+    {
+      "name": "firstFit vertical: a scroll that wins takes the width when its content fills it, and the height that is left (#1933)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "props": {
+                "width": 150,
+                "height": 100
+              },
+              "children": [
+                {
+                  "type": "firstFit",
+                  "id": "a",
+                  "props": {
+                    "axis": "vertical"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": 10,
+                        "height": 500
+                      }
+                    },
+                    {
+                      "type": "scroll",
+                      "children": [
+                        {
+                          "type": "column",
+                          "props": {
+                            "width": "fill"
+                          },
+                          "children": [
+                            {
+                              "type": "stack",
+                              "id": "ax",
+                              "props": {
+                                "width": "fill",
+                                "height": 300
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "width": 150,
+                "height": 100
+              },
+              "children": [
+                {
+                  "type": "firstFit",
+                  "id": "b",
+                  "props": {
+                    "axis": "vertical"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": 10,
+                        "height": 500
+                      }
+                    },
+                    {
+                      "type": "scroll",
+                      "children": [
+                        {
+                          "type": "column",
+                          "children": [
+                            {
+                              "type": "stack",
+                              "id": "bx",
+                              "props": {
+                                "width": "fill",
+                                "height": 300
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "width": 150,
+                "height": 100
+              },
+              "children": [
+                {
+                  "type": "firstFit",
+                  "id": "c",
+                  "props": {
+                    "axis": "vertical"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": 10,
+                        "height": 500
+                      }
+                    },
+                    {
+                      "type": "scroll",
+                      "children": [
+                        {
+                          "type": "stack",
+                          "id": "cx",
+                          "props": {
+                            "width": 40,
+                            "height": 300
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "a": [
+          0,
+          0,
+          150,
+          100
+        ],
+        "ax": [
+          0,
+          0,
+          150,
+          300
+        ],
+        "b": [
+          0,
+          100,
+          150,
+          100
+        ],
+        "bx": [
+          0,
+          100,
+          150,
+          300
+        ],
+        "c": [
+          0,
+          200,
+          40,
+          100
+        ],
+        "cx": [
+          0,
+          200,
+          40,
+          300
+        ]
+      }
+    },
+    {
+      "name": "firstFit vertical: a scroll that wins is as wide as its content, up to the width that is left (#1933)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "props": {
+                "width": 150,
+                "height": 60
+              },
+              "children": [
+                {
+                  "type": "firstFit",
+                  "id": "a",
+                  "props": {
+                    "axis": "vertical"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": 10,
+                        "height": 500
+                      }
+                    },
+                    {
+                      "type": "scroll",
+                      "children": [
+                        {
+                          "type": "row",
+                          "children": [
+                            {
+                              "type": "stack",
+                              "id": "a1",
+                              "props": {
+                                "width": 40,
+                                "height": 300
+                              }
+                            },
+                            {
+                              "type": "stack",
+                              "id": "a2",
+                              "props": {
+                                "width": "fill",
+                                "height": 300
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "width": 150,
+                "height": 60
+              },
+              "children": [
+                {
+                  "type": "firstFit",
+                  "id": "b",
+                  "props": {
+                    "axis": "vertical"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": 10,
+                        "height": 500
+                      }
+                    },
+                    {
+                      "type": "scroll",
+                      "children": [
+                        {
+                          "type": "row",
+                          "children": [
+                            {
+                              "type": "stack",
+                              "id": "b1",
+                              "props": {
+                                "width": 40,
+                                "height": 300
+                              }
+                            },
+                            {
+                              "type": "spacer"
+                            },
+                            {
+                              "type": "stack",
+                              "id": "b2",
+                              "props": {
+                                "width": 40,
+                                "height": 300
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "width": 150,
+                "height": 60
+              },
+              "children": [
+                {
+                  "type": "firstFit",
+                  "id": "c",
+                  "props": {
+                    "axis": "vertical"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": 10,
+                        "height": 500
+                      }
+                    },
+                    {
+                      "type": "scroll",
+                      "children": [
+                        {
+                          "type": "column",
+                          "props": {
+                            "items": [
+                              "x"
+                            ]
+                          },
+                          "template": {
+                            "type": "stack",
+                            "id": "cx",
+                            "props": {
+                              "width": "fill",
+                              "height": 300
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "width": 150,
+                "height": 60
+              },
+              "children": [
+                {
+                  "type": "firstFit",
+                  "id": "d",
+                  "props": {
+                    "axis": "vertical"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": 10,
+                        "height": 500
+                      }
+                    },
+                    {
+                      "type": "scroll",
+                      "children": [
+                        {
+                          "type": "column",
+                          "children": [
+                            {
+                              "type": "stack",
+                              "id": "dx",
+                              "props": {
+                                "width": 40,
+                                "height": 300
+                              }
+                            },
+                            {
+                              "type": "divider"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "width": 150,
+                "height": 60
+              },
+              "children": [
+                {
+                  "type": "firstFit",
+                  "id": "e",
+                  "props": {
+                    "axis": "vertical"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": 10,
+                        "height": 500
+                      }
+                    },
+                    {
+                      "type": "scroll",
+                      "children": [
+                        {
+                          "type": "row",
+                          "props": {
+                            "wrap": true
+                          },
+                          "children": [
+                            {
+                              "type": "stack",
+                              "id": "e1",
+                              "props": {
+                                "width": 60,
+                                "height": 300
+                              }
+                            },
+                            {
+                              "type": "stack",
+                              "id": "e2",
+                              "props": {
+                                "width": 60,
+                                "height": 300
+                              }
+                            },
+                            {
+                              "type": "stack",
+                              "id": "e3",
+                              "props": {
+                                "width": 60,
+                                "height": 300
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "width": 150,
+                "height": 60
+              },
+              "children": [
+                {
+                  "type": "firstFit",
+                  "id": "f",
+                  "props": {
+                    "axis": "vertical"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": 10,
+                        "height": 500
+                      }
+                    },
+                    {
+                      "type": "scroll",
+                      "children": [
+                        {
+                          "type": "stack",
+                          "props": {
+                            "width": 400,
+                            "height": 300
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "width": 150,
+                "height": 60
+              },
+              "children": [
+                {
+                  "type": "firstFit",
+                  "id": "g",
+                  "props": {
+                    "axis": "vertical"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": 10,
+                        "height": 500
+                      }
+                    },
+                    {
+                      "type": "scroll",
+                      "children": [
+                        {
+                          "type": "column",
+                          "children": [
+                            {
+                              "type": "stack",
+                              "id": "gx",
+                              "props": {
+                                "width": 30,
+                                "height": 300
+                              },
+                              "visible": "${true}"
+                            },
+                            {
+                              "type": "stack",
+                              "id": "gy",
+                              "props": {
+                                "width": "fill",
+                                "height": 300
+                              },
+                              "visible": "${false}"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "a": [
+          0,
+          0,
+          150,
+          60
+        ],
+        "b": [
+          0,
+          60,
+          150,
+          60
+        ],
+        "c": [
+          0,
+          120,
+          150,
+          60
+        ],
+        "d": [
+          0,
+          180,
+          150,
+          60
+        ],
+        "e": [
+          0,
+          240,
+          150,
+          60
+        ],
+        "f": [
+          0,
+          300,
+          150,
+          60
+        ],
+        "g": [
+          0,
+          360,
+          30,
+          60
+        ],
+        "a1": [
+          0,
+          0,
+          40,
+          300
+        ],
+        "a2": [
+          40,
+          0,
+          110,
+          300
+        ],
+        "b1": [
+          0,
+          60,
+          40,
+          300
+        ],
+        "b2": [
+          110,
+          60,
+          40,
+          300
+        ],
+        "cx": [
+          0,
+          120,
+          150,
+          300
+        ],
+        "dx": [
+          0,
+          180,
+          40,
+          300
+        ],
+        "e1": [
+          0,
+          240,
+          60,
+          300
+        ],
+        "e2": [
+          60,
+          240,
+          60,
+          300
+        ],
+        "e3": [
+          0,
+          540,
+          60,
+          300
+        ],
+        "gx": [
+          0,
+          360,
+          30,
+          300
+        ]
+      }
+    },
+    {
+      "name": "weight shares what is left in a row, is 1 when it is not written, and does nothing on a child with a fixed width (#1943)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "row",
+              "id": "r",
+              "props": {
+                "width": 320,
+                "spacing": 10
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "a",
+                  "props": {
+                    "width": "fill",
+                    "height": 20
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "b",
+                  "props": {
+                    "width": "fill",
+                    "height": 20,
+                    "weight": 2
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "c",
+                  "props": {
+                    "width": 50,
+                    "height": 20,
+                    "weight": 9
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "d",
+                  "props": {
+                    "width": "fill",
+                    "height": 20,
+                    "weight": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "r": [
+          0,
+          0,
+          320,
+          20
+        ],
+        "a": [
+          0,
+          0,
+          60,
+          20
+        ],
+        "b": [
+          70,
+          0,
+          120,
+          20
+        ],
+        "c": [
+          200,
+          0,
+          50,
+          20
+        ],
+        "d": [
+          260,
+          0,
+          60,
+          20
+        ]
+      }
+    },
+    {
+      "name": "weight shares the height of a column with a scroll and a spacer (#1943)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "scroll",
+              "id": "s",
+              "props": {
+                "weight": 3
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "x",
+                  "props": {
+                    "width": 40,
+                    "height": 10
+                  }
+                }
+              ]
+            },
+            {
+              "type": "spacer",
+              "props": {
+                "weight": 0.5
+              }
+            },
+            {
+              "type": "stack",
+              "id": "a",
+              "props": {
+                "width": 40,
+                "height": "fill",
+                "weight": 2.5
+              }
+            }
+          ]
+        }
+      },
+      "frames": {
+        "s": [
+          0,
+          0,
+          320,
+          240
+        ],
+        "a": [
+          0,
+          280,
+          40,
+          200
+        ]
+      }
+    },
+    {
+      "name": "40 % of the width: a child with weight 2 next to a spacer with weight 3 (#1943)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "row",
+              "id": "r",
+              "props": {
+                "width": "fill"
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "a",
+                  "props": {
+                    "width": "fill",
+                    "height": 20,
+                    "weight": 2
+                  }
+                },
+                {
+                  "type": "spacer",
+                  "props": {
+                    "weight": 3
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "r": [
+          0,
+          0,
+          320,
+          20
+        ],
+        "a": [
+          0,
+          0,
+          128,
+          20
+        ]
+      }
+    },
+    {
+      "name": "a child with a maximum leaves the rest of its weighted share empty (#1943)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "row",
+              "id": "r",
+              "props": {
+                "width": 320
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "a",
+                  "props": {
+                    "width": "fill",
+                    "height": 20,
+                    "weight": 3,
+                    "maxWidth": 100
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "b",
+                  "props": {
+                    "width": "fill",
+                    "height": 20
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "r": [
+          0,
+          0,
+          320,
+          20
+        ],
+        "a": [
+          0,
+          0,
+          100,
+          20
+        ],
+        "b": [
+          100,
+          0,
+          80,
+          20
+        ]
+      }
+    },
+    {
+      "name": "weight in a row without a height that fits a child to the others (#1943)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "row",
+              "id": "r",
+              "props": {
+                "width": 320
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "a",
+                  "props": {
+                    "width": "fill",
+                    "height": "fill",
+                    "weight": 3
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "b",
+                  "props": {
+                    "width": "fill",
+                    "height": 40
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "c",
+                  "props": {
+                    "width": "fill",
+                    "height": "fill",
+                    "weight": 4,
+                    "maxWidth": 50
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "r": [
+          0,
+          0,
+          320,
+          40
+        ],
+        "a": [
+          0,
+          0,
+          120,
+          40
+        ],
+        "b": [
+          120,
+          0,
+          40,
+          40
+        ],
+        "c": [
+          160,
+          0,
+          50,
+          40
+        ]
+      }
+    },
+    {
+      "name": "weight does nothing where nothing is shared: across the axis, in a stack, in a wrapping row and in a horizontal scroll (#1943)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "a",
+              "props": {
+                "width": "fill",
+                "height": 20,
+                "weight": 5
+              }
+            },
+            {
+              "type": "stack",
+              "id": "t",
+              "props": {
+                "width": 100
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "b",
+                  "props": {
+                    "width": "fill",
+                    "height": 20,
+                    "weight": 5
+                  }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "id": "w",
+              "props": {
+                "width": 100,
+                "wrap": true
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "c",
+                  "props": {
+                    "width": "fill",
+                    "height": 20,
+                    "weight": 5
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "e",
+                  "props": {
+                    "width": 30,
+                    "height": 20,
+                    "weight": 5
+                  }
+                }
+              ]
+            },
+            {
+              "type": "scroll",
+              "id": "s",
+              "props": {
+                "axis": "horizontal"
+              },
+              "children": [
+                {
+                  "type": "row",
+                  "id": "r",
+                  "children": [
+                    {
+                      "type": "stack",
+                      "id": "f",
+                      "props": {
+                        "width": "fill",
+                        "weight": 5
+                      },
+                      "children": [
+                        {
+                          "type": "stack",
+                          "id": "g",
+                          "props": {
+                            "width": 30,
+                            "height": 20
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "stack",
+                      "id": "h",
+                      "props": {
+                        "width": "fill"
+                      },
+                      "children": [
+                        {
+                          "type": "stack",
+                          "id": "i",
+                          "props": {
+                            "width": 40,
+                            "height": 20
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "a": [
+          0,
+          0,
+          320,
+          20
+        ],
+        "t": [
+          0,
+          20,
+          100,
+          20
+        ],
+        "b": [
+          0,
+          20,
+          100,
+          20
+        ],
+        "w": [
+          0,
+          40,
+          100,
+          40
+        ],
+        "c": [
+          0,
+          40,
+          100,
+          20
+        ],
+        "e": [
+          0,
+          60,
+          30,
+          20
+        ],
+        "r": [
+          0,
+          80,
+          70,
+          20
+        ],
+        "f": [
+          0,
+          80,
+          30,
+          20
+        ],
+        "h": [
+          30,
+          80,
+          40,
+          20
+        ]
+      }
+    },
+    {
+      "name": "firstFit: tabs shared 1:2 fit when each one fits its share (#1943)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "firstFit",
+              "id": "f",
+              "props": {
+                "width": 180
+              },
+              "children": [
+                {
+                  "type": "row",
+                  "id": "x",
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill"
+                      },
+                      "children": [
+                        {
+                          "type": "stack",
+                          "props": {
+                            "width": 50,
+                            "height": 20
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill",
+                        "weight": 2
+                      },
+                      "children": [
+                        {
+                          "type": "stack",
+                          "props": {
+                            "width": 120,
+                            "height": 20
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "y",
+                  "props": {
+                    "width": 10,
+                    "height": 30
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "f": [
+          0,
+          0,
+          180,
+          20
+        ],
+        "x": [
+          0,
+          0,
+          180,
+          20
+        ]
+      }
+    },
+    {
+      "name": "firstFit: tabs shared 1:2 do not fit when one is longer than its share, even if the total fits (#1943)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "firstFit",
+              "id": "f",
+              "props": {
+                "width": 179
+              },
+              "children": [
+                {
+                  "type": "row",
+                  "id": "x",
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill"
+                      },
+                      "children": [
+                        {
+                          "type": "stack",
+                          "props": {
+                            "width": 50,
+                            "height": 20
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill",
+                        "weight": 2
+                      },
+                      "children": [
+                        {
+                          "type": "stack",
+                          "props": {
+                            "width": 120,
+                            "height": 20
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "y",
+                  "props": {
+                    "width": 10,
+                    "height": 30
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "f": [
+          0,
+          0,
+          179,
+          30
+        ],
+        "y": [
+          0,
+          0,
+          10,
+          30
+        ]
+      }
+    },
+    {
+      "name": "firstFit: fractional weights fit exactly (#1943)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "firstFit",
+              "id": "f",
+              "props": {
+                "width": 300
+              },
+              "children": [
+                {
+                  "type": "row",
+                  "id": "x",
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill",
+                        "weight": 0.3
+                      },
+                      "children": [
+                        {
+                          "type": "stack",
+                          "props": {
+                            "width": 30,
+                            "height": 20
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill",
+                        "weight": 0.7
+                      },
+                      "children": [
+                        {
+                          "type": "stack",
+                          "props": {
+                            "width": 5,
+                            "height": 20
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill",
+                        "weight": 2
+                      },
+                      "children": [
+                        {
+                          "type": "stack",
+                          "props": {
+                            "width": 50,
+                            "height": 20
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "y",
+                  "props": {
+                    "width": 10,
+                    "height": 30
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "f": [
+          0,
+          0,
+          300,
+          20
+        ],
+        "x": [
+          0,
+          0,
+          300,
+          20
+        ]
+      }
+    },
+    {
+      "name": "firstFit: fractional weights do not fit 1 shorter (#1943)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "firstFit",
+              "id": "f",
+              "props": {
+                "width": 299
+              },
+              "children": [
+                {
+                  "type": "row",
+                  "id": "x",
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill",
+                        "weight": 0.3
+                      },
+                      "children": [
+                        {
+                          "type": "stack",
+                          "props": {
+                            "width": 30,
+                            "height": 20
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill",
+                        "weight": 0.7
+                      },
+                      "children": [
+                        {
+                          "type": "stack",
+                          "props": {
+                            "width": 5,
+                            "height": 20
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill",
+                        "weight": 2
+                      },
+                      "children": [
+                        {
+                          "type": "stack",
+                          "props": {
+                            "width": 50,
+                            "height": 20
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "y",
+                  "props": {
+                    "width": 10,
+                    "height": 30
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "f": [
+          0,
+          0,
+          299,
+          30
+        ],
+        "y": [
+          0,
+          0,
+          10,
+          30
+        ]
+      }
+    },
+    {
+      "name": "weight reaches the row through a transition, a component and an async, and a child that is not shown does not count (#1943)",
+      "document": {
+        "version": 1,
+        "components": {
+          "wide": {
+            "args": {
+              "w": 1
+            },
+            "body": {
+              "type": "stack",
+              "id": "c2",
+              "props": {
+                "width": "fill",
+                "height": 20,
+                "weight": "${args.w}"
+              }
+            }
+          }
+        },
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "row",
+              "props": {
+                "width": "fill",
+                "height": 20
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "a1",
+                  "props": {
+                    "width": "fill",
+                    "height": 20
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "a2",
+                  "props": {
+                    "width": "fill",
+                    "height": 20,
+                    "weight": 5
+                  },
+                  "visible": false
+                },
+                {
+                  "type": "stack",
+                  "id": "a3",
+                  "props": {
+                    "width": "fill",
+                    "height": 20,
+                    "weight": 3
+                  }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "props": {
+                "width": "fill",
+                "height": 20
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "b1",
+                  "props": {
+                    "width": "fill",
+                    "height": 20
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "b2",
+                  "props": {
+                    "width": "fill",
+                    "height": 20,
+                    "weight": 3
+                  },
+                  "transition": "fade"
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "props": {
+                "width": "fill",
+                "height": 20
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "c1",
+                  "props": {
+                    "width": "fill",
+                    "height": 20
+                  }
+                },
+                {
+                  "type": "@component/wide",
+                  "args": {
+                    "w": 3
+                  }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "props": {
+                "width": "fill",
+                "height": 20
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "d1",
+                  "props": {
+                    "width": "fill",
+                    "height": 20
+                  }
+                },
+                {
+                  "type": "async",
+                  "source": "feed",
+                  "loading": {
+                    "type": "stack",
+                    "id": "d2",
+                    "props": {
+                      "width": "fill",
+                      "height": 20,
+                      "weight": 3
+                    }
+                  },
+                  "content": {
+                    "type": "stack",
+                    "props": {
+                      "width": "fill",
+                      "height": 20
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "props": {
+                "width": "fill",
+                "height": 20
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "e1",
+                  "props": {
+                    "width": "fill",
+                    "height": 20
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "e2",
+                  "props": {
+                    "width": "fill",
+                    "height": 20,
+                    "weight": 5
+                  },
+                  "transition": "fade",
+                  "visible": false
+                },
+                {
+                  "type": "stack",
+                  "id": "e3",
+                  "props": {
+                    "width": "fill",
+                    "height": 20,
+                    "weight": 3
+                  },
+                  "transition": "fade"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "a1": [
+          0,
+          0,
+          80,
+          20
+        ],
+        "a3": [
+          80,
+          0,
+          240,
+          20
+        ],
+        "b1": [
+          0,
+          20,
+          80,
+          20
+        ],
+        "b2": [
+          80,
+          20,
+          240,
+          20
+        ],
+        "c1": [
+          0,
+          40,
+          80,
+          20
+        ],
+        "c2": [
+          80,
+          40,
+          240,
+          20
+        ],
+        "d1": [
+          0,
+          60,
+          80,
+          20
+        ],
+        "d2": [
+          80,
+          60,
+          240,
+          20
+        ],
+        "e1": [
+          0,
+          80,
+          80,
+          20
+        ],
+        "e3": [
+          80,
+          80,
+          240,
+          20
+        ]
+      }
+    },
+    {
+      "name": "firstFit: 3:2:2:2 fits exactly even when the shares are not whole numbers (#1943)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "firstFit",
+              "props": {
+                "width": 300
+              },
+              "children": [
+                {
+                  "type": "row",
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill",
+                        "weight": 3
+                      },
+                      "children": [
+                        {
+                          "type": "stack",
+                          "props": {
+                            "width": 100,
+                            "height": 20
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill",
+                        "height": 20,
+                        "weight": 2
+                      }
+                    },
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill",
+                        "height": 20,
+                        "weight": 2
+                      }
+                    },
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill",
+                        "height": 20,
+                        "weight": 2
+                      }
+                    }
+                  ],
+                  "id": "r"
+                },
+                {
+                  "type": "stack",
+                  "id": "e",
+                  "props": {
+                    "width": 10,
+                    "height": 30
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "r": [
+          0,
+          0,
+          300,
+          20
+        ]
+      }
+    },
+    {
+      "name": "firstFit: 3:2:2:2 does not fit 1 shorter (#1943)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "firstFit",
+              "props": {
+                "width": 299
+              },
+              "children": [
+                {
+                  "type": "row",
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill",
+                        "weight": 3
+                      },
+                      "children": [
+                        {
+                          "type": "stack",
+                          "props": {
+                            "width": 100,
+                            "height": 20
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill",
+                        "height": 20,
+                        "weight": 2
+                      }
+                    },
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill",
+                        "height": 20,
+                        "weight": 2
+                      }
+                    },
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": "fill",
+                        "height": 20,
+                        "weight": 2
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "e",
+                  "props": {
+                    "width": 10,
+                    "height": 30
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "e": [
+          0,
+          0,
+          10,
+          30
+        ]
+      }
+    },
+    {
+      "name": "firstFit vertical: in a stack and between fixed children the limit is the height that is left (#1933)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "props": {
+                "width": 150,
+                "height": 80,
+                "alignment": "center"
+              },
+              "children": [
+                {
+                  "type": "firstFit",
+                  "id": "a",
+                  "props": {
+                    "axis": "vertical"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "id": "a1",
+                      "props": {
+                        "width": 20,
+                        "height": 40
+                      }
+                    },
+                    {
+                      "type": "stack",
+                      "id": "a2",
+                      "props": {
+                        "width": 20,
+                        "height": 20
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "props": {
+                "width": 150,
+                "height": 80,
+                "alignment": "center"
+              },
+              "children": [
+                {
+                  "type": "firstFit",
+                  "id": "b",
+                  "props": {
+                    "axis": "vertical"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": 20,
+                        "height": 100
+                      }
+                    },
+                    {
+                      "type": "scroll",
+                      "children": [
+                        {
+                          "type": "stack",
+                          "id": "b1",
+                          "props": {
+                            "width": 40,
+                            "height": 300
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "column",
+              "props": {
+                "width": 150,
+                "height": 120
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "c1",
+                  "props": {
+                    "width": 150,
+                    "height": 30
+                  }
+                },
+                {
+                  "type": "firstFit",
+                  "id": "c",
+                  "props": {
+                    "axis": "vertical"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "id": "c2",
+                      "props": {
+                        "width": 20,
+                        "height": 60
+                      }
+                    },
+                    {
+                      "type": "scroll",
+                      "children": [
+                        {
+                          "type": "stack",
+                          "props": {
+                            "width": 40,
+                            "height": 300
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "c3",
+                  "props": {
+                    "width": 150,
+                    "height": 30
+                  }
+                }
+              ]
+            },
+            {
+              "type": "column",
+              "props": {
+                "width": 150,
+                "height": 120
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "d1",
+                  "props": {
+                    "width": 150,
+                    "height": 30
+                  }
+                },
+                {
+                  "type": "firstFit",
+                  "id": "d",
+                  "props": {
+                    "axis": "vertical"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "props": {
+                        "width": 20,
+                        "height": 130
+                      }
+                    },
+                    {
+                      "type": "scroll",
+                      "children": [
+                        {
+                          "type": "stack",
+                          "id": "d2",
+                          "props": {
+                            "width": 40,
+                            "height": 300
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "a": [
+          65,
+          20,
+          20,
+          40
+        ],
+        "a1": [
+          65,
+          20,
+          20,
+          40
+        ],
+        "b": [
+          55,
+          80,
+          40,
+          80
+        ],
+        "b1": [
+          55,
+          80,
+          40,
+          300
+        ],
+        "c1": [
+          0,
+          160,
+          150,
+          30
+        ],
+        "c": [
+          0,
+          190,
+          20,
+          60
+        ],
+        "c2": [
+          0,
+          190,
+          20,
+          60
+        ],
+        "c3": [
+          0,
+          250,
+          150,
+          30
+        ],
+        "d1": [
+          0,
+          280,
+          150,
+          30
+        ],
+        "d": [
+          0,
+          310,
+          40,
+          90
+        ],
+        "d2": [
+          0,
+          310,
+          40,
+          300
+        ]
+      }
+    },
+    {
+      "name": "list: a hidden row takes no space and no spacing",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "list",
+              "id": "l",
+              "props": {
+                "items": [
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 1
+                  },
+                  {
+                    "g": 1
+                  },
+                  {
+                    "g": 1
+                  }
+                ],
+                "spacing": 8,
+                "height": 200
+              },
+              "template": {
+                "type": "stack",
+                "id": "row",
+                "props": {
+                  "width": 40,
+                  "height": 20
+                },
+                "visible": "${index == 3}"
+              },
+              "header": {
+                "type": "stack",
+                "id": "head",
+                "props": {
+                  "width": 30,
+                  "height": 10
+                }
+              },
+              "footer": {
+                "type": "stack",
+                "id": "foot",
+                "props": {
+                  "width": 30,
+                  "height": 10
+                }
+              }
+            }
+          ]
+        }
+      },
+      "frames": {
+        "head": [
+          0,
+          0,
+          30,
+          10
+        ],
+        "row": [
+          0,
+          18,
+          40,
+          20
+        ],
+        "foot": [
+          0,
+          46,
+          30,
+          10
+        ]
+      }
+    },
+    {
+      "name": "list: hiding every row leaves one gap between the header and the footer",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "list",
+              "id": "l",
+              "props": {
+                "items": [
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 1
+                  },
+                  {
+                    "g": 1
+                  },
+                  {
+                    "g": 1
+                  }
+                ],
+                "spacing": 8,
+                "height": 200
+              },
+              "template": {
+                "type": "stack",
+                "id": "row",
+                "props": {
+                  "width": 40,
+                  "height": 20
+                },
+                "visible": false
+              },
+              "header": {
+                "type": "stack",
+                "id": "head",
+                "props": {
+                  "width": 30,
+                  "height": 10
+                }
+              },
+              "footer": {
+                "type": "stack",
+                "id": "foot",
+                "props": {
+                  "width": 30,
+                  "height": 10
+                }
+              }
+            }
+          ]
+        }
+      },
+      "frames": {
+        "head": [
+          0,
+          0,
+          30,
+          10
+        ],
+        "foot": [
+          0,
+          18,
+          30,
+          10
+        ]
+      },
+      "absent": [
+        "row"
+      ]
+    },
+    {
+      "name": "list: a hidden row in a horizontal list takes no space and no spacing",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "list",
+              "id": "l",
+              "props": {
+                "items": [
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 1
+                  },
+                  {
+                    "g": 1
+                  },
+                  {
+                    "g": 1
+                  }
+                ],
+                "axis": "horizontal",
+                "spacing": 8,
+                "height": 100,
+                "width": 300
+              },
+              "template": {
+                "type": "stack",
+                "id": "row",
+                "props": {
+                  "width": 40,
+                  "height": 20
+                },
+                "visible": "${index == 3}"
+              },
+              "header": {
+                "type": "stack",
+                "id": "head",
+                "props": {
+                  "width": 30,
+                  "height": 10
+                }
+              },
+              "footer": {
+                "type": "stack",
+                "id": "foot",
+                "props": {
+                  "width": 30,
+                  "height": 10
+                }
+              }
+            }
+          ]
+        }
+      },
+      "frames": {
+        "head": [
+          0,
+          0,
+          30,
+          10
+        ],
+        "row": [
+          38,
+          0,
+          40,
+          20
+        ],
+        "foot": [
+          86,
+          0,
+          30,
+          10
+        ]
+      }
+    },
+    {
+      "name": "list: a section whose rows are hidden keeps its header",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "list",
+              "id": "l",
+              "props": {
+                "items": [
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 1
+                  },
+                  {
+                    "g": 1
+                  },
+                  {
+                    "g": 1
+                  }
+                ],
+                "section": "g",
+                "spacing": 8,
+                "height": 300
+              },
+              "template": {
+                "type": "stack",
+                "id": "row",
+                "props": {
+                  "width": 40,
+                  "height": 20
+                },
+                "visible": "${index == 4}"
+              },
+              "header": {
+                "type": "stack",
+                "id": "head",
+                "props": {
+                  "width": 30,
+                  "height": 10
+                }
+              },
+              "footer": {
+                "type": "stack",
+                "id": "foot",
+                "props": {
+                  "width": 30,
+                  "height": 10
+                }
+              },
+              "sectionHeader": {
+                "type": "stack",
+                "id": "sec",
+                "props": {
+                  "width": 60,
+                  "height": 15
+                }
+              }
+            }
+          ]
+        }
+      },
+      "frames": {
+        "head": [
+          0,
+          0,
+          30,
+          10
+        ],
+        "sec": [
+          0,
+          41,
+          60,
+          15
+        ],
+        "row": [
+          0,
+          64,
+          40,
+          20
+        ],
+        "foot": [
+          0,
+          92,
+          30,
+          10
+        ]
+      }
+    },
+    {
+      "name": "list: a hidden row in a list that does not scroll",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "scroll",
+              "props": {
+                "height": 200
+              },
+              "children": [
+                {
+                  "type": "list",
+                  "id": "l",
+                  "props": {
+                    "items": [
+                      {
+                        "g": 0
+                      },
+                      {
+                        "g": 0
+                      },
+                      {
+                        "g": 0
+                      },
+                      {
+                        "g": 1
+                      },
+                      {
+                        "g": 1
+                      },
+                      {
+                        "g": 1
+                      }
+                    ],
+                    "spacing": 8
+                  },
+                  "template": {
+                    "type": "stack",
+                    "id": "row",
+                    "props": {
+                      "width": 40,
+                      "height": 20
+                    },
+                    "visible": "${index == 3}"
+                  },
+                  "header": {
+                    "type": "stack",
+                    "id": "head",
+                    "props": {
+                      "width": 30,
+                      "height": 10
+                    }
+                  },
+                  "footer": {
+                    "type": "stack",
+                    "id": "foot",
+                    "props": {
+                      "width": 30,
+                      "height": 10
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "head": [
+          0,
+          0,
+          30,
+          10
+        ],
+        "row": [
+          0,
+          18,
+          40,
+          20
+        ],
+        "foot": [
+          0,
+          46,
+          30,
+          10
+        ]
+      }
+    },
+    {
+      "name": "grid: a hidden item gives its cell to the next item",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "grid",
+              "id": "l",
+              "props": {
+                "items": [
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 1
+                  },
+                  {
+                    "g": 1
+                  },
+                  {
+                    "g": 1
+                  }
+                ],
+                "columns": 2,
+                "spacing": 10,
+                "width": 310,
+                "height": 200
+              },
+              "template": {
+                "type": "stack",
+                "id": "row",
+                "props": {
+                  "width": 40,
+                  "height": 20
+                },
+                "visible": "${index == 0 || index == 5}"
+              },
+              "header": {
+                "type": "stack",
+                "id": "head",
+                "props": {
+                  "width": 30,
+                  "height": 10
+                }
+              },
+              "footer": {
+                "type": "stack",
+                "id": "foot",
+                "props": {
+                  "width": 30,
+                  "height": 10
+                }
+              }
+            }
+          ]
+        }
+      },
+      "frames": {
+        "head": [
+          0,
+          0,
+          30,
+          10
+        ],
+        "row": [
+          160,
+          20,
+          40,
+          20
+        ],
+        "foot": [
+          0,
+          50,
+          30,
+          10
+        ]
+      }
+    },
+    {
+      "name": "grid: a hidden item in a grid that does not scroll",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "scroll",
+              "props": {
+                "height": 200
+              },
+              "children": [
+                {
+                  "type": "grid",
+                  "id": "l",
+                  "props": {
+                    "items": [
+                      {
+                        "g": 0
+                      },
+                      {
+                        "g": 0
+                      },
+                      {
+                        "g": 0
+                      },
+                      {
+                        "g": 1
+                      },
+                      {
+                        "g": 1
+                      },
+                      {
+                        "g": 1
+                      }
+                    ],
+                    "columns": 2,
+                    "spacing": 10,
+                    "width": 310
+                  },
+                  "template": {
+                    "type": "stack",
+                    "id": "row",
+                    "props": {
+                      "width": 40,
+                      "height": 20
+                    },
+                    "visible": "${index == 0 || index == 5}"
+                  },
+                  "header": {
+                    "type": "stack",
+                    "id": "head",
+                    "props": {
+                      "width": 30,
+                      "height": 10
+                    }
+                  },
+                  "footer": {
+                    "type": "stack",
+                    "id": "foot",
+                    "props": {
+                      "width": 30,
+                      "height": 10
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "head": [
+          0,
+          0,
+          30,
+          10
+        ],
+        "row": [
+          160,
+          20,
+          40,
+          20
+        ],
+        "foot": [
+          0,
+          50,
+          30,
+          10
+        ]
+      }
+    },
+    {
+      "name": "grid: a hidden item in a grid whose columns follow the width",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "grid",
+              "id": "l",
+              "props": {
+                "items": [
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 0
+                  },
+                  {
+                    "g": 1
+                  },
+                  {
+                    "g": 1
+                  },
+                  {
+                    "g": 1
+                  }
+                ],
+                "minColumnWidth": 140,
+                "spacing": 10,
+                "width": 310,
+                "height": 200
+              },
+              "template": {
+                "type": "stack",
+                "id": "row",
+                "props": {
+                  "width": 40,
+                  "height": 20
+                },
+                "visible": "${index == 0 || index == 5}"
+              },
+              "header": {
+                "type": "stack",
+                "id": "head",
+                "props": {
+                  "width": 30,
+                  "height": 10
+                }
+              },
+              "footer": {
+                "type": "stack",
+                "id": "foot",
+                "props": {
+                  "width": 30,
+                  "height": 10
+                }
+              }
+            }
+          ]
+        }
+      },
+      "frames": {
+        "head": [
+          0,
+          0,
+          30,
+          10
+        ],
+        "row": [
+          160,
+          20,
+          40,
+          20
+        ],
+        "foot": [
+          0,
+          50,
+          30,
+          10
+        ]
+      }
+    },
+    {
+      "name": "list: sections without a header value leave no gap when every row is hidden",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "list",
+              "id": "l",
+              "props": {
+                "items": [
+                  {
+                    "v": 1
+                  },
+                  {
+                    "v": 2
+                  }
+                ],
+                "section": "g",
+                "spacing": 8,
+                "height": 300
+              },
+              "template": {
+                "type": "stack",
+                "id": "row",
+                "props": {
+                  "width": 40,
+                  "height": 20
+                },
+                "visible": "${index > 9}"
+              },
+              "header": {
+                "type": "stack",
+                "id": "head",
+                "props": {
+                  "width": 30,
+                  "height": 10
+                }
+              },
+              "footer": {
+                "type": "stack",
+                "id": "foot",
+                "props": {
+                  "width": 30,
+                  "height": 10
+                }
+              },
+              "sectionHeader": {
+                "type": "stack",
+                "id": "sec",
+                "props": {
+                  "width": 60,
+                  "height": 15
+                }
+              }
+            }
+          ]
+        }
+      },
+      "frames": {
+        "head": [
+          0,
+          0,
+          30,
+          10
+        ],
+        "foot": [
+          0,
+          18,
+          30,
+          10
+        ]
+      }
+    },
+    {
+      "name": "stackAlignment puts each child of a stack at its own corner, inside the padding, and a child without it follows the stack (#1982)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "box",
+              "props": {
+                "width": 220,
+                "height": 120,
+                "padding": 10,
+                "alignment": "center"
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "topStart",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "topStart"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "top",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "top"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "topEnd",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "topEnd"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "start",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "start"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "center",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "center"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "end",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "end"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "bottomStart",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "bottomStart"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "bottom",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "bottom"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "bottomEnd",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "bottomEnd"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "plain",
+                  "props": {
+                    "width": 40,
+                    "height": 20
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "box": [
+          0,
+          0,
+          220,
+          120
+        ],
+        "topStart": [
+          10,
+          10,
+          20,
+          10
+        ],
+        "top": [
+          100,
+          10,
+          20,
+          10
+        ],
+        "topEnd": [
+          190,
+          10,
+          20,
+          10
+        ],
+        "start": [
+          10,
+          55,
+          20,
+          10
+        ],
+        "center": [
+          100,
+          55,
+          20,
+          10
+        ],
+        "end": [
+          190,
+          55,
+          20,
+          10
+        ],
+        "bottomStart": [
+          10,
+          100,
+          20,
+          10
+        ],
+        "bottom": [
+          100,
+          100,
+          20,
+          10
+        ],
+        "bottomEnd": [
+          190,
+          100,
+          20,
+          10
+        ],
+        "plain": [
+          90,
+          50,
+          40,
+          20
+        ]
+      }
+    },
+    {
+      "name": "stackAlignment follows the writing direction (#1982)",
+      "direction": "rtl",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "box",
+              "props": {
+                "width": 200,
+                "height": 100
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "a",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "topEnd"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "b",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "bottomStart"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "c",
+                  "props": {
+                    "width": 20,
+                    "height": 10
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "box": [
+          120,
+          0,
+          200,
+          100
+        ],
+        "a": [
+          120,
+          0,
+          20,
+          10
+        ],
+        "b": [
+          300,
+          90,
+          20,
+          10
+        ],
+        "c": [
+          300,
+          0,
+          20,
+          10
+        ]
+      }
+    },
+    {
+      "name": "a stack without a size is as large as its largest child, and stackAlignment places the others inside it (#1982)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "box",
+              "props": {
+                "padding": 4
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "photo",
+                  "props": {
+                    "width": 120,
+                    "height": 80
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "badge",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "topEnd"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "price",
+                  "props": {
+                    "width": 30,
+                    "height": 12,
+                    "stackAlignment": "bottomStart"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "box": [
+          0,
+          0,
+          128,
+          88
+        ],
+        "photo": [
+          4,
+          4,
+          120,
+          80
+        ],
+        "badge": [
+          104,
+          4,
+          20,
+          10
+        ],
+        "price": [
+          4,
+          72,
+          30,
+          12
+        ]
+      }
+    },
+    {
+      "name": "stackAlignment works inside the lower limits of a stack (#1982)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "box",
+              "props": {
+                "minWidth": 100,
+                "minHeight": 60,
+                "padding": 5,
+                "alignment": "bottomEnd"
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "a",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "topStart"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "b",
+                  "props": {
+                    "width": 20,
+                    "height": 10
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "box": [
+          0,
+          0,
+          100,
+          60
+        ],
+        "a": [
+          5,
+          5,
+          20,
+          10
+        ],
+        "b": [
+          75,
+          45,
+          20,
+          10
+        ]
+      }
+    },
+    {
+      "name": "stackAlignment works in a stack that takes what is left of a row and in one with a ratio (#1982)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "row",
+              "id": "row",
+              "props": {
+                "width": "fill",
+                "height": 50
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "fixed",
+                  "props": {
+                    "width": 20,
+                    "height": 50
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "rest",
+                  "props": {
+                    "width": "fill",
+                    "height": "fill"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "id": "a",
+                      "props": {
+                        "width": 20,
+                        "height": 10,
+                        "stackAlignment": "bottomEnd"
+                      }
+                    },
+                    {
+                      "type": "stack",
+                      "id": "b",
+                      "props": {
+                        "width": 20,
+                        "height": 10
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "id": "ratio",
+              "props": {
+                "width": 100,
+                "aspectRatio": 2
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "c",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "bottomEnd"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "d",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "top"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "rest": [
+          20,
+          0,
+          300,
+          50
+        ],
+        "a": [
+          300,
+          40,
+          20,
+          10
+        ],
+        "b": [
+          20,
+          0,
+          20,
+          10
+        ],
+        "ratio": [
+          0,
+          50,
+          100,
+          50
+        ],
+        "c": [
+          80,
+          90,
+          20,
+          10
+        ],
+        "d": [
+          40,
+          50,
+          20,
+          10
+        ]
+      }
+    },
+    {
+      "name": "a child larger than the stack sticks out on the side its own stackAlignment leaves free (#1982)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "pad",
+              "props": {
+                "width": 320,
+                "height": 100
+              }
+            },
+            {
+              "type": "stack",
+              "id": "box",
+              "props": {
+                "width": 100,
+                "height": 60,
+                "alignment": "topStart"
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "wide",
+                  "props": {
+                    "width": 160,
+                    "height": 20,
+                    "stackAlignment": "end"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "mid",
+                  "props": {
+                    "width": 160,
+                    "height": 10,
+                    "stackAlignment": "bottom"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "tall",
+                  "props": {
+                    "width": 10,
+                    "height": 100,
+                    "stackAlignment": "bottomStart"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "box": [
+          0,
+          100,
+          100,
+          60
+        ],
+        "wide": [
+          -60,
+          120,
+          160,
+          20
+        ],
+        "mid": [
+          -30,
+          150,
+          160,
+          10
+        ],
+        "tall": [
+          0,
+          60,
+          10,
+          100
+        ]
+      }
+    },
+    {
+      "name": "a fill child fills the stack, and only the free axis of stackAlignment matters (#1982)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "box",
+              "props": {
+                "width": 200,
+                "height": 100
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "bar",
+                  "props": {
+                    "width": "fill",
+                    "height": 10,
+                    "stackAlignment": "bottomStart"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "side",
+                  "props": {
+                    "width": 10,
+                    "height": "fill",
+                    "stackAlignment": "topEnd"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "box": [
+          0,
+          0,
+          200,
+          100
+        ],
+        "bar": [
+          0,
+          90,
+          200,
+          10
+        ],
+        "side": [
+          190,
+          0,
+          10,
+          100
+        ]
+      }
+    },
+    {
+      "name": "stackAlignment does nothing on the children of a column, a row and a scroll, or deeper inside a stack (#1982)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "a",
+              "props": {
+                "width": 20,
+                "height": 10,
+                "stackAlignment": "bottomEnd"
+              }
+            },
+            {
+              "type": "row",
+              "id": "row",
+              "props": {
+                "height": 40
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "b",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "bottomEnd"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "stack",
+              "id": "box",
+              "props": {
+                "width": 100,
+                "height": 50
+              },
+              "children": [
+                {
+                  "type": "column",
+                  "id": "col",
+                  "children": [
+                    {
+                      "type": "stack",
+                      "id": "c",
+                      "props": {
+                        "width": 20,
+                        "height": 10,
+                        "stackAlignment": "bottomEnd"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "a": [
+          0,
+          0,
+          20,
+          10
+        ],
+        "row": [
+          0,
+          10,
+          20,
+          40
+        ],
+        "b": [
+          0,
+          25,
+          20,
+          10
+        ],
+        "box": [
+          0,
+          50,
+          100,
+          50
+        ],
+        "col": [
+          0,
+          50,
+          20,
+          10
+        ],
+        "c": [
+          0,
+          50,
+          20,
+          10
+        ]
+      }
+    },
+    {
+      "name": "stackAlignment moves the drawn place of offset, and works with transition, visible and a hidden sibling (#1982)",
+      "absent": [
+        "gone"
+      ],
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "box",
+              "props": {
+                "width": 100,
+                "height": 50
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "a",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "bottomEnd",
+                    "offset": {
+                      "x": 0,
+                      "y": 0
+                    }
+                  },
+                  "transition": "fade"
+                },
+                {
+                  "type": "stack",
+                  "id": "gone",
+                  "props": {
+                    "width": 300,
+                    "height": 300,
+                    "stackAlignment": "center"
+                  },
+                  "visible": false
+                },
+                {
+                  "type": "stack",
+                  "id": "b",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "top"
+                  },
+                  "transition": {
+                    "type": "slide",
+                    "edge": "top"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "box": [
+          0,
+          0,
+          100,
+          50
+        ],
+        "a": [
+          80,
+          40,
+          20,
+          10
+        ],
+        "b": [
+          40,
+          0,
+          20,
+          10
+        ]
+      }
+    },
+    {
+      "name": "stackAlignment is read from the state, and null is the alignment of the stack (#1982)",
+      "document": {
+        "version": 1,
+        "state": {
+          "corner": "bottomEnd",
+          "none": null
+        },
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "box",
+              "props": {
+                "width": 100,
+                "height": 50,
+                "alignment": "center"
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "a",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "${state.corner}"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "b",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": "${state.none}"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "a": [
+          80,
+          40,
+          20,
+          10
+        ],
+        "b": [
+          40,
+          20,
+          20,
+          10
+        ]
+      }
+    },
+    {
+      "name": "an async without a style goes to its own stackAlignment, and the one its slot writes does not count (#1982)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "box",
+              "props": {
+                "width": 100,
+                "height": 50
+              },
+              "children": [
+                {
+                  "type": "async",
+                  "source": "feed",
+                  "props": {
+                    "stackAlignment": "bottomEnd"
+                  },
+                  "loading": {
+                    "type": "stack",
+                    "id": "x",
+                    "props": {
+                      "width": 20,
+                      "height": 10,
+                      "stackAlignment": "topStart"
+                    }
+                  },
+                  "content": {
+                    "type": "stack",
+                    "props": {
+                      "width": 20,
+                      "height": 10
+                    }
+                  }
+                },
+                {
+                  "type": "async",
+                  "source": "feed",
+                  "loading": {
+                    "type": "stack",
+                    "id": "y",
+                    "props": {
+                      "width": 20,
+                      "height": 10,
+                      "stackAlignment": "topEnd"
+                    }
+                  },
+                  "content": {
+                    "type": "stack",
+                    "props": {
+                      "width": 20,
+                      "height": 10
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "x": [
+          80,
+          40,
+          20,
+          10
+        ],
+        "y": [
+          0,
+          0,
+          20,
+          10
+        ]
+      }
+    },
+    {
+      "name": "an async with a size and a scroll go to their own stackAlignment (#1982)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "box",
+              "props": {
+                "width": 100,
+                "height": 50
+              },
+              "children": [
+                {
+                  "type": "async",
+                  "source": "feed",
+                  "props": {
+                    "width": 40,
+                    "height": 20,
+                    "stackAlignment": "bottomEnd"
+                  },
+                  "loading": {
+                    "type": "stack",
+                    "id": "x",
+                    "props": {
+                      "width": 20,
+                      "height": 10,
+                      "stackAlignment": "bottomEnd"
+                    }
+                  },
+                  "content": {
+                    "type": "stack",
+                    "props": {
+                      "width": 20,
+                      "height": 10
+                    }
+                  }
+                },
+                {
+                  "type": "scroll",
+                  "id": "s",
+                  "props": {
+                    "width": 30,
+                    "height": 20,
+                    "stackAlignment": "topEnd"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "id": "y",
+                      "props": {
+                        "width": 20,
+                        "height": 10
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "x": [
+          60,
+          30,
+          20,
+          10
+        ],
+        "s": [
+          70,
+          0,
+          30,
+          20
+        ],
+        "y": [
+          70,
+          0,
+          20,
+          10
+        ]
+      }
+    },
+    {
+      "name": "stackAlignment comes from a named style of the theme (#1982)",
+      "theme": {
+        "styles": {
+          "badge": {
+            "stackAlignment": "topEnd"
+          }
+        }
+      },
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "box",
+              "props": {
+                "width": 100,
+                "height": 50
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "a",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "style": "@style/badge"
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "b",
+                  "props": {
+                    "width": 20,
+                    "height": 10
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "a": [
+          80,
+          0,
+          20,
+          10
+        ],
+        "b": [
+          0,
+          0,
+          20,
+          10
+        ]
+      }
+    },
+    {
+      "name": "a stack inside a stack places its own children, and goes to its own corner (#1982)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "box",
+              "props": {
+                "width": 100,
+                "height": 50
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "in",
+                  "props": {
+                    "width": 40,
+                    "height": 20,
+                    "stackAlignment": "bottomEnd"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "id": "a",
+                      "props": {
+                        "width": 10,
+                        "height": 5,
+                        "stackAlignment": "topEnd"
+                      }
+                    },
+                    {
+                      "type": "stack",
+                      "id": "b",
+                      "props": {
+                        "width": 10,
+                        "height": 5
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "in": [
+          60,
+          30,
+          40,
+          20
+        ],
+        "a": [
+          90,
+          30,
+          10,
+          5
+        ],
+        "b": [
+          60,
+          30,
+          10,
+          5
+        ]
+      }
+    },
+    {
+      "name": "stackAlignment with a point puts the center of a child at that share of the stack, inside the padding (#2065)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "box",
+              "props": {
+                "width": 220,
+                "height": 120,
+                "padding": 10
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "a",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": {
+                      "x": 0.25,
+                      "y": 0.5
+                    }
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "corner",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": {
+                      "x": 0,
+                      "y": 0
+                    }
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "far",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": {
+                      "x": 1,
+                      "y": 1
+                    }
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "mid",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": {}
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "big",
+                  "props": {
+                    "width": 240,
+                    "height": 20,
+                    "stackAlignment": {
+                      "x": 0.5,
+                      "y": 0.1
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "box": [
+          0,
+          0,
+          220,
+          120
+        ],
+        "a": [
+          50,
+          55,
+          20,
+          10
+        ],
+        "corner": [
+          0,
+          5,
+          20,
+          10
+        ],
+        "far": [
+          200,
+          105,
+          20,
+          10
+        ],
+        "mid": [
+          100,
+          55,
+          20,
+          10
+        ],
+        "big": [
+          -10,
+          10,
+          240,
+          20
+        ]
+      }
+    },
+    {
+      "name": "stackAlignment with a point counts from the left in a right-to-left screen too (#2065)",
+      "direction": "rtl",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "box",
+              "props": {
+                "width": 200,
+                "height": 100
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "a",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": {
+                      "x": 0.25,
+                      "y": 0.5
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "box": [
+          120,
+          0,
+          200,
+          100
+        ],
+        "a": [
+          160,
+          45,
+          20,
+          10
+        ]
+      }
+    },
+    {
+      "name": "a stack repeats its template and places each item by its own point (#2065)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "photo",
+              "props": {
+                "width": 200,
+                "height": 100
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "ground",
+                  "props": {
+                    "width": 200,
+                    "height": 100
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "marks",
+                  "props": {
+                    "width": "fill",
+                    "height": "fill",
+                    "items": [
+                      {
+                        "x": 0.1,
+                        "y": 0.2
+                      },
+                      {
+                        "x": 0.5,
+                        "y": 0.5
+                      },
+                      {
+                        "x": 0.9,
+                        "y": 0.8
+                      }
+                    ]
+                  },
+                  "template": {
+                    "type": "stack",
+                    "props": {
+                      "width": 20,
+                      "height": 10,
+                      "stackAlignment": {
+                        "x": "${item.x}",
+                        "y": "${item.y}"
+                      }
+                    },
+                    "children": [
+                      {
+                        "type": "column",
+                        "id": "a",
+                        "visible": "${index == 0}",
+                        "props": {
+                          "width": "fill",
+                          "height": "fill"
+                        }
+                      },
+                      {
+                        "type": "column",
+                        "id": "b",
+                        "visible": "${index == 1}",
+                        "props": {
+                          "width": "fill",
+                          "height": "fill"
+                        }
+                      },
+                      {
+                        "type": "column",
+                        "id": "c",
+                        "visible": "${index == 2}",
+                        "props": {
+                          "width": "fill",
+                          "height": "fill"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "photo": [
+          0,
+          0,
+          200,
+          100
+        ],
+        "marks": [
+          0,
+          0,
+          200,
+          100
+        ],
+        "a": [
+          10,
+          15,
+          20,
+          10
+        ],
+        "b": [
+          90,
+          45,
+          20,
+          10
+        ],
+        "c": [
+          170,
+          75,
+          20,
+          10
+        ]
+      }
+    },
+    {
+      "name": "stackAlignment with a point places a child once: with a transition, inside an async, and larger than the stack (#2065)",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "stack",
+              "id": "box",
+              "props": {
+                "width": 200,
+                "height": 100
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "moved",
+                  "props": {
+                    "width": 20,
+                    "height": 10,
+                    "stackAlignment": {
+                      "x": 0.1,
+                      "y": 0.8
+                    }
+                  },
+                  "transition": "fade"
+                },
+                {
+                  "type": "async",
+                  "source": "feed",
+                  "props": {
+                    "stackAlignment": {
+                      "x": 0.1,
+                      "y": 0.2
+                    }
+                  },
+                  "loading": {
+                    "type": "stack",
+                    "id": "inside",
+                    "props": {
+                      "width": 20,
+                      "height": 10
+                    }
+                  },
+                  "content": {
+                    "type": "stack",
+                    "id": "content",
+                    "props": {
+                      "width": 20,
+                      "height": 10
+                    }
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "wide",
+                  "props": {
+                    "width": 240,
+                    "height": 20,
+                    "stackAlignment": {
+                      "x": 0.25,
+                      "y": 0.5
+                    }
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "wideMoved",
+                  "props": {
+                    "width": 240,
+                    "height": 20,
+                    "stackAlignment": {
+                      "x": 0.75,
+                      "y": 0.5
+                    }
+                  },
+                  "transition": "fade"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "box": [
+          0,
+          0,
+          200,
+          100
+        ],
+        "moved": [
+          10,
+          75,
+          20,
+          10
+        ],
+        "inside": [
+          10,
+          15,
+          20,
+          10
+        ],
+        "wide": [
+          -70,
+          40,
+          240,
+          20
+        ],
+        "wideMoved": [
+          30,
+          40,
+          240,
+          20
+        ]
+      }
+    },
+    {
+      "name": "an input with width hug stops at the width it may use instead of pushing the text out (#1980)",
+      "document": {
+        "version": 1,
+        "state": {
+          "a": 1,
+          "day": "2026-11-23",
+          "on": true
+        },
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "row",
+              "props": {
+                "width": "fill"
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "b1",
+                  "props": {
+                    "width": 60,
+                    "height": 40
+                  }
+                },
+                {
+                  "type": "picker",
+                  "id": "p",
+                  "props": {
+                    "bind": "a",
+                    "options": [
+                      {
+                        "value": 1,
+                        "label": "とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢"
+                      }
+                    ],
+                    "height": 40,
+                    "width": "hug"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "props": {
+                "width": "fill"
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "b2",
+                  "props": {
+                    "width": 250,
+                    "height": 40
+                  }
+                },
+                {
+                  "type": "datePicker",
+                  "id": "d",
+                  "props": {
+                    "bind": "none",
+                    "height": 40,
+                    "width": "hug",
+                    "placeholder": "日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください日を選んでください"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "props": {
+                "width": "fill"
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "b3",
+                  "props": {
+                    "width": 60,
+                    "height": 40
+                  }
+                },
+                {
+                  "type": "toggle",
+                  "id": "t",
+                  "props": {
+                    "bind": "on",
+                    "label": "とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢",
+                    "height": 40,
+                    "width": "hug"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "props": {
+                "width": "fill"
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "b4",
+                  "props": {
+                    "width": 60,
+                    "height": 40
+                  }
+                },
+                {
+                  "type": "toggle",
+                  "id": "c",
+                  "props": {
+                    "bind": "on",
+                    "label": "とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢",
+                    "height": 40,
+                    "width": "hug",
+                    "variant": "checkbox"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "b1": [
+          0,
+          0,
+          60,
+          40
+        ],
+        "p": [
+          60,
+          0,
+          260,
+          40
+        ],
+        "d": [
+          250,
+          40,
+          70,
+          40
+        ],
+        "t": [
+          60,
+          80,
+          260,
+          40
+        ],
+        "c": [
+          60,
+          120,
+          260,
+          40
+        ]
+      }
+    },
+    {
+      "name": "width hug is still kept inside minWidth and maxWidth (#1980)",
+      "document": {
+        "version": 1,
+        "state": {
+          "a": 1,
+          "day": "2026-11-23",
+          "on": true
+        },
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "picker",
+              "id": "min",
+              "props": {
+                "bind": "a",
+                "options": [
+                  {
+                    "value": 1,
+                    "label": "a"
+                  }
+                ],
+                "height": 40,
+                "width": "hug",
+                "minWidth": 150
+              }
+            },
+            {
+              "type": "picker",
+              "id": "max",
+              "props": {
+                "bind": "a",
+                "options": [
+                  {
+                    "value": 1,
+                    "label": "とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢"
+                  }
+                ],
+                "height": 40,
+                "width": "hug",
+                "maxWidth": 120
+              }
+            },
+            {
+              "type": "datePicker",
+              "id": "d",
+              "props": {
+                "bind": "day",
+                "height": 40,
+                "width": "hug",
+                "minWidth": 200,
+                "padding": {
+                  "horizontal": 10
+                }
+              }
+            },
+            {
+              "type": "toggle",
+              "id": "t",
+              "props": {
+                "bind": "on",
+                "label": "a",
+                "height": 40,
+                "width": "hug",
+                "minWidth": 180
+              }
+            },
+            {
+              "type": "toggle",
+              "id": "c",
+              "props": {
+                "bind": "on",
+                "label": "とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢とても長い選択肢",
+                "height": 40,
+                "width": "hug",
+                "variant": "checkbox",
+                "maxWidth": 130
+              }
+            }
+          ]
+        }
+      },
+      "frames": {
+        "min": [
+          0,
+          0,
+          150,
+          40
+        ],
+        "max": [
+          0,
+          40,
+          120,
+          40
+        ],
+        "d": [
+          0,
+          80,
+          200,
+          40
+        ],
+        "t": [
+          0,
+          120,
+          180,
+          40
+        ],
+        "c": [
+          0,
+          160,
+          130,
+          40
+        ]
+      }
+    },
+    {
+      "name": "an input with width hug takes no share of a row, so the others split all that is left (#1980)",
+      "document": {
+        "version": 1,
+        "state": {
+          "a": 1,
+          "day": "2026-11-23",
+          "on": true
+        },
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "row",
+              "props": {
+                "width": "fill"
+              },
+              "children": [
+                {
+                  "type": "toggle",
+                  "id": "t",
+                  "props": {
+                    "bind": "on",
+                    "label": "",
+                    "height": 40,
+                    "width": "hug",
+                    "minWidth": 80
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "rest",
+                  "props": {
+                    "width": "fill",
+                    "height": 40
+                  }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "props": {
+                "width": "fill"
+              },
+              "children": [
+                {
+                  "type": "picker",
+                  "id": "p",
+                  "props": {
+                    "bind": "a",
+                    "options": [
+                      {
+                        "value": 1,
+                        "label": "a"
+                      }
+                    ],
+                    "height": 40,
+                    "width": "hug",
+                    "minWidth": 80
+                  }
+                },
+                {
+                  "type": "spacer"
+                },
+                {
+                  "type": "stack",
+                  "id": "end",
+                  "props": {
+                    "width": 60,
+                    "height": 40
+                  }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "props": {
+                "width": "fill"
+              },
+              "children": [
+                {
+                  "type": "picker",
+                  "id": "share",
+                  "props": {
+                    "bind": "a",
+                    "options": [
+                      {
+                        "value": 1,
+                        "label": "a"
+                      }
+                    ],
+                    "height": 40
+                  }
+                },
+                {
+                  "type": "stack",
+                  "id": "other",
+                  "props": {
+                    "width": "fill",
+                    "height": 40
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "t": [
+          0,
+          0,
+          80,
+          40
+        ],
+        "rest": [
+          80,
+          0,
+          240,
+          40
+        ],
+        "p": [
+          0,
+          40,
+          80,
+          40
+        ],
+        "end": [
+          260,
+          40,
+          60,
+          40
+        ],
+        "share": [
+          0,
+          80,
+          160,
+          40
+        ],
+        "other": [
+          160,
+          80,
+          160,
+          40
+        ]
+      }
+    },
+    {
+      "name": "width hug on an input without a width of its own and on other nodes is the same as no width (#1980)",
+      "document": {
+        "version": 1,
+        "state": {
+          "a": 1,
+          "day": "2026-11-23",
+          "on": true
+        },
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "textField",
+              "id": "f",
+              "props": {
+                "bind": "a",
+                "width": "hug",
+                "height": 40
+              }
+            },
+            {
+              "type": "slider",
+              "id": "s",
+              "props": {
+                "bind": "a",
+                "width": "hug",
+                "height": 40
+              }
+            },
+            {
+              "type": "stack",
+              "id": "x",
+              "props": {
+                "width": "hug"
+              },
+              "children": [
+                {
+                  "type": "stack",
+                  "id": "in",
+                  "props": {
+                    "width": 60,
+                    "height": 40
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "f": [
+          0,
+          0,
+          320,
+          40
+        ],
+        "s": [
+          0,
+          40,
+          320,
+          40
+        ],
+        "x": [
+          0,
+          80,
+          60,
+          40
+        ]
+      }
+    },
+    {
+      "name": "aspectRatio decides the width of an input even with width hug (#1980)",
+      "document": {
+        "version": 1,
+        "state": {
+          "a": 1,
+          "day": "2026-11-23",
+          "on": true
+        },
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "picker",
+              "id": "p",
+              "props": {
+                "bind": "a",
+                "options": [
+                  {
+                    "value": 1,
+                    "label": "a"
+                  }
+                ],
+                "height": 40,
+                "width": "hug",
+                "aspectRatio": 3
+              }
+            }
+          ]
+        }
+      },
+      "frames": {
+        "p": [
+          0,
+          0,
+          120,
+          40
+        ]
+      }
+    },
+    {
+      "name": "a length written as an expression lays out like a written or missing one (row height, scroll width; #1998)",
+      "document": {
+        "version": 1,
+        "state": {
+          "on": true
+        },
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "row",
+              "props": {
+                "width": "fill",
+                "height": "${state.on ? 100 : null}"
+              },
+              "children": [
+                {
+                  "type": "scroll",
+                  "id": "a",
+                  "props": {
+                    "width": 60
+                  },
+                  "children": [
+                    {
+                      "type": "testBox",
+                      "props": {
+                        "w": 60,
+                        "h": 300
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "b",
+                  "props": {
+                    "width": "fill",
+                    "height": "fill"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "props": {
+                "width": "fill",
+                "height": "${state.on ? null : 100}"
+              },
+              "children": [
+                {
+                  "type": "scroll",
+                  "id": "c",
+                  "props": {
+                    "width": 60
+                  },
+                  "children": [
+                    {
+                      "type": "testBox",
+                      "props": {
+                        "w": 60,
+                        "h": 300
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "d",
+                  "props": {
+                    "width": 40,
+                    "height": 30
+                  }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "props": {
+                "width": "fill",
+                "height": 50
+              },
+              "children": [
+                {
+                  "type": "scroll",
+                  "id": "e",
+                  "props": {
+                    "width": "${state.on ? 80 : null}"
+                  },
+                  "children": [
+                    {
+                      "type": "testBox",
+                      "props": {
+                        "w": 60,
+                        "h": 20
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "f",
+                  "props": {
+                    "width": "fill",
+                    "height": "fill"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "props": {
+                "width": "fill",
+                "height": 50
+              },
+              "children": [
+                {
+                  "type": "scroll",
+                  "id": "g",
+                  "props": {
+                    "width": "${state.on ? null : 80}"
+                  },
+                  "children": [
+                    {
+                      "type": "testBox",
+                      "props": {
+                        "w": 60,
+                        "h": 20
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "h",
+                  "props": {
+                    "width": "fill",
+                    "height": "fill"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "a": [
+          0,
+          0,
+          60,
+          100
+        ],
+        "b": [
+          60,
+          0,
+          260,
+          100
+        ],
+        "c": [
+          0,
+          100,
+          60,
+          30
+        ],
+        "d": [
+          60,
+          100,
+          40,
+          30
+        ],
+        "e": [
+          0,
+          130,
+          80,
+          50
+        ],
+        "f": [
+          80,
+          130,
+          240,
+          50
+        ],
+        "g": [
+          0,
+          180,
+          60,
+          50
+        ],
+        "h": [
+          60,
+          180,
+          260,
+          50
+        ]
+      }
+    },
+    {
+      "name": "幅の決まらない column の中の fill の column は、中の row の折り返しの子を残りの幅で測った高さだけ取る",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "row",
+              "props": {
+                "width": 140,
+                "height": 200
+              },
+              "children": [
+                {
+                  "type": "column",
+                  "props": {
+                    "height": "fill"
+                  },
+                  "children": [
+                    {
+                      "type": "column",
+                      "id": "a",
+                      "props": {
+                        "width": "fill"
+                      },
+                      "children": [
+                        {
+                          "type": "row",
+                          "children": [
+                            {
+                              "type": "stack",
+                              "props": {
+                                "width": 60,
+                                "height": 20
+                              }
+                            },
+                            {
+                              "type": "row",
+                              "id": "b",
+                              "props": {
+                                "wrap": true
+                              },
+                              "children": [
+                                {
+                                  "type": "stack",
+                                  "props": {
+                                    "width": 40,
+                                    "height": 20
+                                  }
+                                },
+                                {
+                                  "type": "stack",
+                                  "props": {
+                                    "width": 40,
+                                    "height": 20
+                                  }
+                                },
+                                {
+                                  "type": "stack",
+                                  "props": {
+                                    "width": 40,
+                                    "height": 20
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "stack",
+                      "id": "c",
+                      "props": {
+                        "width": 140,
+                        "height": "fill"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "a": [
+          0,
+          0,
+          140,
+          40
+        ],
+        "b": [
+          60,
+          0,
+          80,
+          40
+        ],
+        "c": [
+          0,
+          40,
+          140,
+          160
+        ]
+      }
+    },
+    {
+      "name": "高さを隣に合わせる線のある row の高さも、子ごとの幅で見積もる",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "row",
+              "props": {
+                "width": 140,
+                "height": 200
+              },
+              "children": [
+                {
+                  "type": "column",
+                  "props": {
+                    "height": "fill"
+                  },
+                  "children": [
+                    {
+                      "type": "column",
+                      "id": "a",
+                      "props": {
+                        "width": "fill"
+                      },
+                      "children": [
+                        {
+                          "type": "row",
+                          "children": [
+                            {
+                              "type": "stack",
+                              "props": {
+                                "width": 50,
+                                "height": 20
+                              }
+                            },
+                            {
+                              "type": "stack",
+                              "props": {
+                                "width": 10,
+                                "height": "fill"
+                              }
+                            },
+                            {
+                              "type": "row",
+                              "id": "b",
+                              "props": {
+                                "wrap": true
+                              },
+                              "children": [
+                                {
+                                  "type": "stack",
+                                  "props": {
+                                    "width": 40,
+                                    "height": 20
+                                  }
+                                },
+                                {
+                                  "type": "stack",
+                                  "props": {
+                                    "width": 40,
+                                    "height": 20
+                                  }
+                                },
+                                {
+                                  "type": "stack",
+                                  "props": {
+                                    "width": 40,
+                                    "height": 20
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "stack",
+                      "id": "c",
+                      "props": {
+                        "width": 140,
+                        "height": "fill"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "a": [
+          0,
+          0,
+          140,
+          40
+        ],
+        "b": [
+          60,
+          0,
+          80,
+          40
+        ],
+        "c": [
+          0,
+          40,
+          140,
+          160
+        ]
+      }
+    },
+    {
+      "name": "a timeline: a line that fills the rest of a marker column with a fill height takes the height of the words next to it in a row without a height, in a vertical scroll",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "scroll",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "row",
+              "id": "row1",
+              "props": {
+                "width": "fill",
+                "spacing": 8
+              },
+              "children": [
+                {
+                  "type": "column",
+                  "id": "mark1",
+                  "props": {
+                    "width": 24,
+                    "height": "fill",
+                    "alignment": "center"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "id": "dot1",
+                      "props": {
+                        "width": 12,
+                        "height": 12
+                      }
+                    },
+                    {
+                      "type": "stack",
+                      "id": "line1",
+                      "props": {
+                        "width": 2,
+                        "height": "fill"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "words1",
+                  "props": {
+                    "width": "fill",
+                    "height": 60
+                  }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "id": "row2",
+              "props": {
+                "width": "fill",
+                "spacing": 8
+              },
+              "children": [
+                {
+                  "type": "column",
+                  "id": "mark2",
+                  "props": {
+                    "width": 24,
+                    "height": "fill",
+                    "alignment": "center"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "id": "dot2",
+                      "props": {
+                        "width": 12,
+                        "height": 12
+                      }
+                    },
+                    {
+                      "type": "stack",
+                      "id": "line2",
+                      "props": {
+                        "width": 2,
+                        "height": "fill"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "words2",
+                  "props": {
+                    "width": "fill",
+                    "height": 40
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "row1": [
+          0,
+          0,
+          320,
+          60
+        ],
+        "mark1": [
+          0,
+          0,
+          24,
+          60
+        ],
+        "dot1": [
+          6,
+          0,
+          12,
+          12
+        ],
+        "line1": [
+          11,
+          12,
+          2,
+          48
+        ],
+        "words1": [
+          32,
+          0,
+          288,
+          60
+        ],
+        "row2": [
+          0,
+          60,
+          320,
+          40
+        ],
+        "mark2": [
+          0,
+          60,
+          24,
+          40
+        ],
+        "dot2": [
+          6,
+          60,
+          12,
+          12
+        ],
+        "line2": [
+          11,
+          72,
+          2,
+          28
+        ],
+        "words2": [
+          32,
+          60,
+          288,
+          40
+        ]
+      }
+    },
+    {
+      "name": "a timeline: a line that fills the rest of a marker column with a fill height takes the height of the words next to it in a row without a height, in a column",
+      "document": {
+        "version": 1,
+        "body": {
+          "type": "column",
+          "id": "root",
+          "props": {
+            "width": "fill",
+            "height": "fill"
+          },
+          "children": [
+            {
+              "type": "row",
+              "id": "row1",
+              "props": {
+                "width": "fill",
+                "spacing": 8
+              },
+              "children": [
+                {
+                  "type": "column",
+                  "id": "mark1",
+                  "props": {
+                    "width": 24,
+                    "height": "fill",
+                    "alignment": "center"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "id": "dot1",
+                      "props": {
+                        "width": 12,
+                        "height": 12
+                      }
+                    },
+                    {
+                      "type": "stack",
+                      "id": "line1",
+                      "props": {
+                        "width": 2,
+                        "height": "fill"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "words1",
+                  "props": {
+                    "width": "fill",
+                    "height": 60
+                  }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "id": "row2",
+              "props": {
+                "width": "fill",
+                "spacing": 8
+              },
+              "children": [
+                {
+                  "type": "column",
+                  "id": "mark2",
+                  "props": {
+                    "width": 24,
+                    "height": "fill",
+                    "alignment": "center"
+                  },
+                  "children": [
+                    {
+                      "type": "stack",
+                      "id": "dot2",
+                      "props": {
+                        "width": 12,
+                        "height": 12
+                      }
+                    },
+                    {
+                      "type": "stack",
+                      "id": "line2",
+                      "props": {
+                        "width": 2,
+                        "height": "fill"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "stack",
+                  "id": "words2",
+                  "props": {
+                    "width": "fill",
+                    "height": 40
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": {
+        "row1": [
+          0,
+          0,
+          320,
+          60
+        ],
+        "mark1": [
+          0,
+          0,
+          24,
+          60
+        ],
+        "dot1": [
+          6,
+          0,
+          12,
+          12
+        ],
+        "line1": [
+          11,
+          12,
+          2,
+          48
+        ],
+        "words1": [
+          32,
+          0,
+          288,
+          60
+        ],
+        "row2": [
+          0,
+          60,
+          320,
+          40
+        ],
+        "mark2": [
+          0,
+          60,
+          24,
+          40
+        ],
+        "dot2": [
+          6,
+          60,
+          12,
+          12
+        ],
+        "line2": [
+          11,
+          72,
+          2,
+          28
+        ],
+        "words2": [
+          32,
+          60,
+          288,
+          40
+        ]
+      }
+    },
+    {"name": "row keeps the spacing before a child that takes all the width", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "row", "id": "r", "props": {"width": 200, "spacing": 24}, "children": [{"type": "stack", "id": "a", "children": [{"type": "stack", "id": "in", "props": {"width": "fill", "height": 20}}]}, {"type": "stack", "id": "b", "props": {"width": 30, "height": 10}}]}]}}, "frames": {"r": [0, 0, 200, 20], "a": [0, 0, 176, 20], "in": [0, 0, 176, 20], "b": [200, 5, 30, 10]}},
+    {"name": "row subtracts every spacing before measuring the first child", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "row", "id": "r", "props": {"width": 200, "spacing": 10}, "children": [{"type": "stack", "id": "s", "props": {"width": 40, "height": 10}}, {"type": "stack", "id": "a", "children": [{"type": "stack", "id": "in", "props": {"width": "fill", "height": 20}}]}, {"type": "stack", "id": "b", "props": {"width": 30, "height": 10}}]}]}}, "frames": {"r": [0, 0, 200, 20], "in": [50, 0, 140, 20], "a": [50, 0, 140, 20], "s": [0, 5, 40, 10], "b": [200, 5, 30, 10]}},
+    {"name": "row keeps the spacing before a child that takes all the width in a right-to-left screen", "direction": "rtl", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "row", "id": "r", "props": {"width": 200, "spacing": 24}, "children": [{"type": "stack", "id": "a", "children": [{"type": "stack", "id": "in", "props": {"width": "fill", "height": 20}}]}, {"type": "stack", "id": "b", "props": {"width": 30, "height": 10}}]}]}}, "frames": {"r": [120, 0, 200, 20], "a": [144, 0, 176, 20], "in": [144, 0, 176, 20], "b": [90, 5, 30, 10]}},
+    {"name": "row shares the width by weight after the spacing in a right-to-left screen", "direction": "rtl", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "row", "id": "r", "props": {"width": 220, "spacing": 10}, "children": [{"type": "stack", "id": "p", "props": {"width": "fill", "height": 10}}, {"type": "stack", "id": "q", "props": {"width": "fill", "height": 10, "weight": 2}}]}]}}, "frames": {"r": [100, 0, 220, 10], "p": [250, 0, 70, 10], "q": [100, 0, 140, 10]}},
+    {"name": "a list of narrow items in a vertical scroll is as wide as the scroll and keeps its items at the start", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "scroll", "props": {"width": 200, "height": 200, "alignment": "center"}, "children": [{"type": "list", "id": "l", "props": {"items": [1, 2]}, "template": {"type": "stack", "props": {"width": 50, "height": 30}, "children": [{"type": "stack", "id": "m", "visible": "${index == 1}", "props": {"width": 10, "height": 10}}]}}]}]}}, "frames": {"l": [0, 0, 200, 60], "m": [0, 30, 10, 10]}},
+    {"name": "a list and a grid whose items are all hidden still take the width of the parent", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "column", "props": {"width": 200}, "children": [{"type": "list", "id": "l", "props": {"items": [1, 2], "height": 40}, "template": {"type": "stack", "props": {"width": 50, "height": 30}, "visible": false}}, {"type": "grid", "id": "g", "props": {"items": [1, 2], "height": 50}, "template": {"type": "stack", "props": {"width": 50, "height": 30}, "visible": false}}]}]}}, "frames": {"l": [0, 0, 200, 40], "g": [0, 40, 200, 50]}},
+    {"name": "a list and a scroll that share the height of a column keep their aspectRatio at the top of their share", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "column", "props": {"width": 200, "height": 420}, "children": [{"type": "list", "id": "l", "props": {"items": [1], "aspectRatio": 2}, "template": {"type": "stack", "props": {"width": 50, "height": 30}}}, {"type": "scroll", "id": "s", "props": {"aspectRatio": 4}, "children": [{"type": "stack", "props": {"width": 50, "height": 30}}]}, {"type": "stack", "id": "b", "props": {"width": 50, "height": 20}}]}]}}, "frames": {"l": [0, 0, 200, 100], "s": [0, 200, 200, 50], "b": [0, 400, 50, 20]}},
+    {"name": "a list that shares the width of a row keeps its aspectRatio at the start of its share", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "row", "props": {"width": 200, "height": 60}, "children": [{"type": "list", "id": "l", "props": {"items": [1], "aspectRatio": 1}, "template": {"type": "stack", "props": {"width": 50, "height": 30}}}, {"type": "stack", "id": "b", "props": {"width": 40, "height": 10}}]}]}}, "frames": {"l": [0, 0, 60, 60], "b": [160, 25, 40, 10]}},
+    {"name": "the lines of a wrapping row sit in the frame of its aspectRatio by its alignment", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "column", "props": {"width": 200}, "children": [{"type": "row", "id": "r", "props": {"wrap": true, "aspectRatio": 2}, "children": [{"type": "stack", "id": "a", "props": {"width": 150, "height": 20}}, {"type": "stack", "id": "b", "props": {"width": 100, "height": 30}}]}, {"type": "row", "id": "e", "props": {"wrap": true, "aspectRatio": 4, "alignment": "end"}, "children": [{"type": "stack", "id": "c", "props": {"width": 50, "height": 20}}]}]}]}}, "frames": {"r": [0, 0, 200, 100], "a": [0, 25, 150, 20], "b": [0, 45, 100, 30], "e": [0, 100, 200, 50], "c": [0, 130, 50, 20]}},
+    {"name": "a grid in a vertical scroll divides its width evenly even when its items are wider than the columns", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "scroll", "props": {"width": 200, "height": 200}, "children": [{"type": "grid", "id": "g", "props": {"items": [1, 2, 3], "columns": 3, "width": 60}, "template": {"type": "stack", "props": {"width": 50, "height": 30}, "children": [{"type": "stack", "id": "m", "visible": "${index == 1}", "props": {"width": 10, "height": 10}}]}}]}]}}, "frames": {"g": [0, 0, 60, 30], "m": [20, 0, 10, 10]}},
+    {"name": "a child that takes all the width it may does not squeeze a column before it in a horizontal scroll", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "scroll", "props": {"axis": "horizontal", "width": 300, "height": 100}, "children": [{"type": "column", "id": "a", "children": [{"type": "stack", "props": {"width": 150, "height": 30}}]}, {"type": "row", "id": "b", "props": {"maxWidth": 180, "height": 40}, "children": [{"type": "progress", "props": {"value": 0.5}}, {"type": "column", "children": [{"type": "stack", "props": {"width": 50, "height": 30}}]}]}, {"type": "column", "id": "c", "children": [{"type": "stack", "props": {"width": 30, "height": 20}}]}]}]}}, "frames": {"a": [0, 0, 150, 30], "b": [150, 0, 180, 40], "c": [330, 0, 30, 20]}},
+    {"name": "a wrapping row in a column in a row takes the width that is left, not the width of its short sibling", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "row", "props": {"width": 200}, "children": [{"type": "stack", "props": {"width": 40, "height": 40}}, {"type": "column", "id": "c", "children": [{"type": "stack", "id": "t", "props": {"width": 30, "height": 10}}, {"type": "row", "id": "w", "props": {"wrap": true}, "children": [{"type": "stack", "props": {"width": 50, "height": 20}}, {"type": "stack", "props": {"width": 50, "height": 20}}, {"type": "stack", "id": "z", "props": {"width": 50, "height": 20}}]}]}]}]}}, "frames": {"c": [40, 5, 160, 30], "t": [40, 5, 30, 10], "w": [40, 15, 160, 20], "z": [140, 15, 50, 20]}},
+    {"name": "a wrapping row that is the only child of a column in a row takes the width that is left", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "row", "props": {"width": 200}, "children": [{"type": "stack", "props": {"width": 40, "height": 40}}, {"type": "column", "id": "c", "children": [{"type": "row", "id": "w", "props": {"wrap": true, "width": "fill"}, "children": [{"type": "stack", "props": {"width": 50, "height": 20}}, {"type": "stack", "id": "z", "props": {"width": 50, "height": 20}}]}]}]}]}}, "frames": {"c": [40, 10, 160, 20], "w": [40, 10, 160, 20], "z": [90, 10, 50, 20]}},
+    {"name": "a list in a column in a wrapping row is as tall as its items", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "row", "props": {"width": 200, "wrap": true}, "children": [{"type": "column", "id": "c", "children": [{"type": "list", "id": "l", "props": {"items": [1, 2]}, "template": {"type": "stack", "props": {"width": 50, "height": 20}}}]}, {"type": "stack", "id": "b", "props": {"width": 50, "height": 30}}]}]}}, "frames": {"c": [0, 0, 200, 40], "l": [0, 0, 200, 40], "b": [0, 40, 50, 30]}},
+    {"name": "a column that follows its sibling's height in a wrapping row shares that height", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "row", "props": {"width": 200, "wrap": true}, "children": [{"type": "row", "id": "r", "children": [{"type": "stack", "props": {"width": 40, "height": 60}}, {"type": "column", "id": "c", "props": {"width": 50, "height": "fill"}, "children": [{"type": "stack", "props": {"width": 20, "height": 10}}, {"type": "spacer"}, {"type": "stack", "id": "b", "props": {"width": 20, "height": 10}}]}]}]}]}}, "frames": {"r": [0, 0, 90, 60], "c": [40, 0, 50, 60], "b": [40, 50, 20, 10]}},
+    {"name": "a column that follows its sibling's height in a vertical scroll shares that height before a fixed child", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "scroll", "props": {"width": 200, "height": 200}, "children": [{"type": "row", "id": "r", "children": [{"type": "stack", "props": {"width": 40, "height": 60}}, {"type": "column", "id": "c", "props": {"width": 50, "height": "fill"}, "children": [{"type": "stack", "props": {"width": 20, "height": 10}}, {"type": "spacer"}, {"type": "stack", "id": "b", "props": {"width": 20, "height": 10}}]}]}]}]}}, "frames": {"c": [40, 0, 50, 60], "b": [40, 50, 20, 10]}},
+    {"name": "a list in a column in a row whose wrap is an expression is as tall as its items", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "row", "props": {"width": 200, "wrap": "${1 == 1}", "alignment": "end"}, "children": [{"type": "column", "id": "c", "children": [{"type": "list", "id": "l", "props": {"items": [1, 2]}, "template": {"type": "stack", "props": {"width": 50, "height": 20}}}]}, {"type": "stack", "id": "b", "props": {"width": 50, "height": 30}}]}]}}, "frames": {"c": [0, 0, 200, 40], "l": [0, 0, 200, 40], "b": [0, 40, 50, 30]}},
+    {"name": "children of a horizontal scroll keep the width of their content", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "scroll", "props": {"axis": "horizontal", "width": 200, "height": 100}, "children": [{"type": "stack", "id": "a", "props": {"width": 20, "height": 20}}, {"type": "column", "id": "c", "children": [{"type": "stack", "props": {"width": 150, "height": 20}}, {"type": "stack", "id": "e", "props": {"width": 50, "height": 10}}]}, {"type": "stack", "id": "b", "props": {"width": 30, "height": 20}}]}]}}, "frames": {"a": [0, 0, 20, 20], "c": [20, 0, 150, 30], "e": [20, 20, 50, 10], "b": [170, 0, 30, 20]}},
+    {"name": "a row without a width does not share its rest again after a limited child leaves some", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "column", "props": {"width": 300}, "children": [{"type": "row", "id": "r", "children": [{"type": "stack", "id": "a", "props": {"width": "fill", "maxWidth": 100, "height": 20}}, {"type": "stack", "id": "b", "props": {"width": "fill", "height": 20}}]}]}]}}, "frames": {"r": [0, 0, 250, 20], "a": [0, 0, 100, 20], "b": [100, 0, 150, 20]}},
+    {"name": "a column without a height does not share its rest again after a limited child leaves some", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "row", "props": {"height": 300}, "children": [{"type": "column", "id": "c", "children": [{"type": "stack", "id": "a", "props": {"height": "fill", "maxHeight": 100, "width": 20}}, {"type": "stack", "id": "b", "props": {"height": "fill", "width": 20}}]}]}]}}, "frames": {"c": [0, 25, 20, 250], "a": [0, 25, 20, 100], "b": [0, 125, 20, 150]}},
+    {"name": "a row in a stack does not share its rest again after a limited child leaves some", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "column", "props": {"width": 300}, "children": [{"type": "stack", "children": [{"type": "row", "id": "r", "children": [{"type": "stack", "id": "a", "props": {"width": "fill", "maxWidth": 100, "height": 20}}, {"type": "stack", "id": "b", "props": {"width": "fill", "height": 20}}]}]}]}]}}, "frames": {"r": [0, 0, 250, 20], "a": [0, 0, 100, 20], "b": [100, 0, 150, 20]}},
+    {"name": "a row in firstFit does not share its rest again after a limited child leaves some", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "column", "props": {"width": 300}, "children": [{"type": "firstFit", "children": [{"type": "row", "id": "r", "children": [{"type": "stack", "id": "a", "props": {"width": "fill", "maxWidth": 100, "height": 20}}, {"type": "stack", "id": "b", "props": {"width": "fill", "height": 20}}]}]}]}]}}, "frames": {"r": [0, 0, 250, 20], "a": [0, 0, 100, 20], "b": [100, 0, 150, 20]}},
+    {"name": "a row in a vertical scroll does not share its rest again after a limited child leaves some", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "scroll", "props": {"width": 300, "height": 200}, "children": [{"type": "row", "id": "r", "children": [{"type": "stack", "id": "a", "props": {"width": "fill", "maxWidth": 100, "height": 20}}, {"type": "stack", "id": "b", "props": {"width": "fill", "height": 20}}]}]}]}}, "frames": {"r": [0, 0, 250, 20], "a": [0, 0, 100, 20], "b": [100, 0, 150, 20]}},
+    {"name": "a row that follows its sibling's height does not share its rest again after a limited child leaves some", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "row", "props": {"width": 300}, "children": [{"type": "stack", "props": {"width": 40, "height": 40}}, {"type": "row", "id": "r", "props": {"height": "fill"}, "children": [{"type": "stack", "id": "a", "props": {"width": "fill", "maxWidth": 100, "height": 20}}, {"type": "stack", "id": "b", "props": {"width": "fill", "height": 20}}]}]}]}}, "frames": {"r": [40, 0, 230, 40], "a": [40, 10, 100, 20], "b": [140, 10, 130, 20]}},
+    {"name": "a child that fills a column in a horizontal scroll does not widen the column", "document": {"version": 1, "body": {"type": "stack", "id": "root", "props": {"width": "fill", "height": "fill"}, "children": [{"type": "scroll", "props": {"axis": "horizontal", "width": 300, "height": 100}, "children": [{"type": "column", "id": "c", "children": [{"type": "stack", "props": {"width": 150, "height": 20}}, {"type": "stack", "id": "f", "props": {"width": "fill", "height": 10}}]}]}]}}, "frames": {"c": [0, 0, 150, 30]}}
   ]
 }

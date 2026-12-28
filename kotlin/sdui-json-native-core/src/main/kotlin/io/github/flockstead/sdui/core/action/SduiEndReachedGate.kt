@@ -3,6 +3,7 @@ package io.github.flockstead.sdui.core.action
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 import kotlin.math.floor
 
 /**
@@ -10,7 +11,7 @@ import kotlin.math.floor
  *
  * レンダラは項目が描かれた（[appeared]）・消えた（[disappeared]）ことを伝え、[appeared] が `true` を返したときだけ
  * `onEndReached` の列を実行する。末尾の [threshold] 個（「末尾の範囲」）のどれかが描かれたときに、次のどちらかなら実行する。
- * - 前に実行したときから項目の数が変わった（続きを足した・読み直した）。
+ * - 前に実行した後に項目の数が変わった（続きを足した・読み直した。足した後に読み直して、実行したときと同じ数に戻ったときも）。
  * - 末尾の範囲に、ほかに描かれている項目が無い（範囲に入り直した。読み直して同じ数になったときも、もう一度スクロールすれば実行する）。
  *
  * 末尾の範囲の中でスクロールしても、項目の数が変わるまでは繰り返さない。
@@ -23,6 +24,7 @@ import kotlin.math.floor
  * 添字は末尾から数え直して覚えるので、前に項目を足しても、描かれている項目の覚えはずれない。
  * メインスレッドから呼んでください。
  */
+@SduiRendererApi
 public class SduiEndReachedGate(threshold: Int = DEFAULT_THRESHOLD) {
     /** 見る端。既定は末尾。 */
     public var edge: Edge = Edge.END
@@ -51,11 +53,11 @@ public class SduiEndReachedGate(threshold: Int = DEFAULT_THRESHOLD) {
     /** 描かれている項目の添字（[edge] が [Edge.START] なら末尾から数えた添字）。 */
     private val visible = mutableSetOf<Int>()
 
-    /** 前に実行したときの項目の数。 */
-    private var firedCount: Int? = null
+    /** 今の項目の数になってから実行したか。 */
+    private var fired = false
 
-    /** 最後に `true` を返す前の [firedCount]（[dropped] で戻す）。 */
-    private var previousFiredCount: Int? = null
+    /** 最後に `true` を返す前の [fired]（[dropped] で戻す）。 */
+    private var previousFired = false
 
     /** 最後に伝えられた項目の数。 */
     private var lastCount = 0
@@ -73,17 +75,21 @@ public class SduiEndReachedGate(threshold: Int = DEFAULT_THRESHOLD) {
         // 範囲の中に、すでに描かれている項目があるか（同じ項目が消えずにもう一度来たときも含む）。
         val zoneVisible = zoneVisible(count)
         visible += slot
+        if (count != lastCount) {
+            fired = false
+            previousFired = false
+        }
         lastCount = count
         if (count <= 0 || slot < start || slot >= count) return false
-        if (firedCount == count && zoneVisible) return false
-        previousFiredCount = firedCount
-        firedCount = count
+        if (fired && zoneVisible) return false
+        previousFired = fired
+        fired = true
         return true
     }
 
     /** 最後に `true` を返した実行が、イベントのゲートに捨てられた（`debounceMs` があれば期限のとき）。実行しなかったことにして、[idle] で見直す。 */
     public fun dropped() {
-        firedCount = previousFiredCount
+        fired = previousFired
         pending = true
     }
 
@@ -92,10 +98,13 @@ public class SduiEndReachedGate(threshold: Int = DEFAULT_THRESHOLD) {
         if (!pending) return false
         pending = false
         if (lastCount <= 0 || !zoneVisible(lastCount)) return false
-        previousFiredCount = firedCount
-        firedCount = lastCount
+        previousFired = fired
+        fired = true
         return true
     }
+
+    /** 最後に伝えられた項目の数で、見る端の範囲の項目が今も描かれているか（Swift の `isZoneVisible`。表で両実装の覚えを比べる）。 */
+    internal val isZoneVisible: Boolean get() = zoneVisible(lastCount)
 
     private fun zoneVisible(count: Int): Boolean {
         val start = maxOf(0, count - threshold)

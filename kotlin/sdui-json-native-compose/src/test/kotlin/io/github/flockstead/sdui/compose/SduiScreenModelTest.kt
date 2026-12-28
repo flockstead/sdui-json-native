@@ -5,12 +5,14 @@ import androidx.compose.ui.graphics.Color
 import io.github.flockstead.sdui.core.JsonPath
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
+import io.github.flockstead.sdui.core.SduiStore
 import io.github.flockstead.sdui.core.action.SduiActionHandler
 import io.github.flockstead.sdui.core.action.SduiActionResult
 import io.github.flockstead.sdui.core.action.SduiActionRunner
 import io.github.flockstead.sdui.core.action.SduiEndReachedGate
 import io.github.flockstead.sdui.core.component.SduiAlignment
 import io.github.flockstead.sdui.core.component.SduiStackAlignment
+import io.github.flockstead.sdui.core.data.SduiDataScope
 import io.github.flockstead.sdui.core.document.SduiAction
 import io.github.flockstead.sdui.core.document.SduiDocument
 import io.github.flockstead.sdui.core.document.SduiStateReads
@@ -57,7 +59,7 @@ class SduiScreenModelTest {
     ) { document, model ->
         val start = model.revision
         val tick = model.stateRevisions.read(SduiStateReads.EVERYTHING)
-        model.trigger(document.body.events.getValue("onTap"), "body.onTap", "body#onTap", emptyMap(), runner(model, document))
+        model.events.trigger(document.body.events.getValue("onTap"), "body.onTap", "body#onTap", emptyMap(), runner(model, document))
         waitUntil { model.store.value(count) == JsonValue.Number(2.0) && model.stateRevisions.read(SduiStateReads.EVERYTHING) > tick }
         assertEquals(start, model.revision)
     }
@@ -73,12 +75,12 @@ class SduiScreenModelTest {
     ) { document, model ->
         val runner = runner(model, document)
         val mark = model.activity.mark
-        model.trigger(document.body.events.getValue("onChange"), "body.onChange", "body#onChange", emptyMap(), runner)
+        model.events.trigger(document.body.events.getValue("onChange"), "body.onChange", "body#onChange", emptyMap(), runner)
         waitUntil { model.store.value(JsonPath.of("state", "n")) == JsonValue.Number(1.0) }
         assertEquals(mark + 1, model.activity.mark)
         assertEquals(false, model.activity.outside(mark, "body#onTap", JsonPath.of("state", "draft")))
         assertTrue(model.activity.outside(mark, "body#onTap", JsonPath.of("state", "n")))
-        model.trigger(document.body.events.getValue("onTap"), "body.onTap", "body#onTap", emptyMap(), runner)
+        model.events.trigger(document.body.events.getValue("onTap"), "body.onTap", "body#onTap", emptyMap(), runner)
         waitUntil { model.store.value(JsonPath.of("state", "draft")) == JsonValue.Str("") }
         assertTrue(model.activity.outside(mark, "body#onChange", JsonPath.of("state", "draft")))
     }
@@ -102,18 +104,18 @@ class SduiScreenModelTest {
         }
         val runner = SduiActionRunner(model.store, handler = handler)
         val list = document.body.events.getValue("onTap")
-        model.trigger(list, "body.onTap", "body#onTap", emptyMap(), runner)
+        model.events.trigger(list, "body.onTap", "body#onTap", emptyMap(), runner)
         waitUntil { calls == 1 }
-        model.trigger(list, "body.onTap", "body#onTap", emptyMap(), runner)
+        model.events.trigger(list, "body.onTap", "body#onTap", emptyMap(), runner)
         release.complete(Unit)
-        waitUntil { model.runningCount == 0 }
+        waitUntil { model.events.runningCount == 0 }
         // 捨てた 2 回目が後から走らないこと。
         delay(100)
         assertEquals(1, calls)
         assertEquals(JsonValue.Number(1.0), model.store.value(n))
         // 終わった後は、また押せる（ゲートに終わったことを伝えている）。
-        model.trigger(list, "body.onTap", "body#onTap", emptyMap(), runner)
-        waitUntil { model.store.value(n) == JsonValue.Number(2.0) && model.runningCount == 0 }
+        model.events.trigger(list, "body.onTap", "body#onTap", emptyMap(), runner)
+        waitUntil { model.store.value(n) == JsonValue.Number(2.0) && model.events.runningCount == 0 }
     }
 
     /** replace では、実行中の列を取り消して新しい列だけを最後まで実行する。 */
@@ -135,12 +137,12 @@ class SduiScreenModelTest {
         }
         val runner = SduiActionRunner(model.store, handler = handler)
         val list = document.body.events.getValue("onTap")
-        model.trigger(list, "body.onTap", "body#onTap", emptyMap(), runner)
+        model.events.trigger(list, "body.onTap", "body#onTap", emptyMap(), runner)
         waitUntil { gates.size == 1 }
-        model.trigger(list, "body.onTap", "body#onTap", emptyMap(), runner)
+        model.events.trigger(list, "body.onTap", "body#onTap", emptyMap(), runner)
         waitUntil { gates.size == 2 }
         gates.forEach { it.complete(Unit) }
-        waitUntil { model.runningCount == 0 }
+        waitUntil { model.events.runningCount == 0 }
         delay(50)
         // 取り消した 1 本目は書かない。
         assertEquals(JsonValue.Number(1.0), model.store.value(n))
@@ -163,13 +165,13 @@ class SduiScreenModelTest {
                 return SduiActionResult.Handled()
             }
         }
-        model.trigger(document.body.events.getValue("onTap"), "body.onTap", "body#onTap", emptyMap(), SduiActionRunner(model.store, handler = handler))
+        model.events.trigger(document.body.events.getValue("onTap"), "body.onTap", "body#onTap", emptyMap(), SduiActionRunner(model.store, handler = handler))
         waitUntil { calls == 1 }
         model.dispose()
         release.complete(Unit)
         delay(100)
         assertEquals(JsonValue.Number(0.0), model.store.value(n))
-        assertEquals(0, model.runningCount)
+        assertEquals(0, model.events.runningCount)
     }
 
     /** onDisappear の列は、画面を捨てても（閉じても）最後まで走る（仕様 1.1 節。閉じた画面の計測を送るため）。 */
@@ -191,7 +193,7 @@ class SduiScreenModelTest {
             }
         }
         val runner = SduiActionRunner(model.store, handler = handler)
-        model.trigger(document.body.events.getValue("onDisappear"), "body.onDisappear", "body#onDisappear", emptyMap(), runner)
+        model.events.trigger(document.body.events.getValue("onDisappear"), "body.onDisappear", "body#onDisappear", emptyMap(), runner)
         waitUntil { calls.size == 1 }
         model.dispose()
         release.complete(Unit)
@@ -204,7 +206,7 @@ class SduiScreenModelTest {
     fun debouncedEndReachedDroppedAtTheDeadlineIsRetried() = screen(
         """{"state":{"n":0},"body":{"type":"list","onEndReached":{"do":[
           {"type":"custom","name":"wait"},
-          {"type":"setState","path":"n","value":"${'$'}{state.n + 1}"}
+          {"type":"setState","path":"n","value":"${'$'}{let.next}"}
         ],"debounceMs":50}}}""",
     ) { document, model ->
         val waits = mutableListOf<CompletableDeferred<Unit>>()
@@ -218,9 +220,11 @@ class SduiScreenModelTest {
         }
         val runner = SduiActionRunner(model.store, handler = handler)
         val list = document.body.events.getValue("onEndReached")
+        // 列を始めるたびに読む。やり直しは、前の列が書いた値から始まる（仕様 1.1 節）。
+        val locals = { mapOf<String, JsonValue>("let" to JsonValue.Object(mapOf("next" to JsonValue.Number((model.store.value(n).numberValue ?: 0.0) + 1)))) }
         fun appeared(index: Int, count: Int) =
-            model.itemAppeared(
-                index, count, 5, SduiEndReachedGate.Edge.END, list, "body.onEndReached", "body#onEndReached", emptyMap(), runner,
+            model.events.itemAppeared(
+                index, count, 5, SduiEndReachedGate.Edge.END, list, "body.onEndReached", "body#onEndReached", locals, runner, Any(),
             )
         appeared(0, 3)
         waitUntil { waits.size == 1 }
@@ -231,16 +235,62 @@ class SduiScreenModelTest {
         waits[0].complete(Unit)
         waitUntil { waits.size == 2 }
         waits[1].complete(Unit)
-        waitUntil { model.store.value(n) == JsonValue.Number(2.0) && model.runningCount == 0 }
+        waitUntil { model.store.value(n) == JsonValue.Number(2.0) && model.events.runningCount == 0 }
+    }
+
+    /** 行が入れ替わり続ける一覧で、走り終えたイベントと、項目が全部消えた一覧の端の判定を覚え続けない。 */
+    @Test
+    fun finishedEventsOfGoneRowsAreForgotten() = screen(
+        """{"state":{"n":0},"body":{"type":"list","onEndReached":{"type":"setState","path":"n","value":"${'$'}{state.n + 1}"}}}""",
+    ) { document, model ->
+        val list = document.body.events.getValue("onEndReached")
+        val runner = runner(model, document)
+        repeat(20) { row ->
+            val owner = Any()
+            model.events.itemAppeared(0, 1, 5, SduiEndReachedGate.Edge.END, list, "body.onEndReached", "row$row#onEndReached", { emptyMap() }, runner, owner)
+            waitUntil { model.store.value(n) == JsonValue.Number(row + 1.0) && model.events.runningCount == 0 }
+            model.events.itemDisappeared(0, 1, "row$row#onEndReached", owner)
+        }
+        assertEquals(0, model.events.rememberedEventCount)
+    }
+
+    /**
+     * 消えたノードの `data` は、最近の 1000 個までを残す（仕様 11.1 節）。古いものから捨て、もう一度描き始めたノードと出ているノードは捨てない。
+     * 捨てたノードが出直したら、取得前の値から読み直す。
+     */
+    @Test
+    fun hiddenNodeDataIsLimited() = screen("""{"body":{"type":"column","data":{"d":{"request":"が❤️","initial":"前"}}}}""") { document, model ->
+        val sources = document.body.data
+        fun prepare(owner: String) = model.data.prepareNode(owner, sources, SduiDataScope(), emptyMap(), "body.data")
+        fun value(owner: String) = model.store.value(JsonPath.of(SduiStore.NODE_DATA_SCOPE, owner, "d", "value"))
+        prepare("shown")
+        model.data.startNode("shown")
+        fun pass(owner: String) {
+            prepare(owner)
+            model.data.startNode(owner)
+            model.data.stopNode(owner)
+        }
+        // cap：1000 個までは残す。
+        repeat(MAX_HIDDEN_NODE_DATA) { pass("r$it") }
+        assertEquals(JsonValue.Str("前"), value("r0"))
+        // 描き始めた r0 は一番新しくなるので、cap+1（まだ出ていない next も数える）で捨てるのは r1。
+        prepare("r0")
+        prepare("next")
+        assertEquals(JsonValue.Str("前"), value("r0"))
+        assertEquals(JsonValue.Null, value("r1"))
+        assertEquals(JsonValue.Str("前"), value("r2"))
+        assertEquals(JsonValue.Str("前"), value("shown"))
+        prepare("r1")
+        assertEquals(JsonValue.Str("前"), value("r1"))
     }
 
     /** debounceMs の間に続けて来たイベントは、最後の 1 回だけを実行する（タイマーの経路）。 */
     @Test
     fun debounceRunsOnceAfterQuietPeriod() = screen(DEBOUNCED) { document, model ->
         val list = document.body.events.getValue("onTap")
-        repeat(3) { model.trigger(list, "body.onTap", "body#onTap", emptyMap(), runner(model, document)) }
+        repeat(3) { model.events.trigger(list, "body.onTap", "body#onTap", emptyMap(), runner(model, document)) }
         assertEquals(JsonValue.Number(0.0), model.store.value(n))
-        waitUntil { model.store.value(n) == JsonValue.Number(1.0) && model.runningCount == 0 }
+        waitUntil { model.store.value(n) == JsonValue.Number(1.0) && model.events.runningCount == 0 }
         delay(150)
         assertEquals(JsonValue.Number(1.0), model.store.value(n))
     }
@@ -250,7 +300,7 @@ class SduiScreenModelTest {
     fun templateItemsHaveSeparateGates() = screen(DEBOUNCED) { document, model ->
         val list = document.body.events.getValue("onTap")
         for (key in listOf("k:a", "k:b")) {
-            model.trigger(list, "body.template.onTap", gateKey("body.template", listOf(key), "onTap"), emptyMap(), runner(model, document))
+            model.events.trigger(list, "body.template.onTap", gateKey("body.template", listOf(key), "onTap"), emptyMap(), runner(model, document))
         }
         waitUntil { model.store.value(n) == JsonValue.Number(2.0) }
     }
@@ -295,12 +345,12 @@ class SduiScreenModelTest {
         var second = false
         val scope = CoroutineScope(currentCoroutineContext())
         val a = scope.launch {
-            model.refresh(list, "body.onRefresh", "body#onRefresh", emptyMap(), runner)
+            model.events.refresh(list, "body.onRefresh", "body#onRefresh", emptyMap(), runner)
             first = true
         }
         waitUntil { calls == 1 }
         val b = scope.launch {
-            model.refresh(list, "body.onRefresh", "body#onRefresh", emptyMap(), runner)
+            model.events.refresh(list, "body.onRefresh", "body#onRefresh", emptyMap(), runner)
             second = true
         }
         delay(150)
@@ -319,7 +369,7 @@ class SduiScreenModelTest {
     @Test
     fun refreshWithDebounceWaitsForTheDelayedRun() = screen(DEBOUNCED) { document, model ->
         val list = document.body.events.getValue("onTap")
-        withTimeout(2_000) { model.refresh(list, "body.onTap", "body#onTap", emptyMap(), runner(model, document)) }
+        withTimeout(2_000) { model.events.refresh(list, "body.onTap", "body#onTap", emptyMap(), runner(model, document)) }
         assertEquals(JsonValue.Number(1.0), model.store.value(n))
     }
 
@@ -343,7 +393,7 @@ class SduiScreenModelTest {
         val runner = SduiActionRunner(model.store, handler = handler)
         val list = document.body.events.getValue("onRefresh")
         val waiting = CoroutineScope(currentCoroutineContext()).launch {
-            model.refresh(list, "body.onRefresh", "body#onRefresh", emptyMap(), runner)
+            model.events.refresh(list, "body.onRefresh", "body#onRefresh", emptyMap(), runner)
         }
         waitUntil { calls == 1 }
         waiting.cancel()
@@ -376,13 +426,6 @@ class SduiScreenModelTest {
             body(document, model)
         } finally {
             job.cancel()
-        }
-    }
-
-    /** 条件が満たされるまで待つ。2 秒で時間切れにする（待ち続けるテストは壊れた実装で止まるだけになる）。 */
-    private suspend fun waitUntil(condition: () -> Boolean) {
-        withTimeout(2_000) {
-            while (!condition()) delay(10)
         }
     }
 

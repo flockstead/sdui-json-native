@@ -1,11 +1,10 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 共有の表 `schema/samples/map/camera.json`（地図の縮尺とピンの置き方）。Kotlin の `MapTest` と同じ。
 final class MapTests: XCTestCase {
     func testCameraTable() throws {
-        let file = try XCTUnwrap(Samples.files("map").first { $0.lastPathComponent == "camera.json" })
-        let cases = try XCTUnwrap(try Samples.load(file)["cases"]?.arrayValue)
+        let cases = try Samples.rows("map/camera.json")
         XCTAssertGreaterThan(cases.count, 10)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"

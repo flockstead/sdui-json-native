@@ -1,4 +1,5 @@
-import SduiNative
+@_spi(Renderer) import SduiNative
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 import UIKit
 import XCTest
@@ -83,27 +84,5 @@ final class TextFieldFontTests: XCTestCase {
             if Date() >= end { return nil }
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         }
-    }
-
-    private static func first(in view: UIView, where match: (UIView) -> Bool) -> UIView? {
-        if match(view) { return view }
-        for child in view.subviews {
-            if let hit = first(in: child, where: match) { return hit }
-        }
-        return nil
-    }
-
-    private func render(view: some View, read: (UIWindow) throws -> Void) throws {
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
-            throw XCTSkip("窓の場面が無い（テストはアプリの中で回す）")
-        }
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: view)
-        window.makeKeyAndVisible()
-        defer {
-            window.isHidden = true
-            window.rootViewController = nil
-        }
-        try read(window)
     }
 }

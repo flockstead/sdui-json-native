@@ -1,6 +1,6 @@
 #if canImport(SwiftUI)
 import Foundation
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// 描いた各ノードの配置を集める記録係（見本の画面の配置の検査。Compose の `SduiLayoutRecorder` と同じ役目）。
@@ -13,7 +13,7 @@ import SwiftUI
 /// 高さを決めずに描いた大きさと比べて ``Frame/truncated`` を決める（Compose は文字の配置の結果から読むので持たない）。
 /// 先祖の枠で切った見えている所（Compose の `visibleBounds`）は持たない（使う側が先祖の枠から決める）。
 @MainActor
-public final class SduiLayoutRecorder {
+@_spi(Renderer) public final class SduiLayoutRecorder {
     /// 1 つのノードの配置。座標は窓の pt（`global`）。
     public struct Frame: Sendable, CustomStringConvertible {
         /// ノードの場所（`body.children.0`）。
@@ -156,7 +156,7 @@ public final class SduiLayoutRecorder {
 
 extension View {
     /// この中で描いた ``SduiView`` のノードの配置を `recorder` に集める（テスト用）。
-    public func sduiLayoutRecording(_ recorder: SduiLayoutRecorder) -> some View {
+    @_spi(Renderer) public func sduiLayoutRecording(_ recorder: SduiLayoutRecorder) -> some View {
         environment(\.sduiLayoutRecorder, recorder)
     }
 }
@@ -318,8 +318,8 @@ struct SduiTextFitProbe<Measured: View>: ViewModifier {
 /// 中の 1 つの物をそのまま置き、置くときに出された幅で高さを決めずに測った高さを [needed] に渡す（``SduiTextFitProbe``）。
 /// 大きさ・位置は中の物のまま変えない。
 private struct SduiTextFitLayout: Layout {
-    /// 測った高さを受ける（描いている間に主スレッドで呼ぶ）。
-    let needed: (CGFloat) -> Void
+    /// 測った高さを受ける。`Layout` は `Sendable` だが、呼ぶのは描いている間の主スレッドだけなので `nonisolated(unsafe)`。
+    nonisolated(unsafe) let needed: (CGFloat) -> Void
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         subviews.first?.sizeThatFits(proposal) ?? .zero

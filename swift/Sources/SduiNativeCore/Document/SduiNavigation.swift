@@ -83,6 +83,15 @@ public struct SduiNavigation: Sendable, Hashable {
         let onCancel: SduiActionList
     }
 
+    /// 離れる前の確認（評価する前）。アプリは ``resolve(in:report:)`` の結果（``SduiNavigationBar/ConfirmLeave``）を使う。
+    struct ConfirmLeave: Sendable, Hashable {
+        let when: SduiBinding
+        let title: SduiBinding
+        let message: SduiBinding?
+        let leave: SduiBinding
+        let stay: SduiBinding
+    }
+
     let title: SduiBinding?
     public let bar: Bar
     public let back: Back
@@ -95,6 +104,7 @@ public struct SduiNavigation: Sendable, Hashable {
     let actions: [Action]
     let leadingActions: [Action]
     let search: Search?
+    let confirmLeave: ConfirmLeave?
 
     /// 左のボタンがあるか（レンダラが、閉じるボタンとの並びを決めるのに使う）。
     package var hasLeadingActions: Bool { !leadingActions.isEmpty }
@@ -153,8 +163,42 @@ public struct SduiNavigation: Sendable, Hashable {
         return SduiNavigation(
             title: title, bar: bar, back: back, barStyle: barStyle, appearance: appearance,
             titleDisplay: titleImage == nil ? titleDisplay : .inline, titleImage: titleImage, actions: actions, leadingActions: leadingActions,
-            search: search
+            search: search, confirmLeave: parseConfirmLeave(f["confirmLeave"], location: "\(location).confirmLeave", issues: &issues)
         )
+    }
+
+    /// `confirmLeave`（仕様 1.4 節）。無い・`null` なら `nil`。要るキーが無い・形の違うときは報告して `nil`（確認を出さない）。
+    private static func parseConfirmLeave(_ value: JsonValue?, location: String, issues: inout [SduiIssue]) -> ConfirmLeave? {
+        guard let value, value != .null else { return nil }
+        guard case let .object(f) = value else {
+            issues.append(SduiIssue(.invalidNavigation, at: location, "confirmLeave must be an object"))
+            return nil
+        }
+        guard let when = f["when"], when != .null else {
+            issues.append(SduiIssue(.invalidNavigation, at: "\(location).when", "confirmLeave needs 'when'"))
+            return nil
+        }
+        func isText(_ value: JsonValue?) -> Bool { value?.stringValue != nil || value?.numberValue != nil || value?.boolValue != nil }
+        for key in ["title", "leave", "stay"] where !isText(f[key]) {
+            issues.append(SduiIssue(.invalidNavigation, at: "\(location).\(key)", confirmLeaveMessage(key)))
+            return nil
+        }
+        func text(_ key: String) -> SduiBinding {
+            SduiNode.compileCollecting(f[key] ?? .null, location: "\(location).\(key)", into: &issues)
+        }
+        let condition = SduiNode.compileCollecting(when, location: "\(location).when", into: &issues)
+        let title = text("title")
+        var message: SduiBinding?
+        if isText(f["message"]) {
+            message = text("message")
+        } else if let written = f["message"], written != .null {
+            issues.append(SduiIssue(.invalidNavigation, at: "\(location).message", confirmLeaveMessage("message")))
+        }
+        return ConfirmLeave(when: condition, title: title, message: message, leave: text("leave"), stay: text("stay"))
+    }
+
+    private static func confirmLeaveMessage(_ key: String) -> String {
+        "confirmLeave needs a non-empty '\(key)' (string, number or bool)"
     }
 
     /// `titleImage`（仕様 1.4 節）。無い・`null` なら `nil`。形の誤りは報告して `nil`（題の文字を出す）。
@@ -191,7 +235,7 @@ public struct SduiNavigation: Sendable, Hashable {
                     issues.append(SduiIssue(.invalidNavigation, at: at, "an action must be an object"))
                     continue
                 }
-                guard let id = a["id"]?.stringValue, !id.isEmpty else {
+                guard let id = a["id"]?.nonEmptyString else {
                     issues.append(SduiIssue(.invalidNavigation, at: "\(at).id", "an action needs a non-empty string 'id'"))
                     continue
                 }
@@ -201,7 +245,7 @@ public struct SduiNavigation: Sendable, Hashable {
                     continue
                 }
                 // 同じ id は先のものを使う（正規化せず、コードポイントの並びで比べる）。
-                guard !seen.contains(where: { $0.unicodeScalars.elementsEqual(id.unicodeScalars) }) else {
+                guard !seen.contains(where: { sameText($0, id) }) else {
                     issues.append(SduiIssue(.invalidNavigation, at: "\(at).id", "duplicate action id '\(id)'"))
                     continue
                 }
@@ -266,7 +310,7 @@ public struct SduiNavigation: Sendable, Hashable {
         _ value: JsonValue?, default fallback: T, at location: String, issues: inout [SduiIssue]
     ) -> T where T.RawValue == String {
         guard let value, value != .null else { return fallback }
-        if let s = value.stringValue, let found = T.allCases.first(where: { $0.rawValue.unicodeScalars.elementsEqual(s.unicodeScalars) }) {
+        if let s = value.stringValue, let found = T.allCases.first(where: { sameText($0.rawValue, s) }) {
             return found
         }
         let names = T.allCases.map(\.rawValue).joined(separator: ", ")
@@ -288,6 +332,8 @@ public struct SduiNavigation: Sendable, Hashable {
     ///   そのまま。配列・オブジェクトは報告して出さない。
     /// - 検索欄の文字: `bind` の値。文字列はそのまま、`null`・無いは空、数値・bool は `${}` の埋め込みと同じ形。配列・オブジェクトは
     ///   報告して空。案内の文字（`placeholder`）はタイトルと同じ形（`null` は空）。
+    /// - 離れる前の確認: `when` が真の間だけ。文字はタイトルと同じ形。題・ボタンの文字が空になるなら報告して確認無し（画面から
+    ///   出られるままにする）。`message` は空なら無し。
     public func resolve(in scope: SduiScope, report: SduiIssueReporter? = nil) -> SduiNavigationBar {
         var resolvedTitle: String?
         if let title {
@@ -329,8 +375,26 @@ public struct SduiNavigation: Sendable, Hashable {
             title: resolvedTitle, bar: bar, back: back, barStyle: barStyle, appearance: appearance, titleDisplay: titleDisplay,
             titleImage: titleImage.flatMap { resolveTitleImage($0, in: scope, report: report) },
             centersTitle: titleImage != nil, items: actions.map(item), leadingItems: leadingActions.map(item),
-            search: search.map { resolveSearch($0, in: scope, report: report) }
+            search: search.map { resolveSearch($0, in: scope, report: report) },
+            confirmLeave: confirmLeave.flatMap { resolveConfirmLeave($0, in: scope, report: report) },
+            writesConfirmLeave: confirmLeave != nil
         )
+    }
+
+    private func resolveConfirmLeave(_ confirm: ConfirmLeave, in scope: SduiScope, report: SduiIssueReporter?) -> SduiNavigationBar.ConfirmLeave? {
+        guard confirm.when.evaluate(in: scope, report: report).isTruthy else { return nil }
+        func text(_ binding: SduiBinding, _ key: String, required: Bool = true) -> String? {
+            let value = binding.evaluate(in: scope, report: report)
+            let isContainer = value.arrayValue != nil || value.objectValue != nil
+            let text = isContainer ? "" : SduiTemplate.embed(value)
+            if isContainer || (required && text.isEmpty) {
+                report?(SduiIssue(.invalidNavigation, at: "navigation.confirmLeave.\(key)", Self.confirmLeaveMessage(key)))
+            }
+            return text.isEmpty ? nil : text
+        }
+        guard let title = text(confirm.title, "title"), let leave = text(confirm.leave, "leave"), let stay = text(confirm.stay, "stay") else { return nil }
+        let message = confirm.message.flatMap { text($0, "message", required: false) }
+        return SduiNavigationBar.ConfirmLeave(title: title, message: message, leave: leave, stay: stay)
     }
 
     private func resolveTitleImage(_ image: TitleImage, in scope: SduiScope, report: SduiIssueReporter?) -> SduiNavigationBar.TitleImage? {
@@ -364,149 +428,5 @@ public struct SduiNavigation: Sendable, Hashable {
         return SduiNavigationBar.Search(
             bind: search.bind, text: text, placeholder: placeholder, onChange: search.onChange, onSubmit: search.onSubmit, onCancel: search.onCancel
         )
-    }
-}
-
-/// ``SduiNavigation`` の式を評価した、バーに描く値。Kotlin の `SduiNavigationBar` と同じ。
-public struct SduiNavigationBar: Sendable, Hashable {
-    /// バーのボタン（右側の ``items`` と左側の ``leadingItems``）。
-    public struct Item: Sendable, Hashable {
-        /// 同じ画面の中で一意の名前。
-        public let id: String
-        /// ボタンの文字。アイコンで描くときは読み上げに使う。
-        public let label: String
-        /// アイコンの名前（`share`・`heart.fill`）。`nil` なら文字で描く。
-        public let icon: String?
-        /// バッジ。`nil` は出さない、空文字は印（点）だけ、それ以外はその文字（タブの ``SduiAppTab/badge`` と同じ）。
-        public let badge: String?
-        /// 押したときに実行するアクション列。
-        public let onTap: SduiActionList
-        /// ``onTap`` の場所（`navigation.actions.<元の添字>.onTap`。左側のボタンは `navigation.leadingActions.…`）。`SduiActionRunner` に渡すと、実行時の報告がパースと同じ場所になる。
-        public let onTapLocation: String
-
-        init(
-            id: String, label: String, icon: String? = nil, badge: String? = nil, onTap: SduiActionList = .empty, onTapLocation: String = ""
-        ) {
-            self.id = id
-            self.label = label
-            self.icon = icon
-            self.badge = badge
-            self.onTap = onTap
-            self.onTapLocation = onTapLocation
-        }
-    }
-
-    /// 題の代わりに出す画像（仕様 1.4 節の `titleImage`）。読み上げと、画像を出せないときの文字は ``SduiNavigationBar/title``。
-    public struct TitleImage: Sendable, Hashable {
-        /// 画像の高さの上限（pt / dp）。バーの高さは変えない。幅は高さと ``aspectRatio`` で決め、入らなければ比を保って縮める。
-        public static let maxHeight: Double = 32
-
-        /// 画像の URL（空でない）。取得はアプリが `image` の部品と同じ仕組みで行う。
-        public let url: String
-        /// 幅 ÷ 高さ（0 より大きい）。
-        public let aspectRatio: Double
-
-        init(url: String, aspectRatio: Double) {
-            self.url = url
-            self.aspectRatio = aspectRatio
-        }
-    }
-
-    /// 画面のタイトル。`nil` なら出さない。
-    public let title: String?
-    public let bar: SduiNavigation.Bar
-    public let back: SduiNavigation.Back
-    /// バーの背景の出し方（`automatic` は OS・アプリの既定）。
-    public let barStyle: SduiNavigation.BarStyle
-    /// この画面を出している間の見た目（`light`・`dark`。`system` なら固定しない）。中の既定の色・バー・状態バーの文字を
-    /// この見た目にする（仕様 1.4 節）。
-    public let appearance: SduiAppearance
-    /// タイトルの出し方（既定は `inline`）。
-    public let titleDisplay: SduiNavigation.TitleDisplay
-    /// 題の代わりに出す画像。`nil` なら題の文字を出す。
-    public let titleImage: TitleImage?
-    /// 題をバーの真ん中に置くか（`titleImage` が読めた画面。画像を出せずに題の文字を出すときも動かさない。仕様 1.4 節）。
-    /// iOS の標準のバーは、いつも真ん中に置く。
-    public let centersTitle: Bool
-    /// バーの右側のボタン。
-    public let items: [Item]
-    /// バーの左側のボタン（戻る・閉じるボタンの後ろに、並びどおりに出す）。
-    public let leadingItems: [Item]
-    /// バーの検索欄。`nil` なら出さない。
-    public let search: Search?
-
-    /// バーの検索欄（仕様 1.4 節の `search`）。入力は ``bind`` に書き、その後で ``onChange`` を実行する（`textField` と同じ）。
-    public struct Search: Sendable, Hashable {
-        /// 報告・アクションの場所の頭（`navigation.search`）。`onChange` は `navigation.search.onChange` の場所・ゲートで実行する。
-        public static let location = "navigation.search"
-
-        /// 入力を書く Store のパス（`state.` から始まる）。
-        public let bind: JsonPath
-        /// 今の欄の文字（``bind`` の値）。
-        public let text: String
-        /// 空のときに出す文字。
-        public let placeholder: String
-        /// 入力のたびに（``bind`` に書いた後で）実行するアクション列。
-        public let onChange: SduiActionList
-        /// キーボードの確定キー（検索）で実行するアクション列。
-        public let onSubmit: SduiActionList
-        /// 打ち消し（iOS のキャンセル、Android の ←）で、欄を空にした後に実行するアクション列。
-        public let onCancel: SduiActionList
-
-        init(
-            bind: JsonPath, text: String = "", placeholder: String = "",
-            onChange: SduiActionList = .empty, onSubmit: SduiActionList = .empty, onCancel: SduiActionList = .empty
-        ) {
-            self.bind = bind
-            self.text = text
-            self.placeholder = placeholder
-            self.onChange = onChange
-            self.onSubmit = onSubmit
-            self.onCancel = onCancel
-        }
-
-        /// `bind` の値から欄の文字を作ります。文字列はそのまま、`null` は空、数値・bool は `${}` の埋め込みと同じ形。
-        /// 配列・オブジェクトは `nil`（``SduiNavigation/resolve(in:report:)`` は報告して空にする）。
-        public static func text(of value: JsonValue) -> String? {
-            switch value {
-            case .null: return ""
-            case let .string(s): return s
-            case .array, .object: return nil
-            default: return SduiTemplate.embed(value)
-            }
-        }
-
-        /// 欄に打たれた `input` を ``bind`` に書くか。今の文字 `current`（`bind` の今の値を ``text(of:)`` にしたもの）と同じ
-        /// （コードポイントの並びで比べる）なら `nil`（書かず、`onChange` も実行しない）。それ以外は `input` をそのまま書く
-        /// （正規化・前後の空白の除去はしない）。
-        public static func edit(_ input: String, current: String) -> String? {
-            input.unicodeScalars.elementsEqual(current.unicodeScalars) ? nil : input
-        }
-    }
-
-    /// ルートの背景で状態バーの帯を塗る画面か（仕様 1.4 節）。上のバーを隠し（`bar: hidden`）、透かさない（`barStyle` が
-    /// `transparent`・`scrollEdge` でない）画面。中の縦のスクロールを安全領域の上の線で切るのは、バーを隠した画面すべて
-    /// （`barStyle` によらない。iOS は `SduiView` が切る）。
-    public var paintsStatusBarBand: Bool {
-        bar == .hidden && barStyle != .transparent && barStyle != .scrollEdge
-    }
-
-    init(
-        title: String? = nil, bar: SduiNavigation.Bar = .visible, back: SduiNavigation.Back = .auto,
-        barStyle: SduiNavigation.BarStyle = .automatic, appearance: SduiAppearance = .system,
-        titleDisplay: SduiNavigation.TitleDisplay = .inline, titleImage: TitleImage? = nil,
-        centersTitle: Bool = false, items: [Item] = [], leadingItems: [Item] = [], search: Search? = nil
-    ) {
-        self.title = title
-        self.bar = bar
-        self.back = back
-        self.barStyle = barStyle
-        self.appearance = appearance
-        self.titleDisplay = titleDisplay
-        self.titleImage = titleImage
-        self.centersTitle = centersTitle
-        self.items = items
-        self.leadingItems = leadingItems
-        self.search = search
     }
 }

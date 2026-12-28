@@ -2,6 +2,7 @@
 // React に触れない（判定・テストからも読む）。
 
 import { matchesQuery, matchRank, searchWords } from "./part-words.ts";
+import { componentName } from "./component-type.ts";
 
 /** 組み込みのコンポーネントの type（仕様の 13・14 節）。 */
 export const BUILTIN_TYPES = [
@@ -55,13 +56,13 @@ export function isBuiltin(type: string): type is BuiltinType {
  * 部品の使い方は子も onTap も持てない（仕様 1.6 節。書けるのは type・args・id・visible など）ので、ここに入れない。
  */
 export function isAppComponent(type: string): boolean {
-  return !isBuiltin(type) && !type.startsWith("@component/");
+  return !isBuiltin(type) && componentName(type) === null;
 }
 
-/** ノードを 1 つ値に持つスロット（list の template など）。 */
+/** ノードを 1 つ値に持つスロット（list の template など）。レイヤーにこの順で並べるので、画面に出る順（上・1 件の形・下・0 件のとき）に書く。 */
 export const NODE_SLOTS: Readonly<Partial<Record<BuiltinType, readonly string[]>>> = {
-  list: ["template", "empty", "sectionHeader", "header", "footer"],
-  grid: ["template", "empty", "header", "footer"],
+  list: ["header", "sectionHeader", "template", "footer", "empty"],
+  grid: ["header", "template", "footer", "empty"],
   pager: ["template", "empty"],
   swipeCards: ["template", "empty", "leftOverlay", "rightOverlay"],
   async: ["content", "loading", "error"],
@@ -76,6 +77,8 @@ export const STYLE_PROPS = [
   "maxWidth",
   "minHeight",
   "maxHeight",
+  "weight",
+  "stackAlignment",
   "aspectRatio",
   "background",
   "cornerRadius",
@@ -83,6 +86,7 @@ export const STYLE_PROPS = [
   "opacity",
   "shadow",
   "offset",
+  "rotation",
   "blur",
   "material",
   "ignoresSafeArea",
@@ -100,6 +104,7 @@ export const STYLE_PROPS = [
   "fontFamily",
   "italic",
   "lineHeight",
+  "lineHeightMode",
   "letterSpacing",
   "textDecoration",
   "style",
@@ -129,17 +134,17 @@ export const COMPONENT_PROPS: Readonly<Record<BuiltinType, readonly string[]>> =
   qrCode: ["value", "errorCorrection", "color"],
   barcode: ["value", "format", "color"],
   table: ["columns", "rows", "header", "headerColor", "rowHeader", "frozenColumns", "frozenBackground", "striped", "gridLines", "headerBackground", "stripeColor", "dividerColor", "cellPadding", "bind"],
-  chart: ["variant", "items", "label", "series", "stacked", "min", "max", "showLegend", "showGrid", "valuePrefix", "valueSuffix", "alt", "gradient", "curve", "tooltip", "animate"],
+  chart: ["variant", "items", "label", "series", "stacked", "min", "max", "showsLegend", "showsGrid", "valuePrefix", "valueSuffix", "alt", "gradient", "curve", "tooltip", "animate"],
   confetti: ["count", "colors", "origin", "duration", "delay", "seed", "trigger"],
   textField: ["bind", "placeholder", "keyboard", "contentType", "secure", "maxLength", "disabled", "minRows", "maxRows", "submitLabel", "autocorrect", "autocapitalize"],
   toggle: ["bind", "label", "variant", "disabled", "tint"],
-  picker: ["bind", "options", "placeholder", "disabled"],
+  picker: ["bind", "options", "valueKey", "labelKey", "placeholder", "disabled"],
   datePicker: ["bind", "placeholder", "min", "max", "disabled"],
   calendar: ["bind", "range", "min", "max", "disabledDates", "labels", "weekStart", "locale", "today", "disabled", "tint"],
   slider: ["bind", "min", "max", "step", "range", "disabled", "tint"],
   list: ["items", "key", "axis", "anchor", "spacing", "endThreshold", "startThreshold", "section", "scrollState", "scrollThreshold", "reorder"],
   grid: ["items", "key", "columns", "minColumnWidth", "spacing", "endThreshold", "startThreshold", "scrollState", "scrollThreshold"],
-  pager: ["items", "key", "bind", "showsIndicator", "indicatorColor", "indicatorActiveColor"],
+  pager: ["items", "key", "bind", "showsIndicators", "indicatorColor", "indicatorActiveColor"],
   swipeCards: ["items", "key", "bind", "visibleCount", "threshold", "leftLabel", "rightLabel"],
   async: [],
 };
@@ -181,7 +186,7 @@ export const PART_GROUPS: ReadonlyArray<{ title: string; parts: readonly PartInf
       { type: "spacer", label: "すき間", icon: "↔", description: "空いた所を埋めて押し広げる" },
       { type: "divider", label: "区切り線", icon: "―", description: "細い線で区切る" },
       { type: "progress", label: "進み具合", icon: "◔", description: "バーか円で進み具合（0〜1）を出す" },
-      { type: "confetti", label: "紙吹雪", icon: "✦", description: "重ねた物の上に、紙吹雪を一度だけ舞わせる（重ねる枠の中に置く。幅・高さは親いっぱい）" },
+      { type: "confetti", label: "紙吹雪", icon: "✦", description: "画面を開いたときに、紙吹雪を画面いっぱいに一度だけ舞わせる" },
     ],
   },
   {
@@ -213,15 +218,15 @@ export const PART_GROUPS: ReadonlyArray<{ title: string; parts: readonly PartInf
       { type: "firstFit", label: "入るほうを出す", icon: "⇥", description: "中の部品を上から順に見て、幅に入る最初の 1 つだけを出す（入ればタブを等分、入らなければ横に流す、など）" },
       { type: "scroll", label: "スクロール", icon: "⇕", description: "はみ出す分をスクロールで見せる" },
       { type: "marquee", label: "流れる帯", icon: "⇠", description: "中の部品を横に流し続ける（お知らせ・キャンペーンの帯）" },
+      { type: "panel", label: "パネル", icon: "▁", description: "画面の上に重ねて出すお知らせやメニュー。下か横から出る。ほかの部品をタップしたときか、画面を開いたときに出せる" },
     ],
   },
   {
-    // 置いただけでは動かず、読み込む中身や開け閉めの動きを付けて使うもの。
+    // 置いただけでは動かず、読み込む中身を付けて使うもの。
     title: "仕組みを付けて使うもの（開発者向け）",
     parts: [
       { type: "async", label: "読み込み", icon: "↻", description: "読み込み中・失敗・中身を出し分ける" },
       { type: "skeleton", label: "読み込み中の形", icon: "▤", description: "読み込み中に、出来上がりの形をなぞった灰色の帯・箱・丸を出す（「読み込み」の読み込み中の所に置く）" },
-      { type: "panel", label: "パネル", icon: "▁", description: "画面の上に重ねて出す、下から出るシート・横から出る引き出し（タップしたときの動きで開け閉めする）" },
     ],
   },
 ];

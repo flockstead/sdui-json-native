@@ -1,0 +1,31 @@
+{
+  "description": "幅の上限が無い所（横の scroll の中）に置いた、文字を持つ入力の大きさ（仕様 13.1 節の大きさ）。document を幅 320・高さ 480 の枠に描き、cases の input の幅が、同じ文字を同じ大きさで描いた text（alone）の幅より 8 以上 80 以下広く、高さが alone の 2 倍より低い（文字が消えない・縦に折れない）ことを確かめる。文字の幅はフォントで変わるので、数では比べない。",
+  "document": {
+    "version": 1,
+    "state": { "sort": "new", "day": "2026-11-23", "on": true },
+    "body": {
+      "type": "column", "props": { "width": "fill", "height": "fill" },
+      "children": [
+        { "type": "text", "id": "pickerAlone", "props": { "text": "新着の順に並べる", "fontSize": 20 } },
+        { "type": "text", "id": "dayAlone", "props": { "text": "2026-11-23", "fontSize": 20 } },
+        { "type": "text", "id": "switchAlone", "props": { "text": "在庫あり", "fontSize": 20 } },
+        { "type": "text", "id": "checkboxAlone", "props": { "text": "同意します", "fontSize": 20 } },
+        {
+          "type": "scroll", "props": { "axis": "horizontal", "width": "fill" },
+          "children": [
+            { "type": "picker", "id": "picker", "props": { "bind": "sort", "fontSize": 20, "options": [{ "value": "new", "label": "新着の順に並べる" }, { "value": "low", "label": "安い順" }] } }
+          ]
+        },
+        { "type": "scroll", "props": { "axis": "horizontal", "width": "fill" }, "children": [{ "type": "datePicker", "id": "day", "props": { "bind": "day", "fontSize": 20 } }] },
+        { "type": "scroll", "props": { "axis": "horizontal", "width": "fill" }, "children": [{ "type": "toggle", "id": "switch", "props": { "bind": "on", "label": "在庫あり", "fontSize": 20 } }] },
+        { "type": "scroll", "props": { "axis": "horizontal", "width": "fill" }, "children": [{ "type": "toggle", "id": "checkbox", "props": { "bind": "on", "label": "同意します", "variant": "checkbox", "fontSize": 20 } }] }
+      ]
+    }
+  },
+  "cases": [
+    { "input": "picker", "alone": "pickerAlone" },
+    { "input": "day", "alone": "dayAlone" },
+    { "input": "switch", "alone": "switchAlone" },
+    { "input": "checkbox", "alone": "checkboxAlone" }
+  ]
+}

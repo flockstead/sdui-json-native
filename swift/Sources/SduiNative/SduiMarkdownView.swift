@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `markdown`（仕様 13.7 節）と `html`（13.7.1 節）を、かたまりごとに縦に並べて描く。読むのはコアの `SduiMarkdown`・`SduiHtml`。
@@ -32,6 +32,7 @@ struct SduiMarkdownView: View {
         var base = style
         base.maxLines = nil
         base.textOverflow = nil
+        base.lineHeightMode = nil
         return base
     }
 

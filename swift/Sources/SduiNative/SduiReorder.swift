@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// 縦の `list` の行の並べ替え（仕様 14.1 節の `reorder`）。``SduiNodeView`` が作り、``SduiCollectionView`` が指の動きにつなぐ。
@@ -165,7 +165,8 @@ final class SduiReorderBox: ObservableObject {
 
 /// 並べ替えられる行 1 つ。枠を測り、動かしている間はずらす・隠す。読み上げでは「上へ」「下へ」を行の操作の一覧に出す。
 struct SduiReorderRow: ViewModifier {
-    /// `nil` なら何もしない。
+    /// `reorder` を書いた並びの箱（書いていなければ `nil` で、何もしない）。値で並べ替えを止めている間も渡し、[reorder] を `nil` にする
+    /// （ビューの形を変えると行が作り直される）。
     let box: SduiReorderBox?
     let reorder: SduiReorder?
     let id: SduiListEntry.ID
@@ -175,10 +176,12 @@ struct SduiReorderRow: ViewModifier {
     let hidden: Bool
     /// 行が払える（もう 1 つの要素にまとまっている）か。
     let grouped: Bool
+    /// 並べ替えられるかが式の値で替わりうるか。
+    let switches: Bool
     @State private var last = SduiLastMeasured<ClosedRange<Double>>()
 
     func body(content: Content) -> some View {
-        if let box, let rule = reorder?.rule {
+        if let box {
             content
                 .opacity(hidden ? 0 : 1)
                 .offset(y: shift)
@@ -191,7 +194,7 @@ struct SduiReorderRow: ViewModifier {
                 // 消えたら忘れる。同じ枠で出直したときは onGeometryChange が呼ばないので、最後の枠を送り直す。
                 .onAppear { if let frame = last.value { box.measured[id] = frame } }
                 .onDisappear { box.measured[id] = nil }
-                .modifier(SduiReorderAccessibility(box: box, rule: rule, index: index, count: count, grouped: grouped))
+                .modifier(SduiReorderAccessibility(box: box, rule: reorder?.rule, index: index, count: count, grouped: grouped, switches: switches))
         } else {
             content
         }
@@ -201,26 +204,31 @@ struct SduiReorderRow: ViewModifier {
 /// 読み上げの「上へ」「下へ」（長押しして動かす代わり）。
 private struct SduiReorderAccessibility: ViewModifier {
     let box: SduiReorderBox
-    let rule: SduiListReorder
+    /// 今並べ替えられないなら `nil`（操作を出さず、行をまとめない）。
+    let rule: SduiListReorder?
     let index: Int
     let count: Int
     let grouped: Bool
+    /// 並べ替えられるかが式の値で替わりうるか。
+    let switches: Bool
+    @Environment(\.sduiAccessibilityGrouped) private var outerGrouped
 
     func body(content: Content) -> some View {
         // 払える行と同じく、行を 1 つの要素にまとめて操作を載せる（SduiSwipeRow の SwipeAccessibility）。
         // 端の行だけ操作が少ない。出し分けは操作の中だけにし、行が端へ動いてもビューの形を変えない（変えると行が作り直される）。
-        if grouped {
+        // 式で替わるときは、外側がまとめているなら、今並べ替えられない行を入れ物にしない（外側のまとまりが分かれる）。
+        if grouped || (switches && outerGrouped) {
             content.accessibilityActions { actions }
         } else {
-            content.environment(\.sduiAccessibilityGrouped, true).environment(\.sduiAccessibilityCombined, true)
-                .accessibilityElement(children: .combine)
+            content.environment(\.sduiAccessibilityGrouped, rule != nil).environment(\.sduiAccessibilityCombined, rule != nil)
+                .accessibilityElement(children: rule != nil ? .combine : .contain)
                 .accessibilityActions { actions }
         }
     }
 
     @ViewBuilder private var actions: some View {
-        if index > 0 { button(rule.moveUpLabel, to: index - 1) }
-        if index < count - 1 { button(rule.moveDownLabel, to: index + 1) }
+        if let rule, index > 0 { button(rule.moveUpLabel, to: index - 1) }
+        if let rule, index < count - 1 { button(rule.moveDownLabel, to: index + 1) }
     }
 
     private func button(_ label: String, to target: Int) -> some View {
@@ -234,21 +242,23 @@ private struct SduiReorderAccessibility: ViewModifier {
 
 /// 並びの中身（`ScrollView` のすぐ中）に付ける。行の枠の座標を決め、長押しして動かす指を受け取る（iOS だけ）。
 struct SduiReorderContent: ViewModifier {
-    /// `nil` なら何もしない。
+    /// `reorder` を書いた並びの箱（``SduiReorderRow/box`` と同じ）。
     let box: SduiReorderBox?
     let reorder: SduiReorder?
     let entries: [SduiListEntry]
     let spacing: Double
 
     func body(content: Content) -> some View {
-        if let box, let reorder {
+        if let box {
             #if os(iOS)
             content
                 .coordinateSpace(name: box.space)
-                .background(SduiReorderProbe(box: box, reorder: reorder, entries: entries, spacing: spacing))
+                .background {
+                    if let reorder { SduiReorderProbe(box: box, reorder: reorder, entries: entries, spacing: spacing) }
+                }
             #else
             // 指で動かすのは iOS だけ。読み上げの操作は同じように使える（箱は変化を知らせないので、描き直しは起きない）。
-            let _ = box.show(entries, reorder: reorder, spacing: spacing)
+            let _ = reorder.map { box.show(entries, reorder: $0, spacing: spacing) }
             content.coordinateSpace(name: box.space)
             #endif
         } else {

@@ -3,6 +3,7 @@ package io.github.flockstead.sdui.core.document
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.SduiIssue
 import io.github.flockstead.sdui.core.SduiIssueReporter
+import io.github.flockstead.sdui.core.SduiRendererApi
 import io.github.flockstead.sdui.core.expression.SduiTimeFunctions
 
 /**
@@ -22,6 +23,7 @@ import io.github.flockstead.sdui.core.expression.SduiTimeFunctions
  * 場所と、囲む `list` / `grid` の項目のキー（`SduiDataScope.owner(location, itemKeys)`。連打の扱いのゲートと同じ）
  * （Swift の `SduiExpiry` と同じ）。
  */
+@SduiRendererApi
 public object SduiExpiry {
     /** ノードの締め切りのキー（報告の場所 `<ノード>.expiresAt` に使う）。 */
     public const val KEY: String = "expiresAt"

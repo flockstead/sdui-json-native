@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildGraph, scanNavigations } from "../src/board.ts";
+import { buildGraph, scanNavigations } from "../src/screen-links.ts";
 import type { Json, JsonObject } from "../src/json.ts";
 import { navigationOrigins, retargetScreens, setRoutes, valueAtPointer } from "../src/navigation.ts";
 
@@ -84,4 +84,13 @@ test("部品の中の文字が式なら、使っている所の引数の文字�
     body: { type: "column", children: [{ type: "@component/cta", args: { title: "セールへ" } }] },
   };
   assert.deepEqual(navigationOrigins(document, pointersTo(document, "sale")).map((o) => o.label), ["◆ cta「セールへ」"]);
+});
+
+test("店の共通の部品は、開発用の名前でなく呼び名で出す", () => {
+  const document: Json = {
+    version: 1,
+    components: { searchBar: { body: { type: "row", children: [], onTap: nav("search") } }, storeHeader: { body: { type: "row", children: [], onTap: nav("search") } } },
+    body: { type: "column", children: [{ type: "@component/searchBar" }, { type: "@component/storeHeader" }] },
+  };
+  assert.deepEqual(navigationOrigins(document, pointersTo(document, "search")).map((o) => o.label), ["◆ 検索の欄", "◆ 店の頭（ロゴ・検索）"]);
 });

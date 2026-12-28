@@ -3,7 +3,7 @@
 /// 選んだ選択肢の `value` を `bind` の Store のパスに書きます。レンダラは `bind` の値から `selectedIndex(of:options:location:report:)` で
 /// 選んでいる選択肢を決めて表示し、選ばれたら `select(_:current:)` で書くかを決めて `SduiStore.set` で書き、その後で `onChange` を実行します。
 extension SduiComponent {
-    public struct Picker: Sendable, Hashable {
+    @_spi(Renderer) public struct Picker: Sendable, Hashable {
         /// `options` の数の上限。超えた分は報告して読まない。
         public static let maxOptions = 1000
 
@@ -28,12 +28,17 @@ extension SduiComponent {
         public var placeholder: String
         /// `true` なら選べない。
         public var disabled: Bool
+        /// `true` なら `bind` の代わりに `props.value` の値を映し、選んだ値は `onChange` に渡す（仕様 13.1 節「サーバの値を映す」）。
+        public var showsValue: Bool
 
-        public init(bind: JsonPath?, options: [Option] = [], placeholder: String = "", disabled: Bool = false) {
+        public init(
+            bind: JsonPath?, options: [Option] = [], placeholder: String = "", disabled: Bool = false, showsValue: Bool = false
+        ) {
             self.bind = bind
             self.options = options
             self.placeholder = placeholder
             self.disabled = disabled
+            self.showsValue = showsValue
         }
 
         /// `bind` の値から、選んでいる選択肢の添字を決めます。`value` が式の `==` で等しい選択肢（文字列はコードポイントの並び、
@@ -65,9 +70,12 @@ extension SduiComponent {
 extension PropReader {
     /// `picker` の `options`。無い・`null` は空。配列でなければ報告して空。要素は `{value, label}` で、読めない要素・
     /// `value` が前の要素と等しい要素は報告して除く。`maxOptions` を超えた分は `options` に 1 回報告して読まない。
+    /// 店の一覧のような `{id, name}` の並びは、`valueKey`・`labelKey` に要素の中のパスを書いて読む（省くと `value`・`label`）。
     func pickerOptions() -> [SduiComponent.Picker.Option] {
         let key = "options"
         let at = "\(location).\(key)"
+        let valueKey = optionKey("valueKey", default: "value")
+        let labelKey = optionKey("labelKey", default: "label")
         guard let items = read(key, "an array of {value, label}", { $0.arrayValue }) else { return [] }
         let cap = SduiComponent.Picker.maxOptions
         if items.count > cap {
@@ -78,24 +86,24 @@ extension PropReader {
         var seen = Set<OptionKey>()
         for (i, item) in items.prefix(cap).enumerated() {
             let itemAt = "\(at).\(i)"
-            guard let fields = item.objectValue else {
+            guard case .object = item else {
                 report?(SduiIssue(.invalidProp, at: itemAt, "expected {value, label}"))
                 continue
             }
-            let value = fields.exactValue(forKey: "value") ?? .null
+            let value = item.value(at: valueKey) ?? .null
             switch value {
             case .string, .number, .bool: break
             default:
-                report?(SduiIssue(.invalidProp, at: "\(itemAt).value", "expected a string, number or bool"))
+                report?(SduiIssue(.invalidProp, at: "\(itemAt).\(valueKey.description)", "expected a string, number or bool"))
                 continue
             }
             // 不変条件: すぐ上で文字列・数値・bool だけを通しているので、キーは必ず作れる。
             guard let key = OptionKey(value) else { continue }
             if !seen.insert(key).inserted {
-                report?(SduiIssue(.invalidProp, at: "\(itemAt).value", "the same value is already an option"))
+                report?(SduiIssue(.invalidProp, at: "\(itemAt).\(valueKey.description)", "the same value is already an option"))
                 continue
             }
-            let label = read(fields.exactValue(forKey: "label"), at: "\(itemAt).label", "a string, number or bool") { label -> String? in
+            let label = read(item.value(at: labelKey), at: "\(itemAt).\(labelKey.description)", "a string, number or bool") { label -> String? in
                 switch label {
                 case .array, .object: nil
                 default: SduiTemplate.embed(label)
@@ -104,6 +112,11 @@ extension PropReader {
             options.append(.init(value: value, label: label))
         }
         return options
+    }
+
+    /// 要素の中のパス（点で区切る。`table` の列の `key` と同じ）。無い・`null` は `fallback`、読めなければ報告して `fallback`。
+    private func optionKey(_ key: String, default fallback: String) -> JsonPath {
+        read(key, "a dot-separated path such as \"id\"") { $0.stringValue.flatMap { JsonPath(parsing: $0) } } ?? JsonPath([fallback])
     }
 }
 

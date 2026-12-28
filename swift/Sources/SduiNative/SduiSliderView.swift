@@ -1,14 +1,16 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `slider`（仕様 13.1 節）。書く値・`onChange` を実行するかはコアの `Slider` が決める。指で動かしている間は `write` で `bind` に
-/// 書き続け、指を離したときに、動かし始めたときの値から変わっていれば `finish`（`onChange`）を呼ぶ。読み上げの「増やす」「減らす」では
+/// 書き続け、指を離したときに、初めて書く直前の値から変わっていれば `finish`（`onChange`）を呼ぶ。読み上げの「増やす」「減らす」では
 /// 1 段動かしてすぐ `finish` を呼ぶ。
 ///
 /// - 1 つの値: iOS の標準の `Slider`。刻みは `bind` に書く前にコアで合わせ、つまみは書いた値の位置に出す。
 /// - 範囲: iOS 16 に標準の部品が無いので、標準の `Slider` と同じ形（高さ 4pt の溝と、白い丸い 28pt のつまみ 2 つ）を自前で描く。
 struct SduiSliderView: View {
+    /// 読み上げる欄の名前（`accessibilityLabel`）。範囲では、2 つのつまみのどちらもこの名前で読む。
+    let name: String?
     let slider: SduiComponent.Slider
     /// 出す位置。1 つの値なら `min...値`、範囲なら `下限...上限`（`Slider.value`・`Slider.bounds` で決めたもの）。
     let shown: ClosedRange<Double>
@@ -16,20 +18,24 @@ struct SduiSliderView: View {
     let latest: () -> JsonValue
     let write: (JsonValue) -> Void
     let finish: () -> Void
+    /// 動かし始めの値に戻して離した（`finish` を呼ばない）とき。
+    let release: () -> Void
 
-    /// 動かし始めたときの `bind` の値（動かしていなければ `nil`）。
+    /// 初めて書く直前の値（書いていなければ `nil`。触っている間にほかが値を変えただけでは、`finish` を呼ばない）。
     @State private var start: JsonValue?
     /// 指で動かしている間（`onEditingChanged` が真の間）。
     @State private var editing = false
     /// 指を離したら増やして、標準の `Slider` を作り直す（刻みの中で離して書かなかったとき、つまみを `bind` の値の位置に戻す）。
     @State private var revision = 0
 
-    private var enabled: Bool { !slider.disabled && slider.bind != nil && slider.max > slider.min }
+    private var enabled: Bool { !slider.disabled && (slider.bind != nil || slider.showsValue) && slider.max > slider.min }
 
     var body: some View {
         Group {
             if slider.isRange {
-                SduiRangeSlider(slider: slider, shown: shown, enabled: enabled, latest: latest, write: write, finish: finish)
+                SduiRangeSlider(
+                    name: name, slider: slider, shown: shown, enabled: enabled, latest: latest, write: write, finish: finish, release: release
+                )
             } else {
                 single
             }
@@ -41,65 +47,83 @@ struct SduiSliderView: View {
         let binding = Binding<Double>(
             get: { shown.upperBound },
             set: { raw in
-                // 動かし始めの合図より先に値が来ても、動かし始めの値を取り損ねない。
-                if start == nil { start = latest() }
-                if let next = slider.slide(to: raw, current: latest()) { write(next) }
+                if let next = slider.slide(to: raw, current: latest()) {
+                    if start == nil { start = latest() }
+                    write(next)
+                }
                 // 指で動かしていないのに値が来た（キーボードなど）。同じ順番の中で動かし始めの合図が来なければ、1 段の操作として終える。
                 if !editing { DispatchQueue.main.async { if !editing { end() } } }
             }
         )
-        return Slider(
-            value: binding,
-            in: slider.min...Swift.max(slider.max, slider.min + 1),
-            onEditingChanged: { isEditing in
-                editing = isEditing
-                if isEditing {
-                    if start == nil { start = latest() }
-                } else {
-                    end()
-                    revision += 1
+        // 作り直すための .id が list の行の印になると、どの行も同じ印になって 1 行しか描かれないので、ZStack で包む。
+        return ZStack {
+            Slider(
+                value: binding,
+                in: slider.min...Swift.max(slider.max, slider.min + 1),
+                onEditingChanged: { isEditing in
+                    editing = isEditing
+                    if !isEditing {
+                        end()
+                        revision += 1
+                    }
                 }
-            }
-        )
-        .id(revision)
+            )
+            .id(revision)
+        }
         .tint(slider.tint?.swiftUI)
+        // OS のつまみの読み上げの操作は、下の操作に届かないことがある。範囲のつまみと同じく、自分の要素として読む。
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(SwiftUI.Text(verbatim: name ?? ""))
         .accessibilityValue(SwiftUI.Text(verbatim: JsonNumberFormat.canonical(shown.upperBound)))
-        .accessibilityAdjustableAction { direction in nudge(nil, direction) }
+        .accessibilityAdjustableAction { nudge($0) }
     }
 
-    /// 動かし終えた。動かし始めの値から変わっていれば `onChange`。
+    /// 動かし終えた。書いていて、書く前の値から変わっていれば `onChange`。
     private func end() {
-        if let start, SduiComponent.Slider.shouldRunOnChange(atStart: start, atEnd: latest()) { finish() }
+        if let start {
+            if SduiComponent.Slider.shouldRunOnChange(atStart: start, atEnd: latest()) { finish() } else { release() }
+        }
         start = nil
     }
 
-    private func nudge(_ thumb: SduiSliderThumb?, _ direction: AccessibilityAdjustmentDirection) {
-        let up: Bool
-        switch direction {
-        case .increment: up = true
-        case .decrement: up = false
-        @unknown default: return
-        }
-        guard let next = slider.nudge(thumb, up: up, current: latest()) else { return }
+    private func nudge(_ direction: AccessibilityAdjustmentDirection) {
+        // 読み上げの操作は、使えないときも届きうるので、ここでも断る（範囲のつまみと同じ）。
+        guard enabled, let up = direction.isUp, let next = slider.nudge(nil, up: up, current: latest()) else { return }
         write(next)
         finish()
+    }
+}
+
+private extension AccessibilityAdjustmentDirection {
+    /// 増やす向きか。知らない向きなら `nil`。
+    var isUp: Bool? {
+        switch self {
+        case .increment: true
+        case .decrement: false
+        @unknown default: nil
+        }
     }
 }
 
 /// 範囲のスライダー。押した所に近いつまみ（2 つが重なっていれば、最初に動かした向き）を動かす。標準の `Slider` と同じく、押して離した
 /// だけでは動かさず、縦に動かし始めたら親のスクロールに譲る。
 private struct SduiRangeSlider: View {
+    let name: String?
     let slider: SduiComponent.Slider
     let shown: ClosedRange<Double>
     let enabled: Bool
     let latest: () -> JsonValue
     let write: (JsonValue) -> Void
     let finish: () -> Void
+    /// 動かし始めの値に戻して離した（`finish` を呼ばない）とき。
+    let release: () -> Void
 
     @Environment(\.layoutDirection) private var layoutDirection
-    /// 動かしている操作（押し始めた所・動かし始めたときの `bind` の値・動かしているつまみ。重なっていてまだ決まっていなければ `nil`）。
-    /// `ignored` は縦に動かし始めた操作（何もしない）。取り消されて `onEnded` が来なかった操作は、次の操作の押し始めの所が違うことで見分ける。
-    @State private var drag: (origin: CGPoint, start: JsonValue, thumb: SduiSliderThumb?, ignored: Bool)?
+    /// 動かしている操作（押し始めた所・初めて書く直前の値（書いていなければ `nil`）・動かしているつまみ。重なっていてまだ決まっていなければ `nil`）。
+    /// `ignored` は縦に動かし始めた操作（何もしない）。
+    @State private var drag: (origin: CGPoint, start: JsonValue?, thumb: SduiSliderThumb?, ignored: Bool)?
+    /// 指で動かしている間。操作が取り消されて `onEnded` が来なくても偽に戻るので、そこで終えたものとして扱う。
+    @GestureState private var touching = false
 
     static let thumbSize: CGFloat = 28
     static let trackHeight: CGFloat = 4
@@ -118,8 +142,21 @@ private struct SduiRangeSlider: View {
                 thumb(.lower, value: shown.lowerBound, at: lower)
                 thumb(.upper, value: shown.upperBound, at: upper)
             }
+            // 位置は左からの座標で決めてあるので、置き始めも左にする（`offset` は書字方向で返らず、右から左の画面では右の端から
+            // さらに右へずれて、枠の外に描かれる）。
+            .environment(\.layoutDirection, .leftToRight)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 4).onChanged { changed($0, width: width) }.onEnded { _ in ended() })
+            .sduiHorizontalPan(isEnabled: enabled, SduiHorizontalPanHandlers(
+                changed: { changed(from: $0, to: $1, horizontal: true, width: width) }, ended: { _, _, _ in ended() }, cancelled: ended
+            )) {
+                $0.gesture(
+                    DragGesture(minimumDistance: 4)
+                        .updating($touching) { _, touching, _ in touching = true }
+                        .onChanged { changed(from: $0.startLocation, to: $0.location, horizontal: false, width: width) }
+                        .onEnded { _ in ended() }
+                )
+            }
+            .onChange(of: touching) { if !$0 { ended() } }
         }
         .frame(height: Self.thumbSize)
         // 使えないときに薄くするのは SduiNodeView（背景・枠線を含めて。dimsWhenDisabled）。
@@ -134,15 +171,10 @@ private struct SduiRangeSlider: View {
             .offset(x: center - Self.thumbSize / 2)
             // 下限・上限のつまみを、この順に別の要素として値を読む。
             .accessibilityElement()
+            .accessibilityLabel(SwiftUI.Text(verbatim: name ?? ""))
             .accessibilityValue(SwiftUI.Text(verbatim: JsonNumberFormat.canonical(value)))
             .accessibilityAdjustableAction { direction in
-                let up: Bool
-                switch direction {
-                case .increment: up = true
-                case .decrement: up = false
-                @unknown default: return
-                }
-                guard enabled, let next = slider.nudge(thumb, up: up, current: latest()) else { return }
+                guard enabled, let up = direction.isUp, let next = slider.nudge(thumb, up: up, current: latest()) else { return }
                 write(next)
                 finish()
             }
@@ -164,39 +196,45 @@ private struct SduiRangeSlider: View {
         return slider.min + Double(fraction) * (slider.max - slider.min)
     }
 
-    private func changed(_ gesture: DragGesture.Value, width: CGFloat) {
+    /// 指が `start` から `location` に動いた。`horizontal` は、横に動いたと分かってから始まる指か。
+    private func changed(from start: CGPoint, to location: CGPoint, horizontal: Bool, width: CGFloat) {
         guard enabled else { return }
-        if let current = drag, current.origin != gesture.startLocation {
+        if let current = drag, current.origin != start {
             // 前の操作は取り消された（onEnded が来なかった）。終えたものとして扱う。
             ended()
         }
         if drag == nil {
-            let start = latest()
-            let now = slider.bounds(of: start, location: "", report: nil)
-            let dx = gesture.translation.width, dy = gesture.translation.height
+            let now = slider.bounds(of: latest(), location: "", report: nil)
             drag = (
-                gesture.startLocation, start,
+                start, nil,
                 SduiComponent.Slider.nearestThumb(
-                    at: Double(gesture.startLocation.x), lower: Double(x(now.lowerBound, width)), upper: Double(x(now.upperBound, width))
+                    at: Double(start.x), lower: Double(x(now.lowerBound, width)), upper: Double(x(now.upperBound, width))
                 ),
-                abs(dy) > abs(dx)
+                !horizontal && abs(location.y - start.y) > abs(location.x - start.x)
             )
         }
         guard var current = drag, !current.ignored else { return }
         if current.thumb == nil {
             current.thumb = SduiComponent.Slider.thumb(
-                movingBy: Double(gesture.location.x - gesture.startLocation.x), rightToLeft: layoutDirection == .rightToLeft
+                movingBy: Double(location.x - start.x), rightToLeft: layoutDirection == .rightToLeft
             )
             drag = current
         }
         guard let thumb = current.thumb else { return }
-        if let next = slider.slide(thumb, to: value(gesture.location.x, width), current: latest()) { write(next) }
+        if let next = slider.slide(thumb, to: value(location.x, width), current: latest()) {
+            if current.start == nil {
+                current.start = latest()
+                drag = current
+            }
+            write(next)
+        }
     }
 
     private func ended() {
         guard let current = drag else { return }
         drag = nil
-        if !current.ignored, SduiComponent.Slider.shouldRunOnChange(atStart: current.start, atEnd: latest()) { finish() }
+        guard !current.ignored, let start = current.start else { return }
+        if SduiComponent.Slider.shouldRunOnChange(atStart: start, atEnd: latest()) { finish() } else { release() }
     }
 }
 #endif

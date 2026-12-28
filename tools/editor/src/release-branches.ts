@@ -15,13 +15,16 @@
 // どの組み合わせでも同じに出る兄弟は 1 つのかたまり（一緒に出る見出しと本文など）として数え、いつも出るかたまりを除いて
 // かたまりが 2 つ以上の組だけを見る。
 // 全部のかたまりが一緒に出る値は「すべて」の選択（絞り込みの「すべて」）とみなし、矛盾にしない。
-// 式が関数・計算・大小の比較を含む兄弟（範囲を決めきれない）と、組み合わせが MAX_COMBINATIONS を超える組は見ない。
+// 式が関数・計算・大小の比較を含む兄弟（範囲を決めきれない）と、組み合わせが MAX_COMBINATIONS を超える組は見ない。範囲を決めきれない
+// 兄弟が組と同じ値を読むなら（段 0・1 と `${state.step >= 2}`）、それが出うる値は取りこぼしに数えない。大小で比べているなら、その数の
+// 前後の値で確かめる。
 // 先祖（親を含む）の visible が組と同じ値だけを読むなら、先祖が出ない組み合わせ（兄弟ごと出ない）は数えない。
 
 import { isHidden, shownOf } from "./hidden-visible.ts";
-import { isObject, type Json } from "./json.ts";
-import { evaluate, segments } from "./sample.ts";
-import { conditionTerms, type ConditionTerms } from "./expression-reads.ts";
+import { escapeToken, isObject, type Json, visitObjects } from "./json.ts";
+import { segments } from "./embedded-text.ts";
+import { evaluate } from "./evaluate.ts";
+import { conditionTerms, looseCondition, type ConditionTerms, type LooseCondition } from "./expression-reads.ts";
 
 /** 1 つの組で試す値の組み合わせの数の上限。 */
 export const MAX_COMBINATIONS = 64;
@@ -49,8 +52,6 @@ interface Branch {
   hidden?: boolean;
 }
 
-const pointerKey = (key: string): string => key.replace(/~/g, "~0").replace(/\//g, "~1");
-
 /** visible が 1 つの `${式}` だけなら、その式。 */
 function visibleSource(node: Json): string | null {
   if (!isObject(node) || typeof node.visible !== "string") return null;
@@ -58,6 +59,18 @@ function visibleSource(node: Json): string | null {
   const parts = typeof shown === "string" ? segments(shown) : [];
   const only = parts[0];
   return parts.length === 1 && only !== undefined && only.kind === "expression" ? only.source : null;
+}
+
+/**
+ * 大小で比べる兄弟があるとき、「どれでもない値」の代わりに試す数。比べている数の前後と、いちばん大きい数の次（一番小さい数より小さい
+ * 値は、段の番号・個数では起きないので試さない）。
+ */
+function orderedValues(domain: readonly Value[], bounds: readonly number[]): Value[] | null {
+  const numbers = domain.filter((v): v is number => typeof v === "number");
+  if (!domain.includes(OTHER) || bounds.length === 0 || numbers.length !== domain.length - 1) return null;
+  const least = Math.min(...numbers);
+  const tried = [...bounds.flatMap((n) => [n - 1, n, n + 1]), Math.max(...numbers, ...bounds) + 1].filter((n) => n >= least);
+  return [...new Set([...numbers, ...tried])].sort((x, y) => x - y);
 }
 
 /** 1 つの値の取りうる範囲。`closed` は画面の state が閉じているときの値の全部。 */
@@ -109,13 +122,19 @@ function describe(assignment: ReadonlyArray<[string, Value]>, domains: ReadonlyM
 }
 
 /** 1 つの組（同じ値を読む兄弟）を試す。ancestors は先祖の visible の式（組と同じ値だけを読むものを、出る条件として見る）。 */
-function checkGroup(path: string, branches: readonly Branch[], closed: ReadonlyMap<string, Json[]>, ancestors: readonly Branch[] = []): BranchIssue[] {
+function checkGroup(path: string, branches: readonly Branch[], closed: ReadonlyMap<string, Json[]>, ancestors: readonly Branch[] = [], loose: readonly LooseCondition[] = []): BranchIssue[] {
   const domains = new Map<string, Value[]>();
   const names = [...new Set(branches.flatMap((b) => [...b.terms.keys()]))].sort();
   // 先祖の visible のうち、組の読む値だけを読むもの（ほかの値も読むなら、その値を決められないので見ない）。比べる値は範囲にも足す。
   const guards = ancestors.filter((a) => [...a.terms.keys()].every((name) => names.includes(name)));
   const readers = [...branches, ...guards];
   for (const name of names) domains.set(name, domainOf(readers.map((b) => b.terms.get(name) ?? { literals: [], truthy: false }), closed.get(name)));
+  const decided = new Set(names);
+  const fillers = loose.filter((c) => names.some((name) => c.names.has(name)));
+  for (const name of names) {
+    const ordered = orderedValues(domains.get(name) ?? [], fillers.flatMap((c) => c.bounds.get(name) ?? []));
+    if (ordered !== null) domains.set(name, ordered);
+  }
   let count = 1;
   for (const name of names) count *= Math.max(1, domains.get(name)?.length ?? 1);
   if (count > MAX_COMBINATIONS || names.length === 0) return [];
@@ -129,13 +148,14 @@ function checkGroup(path: string, branches: readonly Branch[], closed: ReadonlyM
     return value !== null && value !== false;
   };
   // 組み合わせごとに、どの兄弟が出るか（先祖が出ない組み合わせは兄弟ごと出ないので除く）。
-  const rows: Array<{ assignment: Array<[string, Value]>; shown: boolean[] }> = [];
+  const rows: Array<{ assignment: Array<[string, Value]>; shown: boolean[]; filled: boolean }> = [];
   const walk = (i: number, assignment: Array<[string, Value]>): void => {
     if (i === names.length) {
       const scope = scopeOf(assignment, otherText);
       if (!guards.every((g) => truthy(g.source, scope))) return;
       rows.push({
         assignment,
+        filled: fillers.some((c) => c.mayHold(decided, scope)),
         shown: branches.map((b) => {
           const value = evaluate(b.source, scope);
           return value !== null && value !== false;
@@ -163,7 +183,7 @@ function checkGroup(path: string, branches: readonly Branch[], closed: ReadonlyM
   const overlaps: string[] = [];
   rows.forEach((row, r) => {
     const shown = switching.filter((u) => u.shown[r] === true);
-    if (shown.length === 0) gaps.push(describe(row.assignment, domains));
+    if (shown.length === 0 && !row.filled) gaps.push(describe(row.assignment, domains));
     const seen = shown.filter((u) => !u.members.every((b) => b.hidden === true));
     if (seen.length > 1 && shown.length < switching.length) overlaps.push(`${describe(row.assignment, domains)}（${seen.map((u) => `[${label(u)}]`).join(" と ")}）`);
   });
@@ -171,11 +191,13 @@ function checkGroup(path: string, branches: readonly Branch[], closed: ReadonlyM
   const examples = (list: string[]) => list.slice(0, MAX_EXAMPLES).join(" / ") + (list.length > MAX_EXAMPLES ? ` ほか ${list.length - MAX_EXAMPLES} 通り` : "");
   const issues: BranchIssue[] = [];
   // 代わりでない兄弟（「確かめ中」の行と「地域を選ぶ」の欄など）で、どれも出ない値が意図どおりのこともある。直し方を添える。
+  const numbers = names.length === 1 ? (domains.get(names[0] as string) ?? []).filter((v) => v !== OTHER) : [];
+  const lastStep = numbers.length > 0 && numbers.every((v): v is number => typeof v === "number") ? `。段の番号なら、最後の段を \${${names[0]} >= ${Math.max(...numbers)}} と書く` : "";
   if (gaps.length > 0) {
     issues.push({
       path,
       kind: "gap",
-      message: `visible で出し分けている ${which} が、どれも出ない値がある：${examples(gaps)}（その値で何も出さないのが意図なら、組を column で包み、column の visible に出す値だけを書く。例：\${state.x == 'a' || state.x == 'b'}）`,
+      message: `visible で出し分けている ${which} が、どれも出ない値がある：${examples(gaps)}（その値で何も出さないのが意図なら、組を column で包み、column の visible に出す値だけを書く。例：\${state.x == 'a' || state.x == 'b'}${lastStep}）`,
     });
   }
   if (overlaps.length > 0) issues.push({ path, kind: "overlap", message: `visible で出し分けている ${which} が、2 つ以上同時に出る値がある：${examples(overlaps)}` });
@@ -199,33 +221,37 @@ export function checkBranches(document: Json): BranchIssue[] {
     const ancestors = own !== null && ownTerms !== null && ownTerms.size > 0 ? [...outer, { index: -1, source: own, terms: ownTerms }] : outer;
     if (Array.isArray(value.children)) {
       const groups = new Map<string, Branch[]>();
+      const loose: LooseCondition[] = [];
       value.children.forEach((child, index) => {
         const source = visibleSource(child);
         const terms = source === null ? null : conditionTerms(source);
+        const condition = source !== null && terms === null ? looseCondition(source) : null;
+        if (condition !== null) loose.push(condition);
         if (source === null || terms === null || terms.size === 0) return;
         const key = [...terms.keys()].sort().join("\n");
         groups.set(key, [...(groups.get(key) ?? []), { index, source, terms, hidden: isObject(child) && isHidden(child.visible) }]);
       });
       for (const [key, group] of groups) {
-        if (group.length < 2) continue;
+        // 同じ条件の兄弟だけ（複製した札など）なら、代わりどうしではないので組にしない。
+        if (new Set(group.map(({ source }) => source)).size < 2) continue;
         // 組の読む値の一部だけを読む兄弟（読み込み中の `state.loading` と、失敗・中身の `!state.loading && state.loadFailed` など）も、
         // 取りこぼしを埋めるので、取りこぼしはそれも合わせて数える。矛盾は組だけで数える（新着の札と、新着かつ値下げの札は
         // 一緒に出てよい）。
         const names = new Set(key.split("\n"));
         const subsets = [...groups.entries()].filter(([other]) => other !== key && other.split("\n").every((name) => names.has(name))).flatMap(([, g]) => g);
-        const own = checkGroup(`${path}/children`, group, closed, ancestors);
+        const own = checkGroup(`${path}/children`, group, closed, ancestors, loose);
         if (subsets.length === 0) {
           issues.push(...own);
           continue;
         }
         const extended = [...group, ...subsets].sort((a, b) => a.index - b.index);
-        issues.push(...checkGroup(`${path}/children`, extended, closed, ancestors).filter((i) => i.kind === "gap"), ...own.filter((i) => i.kind === "overlap"));
+        issues.push(...checkGroup(`${path}/children`, extended, closed, ancestors, loose).filter((i) => i.kind === "gap"), ...own.filter((i) => i.kind === "overlap"));
       }
     }
     for (const [key, child] of Object.entries(value)) {
       // template の中では item・index が項目のものになるので、外の item・index を読む先祖の条件は持ち込まない。
       const inner = key === "template" ? ancestors.filter((a) => ![...a.terms.keys()].some((name) => /^(item|index)\b/.test(name))) : ancestors;
-      visit(child as Json, `${path}/${pointerKey(key)}`, depth + 1, key === "template" ? templateLocals(value, closed) : closed, inner);
+      visit(child as Json, `${path}/${escapeToken(key)}`, depth + 1, key === "template" ? templateLocals(value, closed) : closed, inner);
     }
   };
   visit(document, "", 0, states, []);
@@ -265,13 +291,7 @@ function closedStates(document: Json): Map<string, Json[]> {
   const open = new Set<string>();
   let dynamic = false;
   const openHeads = new Set<string>();
-  const visit = (value: Json, depth: number): void => {
-    if (depth > MAX_DEPTH) return;
-    if (Array.isArray(value)) {
-      for (const item of value) visit(item, depth + 1);
-      return;
-    }
-    if (!isObject(value)) return;
+  visitObjects(document, (value) => {
     if (value.type === "setState" && typeof value.path === "string") {
       if (value.path.includes("${")) {
         const head = value.path.split(".")[0] ?? "";
@@ -283,9 +303,7 @@ function closedStates(document: Json): Map<string, Json[]> {
       else written.set(value.path, [...(written.get(value.path) ?? []), value.value as Json]);
     }
     for (const name of ["bind", "scrollState"] as const) if (typeof value[name] === "string") open.add(value[name] as string);
-    for (const child of Object.values(value)) visit(child as Json, depth + 1);
-  };
-  visit(document, 0);
+  });
   const out = new Map<string, Json[]>();
   if (dynamic) return out;
   const state = isObject(document) ? document.state : undefined;

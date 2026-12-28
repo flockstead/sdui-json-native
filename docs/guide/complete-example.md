@@ -183,6 +183,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -260,16 +261,19 @@ object CoffeeFetcher : SduiDataFetcher {
     }
 }
 
-/** 画像。ライブラリを足さずに動く最小の形。本物のアプリでは Coil などの画像ライブラリで描く。 */
+/** 画像。ライブラリを足さずに動く最小の形。本物のアプリでは、大きい画像を縮めて読む Coil などの画像ライブラリで描く（大きすぎる画像をそのまま描くと落ちる）。 */
 @Composable
 fun CoffeeImage(image: SduiComponent.Image) {
-    val bitmap by produceState<ImageBitmap?>(null, image.url) {
-        value = withContext(Dispatchers.IO) {
-            try {
-                URL(image.url).openStream().use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
-            } catch (e: IOException) {
-                Log.w("Sdui", "image failed: ${image.url}", e)
-                null
+    // URL が替わったら作り直して、前の画像を残さない。
+    val bitmap by key(image.url) {
+        produceState<ImageBitmap?>(null, image.url) {
+            value = withContext(Dispatchers.IO) {
+                try {
+                    URL(image.url).openStream().use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+                } catch (e: IOException) {
+                    Log.w("Sdui", "image failed: ${image.url}", e)
+                    null
+                }
             }
         }
     }
@@ -304,12 +308,12 @@ val coffeeTheme = SduiTheme(
 )
 ```
 
-`GuideCoffeeScreen(productId = "p-1")` を画面に置きます。画面の端まで描くアプリでは `Box(Modifier.safeDrawingPadding())` で囲みます。
+`GuideCoffeeScreen(productId = "p-1")` を画面に置きます。[導入ガイド](getting-started.md) の `MainActivity` の `HelloScreen()` を、これに置き換えると動きます（余白と地の色が付いています）。
 
 ## 本物のアプリにするとき
 
 1. `CoffeeFetcher` を、自分の API を呼ぶ形に替えます。失敗は `SduiError` で投げると、JSON の `onFailure` で文を読めます。
-2. `navigate` を、アプリの画面を開く処理に替えます。履歴ごとライブラリに任せるなら `SduiNavigationHost` を使います（[アプリが受け持つこと](app-responsibilities.md) の 8 節）。
+2. `navigate` を、アプリの画面を開く処理に替えます。履歴ごとライブラリに任せるなら `SduiNavigationHost` を使います（[2 画面の小さなアプリ](small-app.md)）。
 3. 画像を、アプリで使っている画像ライブラリに替えます（キャッシュが付きます）。
 4. 報告を、アプリの集計に送ります。配信した JSON の誤りに気づけます。
 5. 画面の JSON をサーバから取るなら、`SduiView` を `SduiScreenView` に替えます（[導入ガイド](getting-started.md) の「サーバから画面を取得して描く」）。

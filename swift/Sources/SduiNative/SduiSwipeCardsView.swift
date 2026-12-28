@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `swipeCards`（仕様 14.4 節）。1 項目を 1 枚のカードとして、`template` を `item`・`index` を足したスコープで描き、
@@ -17,14 +17,14 @@ struct SduiSwipeCardsView: View {
     let cards: SduiComponent.SwipeCards
     /// `bind` の値から決めたいちばん上の番号。`bind` が無ければ `nil`（番号はこのビューの中で持つ）。
     let boundTop: Int?
-    /// 番号を書いてアクションを実行する。書けたか（`bind` が無ければ真）を返す。
-    let commit: (SduiSwipeDirection, SduiListEntry) -> Bool
+    /// 番号を書いてアクションを実行する（書けなければ報告して実行しない）。
+    let commit: (SduiSwipeDirection, SduiListEntry) -> Void
 
     @Environment(\.layoutDirection) private var layoutDirection
     /// `bind` が無いときの、いちばん上の番号。
     @State private var localTop = 0
     /// 払い終えて `bind` に書いた番号。`bind` の値が変わったら捨てる（描き直しが Store に追いつく前の 1 コマで、
-    /// 払ったカードが元の位置に戻って見えないように。Compose と同じ）。
+    /// 払ったカードが元の位置に戻って見えないように。Compose と同じ）。変わらなければ、アクションの列が走った後に捨てる。
     @State private var pending: Int?
     /// いちばん上のカードの指の動き（画面の向き。右・下が正）。
     @State private var drag: CGSize = .zero
@@ -136,21 +136,22 @@ struct SduiSwipeCardsView: View {
         .environment(\.sduiAccessibilityGrouped, true).environment(\.sduiAccessibilityCombined, true)
         .accessibilityElement(children: .combine)
         .accessibilityHidden(!isTop)
-        .accessibilityAction(named: Text(cards.leftLabel)) { if isTop { fly(.left, entry, width: width, from: drag) } }
-        .accessibilityAction(named: Text(cards.rightLabel)) { if isTop { fly(.right, entry, width: width, from: drag) } }
+        // SwiftUI は後に付けた操作を先に読むので、左が先になるように右から付ける（Android と同じ順）。
+        .accessibilityAction(named: Text(cards.rightLabel)) { if isTop { cardFlight.fly(.right, entry, width: width, from: drag) } }
+        .accessibilityAction(named: Text(cards.leftLabel)) { if isTop { cardFlight.fly(.left, entry, width: width, from: drag) } }
     }
 
     /// `swipeCard` の払い方を、今のいちばん上のカードで差し替える（飛ばしている途中・カードが無ければ払わない）。
     private func installSwipe(_ top: SduiListEntry?, width: Double) {
-        handle.swipe = { direction in
-            // 描いたときのカードが、もう払った番号なら払わない（描き直す前に来たとき）。番号は今の state で見る。
-            let count = cards.entries.count
-            guard let top, !flying,
-                  top.index >= SduiSwipeDeck.current(bound: boundTop, local: localTop, pending: pending, count: count)
-            else { return false }
-            fly(direction, top, width: width, from: drag)
-            return true
-        }
+        let cardFlight = self.cardFlight
+        handle.swipe = { cardFlight.swipe($0, top, width: width) }
+    }
+
+    private var cardFlight: SduiCardFlight {
+        SduiCardFlight(
+            cards: cards, boundTop: boundTop, commit: commit,
+            localTop: $localTop, pending: $pending, drag: $drag, flying: $flying, flight: $flight
+        )
     }
 
     /// `leftOverlay` / `rightOverlay` を、その向きに動かしている間だけ進み具合の濃さで重ねる。
@@ -184,7 +185,7 @@ struct SduiSwipeCardsView: View {
                 if let direction = SduiSwipeDeck.decide(
                     offset: Double(value.translation.width), velocity: velocity, width: width, threshold: cards.threshold
                 ) {
-                    fly(direction, entry, width: width, from: value.translation)
+                    cardFlight.fly(direction, entry, width: width, from: value.translation)
                 } else {
                     withAnimation(.easeOut(duration: Double(SduiSwipeDeck.settleMillis) / 1000)) { drag = .zero }
                 }
@@ -207,9 +208,33 @@ struct SduiSwipeCardsView: View {
         guard seconds > 0 else { return 0 }
         return (Double(value.translation.width) - first.x) / seconds
     }
+}
+
+/// いちばん上のカードを飛ばす処理。描く側（``SduiSwipeCardsView``）の `self` を持たない：`swipeCard` の口（`SwipeHandle.swipe`）は
+/// 画面が閉じても残るので、口の箱を持つ `self` を捕まえると輪になり、画面のモデルがいつまでも解放されない。
+@MainActor
+private struct SduiCardFlight {
+    let cards: SduiComponent.SwipeCards
+    let boundTop: Int?
+    let commit: (SduiSwipeDirection, SduiListEntry) -> Void
+    @Binding var localTop: Int
+    @Binding var pending: Int?
+    @Binding var drag: CGSize
+    @Binding var flying: Bool
+    @Binding var flight: Task<Void, Never>?
+
+    /// `swipeCard`（仕様 14.4 節）で、描いたときにいちばん上だった [top] を払う。飛ばしている途中・もう払ったカードなら払わない。
+    func swipe(_ direction: SduiSwipeDirection, _ top: SduiListEntry?, width: Double) -> Bool {
+        // 描いたときのカードが、もう払った番号なら払わない（描き直す前に来たとき）。番号は今の state で見る。
+        guard let top, !flying,
+              top.index >= SduiSwipeDeck.current(bound: boundTop, local: localTop, pending: pending, count: cards.entries.count)
+        else { return false }
+        fly(direction, top, width: width, from: drag)
+        return true
+    }
 
     /// `direction` へ飛ばし、飛び終えたら番号を進めて `commit` する。縦は今の位置のまま。
-    private func fly(_ direction: SduiSwipeDirection, _ entry: SduiListEntry, width: Double, from start: CGSize) {
+    func fly(_ direction: SduiSwipeDirection, _ entry: SduiListEntry, width: Double, from start: CGSize) {
         guard !flying else { return }
         flying = true
         drag = start
@@ -230,12 +255,15 @@ struct SduiSwipeCardsView: View {
                 flying = false
             }
             flight = nil
-            if !commit(direction, entry), bound {
-                withTransaction(transaction) { pending = nil }
-            }
+            commit(direction, entry)
+            // 書けなかった・アクションが前の番号に戻したときは boundTop が変わらず onChange が来ないので、列が走った後に自分で捨てる
+            // （払ったカードが戻る。後に続く swipeCard が戻ったカードを払えるように、その待ち 1 フレームより短くする）。
+            try? await Task.sleep(nanoseconds: 10_000_000)
+            withTransaction(transaction) { pending = nil }
         }
     }
 }
+
 /// 払い切った後の空の部品の枠（カードの分岐と同じ。最小 0 で、親いっぱい）。[enabled] が偽なら空の部品の大きさのまま。
 private struct CardFrame: ViewModifier {
     let enabled: Bool

@@ -1,11 +1,13 @@
 package io.github.flockstead.sdui.core.style
 
 import io.github.flockstead.sdui.core.JsonValue
+import io.github.flockstead.sdui.core.SduiRendererApi
 
 /**
  * 利用者の文字の大きさの設定に、どこまで従うか（仕様 12 節の `textScaling`）。書いたノードと子孫の文字に効く。Swift の
  * `SduiTextScaling` と同じ。
  */
+@SduiRendererApi
 public sealed interface SduiTextScaling {
     /** 設定のとおりに拡大する（`"system"`。既定）。外側のノードの指定を打ち消すのにも使う。 */
     public data object System : SduiTextScaling
@@ -37,6 +39,7 @@ public sealed interface SduiTextScaling {
 }
 
 /** 枠・`maxLines` に入りきらない文字の切り方（仕様 12 節の `textOverflow`）。Swift の `SduiTextOverflow` と同じ。 */
+@SduiRendererApi
 public enum class SduiTextOverflow(
     /** JSON での書き方。 */
     public val rawValue: String,
@@ -46,4 +49,17 @@ public enum class SduiTextOverflow(
 
     /** `…` を付けず、入る行だけを描く。 */
     CLIP("clip"),
+}
+
+/** `lineHeight` の足し方（仕様 12 節の `lineHeightMode`）。Swift の `SduiLineHeightMode` と同じ。 */
+@SduiRendererApi
+public enum class SduiLineHeightMode(
+    /** JSON での書き方。 */
+    public val rawValue: String,
+) {
+    /** 行と行の間だけを広げる（既定）。 */
+    BETWEEN("between"),
+
+    /** 1 行だけの文字も含めて、どの行も `lineHeight` の高さにする（文字は行の中央）。 */
+    BOX("box"),
 }

@@ -15,13 +15,16 @@ export const REBINDING_SLOTS: Readonly<Record<string, readonly string[]>> = {
   list: ["template", "sectionHeader", "onReorder"],
   grid: ["template"],
   pager: ["template"],
-  // template を書いた並びは、項目の数だけ繰り返す（仕様 13 節）。
+  // template を書いた並び・重ねた枠は、項目の数だけ繰り返す（仕様 13 節）。
   row: ["template"],
   column: ["template"],
+  stack: ["template"],
   // onSwipeLeft・onSwipeRight も払ったカードの item・index を読む（仕様 14.4 節）。
   swipeCards: ["template", "leftOverlay", "rightOverlay", "onSwipeLeft", "onSwipeRight"],
   // onRowTap は押した行の item・index を読む（仕様 13 節「表」）。
   table: ["onRowTap"],
+  // onPinTap は押したピンの item・index を読む（仕様 13 節「地図」）。
+  map: ["onPinTap"],
 };
 
 type Rename = (name: CallerLocal) => string;
@@ -30,57 +33,42 @@ function isCallerLocal(name: string): name is CallerLocal {
   return (CALLER_LOCALS as readonly string[]).includes(name);
 }
 
+/** 式の字句（仕様 5.1 節）：文字列リテラル（閉じていなければ最後まで）・名前・数（`items.0` の添字と続く英数字も）・空白・ほかの 1 字。 */
+const TOKEN = /'(?:\\[^]|[^'\\])*'?|[A-Za-z_]\w*|\d[\w.]*|\s+|[^]/y;
+
 /**
- * 式 [expression] の中の名前 `item`・`index` を [rename] で置き換え、見つけた名前を [found] に足す。
- * メンバー名（`.item`）・文字列リテラル（`'item'`）・ほかの名前の一部（`items`・`item_1`）は置き換えない。
+ * 式 [expression] の中の名前を順に [replace] へ渡し、返した text に置き換える（end は続きを読む所。null なら変えない）。
+ * メンバー名（`.item`）・文字列リテラル（`'item'`）・関数の呼び出し（`item(…)`。アプリが item という関数を足すこともある）は渡さない。
  */
-export function rewriteExpression(expression: string, found: Set<CallerLocal>, rename: Rename): string {
+export function replaceNames(expression: string, replace: (name: string, start: number, end: number) => { text: string; end: number } | null): string {
   let out = "";
-  let i = 0;
   let afterDot = false; // 直前の空白でない字句が `.`（後ろはメンバー名）
-  while (i < expression.length) {
-    const c = expression.charAt(i);
-    if (c === "'") {
-      // 文字列リテラル（エスケープは \' と \\）。閉じていなければ最後まで。
-      let j = i + 1;
-      while (j < expression.length && expression.charAt(j) !== "'") j += expression.charAt(j) === "\\" ? 2 : 1;
-      out += expression.slice(i, j + 1);
-      i = j + 1;
-      afterDot = false;
-      continue;
-    }
-    if (/[A-Za-z_]/u.test(c)) {
-      let j = i + 1;
-      while (j < expression.length && /[A-Za-z0-9_]/u.test(expression.charAt(j))) j++;
-      const name = expression.slice(i, j);
-      // 名前の次の字句が `(` なら関数の呼び出し（仕様 5.2・5.4 節。アプリが item という関数を足すこともある）。
-      let k = j;
-      while (k < expression.length && /\s/u.test(expression.charAt(k))) k++;
-      const call = expression.charAt(k) === "(";
-      if (!afterDot && !call && isCallerLocal(name)) {
-        found.add(name);
-        out += rename(name);
-      } else {
-        out += name;
-      }
-      i = j;
-      afterDot = false;
-      continue;
-    }
-    if (/[0-9]/u.test(c)) {
-      // 数値・`.` の後ろの添字（`items.0`）。続く英数字も同じ並びとして読む（名前の途中から読み始めない）。
-      let j = i + 1;
-      while (j < expression.length && /[A-Za-z0-9_.]/u.test(expression.charAt(j))) j++;
-      out += expression.slice(i, j);
-      i = j;
-      afterDot = false;
-      continue;
-    }
-    out += c;
-    if (!/\s/u.test(c)) afterDot = c === ".";
-    i++;
+  for (let i = 0; i < expression.length; ) {
+    TOKEN.lastIndex = i;
+    const token = TOKEN.exec(expression)?.[0] ?? expression.charAt(i);
+    const end = i + token.length;
+    const named = !afterDot && /^[A-Za-z_]/.test(token) && !/^\s*\(/.test(expression.slice(end));
+    const replaced = named ? replace(token, i, end) : null;
+    out += replaced?.text ?? token;
+    i = replaced?.end ?? end;
+    if (token.trim() !== "") afterDot = token === ".";
   }
   return out;
+}
+
+/** 名前の後ろ [end] に続く `.メンバー名`。無ければ null。 */
+export function memberAfter(expression: string, end: number): { name: string; end: number } | null {
+  const match = /^\s*\.\s*([A-Za-z_]\w*)/.exec(expression.slice(end));
+  return match?.[1] === undefined ? null : { name: match[1], end: end + match[0].length };
+}
+
+/** 式 [expression] の中の名前 `item`・`index` を [rename] で置き換え、見つけた名前を [found] に足す。 */
+function rewriteExpression(expression: string, found: Set<CallerLocal>, rename: Rename): string {
+  return replaceNames(expression, (name, _, end) => {
+    if (!isCallerLocal(name)) return null;
+    found.add(name);
+    return { text: rename(name), end };
+  });
 }
 
 /** 文字列の中の `${式}` だけを書き換える（`$${` は文字。閉じていない `${` から後ろはそのまま。仕様 3 節）。 */
@@ -146,49 +134,17 @@ export function callerLocals(value: Json | undefined): CallerLocal[] {
 
 /**
  * 式 [expression] が読む `args.<名前>` の名前を [names] に足す。`args` を名前で引かない読み方（`args` だけ・`args[…]`）が
- * あれば false。字句の読み方は rewriteExpression と同じ（文字列リテラル・メンバー名・関数の呼び出しは数えない）。
+ * あれば false。
  */
 function scanArgs(expression: string, names: Set<string>): boolean {
-  let i = 0;
-  let afterDot = false;
   let ok = true;
-  while (i < expression.length) {
-    const c = expression.charAt(i);
-    if (c === "'") {
-      let j = i + 1;
-      while (j < expression.length && expression.charAt(j) !== "'") j += expression.charAt(j) === "\\" ? 2 : 1;
-      i = j + 1;
-      afterDot = false;
-      continue;
-    }
-    if (/[A-Za-z_]/u.test(c)) {
-      let j = i + 1;
-      while (j < expression.length && /[A-Za-z0-9_]/u.test(expression.charAt(j))) j++;
-      const name = expression.slice(i, j);
-      let k = j;
-      while (k < expression.length && /\s/u.test(expression.charAt(k))) k++;
-      if (!afterDot && name === "args" && expression.charAt(k) !== "(") {
-        // `args.名前` だけを読める形とみなす。
-        let m = k + 1;
-        while (m < expression.length && /\s/u.test(expression.charAt(m))) m++;
-        const member = /^[A-Za-z_][A-Za-z0-9_]*/u.exec(expression.slice(m));
-        if (expression.charAt(k) === "." && member !== null) names.add(member[0]);
-        else ok = false;
-      }
-      i = j;
-      afterDot = false;
-      continue;
-    }
-    if (/[0-9]/u.test(c)) {
-      let j = i + 1;
-      while (j < expression.length && /[A-Za-z0-9_.]/u.test(expression.charAt(j))) j++;
-      i = j;
-      afterDot = false;
-      continue;
-    }
-    if (!/\s/u.test(c)) afterDot = c === ".";
-    i++;
-  }
+  replaceNames(expression, (name, _, end) => {
+    if (name !== "args") return null;
+    const member = memberAfter(expression, end);
+    if (member === null) ok = false;
+    else names.add(member.name);
+    return null;
+  });
   return ok;
 }
 

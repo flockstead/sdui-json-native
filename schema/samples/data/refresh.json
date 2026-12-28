@@ -560,9 +560,11 @@
         },
         {
           "event": "start",
-          "effects": [],
+          "effects": [
+            "fetch 3"
+          ],
           "published": {
-            "status": "idle",
+            "status": "loading",
             "value": {
               "items": [
                 "りんご🍎"
@@ -576,7 +578,7 @@
           "event": "refresh",
           "effects": [],
           "published": {
-            "status": "idle",
+            "status": "loading",
             "value": {
               "items": [
                 "りんご🍎"
@@ -589,7 +591,8 @@
         {
           "event": "reload",
           "effects": [
-            "fetch 3"
+            "cancel 3",
+            "fetch 4"
           ],
           "published": {
             "status": "loading",

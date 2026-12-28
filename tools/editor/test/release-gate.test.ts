@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { ExploreAborted } from "../src/explore-runs.ts";
 import type { Json } from "../src/json.ts";
 import { screensIn } from "../src/release-check-files.ts";
-import { checkForRelease, GATE_FORMAT, MAX_GATE_DEPTH, type GateInput, type GateOptions } from "../src/release-gate.ts";
+import { checkForRelease, MAX_GATE_DEPTH, type GateInput, type GateOptions } from "../src/release-gate.ts";
 import { createReleaseValidators } from "../src/validate.ts";
 
 const repo = join(import.meta.dirname, "..", "..", "..");
@@ -219,4 +219,14 @@ test("check-screens は --tests・--explore で同じ入口を回し、落ちた
   const none = cli("--data", join(tests, "null.txt"));
   assert.equal(none.code, 1);
   assert.match(none.output, /^\(data\): 契約はオブジェクトで書く/m);
+});
+
+test("届けるアプリより新しい書き方を、どのテーマのスタイルにあっても名前を付けて知らせる（版は能力宣言からも決まる）", async () => {
+  const themes = [{ name: "light", document: { styles: { half: { weight: 1 } } } as Json }, { name: "sale", document: { styles: { half: { padding: 4 }, tag: { rotation: 5 } } } as Json }];
+  const places = async (options: Partial<GateOptions>, capabilities?: Json) => (await run({ screens: [{ name: "a", document: good }], themes, ...(capabilities === undefined ? {} : { capabilities }) }, options)).issues.filter((i) => i.kind === "library").map((i) => `${i.screen}${i.path}`);
+  const expected = ["(app)(テーマ light)/styles/half/weight", "(app)(テーマ sale)/styles/tag/rotation"];
+  assert.deepEqual(await places({ check: { library: "0.3.0" } }), expected);
+  assert.deepEqual(await places({}, { library: "0.3.0" }), expected);
+  assert.deepEqual(await places({ check: { library: "0.4.0" } }), []);
+  assert.deepEqual(await places({}), []);
 });

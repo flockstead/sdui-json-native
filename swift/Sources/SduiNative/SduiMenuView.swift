@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `button`・`icon` の `menu`（仕様 13 節）の中身。項目を JSON の順に並べ、選ばれたら `select` に添字を渡す。

@@ -4,17 +4,19 @@
 // 外の名前を使わない 1 つの関数に閉じる（文字列にしてページに渡す）。
 
 import type { SnapshotBox } from "./html-import.ts";
-import type { ColumnsReader } from "./html-snapshot-columns.ts";
+import type { TiltReader } from "./html-snapshot-tilt.ts";
+import type { WrittenReader } from "./html-snapshot-written.ts";
 
 /** 描く幅（CSS の px）。ランディングページのスマホ向けの見た目で読む。 */
 export const SNAPSHOT_WIDTH = 390;
 
 /**
  * 文書の body を読む。外の名前を参照しない（Playwright の evaluate に文字列で渡す）。
- * `columnsReader` は grid の列の数の読み手（html-snapshot-columns.ts の `readWiderColumns`。同じく文字列で渡せる）。
+ * `writtenReader` は CSS に書いた幅の決め方の読み手（html-snapshot-written.ts の `readWritten`。同じく文字列で渡せる）。
+ * `tiltReader` は回した要素を回す前の形に戻して読ませるもの（html-snapshot-tilt.ts の `straightenTilts`）。読み終えたらページを元に戻す。
  * 中身が文字とインラインの要素だけの要素は 1 つの文字（kind: text）にまとめ、ブロックの間の文字は #text にする。
  */
-export function snapshotBody(doc: Document, styleNames: readonly string[], columnsReader: ColumnsReader): SnapshotBox | null {
+export function snapshotBody(doc: Document, styleNames: readonly string[], writtenReader: WrittenReader, tiltReader: TiltReader): SnapshotBox | null {
   const view = doc.defaultView;
   if (view === null || doc.body === null) return null;
   const DEFAULTS = new Set(["0px", "none", "normal", "static", "visible", "rgba(0, 0, 0, 0)", "0s", "auto", "nowrap", "1", "start", "row", "border-box"]);
@@ -28,6 +30,7 @@ export function snapshotBody(doc: Document, styleNames: readonly string[], colum
       animation.cancel();
     }
   }
+  const tilts = tiltReader(doc);
   // srcset・picture の source で出し分ける画像は、候補から 1 つ選ぶ（currentSrc は使わない。下の img の所）。
   // 幅の書き方（400w）なら描いた幅の 2 倍以上でいちばん小さいもの、無ければいちばん大きいもの。それ以外は最初の候補。
   const pick = (srcset: string | null, width: number): string | null => {
@@ -151,11 +154,24 @@ export function snapshotBody(doc: Document, styleNames: readonly string[], colum
   };
   const scrollX = view.scrollX;
   const scrollY = view.scrollY;
+  /** transform の値。別の指定の rotate・scale（矢印の絵を返すのに使う）があれば、1 つの行列にまとめる。 */
+  const transformOf = (computed: CSSStyleDeclaration): string => {
+    const angle = /^(-?[\d.e+-]+)deg$/.exec(computed.getPropertyValue("rotate").trim());
+    const scale = /^(-?[\d.e+-]+)(?: (-?[\d.e+-]+))?$/.exec(computed.getPropertyValue("scale").trim());
+    const m = computed.transform === "none" || computed.transform === "" ? [1, 0, 0, 1, 0, 0] : (/^matrix\(([^)]*)\)$/.exec(computed.transform)?.[1]?.split(",").map(Number) ?? []);
+    if ((angle === null && scale === null) || m.length !== 6) return computed.transform;
+    const turn = (Number(angle?.[1] ?? 0) * Math.PI) / 180;
+    const sx = Number(scale?.[1] ?? 1);
+    const sy = Number(scale?.[2] ?? sx);
+    const [a, b, c, d] = [Math.cos(turn) * sx, Math.sin(turn) * sx, -Math.sin(turn) * sy, Math.cos(turn) * sy];
+    const at = (x: number, y: number): number[] => [a * x + c * y, b * x + d * y].map((v) => Math.round(v * 1e6) / 1e6 + 0);
+    return `matrix(${[at(m[0]!, m[1]!), at(m[2]!, m[3]!), at(m[4]!, m[5]!)].flat().join(", ")})`;
+  };
   const styleOf = (el: Element): Record<string, string> => {
     const computed = view.getComputedStyle(el);
     const out: Record<string, string> = {};
     for (const name of styleNames) {
-      const value = computed.getPropertyValue(name);
+      const value = name === "transform" ? transformOf(computed) : computed.getPropertyValue(name);
       // 既定の値は書かない（見本の JSON を小さくする。読む側は無い値を既定として扱う）。
       // 文字の大きさの 0px は既定の値でなく、文字を隠す書き方なので書く。
       // 文字の色の透明も、文字を隠す（切り抜いた背景を見せる）書き方なので書く。-webkit-text-fill-color は color と同じなら書かない。
@@ -195,41 +211,7 @@ export function snapshotBody(doc: Document, styleNames: readonly string[], colum
     }
     return out;
   };
-  /** 左右の余白と枠線の和（px）。 */
-  const edgesOf = (own: CSSStyleDeclaration): number => [own.paddingLeft, own.paddingRight, own.borderLeftWidth, own.borderRightWidth].reduce((n, text) => n + (Number.parseFloat(text) || 0), 0);
-  const columnsWider = columnsReader(doc);
-  /**
-   * 計算した px でなく、CSS に書いた幅の決め方。描いた幅だけでは、決まった幅（150px）と割合の幅（calc(50% - 4px)）、auto の左右の margin と
-   * px の margin を見分けられない。読めないブラウザ（computedStyleMap が無い）では付けない。
-   */
-  const writtenOf = (el: Element): SnapshotBox["written"] => {
-    if (typeof el.computedStyleMap !== "function") return undefined;
-    const map = el.computedStyleMap();
-    const value = (name: string): string => String(map.get(name) ?? "");
-    const parent = el.parentElement === null ? null : view.getComputedStyle(el.parentElement);
-    const inRow = parent !== null && parent.display.endsWith("flex") && !parent.flexDirection.startsWith("column");
-    const basis = inRow ? value("flex-basis") : "auto";
-    const width = basis === "auto" || basis === "content" || basis === "" ? value("width") : basis;
-    const out: NonNullable<SnapshotBox["written"]> = {};
-    if (/^[\d.]+px$/.test(width)) out.width = "fixed";
-    else if (width.includes("%")) out.width = "ratio";
-    const own = view.getComputedStyle(el);
-    if (value("margin-left") === "auto" && value("margin-right") === "auto" && /^[\d.]+px$/.test(own.maxWidth)) {
-      out.centerLimit = Math.round((Number.parseFloat(own.maxWidth) + (own.boxSizing === "border-box" ? 0 : edgesOf(own))) * 100) / 100;
-    }
-    if (own.display.endsWith("grid")) {
-      const auto = /^repeat\(auto-fi(?:t|ll), minmax\((?:min\(100%, ([\d.]+)px\)|min\(([\d.]+)px, 100%\)|([\d.]+)px), [\d.]+fr\)\)$/.exec(value("grid-template-columns"));
-      if (auto !== null) out.minColumn = Number.parseFloat(auto[1] ?? auto[2] ?? auto[3] ?? "");
-      else {
-        const wider = columnsWider(el);
-        if (wider.length > 0) out.columnsAt = wider;
-      }
-    } else if (inRow && parent.flexWrap === "wrap" && Number.parseFloat(own.flexGrow) > 0 && /^[\d.]+px$/.test(basis)) {
-      const size = Number.parseFloat(basis) + (own.boxSizing === "border-box" ? 0 : edgesOf(own));
-      if (size >= 1) out.minColumn = Math.round(size * 100) / 100;
-    }
-    return Object.keys(out).length === 0 ? undefined : out;
-  };
+  const writtenOf = writtenReader(doc);
   const nameOf = (el: Element): string => {
     const tag = el.tagName.toLowerCase();
     const id = el.getAttribute("id");
@@ -403,10 +385,12 @@ export function snapshotBody(doc: Document, styleNames: readonly string[], colum
       const w = parseFloat(s.width);
       const h = parseFloat(s.height);
       const size = w > 0 && h > 0 && (w < width - 0.5 || h < height - 0.5) && w <= width + 0.5 && h <= height + 0.5 ? { width: w, height: h } : {};
+      const transform = transformOf(s);
+      const turned = transform.startsWith("matrix(") ? { transform } : {};
       const mask = urlOf(s.getPropertyValue("mask-image") || s.getPropertyValue("-webkit-mask-image"));
-      if (mask !== undefined) return { src: mask, tint: s.backgroundColor, ...size };
+      if (mask !== undefined) return { src: mask, tint: s.backgroundColor, ...size, ...turned };
       const background = urlOf(s.backgroundImage);
-      if (background !== undefined) return { src: background, ...size };
+      if (background !== undefined) return { src: background, ...size, ...turned };
       if (!/^"(?:[^"\\]|\\.)*"$/.test(s.content)) continue;
       let text: string;
       try {
@@ -511,32 +495,46 @@ export function snapshotBody(doc: Document, styleNames: readonly string[], colum
         runs.push({ ...run, text: keepAll ? piece : piece.replace(/[ \t\r\f]+/g, " ").replace(keepLines ? /(?!)/ : /\n/g, " ").replace(/ {2,}/g, " ") });
       });
     };
+    /** `parent` の中の文字 `text` の部分（見た目は `s`）。 */
+    const look = (text: string, parent: Element, s: CSSStyleDeclaration): Record<string, string> => {
+      const run: Record<string, string> = { text, fontWeight: s.fontWeight, color: s.color, fontStyle: s.fontStyle, fontSize: s.fontSize, decoration: decorationOf(parent, el) };
+      const [background, anchor] = [backgroundOf(parent, el), parent.closest("a[href]")];
+      if (background !== undefined) run.background = background;
+      if (anchor !== null && el.contains(anchor)) run.href = anchor.getAttribute("href") ?? "";
+      return run;
+    };
     const walk = (node: Node): void => {
       if (node.nodeType === 3) {
         const parent = node.parentElement ?? el;
-        // slot に割り当てた文字は、slot の場所の見た目（shadow の中の text-transform など）を継ぐ。
-        const s = view.getComputedStyle(slotOf(node) ?? parent);
-        const text = casedText(node.textContent ?? "", s);
-        const run: Record<string, string> = { text, fontWeight: s.fontWeight, color: s.color, fontStyle: s.fontStyle, fontSize: s.fontSize, decoration: decorationOf(parent, el) };
-        const background = backgroundOf(parent, el);
-        if (background !== undefined) run.background = background;
-        const anchor = parent.closest("a[href]");
-        if (anchor !== null && el.contains(anchor)) run.href = anchor.getAttribute("href") ?? "";
-        push(run);
+        const s = view.getComputedStyle(slotOf(node) ?? parent); // slot に割り当てた文字は、slot の場所の見た目（shadow の中の text-transform など）を継ぐ。
+        push(look(casedText(node.textContent ?? "", s), parent, s));
       } else if (node.nodeType === 1) {
         const child = node as Element;
         if (child.tagName.toLowerCase() === "br") runs.push({ text: "\n" });
         else if (view.getComputedStyle(child).display !== "none") walkElement(child);
       }
     };
+    // 部分の左右の余白（margin・padding。元の値段と今の値段の間など）は部分に書けないので、近い幅の空白 1 つ（ふつうの空白・en の空白・em の空白）にする。
+    const gap = (element: Element, sides: ReadonlyArray<"marginLeft" | "paddingLeft" | "paddingRight" | "marginRight">): void => {
+      if (element === el || keepAll) return;
+      const s = view.getComputedStyle(element);
+      const parent = element.parentElement ?? el;
+      const ems = sides.reduce((sum, side) => sum + (Number.parseFloat(s[side]) || 0), 0) / (Number.parseFloat(s.fontSize) || 16);
+      if (ems >= 0.15) runs.push(look(ems < 0.4 ? " " : ems < 0.75 ? "\u2002" : "\u2003", parent, view.getComputedStyle(parent)));
+    };
     const walkElement = (element: Element): void => {
+      gap(element, ["marginLeft", "paddingLeft"]);
       const before = pseudoRun(element, "::before", el);
       if (before !== null) push(before);
       for (const c of Array.from(element.childNodes)) walk(c);
       const after = pseudoRun(element, "::after", el);
       if (after !== null) push(after);
+      gap(element, ["paddingRight", "marginRight"]);
     };
     walkElement(el);
+    // 端の余白は並びの外の空きなので、文字にしない。
+    while (/^[\u2002\u2003]$/.test(runs[0]?.text ?? "")) runs.shift();
+    while (/^[\u2002\u2003]$/.test(runs[runs.length - 1]?.text ?? "")) runs.pop();
     if (!keepAll) {
       // 空白をまとめる: 前の（空でない）部分が空白か改行で終わるなら、次の頭の空白を落とす。改行の前の空白も落とす。
       let previous: Record<string, string> | undefined;
@@ -559,6 +557,27 @@ export function snapshotBody(doc: Document, styleNames: readonly string[], colum
     const left = rects.reduce((m, r) => Math.min(m, r.left), Number.POSITIVE_INFINITY);
     const right = rects.reduce((m, r) => Math.max(m, r.right), Number.NEGATIVE_INFINITY);
     return Math.round((right - left) * 100) / 100;
+  };
+  /**
+   * 要素の中の文字を描いた行の数。文字の箱（中の要素の箱は数えない）を文書の順に見て、下へ進んで左へ戻った所を次の行とみなす
+   * （大きさの違う字が並ぶ 1 行を分けない）。上へ戻れば段組みの次の列なので、いちばん行の多い列の数にする。
+   */
+  const textLinesOf = (el: Node): number | undefined => {
+    const range = doc.createRange();
+    let [last, lines, most] = [undefined as DOMRect | undefined, 0, 0];
+    const walk = (node: Node): void => {
+      if (node.nodeType !== 3) return Array.from(node.childNodes).forEach(walk);
+      range.selectNodeContents(node);
+      for (const r of Array.from(range.getClientRects())) {
+        if (r.width <= 0 || r.height <= 0) continue;
+        if (last !== undefined && r.bottom < last.top && r.left >= last.left) lines = 1;
+        else if (last === undefined || (r.top + r.height / 2 > last.bottom && r.left < last.right - 1)) lines += 1;
+        most = Math.max(most, lines);
+        last = r;
+      }
+    };
+    walk(el);
+    return most === 0 ? undefined : most;
   };
   const rectOf = (rect: DOMRect): { x: number; y: number; width: number; height: number } => ({
     x: Math.round((rect.left + scrollX) * 100) / 100,
@@ -650,6 +669,15 @@ export function snapshotBody(doc: Document, styleNames: readonly string[], colum
     return /^circle\(\s*0(px|%)?(\s|\))/.test(path) || /^ellipse\(\s*0(px|%)?\s+[^)]*\)|^ellipse\(\s*[^\s)]+\s+0(px|%)?(\s|\))/.test(path);
   };
 
+  /** relative で動かした分。計算済みの left・top は px に解かれる（解かれなければ動かしていないとみなす）。 */
+  const nudgeOf = (el: Element): { x: number; y: number } | undefined => {
+    const s = view.getComputedStyle(el);
+    if (s.position !== "relative") return undefined;
+    const at = (value: string): number => (/^-?[\d.]+px$/.test(value) ? parseFloat(value) : 0);
+    const [x, y] = [at(s.left), at(s.top)];
+    return Math.abs(x) >= 0.5 || Math.abs(y) >= 0.5 ? { x, y } : undefined;
+  };
+
   const read = (el: Element): SnapshotBox | null => {
     const tag = el.tagName.toLowerCase();
     if (SKIP.has(tag)) return null;
@@ -657,6 +685,13 @@ export function snapshotBody(doc: Document, styleNames: readonly string[], colum
     if (style.display === "none") return null;
     const box: SnapshotBox = { tag, name: nameOf(el), kind: "element", ...rectOf(el.getBoundingClientRect()), style, children: [] };
     if (clippedAway(el, box.width, box.height)) return null;
+    const rotation = tilts.angleOf(el);
+    if (rotation !== undefined) {
+      box.rotation = rotation;
+      if (style.transform === "matrix(1, 0, 0, 1, 0, 0)") delete style.transform;
+    }
+    const nudge = nudgeOf(el);
+    if (nudge !== undefined) box.nudge = nudge;
     const written = writtenOf(el);
     if (written !== undefined) box.written = written;
     if (tag === "a" && el.getAttribute("href") !== null) {
@@ -697,26 +732,23 @@ export function snapshotBody(doc: Document, styleNames: readonly string[], colum
       box.media = media;
       return box;
     }
-    if (tag === "select") {
+    if (tag === "select" || tag === "input" || tag === "textarea") {
+      const input = el as HTMLSelectElement | HTMLInputElement | HTMLTextAreaElement;
+      const field: Record<string, string> = { type: tag === "input" ? (el.getAttribute("type") ?? "text").trim().toLowerCase() : tag };
+      if (tag === "textarea" && (el.textContent ?? "") !== "") field.value = el.textContent ?? "";
+      for (const name of ["name", "disabled", ...(tag === "select" ? [] : ["placeholder", "rows", "maxlength", "autocomplete", "value", "readonly", "checked"])]) if (el.hasAttribute(name)) field[name] = el.getAttribute(name) ?? "";
+      // 読み上げの名前。ブラウザと同じく aria-labelledby・aria-label・label 要素・title の順（label の中の欄・ボタンの文字は除く）。
+      const words = (from: Element | null): string => (from === null ? "" : from.matches("input, select, textarea, button, script, style") ? "" : Array.from(from.childNodes, (n) => (n.nodeType === 1 ? words(n as Element) : n.nodeType === 3 ? (n.textContent ?? "") : "")).join(""));
+      const pointed = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => words(doc.getElementById(id)));
+      const names = [pointed.join(" "), el.getAttribute("aria-label") ?? "", Array.from(input.labels ?? [], words).join(" "), el.getAttribute("title") ?? ""].map((text) => text.replace(/\s+/g, " ").trim());
+      const label = names.find((text) => text !== "");
+      if (label !== undefined) field.label = Array.from(label).slice(0, 200).join("");
+      box.field = field;
+      if (tag !== "select") return box;
       // 選択欄は、選んでいる選択肢と選択肢の並び（value と見えている文字）を読む。取り込みが picker にする。
       const select = el as HTMLSelectElement;
-      const field: Record<string, string> = { type: select.multiple ? "select-multiple" : "select", value: select.value };
-      for (const name of ["name", "disabled"]) {
-        const value = el.getAttribute(name);
-        if (value !== null) field[name] = value;
-      }
-      box.field = field;
+      Object.assign(field, { type: select.multiple ? "select-multiple" : "select", value: select.value });
       box.choices = Array.from(select.options).slice(0, 1000).map((option) => ({ value: option.value, label: (option.label || option.text).replace(/\s+/g, " ").trim() }));
-      return box;
-    }
-    if (tag === "input" || tag === "textarea") {
-      const field: Record<string, string> = { type: tag === "textarea" ? "textarea" : (el.getAttribute("type") ?? "text").trim().toLowerCase() };
-      if (tag === "textarea" && (el.textContent ?? "") !== "") field.value = el.textContent ?? "";
-      for (const name of ["name", "placeholder", "rows", "maxlength", "autocomplete", "value", "disabled", "readonly", "checked"]) {
-        const value = el.getAttribute(name);
-        if (value !== null) field[name] = value;
-      }
-      box.field = field;
       return box;
     }
     if (tag === "svg") {
@@ -762,7 +794,10 @@ export function snapshotBody(doc: Document, styleNames: readonly string[], colum
       box.kind = "text";
       box.text = visibleText(el);
       const drawn = textWidthOf(el);
-      if (drawn !== undefined) box.textWidth = drawn;
+      if (drawn !== undefined) {
+        box.textWidth = drawn;
+        box.textLines = textLinesOf(el);
+      }
       // 文字の中の要素（time など）にある締め切りも、この文字の締め切りとして読む。
       if (box.deadline === undefined) {
         for (const inner of Array.from(el.querySelectorAll("*"))) {
@@ -818,6 +853,7 @@ export function snapshotBody(doc: Document, styleNames: readonly string[], colum
             at += length;
           }
         }
+        // runsOf は欄を後から足して作るので型が緩い。形は SnapshotBox の runs と同じ。
         box.runs = runs as unknown as SnapshotBox["runs"];
         if (pseudo) box.text = runs.filter((run) => run.fontSize !== "0px").map((run) => run.text).join("");
       }
@@ -880,7 +916,7 @@ export function snapshotBody(doc: Document, styleNames: readonly string[], colum
       if (s.position !== "static" && s.position !== "relative") continue;
       // flex の横並びの中の疑似要素は block になるが、子と同じ行に並ぶ。
       const own = view.getComputedStyle(el);
-      const inRow = /flex$/.test(own.display) && !own.flexDirection.startsWith("column");
+      const inRow = own.display.endsWith("flex") && !own.flexDirection.startsWith("column");
       if (!/^inline(?:-block)?$/.test(s.display) && !inRow) continue;
       if (capsContext === undefined) capsContext = doc.createElement("canvas").getContext("2d");
       if (capsContext === null) return;
@@ -944,7 +980,8 @@ export function snapshotBody(doc: Document, styleNames: readonly string[], colum
       }
     }
   };
-  const body = read(doc.body);
+  let body: SnapshotBox | null;
+  try { body = read(doc.body); } finally { tilts.restore(); } // 読めなくても、ページは元に戻す
   if (body !== null) {
     // スクロールバーの幅を含めない窓の大きさ（右・下に寄せた fixed の余白をずらさない）。
     body.viewportWidth = doc.documentElement.clientWidth || view.innerWidth;

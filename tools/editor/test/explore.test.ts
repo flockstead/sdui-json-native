@@ -108,3 +108,35 @@ test("データの契約の形が違えば、jar と同じく契約ごと断る"
   await assert.rejects(exploreScreens(screen, { contract: { responses: [{ match: { url: "/a" }, sample: 1, errors: [{}] }] } }), DataContractError);
   assert.equal((await exploreScreens(screen, { contract: { responses: [{ match: { url: "/a" }, sample: null }] } })).length, 1);
 });
+
+test("paging の候補のパス：読み方と続きのページを、値が配列の最初の候補で足す（両実装の ExplorePaging と同じ）", async () => {
+  const { firstPage, morePages } = await import("../src/explore-inputs.ts");
+  const doc = parseScreenDocument({
+    version: 1,
+    data: { s: { request: {}, paging: { items: ["byId.nodes", "collection.nodes"], hasMore: ["byId.more", "collection.more"] } } },
+    body: { type: "text" },
+  });
+  const spec = doc.data[0]?.[1].pagingSpec;
+  assert.ok(spec);
+  assert.deepEqual(spec.items, [["byId", "nodes"], ["collection", "nodes"]]);
+  const base: JsonObject = { status: "idle", value: null, error: null, loadingMore: false, hasMore: false, moreError: null };
+  const first: Json = { collection: { nodes: ["か\u3099"], more: true } };
+  const shown = firstPage(base, first, spec);
+  assert.ok(isObject(shown));
+  assert.equal(shown.hasMore, true);
+  const next = morePages(shown, [first], spec, { message: "x", data: null });
+  const joined = next.find((entry) => isObject(entry) && isObject(entry.value) && isObject(entry.value.collection) && Array.isArray(entry.value.collection.nodes) && entry.value.collection.nodes.length === 2);
+  assert.ok(joined, JSON.stringify(next));
+  // 足す場所は今の値で決める：今の値の候補（collection）に、別の候補（byId）にだけ項目のある見本は足さない（ライブラリでは invalid page）。
+  const other: Json = { byId: { nodes: ["❤️"], more: false } };
+  const mixed = morePages(shown, [first, other], spec, { message: "x", data: null });
+  assert.ok(!mixed.some((entry) => isObject(entry) && isObject(entry.value) && isObject(entry.value.byId) && Array.isArray(entry.value.byId.nodes) && entry.value.byId.nodes.length === 2), JSON.stringify(mixed));
+  // 8 個（上限）は読み、items の "" は応答そのもの。
+  const eight = parseScreenDocument({ version: 1, data: { s: { request: {}, paging: { items: ["", "a", "b", "c", "d", "e", "f", "g"] } } }, body: { type: "text" } });
+  assert.deepEqual(eight.data[0]?.[1].pagingSpec?.items[0], []);
+  // 読めない候補が混ざった配列・空の配列は paging を読まない（両実装の Paging.parse と同じ）。
+  for (const items of [["ok", 1], [], ["a", "b", "c", "d", "e", "f", "g", "h", "i"]] as Json[]) {
+    const bad = parseScreenDocument({ version: 1, data: { s: { request: {}, paging: { items } } }, body: { type: "text" } });
+    assert.equal(bad.data[0]?.[1].pagingSpec, null, JSON.stringify(items));
+  }
+});

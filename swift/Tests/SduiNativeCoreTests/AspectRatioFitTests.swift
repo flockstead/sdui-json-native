@@ -1,11 +1,10 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// `schema/samples/layout/aspect-fit.json` の表（`aspectRatio` の枠の大きさ）。Kotlin 側（`AspectRatioFitTest`）と同じ表・同じ判定。
 final class AspectRatioFitTests: XCTestCase {
     func testTable() throws {
-        let file = Samples.root.appendingPathComponent("layout/aspect-fit.json")
-        let cases = try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue)
+        let cases = try Samples.rows("layout/aspect-fit.json")
         XCTAssertGreaterThanOrEqual(cases.count, 14)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"

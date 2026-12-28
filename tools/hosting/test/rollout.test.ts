@@ -1,33 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createApi } from "../src/api.ts";
 import { compareAppVersions, inRollout, parseRolloutInput, rolloutBucket, rolloutClient, type RolloutRule } from "../src/rollout.ts";
-import { Store } from "../src/store.ts";
-import { createTestDatabase } from "./sqlite-d1.ts";
+import { testApi, ticking } from "./test-api.ts";
 
-const ORIGIN = "https://hosting.example";
 const v1 = JSON.stringify({ body: { type: "text", props: { text: "前の版" } } });
 const v2 = JSON.stringify({ body: { type: "text", props: { text: "新しい版" } } });
 
-function setup() {
-  const db = createTestDatabase();
-  let now = Date.UTC(2026, 11, 5, 0, 0, 0);
-  const api = createApi({
-    store: new Store(db),
-    authenticate: async (request) => {
-      const user = request.headers.get("X-Test-User");
-      return user ? { ok: true, email: user } : { ok: false, reason: "Access の署名が無い" };
-    },
-    now: () => (now += 1000),
-    randomBytes: (length) => new Uint8Array(length).fill(1),
-  });
-  return (method: string, path: string, init: { body?: string; headers?: Record<string, string>; admin?: boolean } = {}) => {
-    const headers: Record<string, string> = { ...init.headers };
-    if (init.admin !== false) headers["X-Test-User"] = "me@example.com";
-    if (init.body !== undefined || method === "DELETE") headers["Content-Type"] = "application/json";
-    return api(new Request(`${ORIGIN}${path}`, { method, headers, body: init.body }));
-  };
-}
+const setup = () => testApi({ now: ticking(Date.UTC(2026, 11, 5)) }).call;
 
 type Call = ReturnType<typeof setup>;
 
@@ -50,7 +29,7 @@ function setRollout(call: Call, name: string, input: Record<string, unknown>) {
 }
 
 async function served(call: Call, name: string, headers: Record<string, string> = {}) {
-  const response = await call("GET", `/v1/screens/${name}`, { headers, admin: false });
+  const response = await call("GET", `/v1/screens/${name}`, { headers, user: null });
   assert.equal(response.status, 200);
   return { text: ((await response.json()) as { body: { props: { text: string } } }).body.props.text, response };
 }
@@ -77,16 +56,16 @@ test("アプリの版は数字の区切りごとに比べ、足りない区切�
 test("見出しは形の違う値を無いものとして読む", () => {
   const read = (headers: Record<string, string>) => rolloutClient(new Headers(headers));
   assert.deepEqual(read({}), client());
-  assert.deepEqual(read({ "X-JsonUI-Bucket": " abcdefgh ", "X-JsonUI-App-Version": "1.2.3", "X-JsonUI-Platform": "iOS" }), client({ bucketId: "abcdefgh", appVersion: "1.2.3", platform: "ios" }));
+  assert.deepEqual(read({ "X-Sdui-Bucket": " abcdefgh ", "X-Sdui-App-Version": "1.2.3", "X-Sdui-Platform": "iOS" }), client({ bucketId: "abcdefgh", appVersion: "1.2.3", platform: "ios" }));
   // 短すぎる ID・記号入りの ID・日本語・版の形でない値
-  assert.equal(read({ "X-JsonUI-Bucket": "abcdefg" }).bucketId, null);
-  assert.equal(read({ "X-JsonUI-Bucket": "abc/defgh" }).bucketId, null);
+  assert.equal(read({ "X-Sdui-Bucket": "abcdefg" }).bucketId, null);
+  assert.equal(read({ "X-Sdui-Bucket": "abc/defgh" }).bucketId, null);
   // 見出しは Latin-1 しか運べない（日本語は送れない）。ASCII の外の文字は断る
-  assert.equal(read({ "X-JsonUI-Bucket": "\u00e9".repeat(10) }).bucketId, null);
-  assert.equal(read({ "X-JsonUI-App-Version": "1.2-beta" }).appVersion, null);
-  assert.equal(read({ "X-JsonUI-App-Version": "1.2.3.4.5" }).appVersion, null);
-  assert.equal(read({ "X-JsonUI-Bucket": "a".repeat(128) }).bucketId, "a".repeat(128));
-  assert.equal(read({ "X-JsonUI-Bucket": "a".repeat(129) }).bucketId, null);
+  assert.equal(read({ "X-Sdui-Bucket": "\u00e9".repeat(10) }).bucketId, null);
+  assert.equal(read({ "X-Sdui-App-Version": "1.2-beta" }).appVersion, null);
+  assert.equal(read({ "X-Sdui-App-Version": "1.2.3.4.5" }).appVersion, null);
+  assert.equal(read({ "X-Sdui-Bucket": "a".repeat(128) }).bucketId, "a".repeat(128));
+  assert.equal(read({ "X-Sdui-Bucket": "a".repeat(129) }).bucketId, null);
 });
 
 test("割り振りの組は 0〜99 で、同じ画面と ID ならいつも同じ。画面が違えば偏らない", async () => {
@@ -138,7 +117,7 @@ test("試す版は条件に合う端末にだけ返り、応答で版を知ら�
   const { second } = await publishedWithDraft(call);
   const before = await served(call, "home");
   assert.equal(before.text, "前の版");
-  assert.equal(before.response.headers.get("X-JsonUI-Variant"), "published");
+  assert.equal(before.response.headers.get("X-Sdui-Variant"), "published");
   assert.equal(before.response.headers.get("Cache-Control"), "public, max-age=30");
 
   const set = await setRollout(call, "home", { hash: second, percent: 50, platforms: ["android"] });
@@ -147,27 +126,49 @@ test("試す版は条件に合う端末にだけ返り、応答で版を知ら�
 
   const inside = await bucketIdWhere("home", (b) => b < 50);
   const outside = await bucketIdWhere("home", (b) => b >= 50);
-  const chosen = await served(call, "home", { "X-JsonUI-Bucket": inside, "X-JsonUI-Platform": "android" });
+  const chosen = await served(call, "home", { "X-Sdui-Bucket": inside, "X-Sdui-Platform": "android" });
   assert.equal(chosen.text, "新しい版");
-  assert.equal(chosen.response.headers.get("X-JsonUI-Variant"), "rollout");
+  assert.equal(chosen.response.headers.get("X-Sdui-Variant"), "rollout");
   assert.equal(chosen.response.headers.get("ETag"), `"${second}"`);
   assert.equal(chosen.response.headers.get("Cache-Control"), "private, max-age=30");
-  assert.match(chosen.response.headers.get("Vary") ?? "", /X-JsonUI-Bucket/);
-  assert.match(chosen.response.headers.get("Access-Control-Expose-Headers") ?? "", /X-JsonUI-Variant/);
+  assert.match(chosen.response.headers.get("Vary") ?? "", /X-Sdui-Bucket/);
+  assert.match(chosen.response.headers.get("Access-Control-Expose-Headers") ?? "", /X-Sdui-Variant/);
 
-  const notChosen = await served(call, "home", { "X-JsonUI-Bucket": outside, "X-JsonUI-Platform": "android" });
+  const notChosen = await served(call, "home", { "X-Sdui-Bucket": outside, "X-Sdui-Platform": "android" });
   assert.equal(notChosen.text, "前の版");
   assert.equal(notChosen.response.headers.get("Cache-Control"), "private, max-age=30");
-  assert.equal((await served(call, "home", { "X-JsonUI-Bucket": inside, "X-JsonUI-Platform": "ios" })).text, "前の版");
+  assert.equal((await served(call, "home", { "X-Sdui-Bucket": inside, "X-Sdui-Platform": "ios" })).text, "前の版");
 
   // manifest は公開中のハッシュのまま、試す版のある画面に印を付ける
-  const manifest = (await (await call("GET", "/v1/manifest", { admin: false })).json()) as { screens: Record<string, { rollout?: boolean }> };
+  const manifest = (await (await call("GET", "/v1/manifest", { user: null })).json()) as { screens: Record<string, { rollout?: boolean }> };
   assert.equal(manifest.screens.home?.rollout, true);
   // 試す版は公開したことのない版なので、/v1/blobs には出さない
-  assert.equal((await call("GET", `/v1/blobs/${second}.json`, { admin: false })).status, 404);
+  assert.equal((await call("GET", `/v1/blobs/${second}.json`, { user: null })).status, 404);
   // 管理 API の札に試す版が入る
   const entry = (await (await call("GET", "/v1/admin/screens/home")).json()) as { rollout: { hash: string } | null };
   assert.equal(entry.rollout?.hash, second);
+});
+
+test("0.3.1 までのアプリが送る古い名前の見出しでも、試す版・応答の印・CORS の許可が動く（1.0 まで）", async () => {
+  const call = setup();
+  const { second } = await publishedWithDraft(call);
+  assert.equal((await setRollout(call, "home", { hash: second, percent: 50, platforms: ["android"] })).status, 200);
+  const inside = await bucketIdWhere("home", (b) => b < 50);
+  const chosen = await served(call, "home", { "X-JsonUI-Bucket": inside, "X-JsonUI-Platform": "android" });
+  assert.equal(chosen.text, "新しい版");
+  assert.equal(chosen.response.headers.get("X-JsonUI-Variant"), "rollout");
+  assert.equal(chosen.response.headers.get("X-Sdui-Variant"), "rollout");
+  assert.equal((await served(call, "home", { "X-JsonUI-Bucket": inside, "X-JsonUI-Platform": "ios" })).text, "前の版");
+
+  const names = (value: string | null) => (value ?? "").toLowerCase().split(",").map((name) => name.trim());
+  const preflight = await call("OPTIONS", "/v1/screens/home", { user: null });
+  for (const prefix of ["x-sdui", "x-jsonui"]) {
+    for (const name of ["library-version", "app-version", "platform", "bucket"]) {
+      assert.ok(names(chosen.response.headers.get("Vary")).includes(`${prefix}-${name}`), `Vary ${prefix}-${name}`);
+      assert.ok(names(preflight.headers.get("Access-Control-Allow-Headers")).includes(`${prefix}-${name}`), `Allow ${prefix}-${name}`);
+    }
+    assert.ok(names(chosen.response.headers.get("Access-Control-Expose-Headers")).includes(`${prefix}-variant`), `Expose ${prefix}-variant`);
+  }
 });
 
 test("試す版を公開すると全員に届き、試す版は止まる。下書きがその後変わっていても公開できる", async () => {
@@ -184,9 +185,9 @@ test("試す版を公開すると全員に届き、試す版は止まる。下�
   const entry = (await (await call("GET", "/v1/admin/screens/home")).json()) as { rollout: unknown; history: Array<{ kind: string; hash: string }> };
   assert.equal(entry.rollout, null);
   assert.deepEqual(entry.history[0], { ...entry.history[0], kind: "publish", hash: second });
-  const after = await served(call, "home", { "X-JsonUI-Bucket": "abcdefgh" });
+  const after = await served(call, "home", { "X-Sdui-Bucket": "abcdefgh" });
   assert.equal(after.response.headers.get("Cache-Control"), "public, max-age=30");
-  assert.equal(after.response.headers.get("X-JsonUI-Variant"), "published");
+  assert.equal(after.response.headers.get("X-Sdui-Variant"), "published");
 });
 
 test("巻き戻すと試す版も止まり、止めると全員に公開中の版を返す", async () => {
@@ -198,9 +199,9 @@ test("巻き戻すと試す版も止まり、止めると全員に公開中の�
   assert.equal((await served(call, "home")).text, "前の版");
 
   assert.equal((await setRollout(call, "home", { hash: second, percent: 100 })).status, 200);
-  assert.equal((await call("DELETE", "/v1/admin/screens/home/rollout")).status, 200);
+  assert.equal((await call("DELETE", "/v1/admin/screens/home/rollout", { headers: { "Content-Type": "application/json" } })).status, 200);
   assert.equal((await served(call, "home")).text, "前の版");
-  assert.equal((await call("DELETE", "/v1/admin/screens/home/rollout")).status, 404);
+  assert.equal((await call("DELETE", "/v1/admin/screens/home/rollout", { headers: { "Content-Type": "application/json" } })).status, 404);
 });
 
 test("置けない試す版: 公開中と同じ版・知らない版・公開前の画面・無い画面・形の違う本文", async () => {
@@ -215,7 +216,7 @@ test("置けない試す版: 公開中と同じ版・知らない版・公開前
   assert.equal((await setRollout(call, "missing", { hash: unpublished, percent: 10 })).status, 404);
   assert.equal((await call("GET", "/v1/admin/screens/home/rollout")).status, 405);
   // ログインしていなければ断る
-  assert.equal((await call("PUT", "/v1/admin/screens/home/rollout", { body: "{}", admin: false })).status, 401);
+  assert.equal((await call("PUT", "/v1/admin/screens/home/rollout", { body: "{}", user: null })).status, 401);
 });
 
 test("画面を消すと試す版も消え、同じ名前で作り直しても前の試す版は出ない", async () => {
@@ -227,16 +228,16 @@ test("画面を消すと試す版も消え、同じ名前で作り直しても�
   assert.equal((await call("POST", "/v1/admin/screens/home/publish", { body: JSON.stringify({ hash: again }) })).status, 200);
   const result = await served(call, "home");
   assert.equal(result.text, "前の版");
-  assert.equal(result.response.headers.get("X-JsonUI-Variant"), "published");
+  assert.equal(result.response.headers.get("X-Sdui-Variant"), "published");
 });
 
-test("テーマとアプリの骨格は X-JsonUI-Variant を付けない（試す版は画面だけ）", async () => {
+test("テーマとアプリの骨格は X-Sdui-Variant を付けない（試す版は画面だけ）", async () => {
   const call = setup();
   const theme = await call("PUT", "/v1/admin/theme/draft", { body: JSON.stringify({ colors: {} }) });
   assert.equal(theme.status, 200, await theme.clone().text());
   const hash = ((await theme.json()) as { draftHash: string }).draftHash;
   assert.equal((await call("POST", "/v1/admin/theme/publish", { body: JSON.stringify({ hash }) })).status, 200);
-  const served = await call("GET", "/v1/theme", { admin: false });
+  const served = await call("GET", "/v1/theme", { user: null });
   assert.equal(served.status, 200);
-  assert.equal(served.headers.get("X-JsonUI-Variant"), null);
+  assert.equal(served.headers.get("X-Sdui-Variant"), null);
 });

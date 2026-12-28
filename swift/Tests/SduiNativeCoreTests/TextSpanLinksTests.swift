@@ -1,5 +1,5 @@
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 読み上げの操作の一覧に載せるリンク（``SduiTextSpan/links(in:)``）。iOS だけのもの（Compose はリンクを別の要素のまま残す）。
 final class TextSpanLinksTests: XCTestCase {

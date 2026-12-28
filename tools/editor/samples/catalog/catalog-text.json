@@ -1121,6 +1121,169 @@
                 }
               }
             ]
+          },
+          {
+            "type": "column",
+            "props": {
+              "spacing": 8,
+              "width": "fill"
+            },
+            "children": [
+              {
+                "type": "text",
+                "props": {
+                  "text": "和文と欧文の高さをそろえる（lineHeightMode）",
+                  "fontSize": 13,
+                  "fontWeight": "semibold",
+                  "color": "@color/textSecondary",
+                  "accessibilityHeading": true
+                }
+              },
+              {
+                "type": "column",
+                "props": {
+                  "spacing": 12,
+                  "padding": 16,
+                  "background": "@color/surface",
+                  "cornerRadius": 12,
+                  "width": "fill"
+                },
+                "children": [
+                  {
+                    "type": "row",
+                    "props": {
+                      "spacing": 8,
+                      "alignment": "start"
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "text": "M",
+                          "fontSize": 13,
+                          "color": "@color/text",
+                          "padding": {
+                            "horizontal": 12,
+                            "vertical": 6
+                          },
+                          "background": "@color/surfaceVariant",
+                          "cornerRadius": 8
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "props": {
+                          "text": "フリー",
+                          "fontSize": 13,
+                          "color": "@color/text",
+                          "padding": {
+                            "horizontal": 12,
+                            "vertical": 6
+                          },
+                          "background": "@color/surfaceVariant",
+                          "cornerRadius": 8
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "props": {
+                          "text": "24.5",
+                          "fontSize": 13,
+                          "color": "@color/text",
+                          "padding": {
+                            "horizontal": 12,
+                            "vertical": 6
+                          },
+                          "background": "@color/surfaceVariant",
+                          "cornerRadius": 8
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "row",
+                    "props": {
+                      "spacing": 8,
+                      "alignment": "start"
+                    },
+                    "children": [
+                      {
+                        "type": "text",
+                        "props": {
+                          "text": "M",
+                          "lineHeight": 20,
+                          "lineHeightMode": "box",
+                          "fontSize": 13,
+                          "color": "@color/text",
+                          "padding": {
+                            "horizontal": 12,
+                            "vertical": 6
+                          },
+                          "background": "@color/surfaceVariant",
+                          "cornerRadius": 8
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "props": {
+                          "text": "フリー",
+                          "lineHeight": 20,
+                          "lineHeightMode": "box",
+                          "fontSize": 13,
+                          "color": "@color/text",
+                          "padding": {
+                            "horizontal": 12,
+                            "vertical": 6
+                          },
+                          "background": "@color/surfaceVariant",
+                          "cornerRadius": 8
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "props": {
+                          "text": "24.5",
+                          "lineHeight": 20,
+                          "lineHeightMode": "box",
+                          "fontSize": 13,
+                          "color": "@color/text",
+                          "padding": {
+                            "horizontal": 12,
+                            "vertical": 6
+                          },
+                          "background": "@color/surfaceVariant",
+                          "cornerRadius": 8
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "\"lineHeight\": 20, \"lineHeightMode\": \"box\"",
+                  "fontFamily": "monospace",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary",
+                  "padding": {
+                    "horizontal": 10,
+                    "vertical": 8
+                  },
+                  "background": "@color/surfaceVariant",
+                  "cornerRadius": 8,
+                  "width": "fill"
+                }
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "1 段目は書かないとき（Android は和文の行が高いので、「フリー」だけ背が高い）。2 段目は、1 行の文字も lineHeight の高さにそろえます。",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary"
+                }
+              }
+            ]
           }
         ]
       }

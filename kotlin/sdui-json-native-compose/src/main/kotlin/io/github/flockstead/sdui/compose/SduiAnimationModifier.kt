@@ -109,7 +109,7 @@ internal fun SduiTransition.exit(axis: SduiAxis?, rightToLeft: Boolean): ExitTra
 }
 
 /**
- * `animation`（仕様 12 節）があれば、`opacity`・`background` の色・`cornerRadius`・`border`・数の `width` / `height`・
+ * `animation`（仕様 12 節）があれば、`opacity`・`rotation`・`background` の色・`cornerRadius`・`border`・数の `width` / `height`・
  * `padding` を、前の値から動かした途中の値にしたスタイルを返す。無ければそのまま返す。指定なしは、描かない値
  * （不透明・透明・0）として動かし、動き終わったら指定なしに戻す。`width` / `height` は、数から数へ変えたときだけ値を動かす
  * （指定なし・`fill` と数の間は、[sduiSizeKindAnimation] が外枠を今の大きさから動かす）。`spring` は目標を少し行き過ぎるので、描ける範囲に収める
@@ -119,6 +119,7 @@ internal fun SduiTransition.exit(axis: SduiAxis?, rightToLeft: Boolean): ExitTra
 internal fun animatedStyle(style: SduiStyle): SduiStyle {
     val animation = style.animation ?: return style
     val opacity by animateFloatAsState((style.opacity ?: 1.0).toFloat(), animation.spec(), label = "opacity")
+    val rotation by animateFloatAsState((style.rotation ?: 0.0).toFloat(), animation.spec(), label = "rotation")
     val background by animateColorAsState(style.background?.compose ?: Color.Transparent, animation.spec(), label = "background")
     val corners = style.cornerRadii
     val cornerTopStart by animateFloatAsState((corners?.topStart ?: 0.0).toFloat(), animation.spec(), label = "cornerTopStart")
@@ -147,6 +148,7 @@ internal fun animatedStyle(style: SduiStyle): SduiStyle {
     }
     return style.copy(
         opacity = if (style.opacity == null && opacity == 1f) null else opacity.coerceIn(0f, 1f).toDouble(),
+        rotation = if (style.rotation == null && rotation == 0f) null else rotation.toDouble(),
         // グラデーションのときは色の背景を描かない（同時には値を持たない）。
         background = if (style.backgroundGradient != null || (style.background == null && background.alpha == 0f)) null else background.sdui,
         // 4 つ同じ値なら cornerRadius、違えば corners（どちらか一方だけ。パースした値と同じ形）。

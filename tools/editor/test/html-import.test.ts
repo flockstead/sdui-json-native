@@ -1,36 +1,18 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import { alignedColumns, crossAlign, gapOf, htmlToDocument, isHtmlFile, mergeWarnings, parseColor, px, splitRows, type SnapshotBox, type SnapshotRun } from "../src/html-import.ts";
-import type { Json, JsonObject } from "../src/json.ts";
-import { createValidator } from "../src/validate.ts";
+import { crossAlign } from "../src/html-align.ts";
+import { alignedColumns, gapOf, splitRows } from "../src/html-geometry.ts";
+import { htmlToDocument, isHtmlFile, mergeWarnings, parseColor, px, type SnapshotBox, type SnapshotRun } from "../src/html-import.ts";
+import type { JsonObject } from "../src/json.ts";
+import { plainBox as box, readSnapshot } from "./html-page.ts";
+import { nodes } from "./node-paths.ts";
+import { validate } from "./schema.ts";
 
-const repo = join(import.meta.dirname, "..", "..", "..");
-const validate = createValidator(JSON.parse(readFileSync(join(repo, "schema", "sdui.schema.json"), "utf8")) as Json);
-const snapshot = (name: string): SnapshotBox => JSON.parse(readFileSync(join(import.meta.dirname, "html", `${name}.snapshot.json`), "utf8")) as SnapshotBox;
-
-/** 木の中のノードを上から順に全部並べる。 */
-function nodes(value: unknown): JsonObject[] {
-  const out: JsonObject[] = [];
-  const walk = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v !== null && typeof v === "object") {
-      const o = v as JsonObject;
-      if (typeof o.type === "string" && (o.props !== undefined || o.children !== undefined || o.onTap !== undefined)) out.push(o);
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk(value);
-  return out;
-}
 const texts = (doc: JsonObject): string[] => nodes(doc).filter((n) => n.type === "text").map((n) => (n.props as JsonObject).text as string);
-
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
 
 test("見本の HTML 3 件は、どれもスキーマに合う画面ドキュメントになる", () => {
   for (const name of ["sale", "app", "event"]) {
-    const { document } = htmlToDocument(snapshot(name));
+    const { document } = htmlToDocument(readSnapshot(name));
     assert.deepEqual(validate(document), [], name);
     // fixed の要素がある画面は、スクロールを stack で包んで重ねる。
     const body = document.body as JsonObject;
@@ -38,16 +20,18 @@ test("見本の HTML 3 件は、どれもスキーマに合う画面ドキュメ
   }
 });
 
-test("セール: グリッドは 2 列の行に組み直し、ボタンのようなリンクは押すと URL を開く", () => {
-  const { document, warnings } = htmlToDocument(snapshot("sale"));
+test("セール: グリッドは 2 列に折り返す 1 つの行に組み直し、ボタンのようなリンクは押すと URL を開く", () => {
+  const { document, warnings } = htmlToDocument(readSnapshot("sale"));
   const all = nodes(document);
-  const rows = all.filter((n) => n.type === "row" && (n.children as JsonObject[]).length === 2 && (n.children as JsonObject[]).every((c) => c.type === "column" || c.type === "stack"));
-  assert.equal(rows.length, 2);
+  const rows = all.filter((n) => n.type === "row" && (n.props as JsonObject | undefined)?.minColumnWidth !== undefined);
+  assert.deepEqual(rows.map((row) => (row.children as JsonObject[]).length), [4]);
   for (const row of rows) for (const cell of row.children as JsonObject[]) assert.equal((cell.props as JsonObject).width, "fill");
-  // バッジを重ねたカードは stack で包み、中のカードも幅いっぱい。
+  // 角の札は写真の上に重ね、カードは写真・文字を縦に並べた 1 つの列のまま（写しても、写しが元の上に重ならない）。
   const badged = (rows[0]!.children as JsonObject[])[0]!;
-  assert.equal(badged.type, "stack");
-  assert.equal((((badged.children as JsonObject[])[0]!).props as JsonObject).width, "fill");
+  assert.equal(badged.type, "column");
+  const photo = (badged.children as JsonObject[])[0]!;
+  assert.equal(photo.type, "stack");
+  assert.equal(((photo.children as JsonObject[])[0]!).type, "image");
   const cta = all.find((n) => n.onTap !== undefined);
   assert.deepEqual(cta?.onTap, { type: "openURL", url: "https://example.com/sale" });
   assert.equal((cta?.props as JsonObject).background, "#C0392B");
@@ -74,7 +58,7 @@ test("セール: グリッドは 2 列の行に組み直し、ボタンのよう
 });
 
 test("アプリ紹介: 表の列は行をまたいでそろえ、CSS の動きは終わった形で読む", () => {
-  const { document, warnings } = htmlToDocument(snapshot("app"));
+  const { document, warnings } = htmlToDocument(readSnapshot("app"));
   const all = nodes(document);
   assert.ok(!all.some((n) => (n.props as JsonObject | undefined)?.opacity === 0), "fade の途中の不透明度 0 を写さない");
   const tableRows = all.filter((n) => n.type === "row" && JSON.stringify(n).includes("円"));
@@ -94,7 +78,7 @@ test("アプリ紹介: 表の列は行をまたいでそろえ、CSS の動き�
 });
 
 test("イベント: iframe・入力欄・フォームの送信は知らせて飛ばし、斜体と絵文字はそのまま残す", () => {
-  const { document, warnings } = htmlToDocument(snapshot("event"));
+  const { document, warnings } = htmlToDocument(readSnapshot("event"));
   const messages = warnings.map((w) => w.message).join("\n");
   for (const pattern of [/iframe/, /入力欄/, /フォームの送信/, /文字の影/]) assert.match(messages, pattern);
   const italic = nodes(document).find((n) => n.type === "text" && (n.props as JsonObject).italic === true);
@@ -286,7 +270,7 @@ test("大きさ 0 の要素でも、子があれば落とさない", () => {
 });
 
 test("イベント: details は state と onTap・visible で開閉し、入力欄は textField にする", () => {
-  const { document, warnings } = htmlToDocument(snapshot("event"));
+  const { document, warnings } = htmlToDocument(readSnapshot("event"));
   assert.deepEqual(document.state, { details1: false, details2: true, details3: false, details4: false, form: { city: "東京", kids: false } });
   const all = nodes(document);
   const heads = all.filter((n) => (n.onTap as JsonObject | undefined)?.type === "setState");
@@ -372,12 +356,14 @@ test("入力欄: 名前の無い欄・同じ名前の欄も重ならない bind 
 });
 
 test("重ねて置いた要素: absolute は枠の上に寄せて重ね、fixed は画面のスクロールの外に重ねる", () => {
-  const sale = htmlToDocument(snapshot("sale"));
+  const sale = htmlToDocument(readSnapshot("sale"));
   assert.deepEqual(validate(sale.document), []);
   const badge = nodes(sale.document).find((n) => n.type === "stack" && (n.props as JsonObject | undefined)?.alignment === "topEnd")!;
-  assert.deepEqual(badge.props, { width: "fill", height: 175, alignment: "topEnd", padding: { end: 9, top: 9 } });
+  // 札は写真の角から 4 はみ出している。
+  assert.deepEqual(badge.props, { width: "fill", alignment: "topEnd" });
+  assert.deepEqual(((badge.children as JsonObject[])[0]!.props as JsonObject).offset, { x: 4, y: -4 });
   assert.ok(JSON.stringify(badge).includes("NEW"));
-  const app = htmlToDocument(snapshot("app"));
+  const app = htmlToDocument(readSnapshot("app"));
   assert.deepEqual(validate(app.document), []);
   const body = app.document.body as JsonObject;
   assert.equal(body.type, "stack");

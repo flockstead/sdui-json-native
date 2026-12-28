@@ -1,5 +1,5 @@
 body scroll @0,116 402x675 w=fill h=fill bg=#1C1814
-body.children.0 column @0,116 402x2974 pad=12,16,32,16 w=fill
+body.children.0 column @0,116 402x3201 pad=12,16,32,16 w=fill
 body.children.0.children.0 column @16,128 370x373 w=fill
 body.children.0.children.0.children.0 text @16,128 249x16 | font=13 weight=600 color=#A89C8F ink=#B8AA9D
 body.children.0.children.0.children.1 column @16,152 370x203 pad=16,16,16,16 w=fill bg=#26211C r=12 fill=#26211C tl=#1C1814
@@ -20,6 +20,19 @@ body.children.0.children.1.children.1.children.1 text @32,611 75x24 | font=20 we
 body.children.0.children.1.children.1.children.2 text @32,647 324x38 | font=16 color=#EDE6DC ink=#FEFFFF
 body.children.0.children.1.children.1.children.3 text @32,697 90x14 | font=12 color=#A89C8F ink=#B5A79A
 body.children.0.children.1.children.2 text @16,735 370x45 pad=8,10,8,10 w=fill bg=#332C25 r=8 | font=12 family=monospace color=#A89C8F fill=#322B24 ink=#BAAD9F
+body.children.0.children.10 column @16,3082 370x202 w=fill
+body.children.0.children.10.children.0 text @16,3082 275x16 | font=13 weight=600 color=#A89C8F
+body.children.0.children.10.children.1 column @16,3106 370x104 pad=16,16,16,16 w=fill bg=#26211C r=12
+body.children.0.children.10.children.1.children.0 row @32,3122 163x28
+body.children.0.children.10.children.1.children.0.children.0 text @32,3122 35x28 pad=6,12,6,12 bg=#332C25 r=8 | font=13 color=#EDE6DC
+body.children.0.children.10.children.1.children.0.children.1 text @75,3122 61x28 pad=6,12,6,12 bg=#332C25 r=8 | font=13 color=#EDE6DC
+body.children.0.children.10.children.1.children.0.children.2 text @144,3122 51x28 pad=6,12,6,12 bg=#332C25 r=8 | font=13 color=#EDE6DC
+body.children.0.children.10.children.1.children.1 row @32,3162 163x32
+body.children.0.children.10.children.1.children.1.children.0 text @32,3162 35x32 pad=6,12,6,12 bg=#332C25 r=8 | font=13 color=#EDE6DC lh=20
+body.children.0.children.10.children.1.children.1.children.1 text @75,3162 61x32 pad=6,12,6,12 bg=#332C25 r=8 | font=13 color=#EDE6DC lh=20
+body.children.0.children.10.children.1.children.1.children.2 text @144,3162 51x32 pad=6,12,6,12 bg=#332C25 r=8 | font=13 color=#EDE6DC lh=20
+body.children.0.children.10.children.2 text @16,3218 370x30 pad=8,10,8,10 w=fill bg=#332C25 r=8 | font=12 family=monospace color=#A89C8F
+body.children.0.children.10.children.3 text @16,3256 359x29 | font=12 color=#A89C8F
 body.children.0.children.2 column @16,804 370x248 w=fill
 body.children.0.children.2.children.0 text @16,804 170x16 | font=13 weight=600 color=#A89C8F
 body.children.0.children.2.children.1 column @16,828 370x132 pad=16,16,16,16 w=fill bg=#26211C r=12

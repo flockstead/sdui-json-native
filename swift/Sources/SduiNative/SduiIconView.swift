@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `icon`（仕様 13・13.5 節）。アプリの絵（`.sduiIcons`）を先に引き、無ければ SF Symbols で描く。

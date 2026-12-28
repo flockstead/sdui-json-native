@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 表の型（Kotlin の `AppRoutesTest` と同じ宣言）。
 private enum TableRoute: SduiAppRoute, Equatable {
@@ -34,15 +34,14 @@ private enum RawRoute: String, SduiAppRoute {
 /// `schema/samples/app-types/routes.json`。Kotlin 側（`AppRoutesTest`）と同じ表・同じ判定。
 final class AppRoutesTests: XCTestCase {
     private func cases() throws -> [JsonValue] {
-        let file = try XCTUnwrap(Samples.files("app-types").first { $0.lastPathComponent == "routes.json" })
-        return try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue)
+        return try Samples.rows("app-types/routes.json")
     }
 
     func testMatchesTheTable() throws {
         let cases = try cases()
         XCTAssertGreaterThan(cases.count, 20)
-        let issues = Reports()
-        let routes = SduiAppRoutes(TableRoute.self, report: issues.add)
+        let issues = CollectedIssues()
+        let routes = SduiAppRoutes(TableRoute.self, report: issues.append)
         for c in cases {
             let name = c["name"]?.stringValue ?? "?"
             let route = try XCTUnwrap(c["route"]?.stringValue, name)
@@ -102,24 +101,12 @@ final class AppRoutesTests: XCTestCase {
 
     /// 読めない形の型は、どの名前も型に無いとみなし、当てるたびに報告する。行き先も作れない。
     func testUnsupportedTypesReport() {
-        let issues = Reports()
-        let routes = SduiAppRoutes(RawRoute.self, report: issues.add)
+        let issues = CollectedIssues()
+        let routes = SduiAppRoutes(RawRoute.self, report: issues.append)
         XCTAssertFalse(routes.contains("settings"))
         XCTAssertEqual(issues.keys, [], "contains does not report")
         guard case .other = routes.match("settings") else { return XCTFail("must be other") }
         XCTAssertEqual(issues.keys, ["invalidNavigation@route:settings"])
         XCTAssertThrowsError(try routes.target(.settings))
-    }
-}
-
-/// 報告を集める（報告の関数はどのスレッドからも呼ばれうる）。
-private final class Reports: @unchecked Sendable {
-    private let lock = NSLock()
-    private var items: [String] = []
-
-    var keys: [String] { lock.withLock { items } }
-
-    func add(_ issue: SduiIssue) {
-        lock.withLock { items.append(issue.key) }
     }
 }

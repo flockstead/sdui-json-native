@@ -3,6 +3,8 @@ package io.github.flockstead.sdui.core.expression
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.component.SduiDate
 import io.github.flockstead.sdui.core.component.SduiDateFormat
+import kotlin.math.abs
+import kotlin.math.floor
 
 /**
  * 日付と時刻を整形する組み込み関数（仕様 5.4 節の `formatDate`）。
@@ -10,6 +12,7 @@ import io.github.flockstead.sdui.core.component.SduiDateFormat
  * `formatDate(値, 書式)`・`formatDate(値, 書式, 言語)`・`formatDate(値, 書式, 言語, 時差)`。
  * 端末のロケール・暦・タイムゾーンの表は使わない（同じ JSON と state なら iOS と Android で同じ文字列になるように）。
  * 時差は `Z`・`UTC`・`±HH:MM` の決まった値だけで、夏時間の表は持たない。
+ * 値は日付・日時の文字列か、エポックからのミリ秒の数（`env.now`・`timestamp` の結果。`時差` が要る）。
  * 引数の数・型が合わない・読めない値は、ほかの関数と同じく報告なしで `null`。Swift の `SduiDateFunctions` と同じ。
  */
 internal object SduiDateFunctions {
@@ -19,9 +22,7 @@ internal object SduiDateFunctions {
 
     fun formatDate(args: List<JsonValue>): JsonValue {
         if (args.size !in 2..4) return JsonValue.Null
-        val text = (args[0] as? JsonValue.Str)?.value ?: return JsonValue.Null
         val pattern = (args[1] as? JsonValue.Str)?.value ?: return JsonValue.Null
-        var moment = Moment.parse(text) ?: return JsonValue.Null
         var language = SduiDateFormat.Language.EN
         if (args.size >= 3) {
             when (val tag = args[2]) {
@@ -31,18 +32,25 @@ internal object SduiDateFunctions {
                 else -> return JsonValue.Null
             }
         }
+        var target: Int? = null
         if (args.size == 4) {
             when (val zone = args[3]) {
                 JsonValue.Null -> {}
-                is JsonValue.Str -> {
-                    val offset = offsetMinutes(zone.value) ?: return JsonValue.Null
-                    moment = moment.shifted(offset) ?: return JsonValue.Null
-                }
+                is JsonValue.Str -> target = offsetMinutes(zone.value) ?: return JsonValue.Null
                 else -> return JsonValue.Null
             }
         }
+        val moment = moment(args[0], target) ?: return JsonValue.Null
         val format = SduiDateFormat.parse(pattern, language, allowsTime = true) ?: return JsonValue.Null
         return JsonValue.Str(format.format(moment.date, moment.minutes / 60, moment.minutes % 60, moment.second))
+    }
+
+    /** 整形する値の日時を、時差 [target]（分。書いていなければ `null`）の時刻で。読めない・暦の外なら `null`。 */
+    private fun moment(value: JsonValue, target: Int?): Moment? = when (value) {
+        is JsonValue.Str -> Moment.parse(value.value)?.let { if (target == null) it else it.shifted(target) }
+        // 数は時差を持たない。時差が無いと、どの日か決まらない。
+        is JsonValue.Number -> target?.let { Moment.ofMillis(value.value, it) }
+        else -> null
     }
 
     /** `Z`・`UTC`・`±HH:MM`（時は 00〜23、分は 00〜59）の時差を分で。ほかは `null`。 */
@@ -86,6 +94,16 @@ internal object SduiDateFunctions {
         }
 
         companion object {
+            /** エポックからのミリ秒（`timestamp` が読む範囲。1 秒に満たない分は切り捨てる）を、時差 [offset]（分）の時刻で。暦の外なら `null`。 */
+            fun ofMillis(millis: Double, offset: Int): Moment? {
+                if (!millis.isFinite() || abs(millis) > SduiTimeFunctions.MAX_MILLIS) return null
+                val total = floor(millis / 1000).toLong() + offset * 60L
+                val day = Math.floorDiv(total, 86_400L)
+                val date = date(day) ?: return null
+                val rest = (total - day * 86_400L).toInt()
+                return Moment(date, rest / 60, rest % 60, offset)
+            }
+
             /** `YYYY-MM-DD`、または `YYYY-MM-DDTHH:mm`（`:ss`・`.` と 1〜9 桁の小数の秒・`Z` か `±HH:MM` を続けてよい）。 */
             fun parse(text: String): Moment? {
                 // 日付の部分は ASCII だけなので、10 文字目までを UTF-16 で切ってよい（ほかの文字があれば読めない）。

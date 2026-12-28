@@ -6,7 +6,7 @@
 ///
 /// 1 つの状態は 1 つの画面のリクエスト（キャッシュの鍵）に対応します。鍵が変わったら（ログイン・言語など）作り直してください。
 /// ドキュメントはここでは読みません。キャッシュ・取得の結果は、パースできたものだけを渡します（`cacheLoaded`・`succeeded`）。
-public struct SduiScreenLoadState: Sendable {
+@_spi(Renderer) public struct SduiScreenLoadState: Sendable {
     /// 段階。
     public enum Phase: String, Sendable, Hashable {
         /// まだ始めていない。
@@ -69,6 +69,14 @@ public struct SduiScreenLoadState: Sendable {
     private var inFlight: Int?
     /// 取得を `stop` で止めた・止めている間に取得が要るとわかった。次の `start` で取得する。
     private var interrupted = false
+    /// 指が触れていて、違うドキュメントに替えるのを見送った。替わるまで、`start` のたびに取得する（取得に失敗しても忘れない）。
+    private var behind = false
+    /// 出しているドキュメントの画面を、利用者が触った（``touched()``）。
+    private var isTouched = false
+    /// 表示されてから、出している画面に利用者の指が触れた（``fingerDown()``）。
+    private var fingerSeen = false
+    /// 今の取得（止めたなら次の取得）は、利用者・アプリが頼んだもの（``refresh()``）。
+    private var asked = false
     private var lastID = 0
 
     public init(maxAge: Double? = nil, fallback: JsonValue? = nil) {
@@ -79,16 +87,17 @@ public struct SduiScreenLoadState: Sendable {
     /// 取得している（出すものがあっても）。
     public var refreshing: Bool { inFlight != nil }
 
-    /// 表示された。初めてならキャッシュを読む。取得が途中で止まっていた・何も出せずに失敗していたなら取得し直す。
+    /// 表示された。初めてならキャッシュを読む。取得が途中で止まっていた・替えるのを見送った・何も出せずに失敗していたなら取得し直す。
     public mutating func start() -> [Effect] {
         active = true
+        fingerSeen = false
         if phase == .idle {
             phase = .loading
             readingCache = true
             return [.readCache]
         }
         // 途中で止まった取得と、何も出せずに失敗した後は取得し直す。
-        guard interrupted || phase == .failed else { return [] }
+        guard interrupted || behind || phase == .failed else { return [] }
         return fetch()
     }
 
@@ -110,7 +119,22 @@ public struct SduiScreenLoadState: Sendable {
     /// 取得し直す（引っ張って更新など）。キャッシュを読んでいる間と、始める前は何もしない。
     public mutating func refresh() -> [Effect] {
         guard phase != .idle, !readingCache else { return [] }
+        asked = true
         return fetch()
+    }
+
+    /// 出している画面を、利用者が触った（押した・入力した。``isUserEvent(_:)``）。この後に、頼んでいない取得（キャッシュを出した後の
+    /// 取得し直し）で違うドキュメントが届いても、出しているものは替えず、キャッシュにだけ書く（入力した値・送信中の列を失わないため）。
+    public mutating func touched() -> [Effect] {
+        if document != nil { isTouched = true }
+        return []
+    }
+
+    /// 出している画面に、利用者の指が触れた（流した・めくった・欄を選んだなど、``touched()`` に当たらないものも含む）。この後に、頼んでいない
+    /// 取得で違うドキュメントが届いても、見ている間は替えず（先頭へ戻る・キーボードが閉じるのを防ぐ）、キャッシュに書いて、次の `start` で取得し直す。
+    public mutating func fingerDown() -> [Effect] {
+        if document != nil { fingerSeen = true }
+        return []
     }
 
     /// キャッシュを読み終えた（無ければ・パースできなければ `nil`。パースできなかったことは渡す側が報告する）。新しければそれを出して終わり、
@@ -132,10 +156,20 @@ public struct SduiScreenLoadState: Sendable {
     public mutating func succeeded(id: Int, document: JsonValue) -> [Effect] {
         guard inFlight == id else { return [] }
         inFlight = nil
+        error = nil
+        let changes = self.document.map { !$0.strictlyEquals(document) } ?? true
+        let held = changes && self.document != nil && (isTouched || fingerSeen) && !asked
+        asked = false
+        // 触った画面は替えない。新しいドキュメントは、次に開いたときにキャッシュから出る。指が触れただけなら、次に表示されたときに取得し直して替える。
+        if held {
+            behind = !isTouched
+            return [.writeCache(document: document)]
+        }
+        behind = false
+        if changes { isTouched = false }
         phase = .ready
         source = .network
         self.document = document
-        error = nil
         return [.writeCache(document: document)]
     }
 
@@ -144,6 +178,7 @@ public struct SduiScreenLoadState: Sendable {
     public mutating func failed(id: Int, error: SduiError) -> [Effect] {
         guard inFlight == id else { return [] }
         inFlight = nil
+        asked = false
         self.error = error
         if document == nil {
             if let fallback {
@@ -155,6 +190,11 @@ public struct SduiScreenLoadState: Sendable {
             }
         }
         return []
+    }
+
+    /// 名前が `event` のイベント（`onTap` など）は、利用者が画面を触ったものか。画面の出入り・時刻・スクロールで走るものは違う。
+    public static func isUserEvent(_ event: String) -> Bool {
+        !["onAppear", "onDisappear", "onExpire", "onEndReached", "onStartReached"].contains(event)
     }
 
     /// `maxAge` より若いか。負・NaN の経過（時計が戻ったなど）と、負・NaN の `maxAge` は古いとみなす。

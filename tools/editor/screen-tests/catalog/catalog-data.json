@@ -71,6 +71,17 @@
         { "data": { "history": { "status": "success", "value": { "items": [{ "id": "h1", "title": "注文しました" }, { "id": "h2", "title": "登録しました" }] }, "loadingMore": false, "hasMore": false, "moreError": null } } },
         { "expect": { "text": { "history-count": "2 件を表示中" }, "visible": ["history-end"], "hidden": ["history-more", "history-error"] } }
       ]
+    },
+    {
+      "name": "スタンプを押すと、応答の値に差し替える（取り直さない）。送れなければ前の値のまま理由を出す",
+      "given": { "data": { "stamps": { "status": "success", "value": { "count": 3 } } }, "fetch": [{ "ok": { "stamps": { "count": 4 } } }, { "fail": "つながりません" }] },
+      "steps": [
+        { "expect": { "text": { "stamps": "スタンプ 3 / 10 個" } } },
+        { "tap": "stamp-add" },
+        { "expect": { "text": { "stamps": "スタンプ 4 / 10 個" }, "requests": [{ "endpoint": "catalog.stamps.add" }], "actions": [] } },
+        { "tap": "stamp-add" },
+        { "expect": { "text": { "stamps": "スタンプ 4 / 10 個" }, "actions": [{ "type": "alert", "title": "送れませんでした", "message": "つながりません" }] } }
+      ]
     }
   ]
 }

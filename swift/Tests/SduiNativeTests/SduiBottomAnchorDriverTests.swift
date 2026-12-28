@@ -1,7 +1,7 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import XCTest
-@testable import SduiNative
+@_spi(Renderer) @testable import SduiNative
 
 /// 下から並べる縦の `list`（仕様 14.1 節）で、SwiftUI から届く材料をコアへ渡し、動かし方に直す型。
 /// 何をするかはコアの表（`schema/samples/lists/bottom-anchor.json`）で確かめるので、ここでは材料の振り分け

@@ -4,9 +4,9 @@
 // 取り込みが縮める前の文字の大きさで描き、小さな札の名前が 2 倍の大きさで「…」に切れていた。
 // 上下左右とも同じ割合の拡大・縮小（回転・傾きなし）なら、その要素と子孫の長さのスタイルに割合を掛け、transform は移動だけを残す。
 import type { SnapshotBox, SnapshotRun, SnapshotStyle } from "./html-snapshot-types.ts";
+import { matrixOf } from "./html-style.ts";
+import { MAX_DEPTH, mapChildren } from "./html-walk.ts";
 
-/** 木をたどる深さの上限。 */
-const MAX_DEPTH = 512;
 /** 1 と同じとみなす割合の差。 */
 const SAME = 0.001;
 /** 読む割合の範囲（これより小さい・大きいものは見せない仕掛けか、読み違い）。 */
@@ -26,12 +26,9 @@ const PARENT_LENGTHS = ["margin-top", "margin-right", "margin-bottom", "margin-l
 
 /** 上下左右とも同じ割合の拡大・縮小の transform の割合と移動。それ以外（回転・傾き・縦横で違う割合・3D・無し）は null。 */
 export function uniformScale(transform: string | undefined): { scale: number; tx: number; ty: number } | null {
-  if (transform === undefined) return null;
-  const m = /^matrix\(([^)]*)\)$/.exec(transform.trim());
+  const m = matrixOf(transform);
   if (m === null) return null;
-  const v = m[1]!.split(",").map((s) => Number(s.trim()));
-  if (v.length !== 6 || !v.every(Number.isFinite)) return null;
-  const [a, b, c, d, tx, ty] = v as [number, number, number, number, number, number];
+  const [a, b, c, d, tx, ty] = m;
   if (b !== 0 || c !== 0 || Math.abs(a - d) > SAME || a < MIN_SCALE || a > MAX_SCALE || Math.abs(a - 1) <= SAME) return null;
   return { scale: a, tx, ty };
 }
@@ -66,24 +63,19 @@ function visit(box: SnapshotBox, outer: number, depth: number, siblings: readonl
   if (depth > MAX_DEPTH) return box;
   const transform = effect(box, siblings) ? null : uniformScale(box.style.transform);
   const own = transform === null ? outer : outer * transform.scale;
-  let changed = false;
-  const children = box.children.map((child) => {
-    const next = visit(child, own, depth + 1, box.children);
-    if (next !== child) changed = true;
-    return next;
-  });
-  if (own === 1 && outer === 1 && !changed) return box;
+  const next = mapChildren(box, (child) => visit(child, own, depth + 1, box.children));
+  if (own === 1 && outer === 1 && next === box) return box;
   let style = own === 1 && outer === 1 ? box.style : scaleStyle(box.style, own, outer);
   // 移動だけを残す（transform は absolute の子の包含ブロックを決めるので、外さずに移動だけの形にする）。
   if (transform !== null) style = { ...style, transform: `matrix(1, 0, 0, 1, ${transform.tx}, ${transform.ty})` };
   const runs = scaleRuns(box.runs, own);
-  const { centerLimit: limit, minColumn, columnsAt, ...kept } = box.written ?? {};
+  const { centerLimit: limit, minColumn, columnsAt: _, ...kept } = box.written ?? {};
   // 列の数が変わる画面の幅（columnsAt）は、縮めた箱の幅とそのまま比べられないので外す。
   const written =
     box.written === undefined || own === 1
       ? {}
       : { written: { ...kept, ...(limit === undefined ? {} : { centerLimit: round(limit * own) }), ...(minColumn === undefined ? {} : { minColumn: round(minColumn * own) }) } };
-  return { ...box, style, ...(runs === undefined ? {} : { runs }), ...written, children };
+  return { ...box, style, ...(runs === undefined ? {} : { runs }), ...written, children: next.children };
 }
 
 /** 同じ割合の拡大・縮小の transform を、その要素と子孫の長さのスタイルに当てた木を返す（変わらなければ同じ箱）。 */

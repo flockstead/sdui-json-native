@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// アプリが sdui-json-native に渡す設定をまとめた値（Compose の `SduiConfiguration(…) { }` に当たる）。

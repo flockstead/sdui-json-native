@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -19,8 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.InfiniteAnimationPolicy
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -57,8 +59,8 @@ internal fun SduiMediaFrame(frame: SduiImageFrame, modifier: Modifier, content: 
  * [shouldPlay] が真の間だけ再生し、偽なら一時停止する（どれを再生するかはライブラリが画面ごとに決める）。[shouldPrepare] が偽の間は
  * 読み込み（取得・デコーダの用意）を始めず、読み込んだものは手放す（画面の外の動画。真になってから読み込む）。
  * 利用者が再生の操作で再生・一時停止したら [userDidPlay]・[userDidPause]、最後まで再生したら（`loop` でないとき）[didEnd]、
- * 取得・再生に失敗したら [didFail] を呼ぶ（失敗は `mediaFailed` として報告し、`poster` を出し続ける。その動画は描かなくなるまで
- * 再生しない）。メインスレッドから呼ぶ。作るのはライブラリだけ（項目を足しても壊れないように、生成は公開しない）。
+ * 取得・再生に失敗したら [didFail] を呼ぶ（失敗は `mediaFailed` として報告し、`poster` を出し続ける。その動画は、画面の外へ出て
+ * 戻る・画面が裏から表に戻る・`url` か `autoplay` が替わるまで再生しない）。メインスレッドから呼ぶ。作るのはライブラリだけ（項目を足しても壊れないように、生成は公開しない）。
  */
 public class SduiVideoState internal constructor(
     /** 描く動画の `props`。 */
@@ -93,6 +95,10 @@ internal class SduiVideoCoordinator(
     private var playback = SduiVideoPlayback().next(SduiVideoPlayback.Event.Active(false))
     private val state = mutableStateOf<String?>(null)
     private val preparedState = mutableStateOf<Set<String>>(emptySet())
+    private val attemptState = mutableStateMapOf<String, Int>()
+
+    /** 動画ごとに最後に受けた `url` と `autoplay`。 */
+    private val sources = HashMap<String, Pair<String?, Boolean>>()
 
     /**
      * このコマに届いた見え方（同じ動画は最後のものだけ。コマの途中の揺れは拾わない）。並び順に意味は無い（まとめの中の見え方は
@@ -106,6 +112,16 @@ internal class SduiVideoCoordinator(
 
     /** 読み込んでおいてよい動画の id（Compose の状態として読む。コアの [SduiVideoPlayback.prepared]）。 */
     val prepared: Set<String> get() = preparedState.value
+
+    /** 読み込みをやり直した回数（Compose の状態として読む。コアの [SduiVideoPlayback.attempt]）。 */
+    fun attempt(id: String): Int = attemptState[id] ?: 0
+
+    /** [id] の動画の今の `url` と `autoplay`。前と替わっていれば知らせる（作り直しをまたいで覚えておく）。 */
+    fun follow(id: String, url: String?, autoplay: Boolean) {
+        val source = url to autoplay
+        val known = sources.put(id, source)
+        if (known != null && known != source) send(SduiVideoPlayback.Event.Changed(id, autoplay))
+    }
 
     fun send(event: SduiVideoPlayback.Event) {
         if (event is SduiVideoPlayback.Event.Visible) {
@@ -136,6 +152,37 @@ internal class SduiVideoCoordinator(
         if (playback.playing != state.value) state.value = playback.playing
         val prepared = playback.prepared.toSet()
         if (prepared != preparedState.value) preparedState.value = prepared
+        for (id in sources.keys) if (attempt(id) != playback.attempt(id)) attemptState[id] = playback.attempt(id)
+        if (event is SduiVideoPlayback.Event.Removed) {
+            sources -= event.id
+            attemptState -= event.id
+        }
+    }
+
+    /** 回転などの作り直しで外れ、まだ出直していない動画。 */
+    private val recreating = LinkedHashSet<String>()
+
+    /** 出直すのを待っている動画があるか。 */
+    val hasRecreating: Boolean get() = recreating.isNotEmpty()
+
+    /** [id] の動画を描き始めた。作り直しの前から出ていたなら、再生・一時停止はそのまま続ける。 */
+    fun entered(id: String) {
+        recreating -= id
+    }
+
+    /**
+     * [id] の動画を描かなくなった。Activity の作り直し（[recreates]）なら、まだ外れたことにしない（iOS は回転でビューを作り直さない）。
+     * 出直さなければ [settleRecreation] が外す。
+     */
+    fun left(id: String, recreates: Boolean) {
+        if (recreates) recreating += id else send(SduiVideoPlayback.Event.Removed(id))
+    }
+
+    /** 作り直した後の画面を描き終えた。出直さなかった動画（一覧の外へ出たなど）を外す（[waits] のものは待つ）。 */
+    fun settleRecreation(waits: (String) -> Boolean = { false }) {
+        val gone = recreating.filterNot(waits)
+        recreating -= gone.toSet()
+        for (id in gone) send(SduiVideoPlayback.Event.Removed(id))
     }
 
     /** 画面が出ていてアプリが前面にいるか（STARTED の間）。 */
@@ -161,7 +208,16 @@ internal fun SduiVideoView(
     // 時計を止めた所（スクショのテスト）では再生しない。分かるまでは描かない（最初の一コマにプレーヤーを作らない）。
     var still by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { still = coroutineContext[InfiniteAnimationPolicy] != null }
-    val plays = videoProvider != null && video.url != null && !still
+    val wired = videoProvider != null && video.url != null
+    val plays = wired && !still
+    if (wired) {
+        // still が分かる前から数える（分かる前にもう一度作り直しても、出直すのを待っている印を失わない）。
+        val activity = LocalContext.current.findActivity()
+        DisposableEffect(videos, id) {
+            videos.entered(id)
+            onDispose { videos.left(id, recreates = activity?.isChangingConfigurations == true) }
+        }
+    }
     Box(
         Modifier
             .fillMaxSize()
@@ -185,7 +241,7 @@ internal fun SduiVideoView(
             val density = LocalDensity.current.density
             val window = LocalWindowInfo.current.containerSize
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            DisposableEffect(videos, id) { onDispose { videos.send(SduiVideoPlayback.Event.Removed(id)) } }
+            LaunchedEffect(videos, id, video.url, video.autoplay) { videos.follow(id, video.url, video.autoplay) }
             // 知らせる関数は動画ごとに 1 度だけ作る（作り直すとプロバイダが毎回描き直される）。
             val userDidPlay = remember(videos, id) { { videos.send(SduiVideoPlayback.Event.Play(id)) } }
             val userDidPause = remember(videos, id) { { videos.send(SduiVideoPlayback.Event.Pause(id)) } }
@@ -201,17 +257,20 @@ internal fun SduiVideoView(
                 Modifier.fillMaxSize().onGloballyPositioned { coordinates ->
                     // 窓の中の位置と大きさから、窓に見えている割合を出す（計算はコア。中の scroll の切り抜きは見ない。iOS と同じ）。
                     // 位置と大きさは px なので、pt / dp にそろえて渡す。
-                    val position = coordinates.positionInWindow()
+                    val box = coordinates.unclippedBoundsInWindow()
                     val frame = SduiVideoPlayback.Rect(
-                        (position.x / density).toDouble(),
-                        (position.y / density).toDouble(),
-                        (coordinates.size.width / density).toDouble(),
-                        (coordinates.size.height / density).toDouble(),
+                        (box.left / density).toDouble(),
+                        (box.top / density).toDouble(),
+                        (box.width / density).toDouble(),
+                        (box.height / density).toDouble(),
                     )
                     val bounds = SduiVideoPlayback.Rect(0.0, 0.0, (window.width / density).toDouble(), (window.height / density).toDouble())
                     videos.send(SduiVideoPlayback.visible(id, frame, bounds, rtl, video.autoplay))
                 },
-            ) { videoProvider(state) }
+            ) {
+                // 失敗した後にやり直すときは、プロバイダを作り直す。
+                key(videos.attempt(id)) { videoProvider(state) }
+            }
         }
     }
 }

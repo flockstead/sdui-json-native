@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `panel` を置いた場所の、大きさ 0 の目印。開いている間だけ、窓全体に重ねてパネルを出す（仕様 13 節）。
@@ -8,29 +8,93 @@ import SwiftUI
 /// - 横から出る引き出し（`start`・`end`）は、iOS では動きなしの `fullScreenCover` の上に、自前の幕と滑る引き出しを描く。
 ///   macOS には全画面の重ねが無いので、シートで出す。
 ///
-/// 開いているかは [isOpen]（`bind` の値）だけで決める。利用者が閉じたら [dismiss] を呼ぶ（`false` を書くかは呼んだ側が決める）。
+/// 開いているかは [isOpen]（`bind` の値）で決める。ただし、パネルの中からモーダルを出している間は、`false` になっても閉じない
+/// （パネルごとモーダルが消える。閉じるのはモーダルが閉じてから。``SduiModalPlace``）。利用者が閉じたら [dismiss] を呼ぶ（`false` を書くかは呼んだ側が決める）。
 struct SduiPanelHost<Content: View>: View {
     let edge: SduiPanelEdge
     /// シート・引き出しの地の色（`nil` は OS の地）。
     var ground: Color? = nil
     let isOpen: Bool
+    /// 今の `bind` の値で開いているか（[isOpen] は描いたときの値）。
+    let isOpenNow: @MainActor () -> Bool
     let dismiss: () -> Void
     @ViewBuilder let content: () -> Content
     @Environment(\.sduiTabSelected) private var tabSelected
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.sduiSystemTypeSize) private var systemTypeSize
+    @Environment(\.sduiModalLayer) private var modalLayer
+    @Environment(\.sduiNavigationEntry) private var entry
+    /// 開いた・閉じたイベントを 1 回ずつにする（``SduiPanelLife``）。
+    @StateObject private var life = SduiPanelLifeModel()
 
     var body: some View {
+        presented.environment(\.sduiPanelLife, life)
+    }
+
+    @ViewBuilder
+    private var presented: some View {
+        // 並びの中かどうかは、画面を出している間に変わらない。
+        if let modalLayer {
+            SduiPanelUnderModal(layer: modalLayer, entry: entry) { id, holds, isFree in
+                presenter(isOpen: isOpen && tabSelected && isFree || holds, takesDismiss: { tabSelected && isFree && modalLayer.holds(entry) && modalLayer.isTop(entry) },
+                          isGone: { !modalLayer.holds(entry) }) {
+                    kept
+                        .modifier(SduiNextModal(layer: modalLayer, panel: id))
+                        .onAppear { modalLayer.places.appeared(id) { isOpenNow() && modalLayer.isTop(entry) } }
+                        .onDisappear { modalLayer.places.disappeared(id) }
+                }
+            }
+        } else {
+            presenter(isOpen: isOpen && tabSelected, takesDismiss: { tabSelected }, isGone: { false }) { kept }
+        }
+    }
+
+    /// 重ねて出す中身にも、開いた所の textScaling を引き継ぐ（仕様 12 節）。
+    private var kept: some View {
+        content().modifier(SduiKeepTextScaling(typeSize: typeSize, system: systemTypeSize))
+    }
+
+    private func presenter<Panel: View>(
+        isOpen: Bool, takesDismiss: @escaping @MainActor () -> Bool, isGone: @escaping @MainActor () -> Bool,
+        @ViewBuilder content: @escaping () -> Panel
+    ) -> some View {
         Color.clear
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
-            // 選んでいないタブの画面のパネルは出さない（新しいタブの上に残さない）。開いたままなら、そのタブに戻ったときに開き直すので、
-            // 引っ込めたことを利用者が閉じたことにはしない（仕様 13 節）。
+            // 選んでいないタブの画面・上に別の画面を積んだ画面のパネルは出さない（新しい画面の上に残さない）。開いたままなら、その画面に
+            // 戻ったときに開き直すので、引っ込めたことを利用者が閉じたことにはしない（仕様 13 節）。画面ごと閉じたときも同じ。閉じた画面は
+            // `isFree` が真のままなので、履歴にあるかを、知らせが来た時に見る。
             .modifier(SduiPanelPresenter(
-                edge: edge, ground: ground, isOpen: isOpen && tabSelected, dismiss: { if tabSelected { dismiss() } },
-                // 重ねて出す中身にも、開いた所の textScaling を引き継ぐ（仕様 12 節）。
-                content: { content().modifier(SduiKeepTextScaling(typeSize: typeSize, system: systemTypeSize)) }
+                edge: edge, ground: ground, isOpen: isOpen, dismiss: { if takesDismiss() { dismiss() } }, isGone: isGone,
+                content: content
             ))
+    }
+}
+
+/// 並びの中のパネル。モーダルを中から出しているか・上の画面に遮られずに出せるかを見る。
+private struct SduiPanelUnderModal<Content: View>: View {
+    @ObservedObject private var model: SduiNavigationModel
+    @ObservedObject private var places: SduiModalPlaces
+    @State private var id = UUID()
+    private let layer: SduiModalLayer
+    private let entry: Int?
+    /// パネルの印と、モーダルを出している（閉じてはいけない）か、出してよいか。
+    private let content: (UUID, Bool, Bool) -> Content
+
+    init(layer: SduiModalLayer, entry: Int?, @ViewBuilder content: @escaping (UUID, Bool, Bool) -> Content) {
+        _model = ObservedObject(wrappedValue: layer.model)
+        _places = ObservedObject(wrappedValue: layer.places)
+        self.layer = layer
+        self.entry = entry
+        self.content = content
+    }
+
+    var body: some View {
+        let next = layer.next
+        // 上にモーダル・シートが乗っている間に開いたパネルは、それが閉じてから出す（仕様 13 節）。
+        content(
+            id, next.map { places.panel(for: $0.id) == id } ?? false, layer.isTop(entry) && (next.map { places.keeps(id, under: $0.id) } ?? true)
+        )
     }
 }
 
@@ -52,18 +116,20 @@ private struct SduiPanelPresenter<Panel: View>: ViewModifier {
     let ground: Color?
     let isOpen: Bool
     let dismiss: () -> Void
+    /// パネルを書いた画面が、もう閉じたか（閉じる動きの途中も真）。
+    let isGone: @MainActor () -> Bool
     let content: () -> Panel
 
     func body(content base: Content) -> some View {
         #if os(iOS)
         if edge == .bottom {
-            base.modifier(SduiSheetPresenter(isOpen: isOpen, dismiss: dismiss) { SduiPanelSheet(ground: ground, content: content) })
+            base.modifier(SduiSheetPresenter(isOpen: isOpen, dismiss: dismiss, isGone: isGone) { SduiPanelSheet(ground: ground, content: content) })
         } else {
             base.modifier(SduiDrawerPresenter(edge: edge, ground: ground, isOpen: isOpen, dismiss: dismiss, content: content))
         }
         #else
         // macOS には払う操作が無いので、Esc でも閉じる。
-        base.modifier(SduiSheetPresenter(isOpen: isOpen, dismiss: dismiss) {
+        base.modifier(SduiSheetPresenter(isOpen: isOpen, dismiss: dismiss, isGone: isGone) {
             SduiPanelSheet(ground: ground, content: content).onExitCommand { dismiss() }
         })
         #endif
@@ -78,6 +144,7 @@ private struct SduiPanelPresenter<Panel: View>: ViewModifier {
 private struct SduiSheetPresenter<Sheet: View>: ViewModifier {
     let isOpen: Bool
     let dismiss: () -> Void
+    let isGone: @MainActor () -> Bool
     @ViewBuilder let sheet: () -> Sheet
     /// シートを出しているつもりか。
     @State private var presented = false
@@ -97,7 +164,8 @@ private struct SduiSheetPresenter<Sheet: View>: ViewModifier {
             }
             .onAppear { update(isOpen) }
             .onChange(of: isOpen) { update($0) }
-            .onChange(of: closings) { _ in update(isOpen) }
+            // 画面ごと閉じたときは開き直さない（消えていく画面からシートを出さない）。
+            .onChange(of: closings) { _ in if !isGone() { update(isOpen) } }
     }
 
     private func update(_ open: Bool) {
@@ -161,9 +229,35 @@ private struct SduiPanelSheet<Content: View>: View {
         .clipped()
         // 地の色はシート全体（掴むところの領域・ホームの帯の下まで）に塗る。シートの角は OS が切る。
         .background { if let ground { ground.ignoresSafeArea() } }
+        .modifier(SduiStaysSheet())
         // 測る前（0）は止まり位置を作らない（高さ 0 のシートを出さない）。
         .presentationDetents(measured.height > 0 ? [.height(measured.height)] : [.medium])
         .presentationDragIndicator(.visible)
+    }
+}
+
+/// 横向きの iPhone でも、下から出るシートのまま出す。SwiftUI は高さの狭い画面のシートを画面いっぱいの重ねに替え、下へ払っても
+/// 閉じられなくする（閉じるボタンを書いていないパネル・シートから出られなくなる）。Android は横向きでもシートのまま。
+/// iOS 16.4 より前には替える手段が無いので、OS の出し方のまま（仕様 1.5 節）。
+///
+/// 高さの狭い画面でだけ書く。縦向きでは、`.automatic` でも書いてあるだけで、中身の高さのシートが落ち着く位置が開くたびに変わる
+/// （見本の `catalog-panel-sheet` で 15 pt。CI のスクショの比べで見つけた）。中身を `if` で分けると、向きを変えたときに中身の状態が
+/// 消えるので、後ろに置いた空の部品に書く。止まれる高さ（`presentationDetents`）より先に付ける。
+struct SduiStaysSheet: ViewModifier {
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var height
+    #endif
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.background {
+            if #available(iOS 16.4, *), height == .compact, !SduiOldOS.forced {
+                Color.clear.presentationCompactAdaptation(horizontal: .automatic, vertical: .sheet)
+            }
+        }
+        #else
+        content
+        #endif
     }
 }
 
@@ -190,7 +284,8 @@ private final class SduiPanelHeight: ObservableObject {
 /// 中身を、置く幅・高さの制約なしで測った高さを [report] で知らせ、自分は与えられた高さ（中身の高さまで）に収めて置く。
 /// 中身の `scroll` は収めた高さでスクロールする（高さの制約なしで置くと、`scroll` が中身の高さまで伸びて動かない）。
 private struct SduiIdealHeightLayout: Layout {
-    let report: (CGFloat) -> Void
+    /// `Layout` は `Sendable` だが、呼ぶのは並べている間の主スレッドだけなので `nonisolated(unsafe)`。
+    nonisolated(unsafe) let report: (CGFloat) -> Void
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let child = subviews.first else { return .zero }
@@ -287,6 +382,9 @@ private struct SduiDrawer<Panel: View>: View {
     @State private var openings = 0
     /// 閉じる動きを待って重ねを外す仕事（また開いた・また閉じたら取り消す）。
     @State private var closing: Task<Void, Never>?
+    /// 閉じ始めた時。
+    @State private var closingSince: ContinuousClock.Instant?
+    @Environment(\.sduiPanelLife) private var life
 
     private static var duration: Double { 0.25 }
 
@@ -333,14 +431,19 @@ private struct SduiDrawer<Panel: View>: View {
         }
         .onAppear {
             slide(to: isOpen)
-            if !isOpen { closed() }
+            if !isOpen { leave() }
         }
         .onChange(of: isOpen) { isOpen in
             closing?.cancel()
             closing = nil
-            if isOpen { openings += 1 }
+            // 画面を移る間の描き直しで一瞬だけ閉じたのは、開き直したことにしない。
+            if isOpen, closingSince.map({ $0.duration(to: .now) >= .milliseconds(50) }) ?? true {
+                openings += 1
+                life?.nextOpening()
+            }
             slide(to: isOpen)
             guard !isOpen else { return }
+            closingSince = .now
             SduiDrawerClosing.count += 1
             closing = Task { @MainActor in
                 defer { SduiDrawerClosing.count -= 1 }
@@ -349,11 +452,17 @@ private struct SduiDrawer<Panel: View>: View {
                 }
                 // 待つ間にまた開いた・閉じ直したら、この仕事は外さない。
                 guard !Task.isCancelled else { return }
-                closed()
+                leave()
                 // SwiftUI が重ねを外し終えるまで、閉じている途中とみなす（取り消された仕事も、最後に必ず数を戻す）。
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }
+    }
+
+    /// 重ねを外す。次に出る中身は、開き直したもの。
+    private func leave() {
+        life?.nextOpening()
+        closed()
     }
 
     /// 引き出しを出す・しまう（スクショのテストでは動かさない）。

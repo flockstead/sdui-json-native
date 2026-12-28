@@ -1,9 +1,7 @@
 package io.github.flockstead.sdui.testcli
 
 import io.github.flockstead.sdui.core.JsonValue
-import io.github.flockstead.sdui.core.JsonValueParseException
 import java.io.File
-import java.io.IOException
 import java.io.PrintStream
 import java.text.Normalizer
 
@@ -25,73 +23,40 @@ internal object ContractCommand {
     /** 1 つの応答を比べた結果。[differences] が null なら当たる見本が無い。 */
     private class Outcome(val file: String, val index: Int, val request: JsonValue, val differences: List<ContractShape.Difference>?)
 
-    fun run(args: List<String>, out: PrintStream, err: PrintStream): Int {
-        var json = false
-        val paths = mutableListOf<String>()
-        for (arg in args) {
-            when {
-                arg == "--json" -> json = true
-                arg.startsWith("--") -> return usage(err, "知らないオプション: $arg")
-                else -> paths += arg
-            }
-        }
-        if (paths.size < 2) return usage(err, null)
-        val contract = readJson(File(paths[0]), "データの契約", err)?.let { DataContract.parse(it) }?.getOrElse {
-            err.println("データの契約が読めない（${paths[0]}）: ${it.message}")
-            return SduiTestCli.USAGE
-        } ?: return SduiTestCli.USAGE
+    fun run(args: List<String>, out: PrintStream): Int {
+        val input = CliInput.parse(args, emptySet(), USAGE_TEXT)
+        val paths = input.paths
+        if (paths.size < 2) throw CliFailure(USAGE_TEXT)
+        val contract = readContract(paths[0])
 
         val outcomes = mutableListOf<Outcome>()
         for (path in paths.drop(1)) {
             val root = File(path)
             val files = when {
-                root.isDirectory -> root.walkTopDown().filter { it.isFile && it.extension.equals("json", ignoreCase = true) }.sortedBy { it.relativeTo(root).invariantSeparatorsPath }.toList()
+                root.isDirectory -> jsonFiles(root, ignoreCase = true)
                 root.isFile -> listOf(root)
-                else -> {
-                    err.println("ファイルもフォルダも無い: $root")
-                    return SduiTestCli.USAGE
-                }
+                else -> throw CliFailure("ファイルもフォルダも無い: $root")
             }
             if (files.isEmpty()) {
                 // 保存先を誤ったフォルダを、ほかの応答が通ったからと黙って緑にしない。
-                err.println("応答（*.json）が無い: $root")
-                return SduiTestCli.USAGE
+                throw CliFailure("応答（*.json）が無い: $root")
             }
             for (file in files) {
                 val label = if (root.isDirectory) "${root.path}/${file.relativeTo(root).invariantSeparatorsPath}" else file.path
-                val value = readJson(file, label, err) ?: return SduiTestCli.USAGE
+                val value = readJson(file, label)
                 val entries = value.arrayValue ?: listOf(value)
                 for ((index, entry) in entries.withIndex()) {
                     val fields = entry.objectValue
                     val request = fields?.get("request")
                     val response = fields?.get("response")
-                    if (request?.objectValue == null || response == null) {
-                        err.println("$label#$index: {\"request\": {…}, \"response\": …} の形でない")
-                        return SduiTestCli.USAGE
-                    }
+                    if (request?.objectValue == null || response == null) throw CliFailure("$label#$index: {\"request\": {…}, \"response\": …} の形でない")
                     val sample = contract.sampleFor(request)
                     outcomes += Outcome(label, index, request, sample?.let { ContractShape.differences(it, response) })
                 }
             }
         }
-        if (json) printJson(outcomes, out) else printText(outcomes, out)
+        if (input.json) printJson(outcomes, out) else printText(outcomes, out)
         return if (outcomes.all { it.differences?.isEmpty() == true }) SduiTestCli.PASSED else SduiTestCli.FAILED
-    }
-
-    private fun usage(err: PrintStream, detail: String?): Int {
-        err.println(USAGE_TEXT)
-        if (detail != null) err.println(detail)
-        return SduiTestCli.USAGE
-    }
-
-    private fun readJson(file: File, label: String, err: PrintStream): JsonValue? = try {
-        JsonValue.parse(file.readBytes())
-    } catch (e: IOException) {
-        err.println("${label}が読めない（${file.path}）: ${e.message}")
-        null
-    } catch (e: JsonValueParseException) {
-        err.println("${label}が JSON として読めない（${file.path}）: ${e.message}")
-        null
     }
 
     private fun printText(outcomes: List<Outcome>, out: PrintStream) {

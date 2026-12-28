@@ -37,6 +37,14 @@ structure State where
   readingCache : Bool := false
   inFlight : Option Nat := none
   interrupted : Bool := false
+  /-- 指が触れていて、違うドキュメントに替えるのを見送った。替わるまで `start` のたびに取得する。 -/
+  behind : Bool := false
+  /-- 出している画面を利用者が触った。 -/
+  isTouched : Bool := false
+  /-- 表示されてから、出している画面に指が触れた。 -/
+  fingerSeen : Bool := false
+  /-- 今の取得は、利用者・アプリが頼んだもの（`refresh`）。 -/
+  asked : Bool := false
   lastId : Nat := 0
   deriving Repr
 
@@ -60,9 +68,9 @@ def State.fetch (s : State) : State × List Effect :=
       cancels ++ [Effect.fetch next])
 
 def State.start (s : State) : State × List Effect :=
-  let s := { s with active := true }
+  let s := { s with active := true, fingerSeen := false }
   if s.phase == .idle then ({ s with phase := .loading, readingCache := true }, [.readCache])
-  else if !s.interrupted && s.phase != .failed then (s, [])
+  else if !s.interrupted && !s.behind && s.phase != .failed then (s, [])
   else s.fetch
 
 def State.stop (s : State) : State × List Effect :=
@@ -73,7 +81,19 @@ def State.stop (s : State) : State × List Effect :=
     | some id => ({ s with inFlight := none, interrupted := true }, [.cancel id])
 
 def State.refresh (s : State) : State × List Effect :=
-  if s.phase == .idle || s.readingCache then (s, []) else s.fetch
+  if s.phase == .idle || s.readingCache then (s, []) else { s with asked := true }.fetch
+
+/-- 利用者が画面を触った。 -/
+def State.touched (s : State) : State × List Effect :=
+  ({ s with isTouched := s.isTouched || s.document.isSome }, [])
+
+/-- 出している画面に指が触れた。 -/
+def State.fingerDown (s : State) : State × List Effect :=
+  ({ s with fingerSeen := s.fingerSeen || s.document.isSome }, [])
+
+/-- 触った・指が触れた画面を、頼んでいない取得の違うドキュメントで替えないか。 -/
+def State.holds (s : State) (doc : Nat) : Bool :=
+  s.document.isSome && s.document != some doc && (s.isTouched || s.fingerSeen) && !s.asked
 
 def State.cacheLoaded (s : State) (entry : Option CacheEntry) : State × List Effect :=
   if !s.readingCache then (s, [])
@@ -87,13 +107,17 @@ def State.cacheLoaded (s : State) (entry : Option CacheEntry) : State × List Ef
 
 def State.succeeded (s : State) (id doc : Nat) : State × List Effect :=
   if s.inFlight != some id then (s, [])
-  else ({ s with inFlight := none, phase := .ready, source := some .network, document := some doc, error := none },
+  else if s.holds doc then ({ s with inFlight := none, asked := false, error := none, behind := !s.isTouched },
     [.writeCache doc])
+  else
+    let isTouched := s.isTouched && s.document == some doc
+    let s := { s with inFlight := none, asked := false, error := none, isTouched := isTouched, behind := false }
+    ({ s with phase := .ready, source := some .network, document := some doc }, [.writeCache doc])
 
 def State.failed (s : State) (id err : Nat) : State × List Effect :=
   if s.inFlight != some id then (s, [])
   else
-    let s := { s with inFlight := none, error := some err }
+    let s := { s with inFlight := none, asked := false, error := some err }
     if s.document.isNone then
       match s.fallback with
       | some f => ({ s with phase := .ready, source := some .fallback, document := some f }, [])
@@ -101,7 +125,7 @@ def State.failed (s : State) (id err : Nat) : State × List Effect :=
     else (s, [])
 
 inductive Event where
-  | start | stop | refresh
+  | start | stop | refresh | touched | fingerDown
   | cacheLoaded (entry : Option CacheEntry)
   | succeeded (id doc : Nat)
   | failed (id err : Nat)
@@ -111,6 +135,8 @@ def State.step (s : State) : Event → State × List Effect
   | .start => s.start
   | .stop => s.stop
   | .refresh => s.refresh
+  | .touched => s.touched
+  | .fingerDown => s.fingerDown
   | .cacheLoaded e => s.cacheLoaded e
   | .succeeded id doc => s.succeeded id doc
   | .failed id err => s.failed id err

@@ -4,7 +4,10 @@
 // 合わなければ、release_guard の NOT NULL の違反でトランザクションごと取り消す（D1 の batch は途中で失敗すると全部戻る）。
 // 取り消したときは、条件をもう一度読んで、合わなかった札を返す。
 
+import { localeMoves, type Move } from "./locale-rollback.ts";
+import { addEventIfChanged, insertBlob, rollbackStatements, stopRolloutIfChanged } from "./screen-statements.ts";
 import type { SqlDatabase, SqlStatement } from "./sql.ts";
+import type { NewBlob } from "./store.ts";
 
 
 /** リリースで動かした札 1 つ。`hash`・`previousHash` が null なのは「公開していない」。 */
@@ -12,6 +15,16 @@ export interface ReleaseEntry {
   name: string;
   hash: string | null;
   previousHash: string | null;
+}
+
+/**
+ * まとめて公開する札 1 つ。`fresh` があれば、下書きのままでない中身（公開中の版に、下書きの変更の一部だけを当てたもの）を出す。
+ * `hash` はその中身のハッシュで、中身を作るときに読んだ下書き `draft` と公開中の版 `published` が、どちらも今のままのときだけ出す。
+ */
+export interface PublishEntry {
+  name: string;
+  hash: string;
+  fresh?: { blob: NewBlob; draft: string; published: string };
 }
 
 export interface Release {
@@ -86,14 +99,26 @@ export class ReleaseStore {
 
   /**
    * 札をまとめて公開する。どの札も、`hash` が今の下書き・今の試す版・今の公開中の版のどれかであること（公開中と同じ札は
-   * 何も変えずにリリースに入る）。1 つでも違えば何も変えずに `conflict` と合わなかった札の名前。
+   * 何も変えずにリリースに入る）。`fresh` の札は、下書きを変えずに、渡された中身を置いて出す。1 つでも違えば何も変えずに `conflict` と合わなかった札の名前。
    * 張り替えた札には画面ごとの公開と同じく履歴（publish）を足し、試す版を止める。
    */
-  async publish(id: string, entries: ReadonlyArray<{ name: string; hash: string }>, note: string, actor: string, now: string): Promise<ReleaseResult> {
+  async publish(id: string, entries: readonly PublishEntry[], note: string, actor: string, now: string): Promise<ReleaseResult> {
     const statements: SqlStatement[] = [
       this.db.prepare("INSERT INTO releases (id, app, kind, note, actor, at) VALUES (?, ?, 'publish', ?, ?, ?)").bind(id, this.app, note, actor, now),
     ];
-    for (const { name, hash } of entries) {
+    for (const { name, hash, fresh } of entries) {
+      if (fresh !== undefined) {
+        statements.push(
+          insertBlob(this.db, { ...fresh.blob, hash }, now),
+          this.db
+            .prepare(
+              `INSERT INTO release_entries (release_id, name, hash, previous_hash)
+               SELECT ?, name, ?, published_hash FROM screens WHERE app = ? AND name = ? AND draft_hash = ? AND published_hash = ?`,
+            )
+            .bind(id, hash, this.app, name, fresh.draft, fresh.published),
+        );
+        continue;
+      }
       statements.push(
         this.db
           .prepare(
@@ -107,7 +132,11 @@ export class ReleaseStore {
     }
     statements.push(...this.guard(id, entries.length));
     for (const { name, hash } of entries) {
-      statements.push(...this.repoint(name, hash, "publish", now, actor, "published_hash IS NOT ?", hash));
+      statements.push(
+        this.db.prepare("UPDATE screens SET published_hash = ?, updated_at = ? WHERE app = ? AND name = ? AND published_hash IS NOT ?").bind(hash, now, this.app, name, hash),
+        addEventIfChanged(this.db, this.app, name, { kind: "publish", hash, actor, at: now }),
+        stopRolloutIfChanged(this.db, this.app, name),
+      );
     }
     try {
       await this.db.batch(statements);
@@ -122,40 +151,39 @@ export class ReleaseStore {
   /**
    * リリース `target` をまとめて戻す（新しいリリース `id` として記録する）。戻せるのは、どの札も今の公開中の版がそのリリースで
    * 公開した版のままのときだけ（後の公開・削除で動いた札が 1 つでもあれば何も変えずに `conflict`）。前に公開していなかった札は
-   * 公開をやめる。戻した札は試す版も止める（画面ごとの rollback と同じ）。1 つのリリースを戻せるのは 1 回だけ（`reverted`）。
+   * 公開をやめる。元の札だけを出したリリースなら、言語の版もその前の様子に戻す（locale-rollback.ts）。戻した札は試す版も止める（画面ごとの rollback と同じ）。1 つのリリースを戻せるのは 1 回だけ（`reverted`）。
    */
   async rollback(id: string, target: string, note: string, actor: string, now: string): Promise<ReleaseResult> {
     const original = await this.get(target);
     if (original === null) return { ok: false, reason: "notFound" };
     if (original.revertedBy !== null) return { ok: false, reason: "reverted" };
+    const listed = new Set(original.entries.map((entry) => entry.name));
+    const locales = await Promise.all(original.entries.filter(({ hash, previousHash }) => hash !== previousHash).map(({ name }) => localeMoves(this.db, this.app, name, original.at)));
+    const moves: Move[] = [...original.entries.map(({ name, hash, previousHash }) => ({ name, from: hash, to: previousHash })), ...locales.flat().filter(({ name }) => !listed.has(name))];
     const statements: SqlStatement[] = [
       this.db
         .prepare("INSERT INTO releases (id, app, kind, note, reverts, actor, at) VALUES (?, ?, 'rollback', ?, ?, ?, ?)")
         .bind(id, this.app, note, target, actor, now),
       this.db.prepare("UPDATE releases SET reverted_by = ? WHERE app = ? AND id = ? AND reverted_by IS NULL").bind(id, this.app, target),
-      this.db
-        .prepare(
-          `INSERT INTO release_entries (release_id, name, hash, previous_hash)
-           SELECT ?, e.name, e.previous_hash, s.published_hash FROM release_entries e
-           JOIN screens s ON s.app = ? AND s.name = e.name AND s.published_hash IS e.hash
-           WHERE e.release_id = ?`,
-        )
-        .bind(id, this.app, target),
+      ...moves.map(({ name, from, to }) =>
+        this.db
+          .prepare("INSERT INTO release_entries (release_id, name, hash, previous_hash) SELECT ?, name, ?, published_hash FROM screens WHERE app = ? AND name = ? AND published_hash IS ?")
+          .bind(id, to, this.app, name, from),
+      ),
       // 戻したのが自分だけ（同時に 2 回戻されていない）ことも確かめる。
       this.db
         .prepare("INSERT INTO release_guard (ok) SELECT CASE WHEN (SELECT reverted_by FROM releases WHERE id = ?) = ? THEN 1 END")
         .bind(target, id),
-      ...this.guard(id, original.entries.length),
+      ...this.guard(id, moves.length),
+      // 前から同じ版だった札は、戻しても変わらない（その後に始めた試す版も止めない）。
+      ...moves.filter(({ from, to }) => from !== to).flatMap((move) => rollbackStatements(this.db, this.app, move, actor, now)),
     ];
-    for (const entry of original.entries) {
-      statements.push(...this.repoint(entry.name, entry.previousHash, "rollback", now, actor, "published_hash IS ?", entry.hash));
-    }
     try {
       await this.db.batch(statements);
     } catch (error) {
       const latest = await this.get(target);
       if (latest?.revertedBy != null) return { ok: false, reason: "reverted" };
-      const names = await this.moved(original.entries);
+      const names = await this.moved(moves);
       if (names.length === 0) throw error;
       return { ok: false, reason: "conflict", names };
     }
@@ -173,28 +201,15 @@ export class ReleaseStore {
     ];
   }
 
-  /**
-   * 札 `name` の公開中を `hash`（null なら公開をやめる）に向け、張り替えたときだけ履歴を足して試す版を止める。
-   * `condition` は張り替える条件（`?` に `conditionValue`）。`changes()` は同じトランザクションの直前の文の件数。
-   */
-  private repoint(name: string, hash: string | null, kind: "publish" | "rollback", now: string, actor: string, condition: string, conditionValue: string | null): SqlStatement[] {
-    const update = this.db
-      .prepare(`UPDATE screens SET published_hash = ?, updated_at = ? WHERE app = ? AND name = ? AND ${condition}`)
-      .bind(hash, now, this.app, name, conditionValue);
-    const stop = this.db.prepare("DELETE FROM rollouts WHERE app = ? AND name = ? AND changes() > 0").bind(this.app, name);
-    if (hash === null) return [update, stop];
-    // 履歴は版のある張り替えだけ（公開をやめたことはリリースに残る）。
-    return [
-      update,
-      this.db.prepare(`INSERT INTO events (app, name, kind, hash, actor, at) SELECT ?, ?, ?, ?, ?, ? WHERE changes() > 0`).bind(this.app, name, kind, hash, actor, now),
-      stop,
-    ];
-  }
-
-  /** まとめて公開できない札（無い・`hash` が下書きでも試す版でも公開中でもない）。 */
-  private async unpublishable(entries: ReadonlyArray<{ name: string; hash: string }>): Promise<string[]> {
+  /** まとめて公開できない札（無い・`hash` が下書きでも試す版でも公開中でもない・`fresh` を作った後に下書きか公開中の版が変わった）。 */
+  private async unpublishable(entries: readonly PublishEntry[]): Promise<string[]> {
     const names: string[] = [];
-    for (const { name, hash } of entries) {
+    for (const { name, hash, fresh } of entries) {
+      if (fresh !== undefined) {
+        const row = await this.db.prepare("SELECT 1 AS found FROM screens WHERE app = ? AND name = ? AND draft_hash = ? AND published_hash = ?").bind(this.app, name, fresh.draft, fresh.published).first();
+        if (row === null) names.push(name);
+        continue;
+      }
       const row = await this.db
         .prepare(
           `SELECT 1 AS found FROM screens WHERE app = ? AND name = ? AND (draft_hash = ? OR published_hash = ? OR EXISTS (
@@ -207,12 +222,12 @@ export class ReleaseStore {
     return names;
   }
 
-  /** リリースの後に公開中の版が動いた札（消した札も入る）。 */
-  private async moved(entries: readonly ReleaseEntry[]): Promise<string[]> {
+  /** 公開中が `from` でなくなった札（消した札も入る）。 */
+  private async moved(moves: readonly Move[]): Promise<string[]> {
     const names: string[] = [];
-    for (const entry of entries) {
-      const row = await this.db.prepare("SELECT 1 AS found FROM screens WHERE app = ? AND name = ? AND published_hash IS ?").bind(this.app, entry.name, entry.hash).first();
-      if (row === null) names.push(entry.name);
+    for (const { name, from } of moves) {
+      const row = await this.db.prepare("SELECT 1 AS found FROM screens WHERE app = ? AND name = ? AND published_hash IS ?").bind(this.app, name, from).first();
+      if (row === null) names.push(name);
     }
     return names;
   }

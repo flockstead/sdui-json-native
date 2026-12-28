@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `row` の `wrap: true`（折り返しの並び。仕様 13 節）の並べ方。子を行の幅を上限として測り、置き方はコアの
@@ -17,6 +17,10 @@ struct SduiWrapLayout: Layout {
     var limitsColumnsToChildren = true
     /// 幅が決まらない所で測るときの列の数（`grid` の `columns`。この数ごとに行を変えて、中身の幅で測る）。`nil` なら 1 行。
     var unboundedColumns: Int?
+    /// 横に上限の無い所か（外側の横の `scroll`・`marquee` の中で、間に幅の決まった枠が無い）。真なら、幅を提案されても上限とみなさず、
+    /// 折り返さずに 1 行に並べる。SwiftUI は、上限なしで測った幅をそのまま提案して並べ直すので、みなすと、測ったときは中身の幅だった
+    /// `fill` の子が並べるときだけその幅まで広がり、行が折り返す（`SduiLinearLayout.mainUnbounded` と同じ）。
+    var widthUnbounded = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         if let unboundedColumns, proposal.width.map({ !$0.isFinite }) ?? true { return unboundedSize(columns: max(unboundedColumns, 1), subviews: subviews) }
@@ -26,8 +30,9 @@ struct SduiWrapLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let flow = flowIndices(subviews)
-        let placement = place(proposal: ProposedViewSize(width: bounds.width, height: proposal.height), subviews: subviews)
-        let child = childProposal(width: bounds.width, count: flow.count)
+        let width = widthUnbounded ? nil : bounds.width
+        let placement = place(proposal: ProposedViewSize(width: width, height: proposal.height), subviews: subviews)
+        let child = childProposal(width: width, count: flow.count)
         for (position, index) in flow.enumerated() {
             guard position < placement.positions.count else { break }
             let point = placement.positions[position]
@@ -67,16 +72,17 @@ struct SduiWrapLayout: Layout {
     }
 
     private func place(proposal: ProposedViewSize, subviews: Subviews) -> SduiFlowLayout.Placement {
-        let width = proposal.width.flatMap { $0.isFinite ? Double($0) : nil }
+        let limit = widthUnbounded ? nil : proposal.width.flatMap { $0.isFinite ? $0 : nil }
+        let width = limit.map { Double($0) }
         let flow = flowIndices(subviews)
-        let child = childProposal(width: proposal.width, count: flow.count)
+        let child = childProposal(width: limit, count: flow.count)
         let sizes = flow.map { index -> SduiFlowLayout.Size in
             let size = subviews[index].sizeThatFits(child)
             return SduiFlowLayout.Size(width: Double(size.width), height: Double(size.height))
         }
         return SduiFlowLayout.place(
             sizes: sizes, width: width, spacing: Double(spacing), lineSpacing: Double(lineSpacing), alignment: alignment,
-            lineAlignment: lineAlignment, columns: columns(width: proposal.width, count: flow.count)
+            lineAlignment: lineAlignment, columns: columns(width: limit, count: flow.count)
         )
     }
 }

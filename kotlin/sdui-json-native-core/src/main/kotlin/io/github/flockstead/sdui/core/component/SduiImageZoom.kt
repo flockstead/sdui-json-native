@@ -1,5 +1,7 @@
 package io.github.flockstead.sdui.core.component
 
+import io.github.flockstead.sdui.core.SduiRendererApi
+
 /**
  * `zoomable` の `image`（仕様 13 節）の拡大の状態。ピンチ・ダブルタップ・ずらしで次の状態を決める純粋な遷移で、
  * 両プラットフォームで同じ値になる（表は `schema/samples/image/zoom.json`）。
@@ -7,6 +9,7 @@ package io.github.flockstead.sdui.core.component
  * 描くときは、枠の真ん中を中心に [scale] 倍にし、そのあと [offsetX]・[offsetY]（pt / dp）だけずらす。
  * ずらしは、拡大した絵が枠の外に余白を見せない範囲に収める（どちらの向きも 枠の長さ × (倍率 − 1) ÷ 2 まで）。
  */
+@SduiRendererApi
 @ConsistentCopyVisibility
 public data class SduiImageZoom private constructor(
     /** 倍率（[MIN_SCALE]〜[MAX_SCALE]）。 */

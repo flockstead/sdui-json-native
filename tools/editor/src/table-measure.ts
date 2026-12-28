@@ -3,6 +3,8 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { columnWidths, keepsOneLine } from "./table-widths.ts";
 
+const MANY_ROWS = 60;
+
 /**
  * [box]（表を包む枠）と [table] に付けて使う。測れるまで（と、[on] が false の間）は null。
  * [content] は幅に効く中身を表す文字で、変わったら測り直す。
@@ -11,17 +13,22 @@ export function useColumnWidths(on: boolean, fixed: ReadonlyArray<number | undef
   const box = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLTableElement>(null);
   const [widths, setWidths] = useState<number[] | null>(null);
+  const measured = useRef(false);
   const fixedKey = JSON.stringify(fixed.map((width) => width ?? null));
+  // 列の幅は、描いた表を測って決める。
   useLayoutEffect(() => {
     const [outer, element] = [box.current, table.current];
-    if (!on || outer === null || element === null) return setWidths(null);
+    if (!on || outer === null || element === null) return;
     const fixedWidths = JSON.parse(fixedKey) as Array<number | null>;
     const measure = () => {
       const { natural, words } = oneLineWidths(element, fixedWidths.length);
       const measured = columnWidths(natural, words, fixedWidths, availableWidth(outer, element));
       setWidths((old) => (old !== null && old.length === measured.length && old.every((width, i) => Math.abs(width - (measured[i] ?? 0)) < 0.1) ? old : measured));
     };
-    measure();
+    // 行の多い表は測るのが重いので、打っている間は前の幅のまま描き、手が止まってから測る。
+    const later = measured.current && element.rows.length > MANY_ROWS ? setTimeout(measure, 300) : null;
+    if (later === null) measure();
+    measured.current = true;
     if (typeof ResizeObserver === "undefined") return;
     // 枠の幅が変わったときだけ測り直す（高さは、測った結果で変わる）。
     let last = outer.clientWidth;
@@ -33,13 +40,14 @@ export function useColumnWidths(on: boolean, fixed: ReadonlyArray<number | undef
     observer.observe(outer);
     // 書体が後から届くと字の幅が変わる。
     let live = true;
-    void document.fonts?.ready.then(() => live && measure());
+    if (document.fonts?.status === "loading") void document.fonts.ready.then(() => live && measure());
     return () => {
       live = false;
+      if (later !== null) clearTimeout(later);
       observer.disconnect();
     };
   }, [on, fixedKey, content]);
-  return { box, table, widths };
+  return { box, table, widths: on ? widths : null };
 }
 
 /** 表が親いっぱいのときの枠の幅（表の中身の幅に引きずられない幅）。 */

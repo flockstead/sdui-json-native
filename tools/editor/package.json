@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build:preview": "vite build --config vite.preview.config.ts",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.app.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.app.json && tsc -p tsconfig.hooks.json",
     "check-screens": "node --experimental-strip-types --no-warnings scripts/check-screens.ts",
     "test": "node --experimental-strip-types --no-warnings --stack-size=3000 --test test/*.test.ts"
   },
@@ -22,6 +22,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "fast-check": "4.11.1",
     "typescript": "6.0.2",
     "vite": "8.4.4"
   }

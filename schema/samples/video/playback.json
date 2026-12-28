@@ -1,5 +1,5 @@
 {
-  "description": "画面の中で再生する動画の選び方（仕様 13 節「動画の再生」。SduiVideoPlayback.next）。各 case は空の状態（表に出ている）から steps の event を順に渡し、渡した後の playing（再生する id。null は何もしない）と、書いてあれば startedByUser を比べる。event は {visible, fraction, top, leading, autoplay}・{play}・{pause}・{ended}・{removed}・{active} と、同じコマに届いた出来事のまとめ {batch: [event, ...]}（中を順に受け、自動の再生はまとめの終わりに 1 度だけ選ぶ）のどれか。fraction の \"NaN\"・\"Infinity\" は数でない値。自動の再生の下限は 0.5（ちょうどは再生）。書いてあれば prepared（準備してよい動画の id。コードポイントの順）と notPrepared（準備しない id）も比べる。準備するのは割合が 0 より大きい動画・再生している動画・見えなくなった動画のうち新しい 2 本まで（再生できなかった動画は除く）",
+  "description": "画面の中で再生する動画の選び方（仕様 13 節「動画の再生」。SduiVideoPlayback.next）。各 case は空の状態（表に出ている）から steps の event を順に渡し、渡した後の playing（再生する id。null は何もしない）と、書いてあれば startedByUser を比べる。event は {visible, fraction, top, leading, autoplay}・{play}・{pause}・{ended}・{removed}・{changed, autoplay}・{active} と、同じコマに届いた出来事のまとめ {batch: [event, ...]}（中を順に受け、自動の再生はまとめの終わりに 1 度だけ選ぶ）のどれか。fraction の \"NaN\"・\"Infinity\" は数でない値。自動の再生の下限は 0.5（ちょうどは再生）。書いてあれば prepared（準備してよい動画の id。コードポイントの順）と notPrepared（準備しない id）も比べる。準備するのは割合が 0 より大きい動画・再生している動画・見えなくなった動画のうち新しい 2 本まで（再生できなかった動画は除く）。書いてあれば attempts（id ごとの、失敗を忘れて読み込みをやり直した回数）も比べる",
   "cases": [
     {
       "name": "nothing plays before any video is seen",
@@ -2199,6 +2199,699 @@
           "notPrepared": [
             "c"
           ]
+        }
+      ]
+    },
+    {
+      "name": "a failed video is tried again after it was not visible at all (0.01 is not enough)",
+      "steps": [
+        {
+          "event": {
+            "visible": "a",
+            "fraction": 1,
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": "a",
+          "prepared": [
+            "a"
+          ]
+        },
+        {
+          "event": {
+            "failed": "a"
+          },
+          "playing": null,
+          "prepared": [],
+          "notPrepared": [
+            "a"
+          ]
+        },
+        {
+          "event": {
+            "visible": "a",
+            "fraction": 0.01,
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": null,
+          "prepared": [],
+          "notPrepared": [
+            "a"
+          ]
+        },
+        {
+          "event": {
+            "visible": "a",
+            "fraction": 1,
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": null,
+          "prepared": [],
+          "notPrepared": [
+            "a"
+          ]
+        },
+        {
+          "event": {
+            "visible": "a",
+            "fraction": 0,
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": null,
+          "prepared": [],
+          "notPrepared": [
+            "a"
+          ]
+        },
+        {
+          "event": {
+            "visible": "a",
+            "fraction": 1,
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": "a",
+          "prepared": [
+            "a"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a failed video is tried again when the screen comes back to the front, not when it is told active again",
+      "steps": [
+        {
+          "event": {
+            "visible": "a",
+            "fraction": 1,
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": "a"
+        },
+        {
+          "event": {
+            "visible": "b",
+            "fraction": 1,
+            "top": 300,
+            "leading": 0,
+            "autoplay": false
+          },
+          "playing": "a"
+        },
+        {
+          "event": {
+            "batch": [
+              {
+                "failed": "a"
+              },
+              {
+                "failed": "b"
+              }
+            ]
+          },
+          "playing": null,
+          "prepared": []
+        },
+        {
+          "event": {
+            "active": true
+          },
+          "playing": null,
+          "prepared": [],
+          "notPrepared": [
+            "a"
+          ]
+        },
+        {
+          "event": {
+            "active": false
+          },
+          "playing": null,
+          "prepared": [],
+          "notPrepared": [
+            "a"
+          ]
+        },
+        {
+          "event": {
+            "active": true
+          },
+          "playing": "a",
+          "prepared": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "event": {
+            "play": "b"
+          },
+          "playing": "b",
+          "startedByUser": true
+        }
+      ]
+    },
+    {
+      "name": "a new url after a failure plays; the other failed video stays out",
+      "steps": [
+        {
+          "event": {
+            "visible": "動画❤️",
+            "fraction": 1,
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": "動画❤️"
+        },
+        {
+          "event": {
+            "visible": "b",
+            "fraction": 1,
+            "top": 300,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": "動画❤️"
+        },
+        {
+          "event": {
+            "failed": "b"
+          },
+          "playing": "動画❤️"
+        },
+        {
+          "event": {
+            "failed": "動画❤️"
+          },
+          "playing": null,
+          "prepared": []
+        },
+        {
+          "event": {
+            "changed": "動画❤️",
+            "autoplay": true
+          },
+          "playing": "動画❤️",
+          "startedByUser": false,
+          "prepared": [
+            "動画❤️"
+          ],
+          "notPrepared": [
+            "b"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a new url after the video ended or was paused autoplays",
+      "steps": [
+        {
+          "event": {
+            "visible": "a",
+            "fraction": 1,
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": "a"
+        },
+        {
+          "event": {
+            "ended": "a"
+          },
+          "playing": null
+        },
+        {
+          "event": {
+            "changed": "a",
+            "autoplay": true
+          },
+          "playing": "a"
+        },
+        {
+          "event": {
+            "pause": "a"
+          },
+          "playing": null
+        },
+        {
+          "event": {
+            "changed": "a",
+            "autoplay": true
+          },
+          "playing": "a",
+          "startedByUser": false
+        }
+      ]
+    },
+    {
+      "name": "a new url while the user is playing keeps playing; an unknown id changes nothing",
+      "steps": [
+        {
+          "event": {
+            "visible": "a",
+            "fraction": 1,
+            "top": 0,
+            "leading": 0,
+            "autoplay": false
+          },
+          "playing": null
+        },
+        {
+          "event": {
+            "play": "a"
+          },
+          "playing": "a",
+          "startedByUser": true
+        },
+        {
+          "event": {
+            "changed": "a",
+            "autoplay": false
+          },
+          "playing": "a",
+          "startedByUser": true,
+          "prepared": [
+            "a"
+          ]
+        },
+        {
+          "event": {
+            "changed": "x",
+            "autoplay": false
+          },
+          "playing": "a",
+          "startedByUser": true,
+          "prepared": [
+            "a"
+          ],
+          "notPrepared": [
+            "x"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "autoplay turned off stops an autoplaying video and hands over; turned on again it waits for its turn",
+      "steps": [
+        {
+          "event": {
+            "visible": "a",
+            "fraction": 1,
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": "a"
+        },
+        {
+          "event": {
+            "visible": "b",
+            "fraction": 0.6,
+            "top": 300,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": "a"
+        },
+        {
+          "event": {
+            "changed": "a",
+            "autoplay": false
+          },
+          "playing": "b"
+        },
+        {
+          "event": {
+            "changed": "a",
+            "autoplay": true
+          },
+          "playing": "b"
+        },
+        {
+          "event": {
+            "changed": "b",
+            "autoplay": false
+          },
+          "playing": "a"
+        },
+        {
+          "event": {
+            "play": "a"
+          },
+          "playing": "a",
+          "startedByUser": true
+        },
+        {
+          "event": {
+            "changed": "a",
+            "autoplay": false
+          },
+          "playing": "a",
+          "startedByUser": true
+        }
+      ]
+    },
+    {
+      "name": "changed below the threshold (0.49) does not autoplay, exactly 0.5 does",
+      "steps": [
+        {
+          "event": {
+            "visible": "a",
+            "fraction": 0.49,
+            "top": 0,
+            "leading": 0,
+            "autoplay": false
+          },
+          "playing": null
+        },
+        {
+          "event": {
+            "changed": "a",
+            "autoplay": true
+          },
+          "playing": null
+        },
+        {
+          "event": {
+            "visible": "b",
+            "fraction": 0.5,
+            "top": 300,
+            "leading": 0,
+            "autoplay": false
+          },
+          "playing": null
+        },
+        {
+          "event": {
+            "changed": "b",
+            "autoplay": true
+          },
+          "playing": "b"
+        }
+      ]
+    },
+    {
+      "name": "changed while inactive plays nothing; back to active follows the new autoplay",
+      "steps": [
+        {
+          "event": {
+            "visible": "a",
+            "fraction": 1,
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": "a"
+        },
+        {
+          "event": {
+            "active": false
+          },
+          "playing": null
+        },
+        {
+          "event": {
+            "changed": "a",
+            "autoplay": false
+          },
+          "playing": null
+        },
+        {
+          "event": {
+            "active": true
+          },
+          "playing": null
+        },
+        {
+          "event": {
+            "active": false
+          },
+          "playing": null
+        },
+        {
+          "event": {
+            "changed": "a",
+            "autoplay": true
+          },
+          "playing": null
+        },
+        {
+          "event": {
+            "active": true
+          },
+          "playing": "a"
+        }
+      ]
+    },
+    {
+      "name": "changed keeps an autoplaying video even if another is more visible",
+      "steps": [
+        {
+          "event": {
+            "visible": "a",
+            "fraction": 0.6,
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": "a"
+        },
+        {
+          "event": {
+            "visible": "b",
+            "fraction": 1,
+            "top": 300,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": "a"
+        },
+        {
+          "event": {
+            "changed": "a",
+            "autoplay": true
+          },
+          "playing": "a",
+          "startedByUser": false
+        }
+      ]
+    },
+    {
+      "name": "failed then changed in one batch tries again; changed then failed does not",
+      "steps": [
+        {
+          "event": {
+            "visible": "a",
+            "fraction": 1,
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": "a",
+          "attempts": {
+            "a": 0
+          }
+        },
+        {
+          "event": {
+            "batch": [
+              {
+                "failed": "a"
+              },
+              {
+                "changed": "a",
+                "autoplay": true
+              }
+            ]
+          },
+          "playing": "a",
+          "prepared": [
+            "a"
+          ],
+          "attempts": {
+            "a": 1
+          }
+        },
+        {
+          "event": {
+            "batch": [
+              {
+                "changed": "a",
+                "autoplay": true
+              },
+              {
+                "failed": "a"
+              }
+            ]
+          },
+          "playing": null,
+          "notPrepared": [
+            "a"
+          ],
+          "attempts": {
+            "a": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "failed in the background and back to the front in one batch counts as another attempt",
+      "steps": [
+        {
+          "event": {
+            "visible": "a",
+            "fraction": 1,
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": "a"
+        },
+        {
+          "event": {
+            "active": false
+          },
+          "playing": null,
+          "prepared": [
+            "a"
+          ]
+        },
+        {
+          "event": {
+            "batch": [
+              {
+                "failed": "a"
+              },
+              {
+                "active": true
+              }
+            ]
+          },
+          "playing": "a",
+          "prepared": [
+            "a"
+          ],
+          "attempts": {
+            "a": 1
+          }
+        },
+        {
+          "event": {
+            "active": false
+          },
+          "playing": null
+        },
+        {
+          "event": {
+            "active": true
+          },
+          "playing": "a",
+          "attempts": {
+            "a": 1
+          }
+        },
+        {
+          "event": {
+            "removed": "a"
+          },
+          "playing": null,
+          "attempts": {
+            "a": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "changed does not normalize the id: NFC changed leaves the failed NFD out",
+      "steps": [
+        {
+          "event": {
+            "visible": "が",
+            "fraction": 1,
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": "が"
+        },
+        {
+          "event": {
+            "failed": "が"
+          },
+          "playing": null
+        },
+        {
+          "event": {
+            "changed": "が",
+            "autoplay": true
+          },
+          "playing": null,
+          "notPrepared": [
+            "が"
+          ]
+        },
+        {
+          "event": {
+            "changed": "が",
+            "autoplay": true
+          },
+          "playing": "が"
+        }
+      ]
+    },
+    {
+      "name": "a not-a-number fraction is 0, so the failure is forgotten",
+      "steps": [
+        {
+          "event": {
+            "visible": "a",
+            "fraction": 1,
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": "a"
+        },
+        {
+          "event": {
+            "failed": "a"
+          },
+          "playing": null
+        },
+        {
+          "event": {
+            "visible": "a",
+            "fraction": "NaN",
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": null
+        },
+        {
+          "event": {
+            "visible": "a",
+            "fraction": 1,
+            "top": 0,
+            "leading": 0,
+            "autoplay": true
+          },
+          "playing": "a",
+          "attempts": {
+            "a": 1
+          }
         }
       ]
     }

@@ -1,47 +1,9 @@
 """画面の状態をたどる検査の表（gen_screen_explore.py）の後ろの行。1 ファイル 1,000 行の決まりのために分けた。
 
 gen_screen_explore.py が import して、自分の行の後ろに足す（順は変えない）。期待値の書き方は gen_screen_explore.py の行と同じ
-（truncatedBy・notExplored・returns は gen_screen_explore.py が足す。テストの name はここの test_name で足す）。
+（truncatedBy・notExplored・returns・テストの name は gen_screen_explore.py が足す）。
 """
-
-
-# テストの name（何を見つけたかと、テストが何を確かめるか）。報告は手の実行で出たもの（最後の expect に issues を書いた行）
-# だけ確かめられる。実装の testName と同じ文。
-def test_name(f):
-    kind, code, loc = f["kind"], f["code"], f["location"]
-    last = f["test"]["steps"][-1].get("expect", {})
-    if kind == "issue" and "issues" in last:
-        return f"報告 {code}（{loc}）が出ないこと"
-    if kind == "issue":
-        return f"報告 {code}（{loc}）は描くときの評価で出るので確かめない。直した後の表示を expect に足す"
-    if kind == "undefinedRead":
-        return f"{code} を読む（{loc}）のは確かめない。直した後の表示を expect に足す"
-    if kind == "typeMismatch":
-        return f"型の合わない {code}（{loc}）は確かめない。直した後の表示を expect に足す"
-    if kind == "deadEnd":
-        return "この手順の後に押せるものが無くなる。押せるはずのノードを expect の visible・enabled に足す"
-    if kind == "visibleOverlap":
-        return f"{loc} の子 {code} が同時に出る。出ないはずの子を expect の hidden に足す"
-    return f"{kind} {code}（{loc}）"
-
-
-def col(*children, state=None, **root):
-    doc = {"body": {"type": "column", "children": list(children)}, **root}
-    if state is not None:
-        doc["state"] = state
-    return doc
-
-
-def text(id, t, **kw):
-    return {"type": "text", "id": id, "props": {"text": t}, **kw}
-
-
-def button(id, on_tap, **kw):
-    return {"type": "button", "id": id, "props": {"title": id}, "onTap": on_tap, **kw}
-
-
-def step(node, location, event="onTap", outcomes=(), value=None):
-    return {"node": node, "location": location, "event": event, "outcomes": list(outcomes), "value": value}
+from gen_screen_explore_parts import button, col, set_state, step, text
 
 
 def nav(route, on_result=None):
@@ -51,11 +13,10 @@ def nav(route, on_result=None):
     return action
 
 
-def set_state(path, value):
-    return {"type": "setState", "path": path, "value": value}
-
-
 # navigate の onResult。results は行き先 → 開いた画面が back で返しうる値（その画面の探索の returns）。
+# 1 つ目は座標が無いので描かない。
+PINS = [{"name": "座標なし"}, {"id": "a", "latitude": 35, "longitude": 135, "name": "本店"}]
+
 cases = [
     {
         "name": "開いた画面が返しうる値（results）で onResult を走らせ、その中の無いキーの読みを出す。テストは given.actions.navigate に返した値を書く",
@@ -291,5 +252,101 @@ cases = [
              "test": {"steps": [{"reorder": {"id": "in[0]", "from": 0, "to": 1}},
                                 {"expect": {"state": {"groups": [1, 2], "rows": ["b", "a", "c"], "last": None}}}]}},
         ], "states": 2, "truncated": False},
+    },
+    {
+        "name": "地図のピン・表の行は、番号がいちばん小さい 1 つを item・index にして押す（テストには番号を書く）。描くピンが無い地図は押さない",
+        "screen": col(
+            {"type": "map", "id": "map", "props": {"pins": "${state.pins}"},
+             "onPinTap": [set_state("picked", "${item.name}")]},
+            {"type": "map", "id": "none", "props": {"pins": []}, "onPinTap": [set_state("picked", "${item.missing}")]},
+            {"type": "table", "id": "table", "props": {"columns": [{"title": "サイズ", "key": "size"}], "rows": [{"size": "S"}]},
+             "onRowTap": [set_state("row", "${item.sise}")]},
+            state={"picked": None, "row": None, "pins": PINS}),
+        "expect": {"findings": [
+            {"kind": "undefinedRead", "code": "item.sise", "location": "body.children.2.onRowTap.0.value",
+             "steps": [step("table", "body.children.2", "onRowTap")],
+             "test": {"steps": [{"event": {"id": "table", "name": "onRowTap", "item": 0}},
+                                {"expect": {"state": {"picked": None, "row": None, "pins": PINS}}}]}},
+        ], "states": 2, "truncated": False},
+    },
+    {
+        "name": "項目の中のアプリの部品の onPinTap は、項目の item のまま走らせ、テストに番号を書かない",
+        "screen": col(
+            {"type": "list", "id": "shops", "props": {"items": "${state.shops}"}, "template": {
+                "type": "shopMap", "id": "own", "onPinTap": [set_state("p", "${item.nmae}")]}},
+            state={"shops": [{"name": "本店"}], "p": None}),
+        "expect": {"findings": [
+            {"kind": "undefinedRead", "code": "item.nmae", "location": "body.children.0.template.onPinTap.0.value",
+             "steps": [step("own", "body.children.0.template", "onPinTap")],
+             "test": {"steps": [{"event": {"id": "own[0]", "name": "onPinTap"}},
+                                {"expect": {"state": {"shops": [{"name": "本店"}], "p": None}}}]}},
+        ], "states": 1, "truncated": False},
+    },
+    {
+        "name": "let（式に付けた名前）の値の式も評価し、読めない所を報告する。名前の先の無いキーは、読む側で知らせる",
+        "screen": col(
+            {"type": "column", "let": {"a": "${state.missing.name}", "p": "${state.p}"}, "children": [
+                text("t", "${let.a ?? '…'}・${let.p.nmae}"), text("ok", "${let.p.name}")]},
+            state={"p": {"name": "かばん"}}),
+        "expect": {"findings": [
+            {"kind": "undefinedRead", "code": "let.p.nmae", "location": "body.children.0.children.0.props.text", "steps": [],
+             "test": {"steps": [{"expect": {"state": {"p": {"name": "かばん"}}}}]}},
+            {"kind": "undefinedRead", "code": "state.missing", "location": "body.children.0.let.a", "steps": [],
+             "test": {"steps": [{"expect": {"state": {"p": {"name": "かばん"}}}}]}},
+        ], "states": 1, "truncated": False},
+    },
+    {
+        "name": "let に並べた名前どうしは、読まれる方から評価する。互いに読み合う名前は知らせる",
+        "screen": col(
+            {"type": "column", "let": {"n": "${let.p.nmae}", "p": "${state.p}", "x": "${let.y ?? 1}", "y": "${let.x ?? 2}"}, "children": [
+                text("t", "${let.n ?? '…'}・${let.x}・${let.y}")]},
+            state={"p": {"name": "かばん"}}),
+        "expect": {"findings": [
+            {"kind": "undefinedRead", "code": "let.p.nmae", "location": "body.children.0.let.n", "steps": [], "test": {"steps": [{"expect": {"state": {"p": {"name": "かばん"}}}}]}},
+        ], "states": 1, "truncated": False},
+    },
+    {
+        "name": "setData が書いた値は、次の状態の data に残る（読み込み前の値の他のキーも残す）",
+        "screen": col(
+            button("add", [{"type": "request", "request": {"endpoint": "add"}, "onSuccess": [{"type": "setData", "source": "cart", "value": "${result.cart}"}]}]),
+            text("full", "${data.cart.value.nokey}", visible="${data.cart.value.count > 1}"), state={}),
+        "given": {"data": {"cart": {"status": "success", "value": {"count": 1}, "error": None}}},
+        "requests": [{"match": {"endpoint": "add"}, "sample": {"cart": {"count": 2}}}],
+        "expect": {"findings": [
+            {"kind": "undefinedRead", "code": "data.cart.value.nokey", "location": "body.children.1.props.text",
+             "steps": [step("add", "body.children.0", outcomes=["success"])],
+             "test": {"given": {"data": {"cart": {"status": "success", "value": {"count": 1}, "error": None}}, "fetch": [{"ok": {"cart": {"count": 2}}}]},
+                      "steps": [{"tap": "add"}, {"expect": {"state": {}}}]}},
+        ], "states": 2, "truncated": False},
+    },
+    {
+        "name": "setData の先が、その場所から見えない名前（どこにも無い・ほかの枝のノードの data）なら、書かずに報告する",
+        "screen": col(button("typo", [{"type": "setData", "source": "crat", "value": 1}]),
+                      button("out", [{"type": "setData", "source": "n", "value": 1}]),
+                      {"type": "column", "data": {"n": {"request": {"endpoint": "n"}}}, "children": [text("t", "${data.n.value}")]}, state={}),
+        "given": {"data": {"cart": {"status": "success", "value": 1, "error": None}}},
+        "expect": {"findings": [
+            {"kind": "issue", "code": "actionNotHandled", "location": "body.children.0.onTap.0", "steps": [step("typo", "body.children.0")],
+             "test": {"given": {"data": {"cart": {"status": "success", "value": 1, "error": None}}}, "steps": [{"tap": "typo"}, {"expect": {"issues": [], "state": {}}}]}},
+            {"kind": "issue", "code": "actionNotHandled", "location": "body.children.1.onTap.0", "steps": [step("out", "body.children.1")],
+             "test": {"given": {"data": {"cart": {"status": "success", "value": 1, "error": None}}}, "steps": [{"tap": "out"}, {"expect": {"issues": [], "state": {}}}]}},
+        ], "states": 1, "truncated": False},
+    },
+    {
+        "name": "ノードの data の中からも、画面の data には setData で書ける。ノードの data が隠した名前には書かない（ノードの data はたどらない）",
+        "screen": col(
+            {"type": "column", "data": {"d": {"request": {"endpoint": "n"}, "initial": {"n": 1}}}, "children": [
+                button("own", [{"type": "setData", "source": "d", "value": {"n": 2}}]),
+                button("screen", [{"type": "setData", "source": "s", "value": {"n": 3}}, set_state("seen", "${data.s.value.n}")])]},
+            text("d", "${data.d.value.nokeyD}", visible="${data.d.value.n == 2}"),
+            text("s", "${data.s.value.nokeyS}", visible="${state.seen == 3 && data.s.value.n == 3}"),
+            state={"seen": None}, data={"d": {"request": {"endpoint": "d"}, "initial": {"n": 0}}}),
+        "given": {"data": {"s": {"status": "success", "value": {"n": 0}, "error": None}}},
+        "expect": {"findings": [
+            {"kind": "undefinedRead", "code": "data.s.value.nokeyS", "location": "body.children.2.props.text",
+             "steps": [step("screen", "body.children.0.children.1")],
+             "test": {"given": {"data": {"s": {"status": "success", "value": {"n": 0}, "error": None}}},
+                      "steps": [{"tap": "screen"}, {"expect": {"state": {"seen": 3}}}]}},
+        ], "states": 6, "truncated": False},
     },
 ]

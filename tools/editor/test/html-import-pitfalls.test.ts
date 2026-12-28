@@ -1,31 +1,17 @@
 // 実際に配信されているページで崩れた所（#666）を、架空のページ test/html/pitfalls.html で確かめる。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import { clips, invisible, outside, withScheme } from "../src/html-geometry.ts";
-import { bottomBarInset, htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
-import type { Json, JsonObject } from "../src/json.ts";
-import { createValidator } from "../src/validate.ts";
+import { clips, invisible, outside } from "../src/html-geometry.ts";
+import { withScheme } from "../src/html-url.ts";
+import { bottomBarInset } from "../src/html-geometry.ts";
+import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import type { JsonObject } from "../src/json.ts";
+import { plainBox as box, readSnapshot } from "./html-page.ts";
+import { nodes } from "./node-paths.ts";
+import { validate } from "./schema.ts";
 
-const repo = join(import.meta.dirname, "..", "..", "..");
-const validate = createValidator(JSON.parse(readFileSync(join(repo, "schema", "sdui.schema.json"), "utf8")) as Json);
-const pitfalls = JSON.parse(readFileSync(join(import.meta.dirname, "html", "pitfalls.snapshot.json"), "utf8")) as SnapshotBox;
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
+const pitfalls = readSnapshot("pitfalls");
 
-function nodes(value: unknown): JsonObject[] {
-  const out: JsonObject[] = [];
-  const walk = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v !== null && typeof v === "object") {
-      const o = v as JsonObject;
-      if (typeof o.type === "string") out.push(o);
-      Object.values(o).forEach(walk);
-    }
-  };
-  walk(value);
-  return out;
-}
 const textOf = (n: JsonObject): string => {
   const props = (n.props ?? {}) as JsonObject;
   return typeof props.text === "string" ? props.text : ((props.spans ?? []) as JsonObject[]).map((s) => s.text as string).join("");

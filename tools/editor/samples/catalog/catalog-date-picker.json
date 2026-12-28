@@ -3,7 +3,8 @@
   "state": {
     "pickup": "2026-12-10",
     "birthday": null,
-    "fixed": "2026-12-01"
+    "fixed": "2026-12-01",
+    "saved": "2026-12-26"
   },
   "navigation": {
     "title": "日付"
@@ -74,6 +75,7 @@
                         "type": "datePicker",
                         "props": {
                           "bind": "pickup",
+                          "accessibilityLabel": "受け取り日",
                           "placeholder": "日付",
                           "min": "2026-12-01",
                           "max": "2026-12-31"
@@ -100,6 +102,7 @@
                         "type": "datePicker",
                         "props": {
                           "bind": "birthday",
+                          "accessibilityLabel": "誕生日",
                           "placeholder": "選ぶ",
                           "max": "2026-12-31"
                         }
@@ -125,6 +128,7 @@
                         "type": "datePicker",
                         "props": {
                           "bind": "pickup",
+                          "accessibilityLabel": "受け取り日（書式を決めた）",
                           "format": "M月d日(E)",
                           "locale": "ja"
                         }
@@ -150,6 +154,7 @@
                         "type": "datePicker",
                         "props": {
                           "bind": "fixed",
+                          "accessibilityLabel": "選べない日付",
                           "disabled": true
                         }
                       }
@@ -244,6 +249,88 @@
                     }
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "type": "column",
+            "props": {
+              "spacing": 8,
+              "width": "fill"
+            },
+            "children": [
+              {
+                "type": "text",
+                "props": {
+                  "text": "サーバの値を映す",
+                  "fontSize": 13,
+                  "fontWeight": "semibold",
+                  "color": "@color/textSecondary",
+                  "accessibilityHeading": true
+                }
+              },
+              {
+                "type": "column",
+                "props": {
+                  "spacing": 12,
+                  "padding": 16,
+                  "background": "@color/surface",
+                  "cornerRadius": 12,
+                  "width": "fill"
+                },
+                "children": [
+                  {
+                    "type": "datePicker",
+                    "id": "saved-date",
+                    "props": {
+                      "value": "${state.saved}",
+                      "accessibilityLabel": "配達日",
+                      "min": "2026-12-01",
+                      "max": "2026-12-31",
+                      "width": "fill"
+                    },
+                    "onChange": [
+                      {
+                        "type": "setState",
+                        "path": "saved",
+                        "value": "${value}"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "id": "saved-text",
+                    "props": {
+                      "text": "サーバにある配達日: ${state.saved}",
+                      "fontSize": 15,
+                      "color": "@color/text"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "{ \"type\": \"datePicker\", \"props\": { \"value\": \"$${data.order.value.date}\" }, \"onChange\": [{ \"type\": \"request\", \"request\": { …, \"date\": \"$${value}\" } }] }",
+                  "fontFamily": "monospace",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary",
+                  "padding": {
+                    "horizontal": 10,
+                    "vertical": 8
+                  },
+                  "background": "@color/surfaceVariant",
+                  "cornerRadius": 8,
+                  "width": "fill"
+                }
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "bind の代わりに value を書くと、取ってきた値をそのまま出します。選んだ日は onChange の中で value として読めます（ここでは state をサーバの代わりにしています）。",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary"
+                }
               }
             ]
           }

@@ -1,16 +1,13 @@
 // 選択欄（select）を picker にする。前は「取り込めない」と知らせて飛ばし、暗いフッターの国を選ぶ欄（「US」と出ている欄）が消えていた。
 // test/html/select.html を Chromium で描いた結果（select.snapshot.json。描き直しは scripts/html-snapshots.ts）で確かめる。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import { htmlToDocument } from "../src/html-import.ts";
 import type { Json, JsonObject } from "../src/json.ts";
-import { createValidator } from "../src/validate.ts";
+import { boxes, readSnapshot } from "./html-page.ts";
+import { validate } from "./schema.ts";
 
-const repo = join(import.meta.dirname, "..", "..", "..");
-const validate = createValidator(JSON.parse(readFileSync(join(repo, "schema", "sdui.schema.json"), "utf8")) as Json);
-const snapshot = JSON.parse(readFileSync(join(import.meta.dirname, "html", "select.snapshot.json"), "utf8")) as SnapshotBox;
+const snapshot = readSnapshot("select");
 
 const pickers = (node: unknown, out: JsonObject[] = []): JsonObject[] => {
   if (Array.isArray(node)) node.forEach((n) => pickers(n, out));
@@ -23,12 +20,7 @@ const pickers = (node: unknown, out: JsonObject[] = []): JsonObject[] => {
 };
 
 test("読み取りは、選んでいる値と選択肢（value と見えている文字）を読む", () => {
-  const selects: SnapshotBox[] = [];
-  const walk = (b: SnapshotBox): void => {
-    if (b.tag === "select") selects.push(b);
-    b.children.forEach(walk);
-  };
-  walk(snapshot);
+  const selects = boxes(snapshot).filter((b) => b.tag === "select");
   assert.equal(selects.length, 3);
   assert.deepEqual(selects[0]!.field, { type: "select", value: "US", name: "country" });
   assert.deepEqual(selects[0]!.choices, [{ value: "JP", label: "日本" }, { value: "US", label: "US" }, { value: "FR", label: "France" }]);

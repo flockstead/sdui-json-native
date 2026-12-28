@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 手で進める時計。`sleep` は待つ秒数を覚えて、`fire()` されるまで止まる。取り消しを見ない
 /// （取り消した待ちを `fireAll()` で終わらせて、`SduiDataSources` が自分で取り消しを確かめるかを見るため）。
@@ -68,19 +68,6 @@ final class DataSourceRefreshTests: XCTestCase {
         let data = SduiDataSources(store: store, sources: table, fetcher: fetcher)
         data.refreshClock = clock
         return data
-    }
-
-    /// 条件が成り立つまで待つ（時間切れなら失敗）。
-    @MainActor
-    private func waitUntil(_ label: String, _ condition: @MainActor () -> Bool) async {
-        let deadline = Date().addingTimeInterval(5)
-        while !condition() {
-            if Date() > deadline {
-                XCTFail("timed out waiting for \(label)")
-                return
-            }
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
     }
 
     @MainActor

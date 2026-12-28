@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 値の列を返す Fetcher（購読型の取得。設計書 7.6 節）。アプリのキャッシュの代わりに、今の値と購読している列を持つ。
 final class CacheFetcher: SduiDataFetcher, @unchecked Sendable {
@@ -72,30 +72,6 @@ final class DataSourceWatchTests: XCTestCase {
         let table = SduiDataSource.parseTable(json, location: "data", issues: &issues)
         XCTAssertEqual(issues, [])
         return SduiDataSources(store: store, sources: table, fetcher: fetcher, report: report)
-    }
-
-    @MainActor
-    private func waitFor(_ store: SduiStore, _ segments: [String], _ expected: JsonValue) async {
-        let probe = StreamProbe(store.values(at: JsonPath(segments)))
-        while true {
-            guard let value = await probe.next() else {
-                XCTFail("timed out waiting for \(segments) to be \(expected)")
-                return
-            }
-            if value.strictlyEquals(expected) { return }
-        }
-    }
-
-    @MainActor
-    private func waitUntil(_ label: String, _ condition: () -> Bool) async {
-        let deadline = Date().addingTimeInterval(5)
-        while !condition() {
-            if Date() > deadline {
-                XCTFail("timed out waiting for \(label)")
-                return
-            }
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
     }
 
     /// `reload` アクションを時間切れ付きで待つ（時間切れなら `nil`）。

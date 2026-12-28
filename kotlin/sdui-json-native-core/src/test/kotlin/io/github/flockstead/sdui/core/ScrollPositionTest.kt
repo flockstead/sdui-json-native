@@ -3,7 +3,6 @@ package io.github.flockstead.sdui.core
 import io.github.flockstead.sdui.core.component.SduiComponent
 import io.github.flockstead.sdui.core.component.SduiScrollPosition
 import io.github.flockstead.sdui.core.component.SduiScrollStateBinding
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -11,7 +10,7 @@ import kotlin.test.fail
 
 /** `schema/samples/layout/scroll-state.json` の表（`scroll` の `scrollState` で書くスクロールの様子）。Swift 側（`ScrollPositionTests`）と同じ表・同じ判定。 */
 class ScrollPositionTest {
-    private val table = Samples.load(File(Samples.root, "layout/scroll-state.json"))
+    private val table = Samples.table("layout/scroll-state.json")
 
     @Test
     fun stepsTable() {

@@ -84,7 +84,7 @@
                     },
                     "onSubmit": {
                       "type": "focus",
-                      "id": "catalog-email"
+                      "target": "catalog-email"
                     }
                   },
                   {
@@ -106,7 +106,7 @@
                     },
                     "onSubmit": {
                       "type": "focus",
-                      "id": "catalog-password"
+                      "target": "catalog-password"
                     },
                     "onBlur": {
                       "type": "setState",
@@ -133,7 +133,7 @@
                     },
                     "onSubmit": {
                       "type": "focus",
-                      "id": null
+                      "target": null
                     }
                   },
                   {

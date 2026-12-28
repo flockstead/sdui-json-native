@@ -1,5 +1,5 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
@@ -291,23 +291,16 @@ private struct SwipeAccessibility: ViewModifier {
 }
 
 /// 行を横に払う指の動き。`changed` に指の動き（画面の向き）と、横に動いたと分かってから始まった指か、`ended` に離したときの
-/// 横の速さ（pt 毎秒、右が正）を渡す。iOS 18 以降は UIKit の横のパン（横に動き始めたときだけ始まる。縦はスクロールに渡す）、
-/// それより前と macOS はスクロールと同時に受け取るドラッグ（縦に動き始めた指は行の側で無視する）。
+/// 横の速さ（pt 毎秒、右が正）を渡す。横のパンが使えない OS では、縦に動き始めた指は行の側で無視する。
 private struct SwipeGestureModifier: ViewModifier {
     let changed: (CGSize, Bool) -> Void
     let ended: (Double) -> Void
     let cancelled: () -> Void
 
     func body(content: Content) -> some View {
-        #if os(iOS) && compiler(>=6.0)
-        if #available(iOS 18.0, *), !SduiOldOS.forced {
-            content.gesture(HorizontalPan(changed: { changed($0, true) }, ended: ended, cancelled: cancelled))
-        } else {
-            content.simultaneousGesture(drag)
-        }
-        #else
-        content.simultaneousGesture(drag)
-        #endif
+        content.sduiHorizontalPan(SduiHorizontalPanHandlers(
+            changed: { changed(CGSize(width: $1.x - $0.x, height: $1.y - $0.y), true) }, ended: { ended($2) }, cancelled: cancelled
+        )) { $0.simultaneousGesture(drag) }
     }
 
     private var drag: some Gesture {
@@ -324,46 +317,4 @@ private struct SwipeGestureModifier: ViewModifier {
         return Double(value.predictedEndTranslation.width - value.translation.width) * 2
     }
 }
-
-#if os(iOS) && compiler(>=6.0)
-/// 横に動き始めたときだけ始まるパン（縦の動きでは始まらず、スクロールに渡す。iOS の行の払う操作と同じ分け方）。
-@available(iOS 18.0, *)
-private struct HorizontalPan: UIGestureRecognizerRepresentable {
-    let changed: (CGSize) -> Void
-    let ended: (Double) -> Void
-    let cancelled: () -> Void
-
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Delegate { Delegate() }
-
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let pan = UIPanGestureRecognizer()
-        pan.delegate = context.coordinator
-        return pan
-    }
-
-    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        let view = recognizer.view
-        switch recognizer.state {
-        case .began, .changed:
-            let t = recognizer.translation(in: view)
-            changed(CGSize(width: t.x, height: t.y))
-        case .ended:
-            ended(Double(recognizer.velocity(in: view).x))
-        case .cancelled, .failed:
-            cancelled()
-        default:
-            break
-        }
-    }
-
-    @MainActor
-    final class Delegate: NSObject, UIGestureRecognizerDelegate {
-        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
-            let v = pan.velocity(in: pan.view)
-            return abs(v.x) > abs(v.y)
-        }
-    }
-}
-#endif
 #endif

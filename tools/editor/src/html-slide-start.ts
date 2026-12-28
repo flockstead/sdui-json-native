@@ -4,16 +4,17 @@
 // 最初の札から見せるので、そのままだとブラウザで見えていた札が右へずれる。窓の左の外の札を帯の後ろへ回して、見えていた札を頭にする。
 import type { SnapshotBox } from "./html-snapshot-types.ts";
 import { uniformScale } from "./html-scale.ts";
+import { inFlow, matrixOf } from "./html-style.ts";
+import { MAX_DEPTH, mapChildren } from "./html-walk.ts";
 
 /** 描いた位置の比べの許し（px）。 */
 const SLACK = 1.5;
 /** 帯を探しに降りる段の数（窓の枠 → 包み → 帯）。 */
 const MAX_WRAP = 3;
-/** 木をたどる深さの上限（深すぎる木で止まらないように）。 */
-const MAX_DEPTH = 512;
+/** 札 1 枚が窓 1 つ分とみなす幅（窓の幅に対する割合）。 */
+const PAGE_RATIO = 0.9;
 
 const shown = (box: SnapshotBox): boolean => box.style.display !== "none" && box.style.visibility !== "hidden" && (box.width > 0 || box.height > 0);
-const inFlow = (box: SnapshotBox): boolean => box.style.position !== "absolute" && box.style.position !== "fixed";
 
 /** 枠が横のはみ出しを見せない（切り取るか、横にスクロールする）か。 */
 function hidesSideways(box: SnapshotBox): boolean {
@@ -25,18 +26,9 @@ function hidesSideways(box: SnapshotBox): boolean {
 
 /** transform の横の移動（px）。matrix(a, b, c, d, tx, ty)・matrix3d の tx を読む。無い・読めなければ 0。 */
 export function translateX(transform: string | undefined): number {
-  if (transform === undefined) return 0;
-  const m2 = /^matrix\(([^)]*)\)$/.exec(transform.trim());
-  if (m2 !== null) {
-    const v = m2[1]!.split(",").map((s) => Number(s.trim()));
-    return v.length === 6 && Number.isFinite(v[4]) ? v[4]! : 0;
-  }
-  const m3 = /^matrix3d\(([^)]*)\)$/.exec(transform.trim());
-  if (m3 !== null) {
-    const v = m3[1]!.split(",").map((s) => Number(s.trim()));
-    return v.length === 16 && Number.isFinite(v[12]) ? v[12]! : 0;
-  }
-  return 0;
+  const v = /^matrix3d\(([^)]*)\)$/.exec(transform?.trim() ?? "")?.[1]?.split(",").map(Number) ?? [];
+  const x = v.length === 16 ? v[12]! : matrixOf(transform)?.[4];
+  return x !== undefined && Number.isFinite(x) ? x : 0;
 }
 
 /**
@@ -92,7 +84,7 @@ type Found = { track: SnapshotBox; parent: SnapshotBox };
 /**
  * 窓の枠 `host` の中の、左右にずらした帯（札を横に並べた帯、形は across）を探す。窓の枠から帯を包む枠を `MAX_WRAP` 段まで降りる。
  * 包みの枠には見出し・スクロールバーなどが流れで並んでいてもよく、その中で降りた先に帯があるものがただ 1 つのときだけ降りる。
- * 帯の札が左から順（文書の順と描いた順が同じ）で 3 枚以上あるときだけ。
+ * 帯の札が左から順（文書の順と描いた順が同じ）で 3 枚以上（窓の幅の札なら 2 枚以上）あるときだけ。
  */
 function trackOf(host: SnapshotBox): Found | null {
   const shifted = (box: SnapshotBox): boolean => Math.abs(translateX(box.style.transform)) > SLACK && across(box);
@@ -102,7 +94,9 @@ function trackOf(host: SnapshotBox): Found | null {
     const tracks = flow.filter(shifted);
     if (tracks.length === 1) {
       const items = tracks[0]!.children.filter((c) => inFlow(c) && shown(c));
-      return items.length >= 3 && ordered(items) ? { track: tracks[0]!, parent: box } : null;
+      // 窓とほぼ同じ幅の札（1 枚ずつめくるお知らせの帯）は、2 枚でも帯とみなす。
+      const enough = items.length >= 3 || (items.length === 2 && items.every((c) => laidOut(c).width >= host.width * PAGE_RATIO));
+      return enough && ordered(items) ? { track: tracks[0]!, parent: box } : null;
     }
     // ずらした帯が無く、窓の枠そのものが札を横に並べてスクロールした帯（scrollLeft で途中の札を見せる）なら、枠を帯とみなす。
     if (level === 0 && tracks.length === 0 && across(host) && ordered(flow) && flow.some((c) => c.x + c.width <= host.x + SLACK)) return { track: host, parent: host };
@@ -176,13 +170,7 @@ function visit(box: SnapshotBox, depth: number): SnapshotBox {
     const next = found === null ? null : translateX(found.track.style.transform) > 0 ? offsetToPadding(found.track, box) : rotated(found.track, box, found.parent);
     if (track !== undefined && next !== null) return replace(box, track, next, depth);
   }
-  let changed = false;
-  const children = box.children.map((c) => {
-    const v = visit(c, depth + 1);
-    if (v !== c) changed = true;
-    return v;
-  });
-  return changed ? { ...box, children } : box;
+  return mapChildren(box, (child) => visit(child, depth + 1));
 }
 
 /** `box` の子孫の `from` を `to` に替えた木（ほかの子孫もたどる）。 */

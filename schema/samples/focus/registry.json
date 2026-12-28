@@ -1,5 +1,5 @@
 {
-  "description": "focus アクションが引く、描いている textField の表（SduiFocusRegistry）。steps を順に行い、register は番号（1 から順に振り、使い回さない）を、target は {field: 番号} / \"none\" / {ambiguous: 数} を期待する。id はコードポイントの並びで比べる（正規化しない）。",
+  "description": "focus アクションが引く、描いている textField の表（SduiFocusRegistry）。steps を順に行い、register（部品の中の欄は scoped につないだ名前も渡す）は番号（1 から順に振り、使い回さない）を、target は {field: 番号} / \"none\" / {ambiguous: 数} を期待する。id はコードポイントの並びで比べる（正規化しない）。 scopedIds は、画面 document をパースしたノードを、親・children・スロット（名前の UTF-16 順）の順にたどった [id, つないだ名前]（id の無いノードは飛ばす。つないだ名前が無ければ null）。",
   "cases": [
     {
       "name": "empty: no field",
@@ -181,6 +181,461 @@
             "field": 3
           }
         }
+      ]
+    },
+    {
+      "name": "fields of a component used twice are told apart by the use id",
+      "steps": [
+        {
+          "register": "input",
+          "scoped": "name/input",
+          "expect": 1
+        },
+        {
+          "register": "input",
+          "scoped": "郵便❤️/input",
+          "expect": 2
+        },
+        {
+          "target": "input",
+          "expect": {
+            "ambiguous": 2
+          }
+        },
+        {
+          "target": "name/input",
+          "expect": {
+            "field": 1
+          }
+        },
+        {
+          "target": "郵便❤️/input",
+          "expect": {
+            "field": 2
+          }
+        },
+        {
+          "target": "name",
+          "expect": "none"
+        },
+        {
+          "unregister": 1
+        },
+        {
+          "target": "name/input",
+          "expect": "none"
+        },
+        {
+          "target": "input",
+          "expect": {
+            "field": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "a plain id equal to a scoped name is ambiguous",
+      "steps": [
+        {
+          "register": "a/b",
+          "expect": 1
+        },
+        {
+          "register": "b",
+          "scoped": "a/b",
+          "expect": 2
+        },
+        {
+          "target": "a/b",
+          "expect": {
+            "ambiguous": 2
+          }
+        },
+        {
+          "target": "b",
+          "expect": {
+            "field": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "one field whose id and scoped name are the same counts once",
+      "steps": [
+        {
+          "register": "x",
+          "scoped": "x",
+          "expect": 1
+        },
+        {
+          "target": "x",
+          "expect": {
+            "field": 1
+          }
+        }
+      ]
+    }
+  ],
+  "scopedIds": [
+    {
+      "name": "部品の中の id に、使う側の id を外側から順につなぐ。使う側に id が無ければ中身のルートの id",
+      "document": {
+        "version": 1,
+        "state": {
+          "x": ""
+        },
+        "components": {
+          "field": {
+            "body": {
+              "type": "column",
+              "id": "root",
+              "children": [
+                {
+                  "type": "textField",
+                  "id": "input",
+                  "props": {
+                    "bind": "state.x"
+                  }
+                }
+              ]
+            }
+          },
+          "pair": {
+            "body": {
+              "type": "row",
+              "children": [
+                {
+                  "type": "@component/field",
+                  "id": "b"
+                },
+                {
+                  "type": "@component/field"
+                },
+                {
+                  "type": "textField",
+                  "id": "own",
+                  "props": {
+                    "bind": "state.x"
+                  }
+                }
+              ]
+            }
+          },
+          "slot": {
+            "body": {
+              "type": "list",
+              "props": {
+                "items": [
+                  1
+                ]
+              },
+              "template": {
+                "type": "textField",
+                "id": "row",
+                "props": {
+                  "bind": "state.x"
+                }
+              },
+              "header": {
+                "type": "textField",
+                "id": "か゛❤️",
+                "props": {
+                  "bind": "state.x"
+                }
+              }
+            }
+          }
+        },
+        "body": {
+          "type": "column",
+          "id": "top",
+          "children": [
+            {
+              "type": "textField",
+              "id": "plain",
+              "props": {
+                "bind": "state.x"
+              }
+            },
+            {
+              "type": "@component/field",
+              "id": "name"
+            },
+            {
+              "type": "@component/field"
+            },
+            {
+              "type": "textField",
+              "id": "after",
+              "props": {
+                "bind": "state.x"
+              }
+            }
+          ]
+        }
+      },
+      "scoped": [
+        [
+          "top",
+          null
+        ],
+        [
+          "plain",
+          null
+        ],
+        [
+          "name",
+          null
+        ],
+        [
+          "input",
+          "name/input"
+        ],
+        [
+          "root",
+          null
+        ],
+        [
+          "input",
+          "root/input"
+        ],
+        [
+          "after",
+          null
+        ]
+      ]
+    },
+    {
+      "name": "入れ子の部品。id もルートの id も無い使い方は飛ばす",
+      "document": {
+        "version": 1,
+        "state": {
+          "x": ""
+        },
+        "components": {
+          "field": {
+            "body": {
+              "type": "column",
+              "id": "root",
+              "children": [
+                {
+                  "type": "textField",
+                  "id": "input",
+                  "props": {
+                    "bind": "state.x"
+                  }
+                }
+              ]
+            }
+          },
+          "pair": {
+            "body": {
+              "type": "row",
+              "children": [
+                {
+                  "type": "@component/field",
+                  "id": "b"
+                },
+                {
+                  "type": "@component/field"
+                },
+                {
+                  "type": "textField",
+                  "id": "own",
+                  "props": {
+                    "bind": "state.x"
+                  }
+                }
+              ]
+            }
+          },
+          "slot": {
+            "body": {
+              "type": "list",
+              "props": {
+                "items": [
+                  1
+                ]
+              },
+              "template": {
+                "type": "textField",
+                "id": "row",
+                "props": {
+                  "bind": "state.x"
+                }
+              },
+              "header": {
+                "type": "textField",
+                "id": "か゛❤️",
+                "props": {
+                  "bind": "state.x"
+                }
+              }
+            }
+          }
+        },
+        "body": {
+          "type": "column",
+          "id": "top",
+          "children": [
+            {
+              "type": "@component/pair",
+              "id": "a"
+            },
+            {
+              "type": "@component/pair"
+            }
+          ]
+        }
+      },
+      "scoped": [
+        [
+          "top",
+          null
+        ],
+        [
+          "a",
+          null
+        ],
+        [
+          "b",
+          "a/b"
+        ],
+        [
+          "input",
+          "a/b/input"
+        ],
+        [
+          "root",
+          "a/root"
+        ],
+        [
+          "input",
+          "a/root/input"
+        ],
+        [
+          "own",
+          "a/own"
+        ],
+        [
+          "b",
+          null
+        ],
+        [
+          "input",
+          "b/input"
+        ],
+        [
+          "root",
+          null
+        ],
+        [
+          "input",
+          "root/input"
+        ],
+        [
+          "own",
+          null
+        ]
+      ]
+    },
+    {
+      "name": "スロットの中。id は正規化せずにつなぐ",
+      "document": {
+        "version": 1,
+        "state": {
+          "x": ""
+        },
+        "components": {
+          "field": {
+            "body": {
+              "type": "column",
+              "id": "root",
+              "children": [
+                {
+                  "type": "textField",
+                  "id": "input",
+                  "props": {
+                    "bind": "state.x"
+                  }
+                }
+              ]
+            }
+          },
+          "pair": {
+            "body": {
+              "type": "row",
+              "children": [
+                {
+                  "type": "@component/field",
+                  "id": "b"
+                },
+                {
+                  "type": "@component/field"
+                },
+                {
+                  "type": "textField",
+                  "id": "own",
+                  "props": {
+                    "bind": "state.x"
+                  }
+                }
+              ]
+            }
+          },
+          "slot": {
+            "body": {
+              "type": "list",
+              "props": {
+                "items": [
+                  1
+                ]
+              },
+              "template": {
+                "type": "textField",
+                "id": "row",
+                "props": {
+                  "bind": "state.x"
+                }
+              },
+              "header": {
+                "type": "textField",
+                "id": "が❤️",
+                "props": {
+                  "bind": "state.x"
+                }
+              }
+            }
+          }
+        },
+        "body": {
+          "type": "column",
+          "id": "top",
+          "children": [
+            {
+              "type": "@component/slot",
+              "id": "メモ❤️"
+            }
+          ]
+        }
+      },
+      "scoped": [
+        [
+          "top",
+          null
+        ],
+        [
+          "メモ❤️",
+          null
+        ],
+        [
+          "が❤️",
+          "メモ❤️/が❤️"
+        ],
+        [
+          "row",
+          "メモ❤️/row"
+        ]
       ]
     }
   ]

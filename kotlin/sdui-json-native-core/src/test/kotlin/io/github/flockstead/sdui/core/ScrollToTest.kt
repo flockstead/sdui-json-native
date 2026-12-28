@@ -3,7 +3,6 @@ package io.github.flockstead.sdui.core
 import io.github.flockstead.sdui.core.action.SduiScrollRequest
 import io.github.flockstead.sdui.core.component.SduiListEntry
 import io.github.flockstead.sdui.core.document.SduiDocument
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -13,7 +12,7 @@ import kotlin.test.fail
 class ScrollToTest {
     @Test
     fun scrollToTable() {
-        val cases = Samples.load(File(Samples.root, "layout/scroll-to.json"))["cases"]?.arrayValue ?: fail("cases are missing")
+        val cases = Samples.rows("layout/scroll-to.json")
         assertTrue(cases.size >= 10)
         for (c in cases) {
             val name = c["name"]?.stringValue ?: "?"

@@ -39,7 +39,7 @@ internal fun PropReader.component(
                 minColumnWidth(),
                 choice("lineAlignment", SduiAlignment.entries) { it.rawValue } ?: SduiAlignment.START,
             )
-        "stack" -> SduiComponent.Stack(choice("alignment", SduiStackAlignment.entries) { it.rawValue } ?: SduiStackAlignment.TOP_START)
+        "stack" -> SduiComponent.Stack(choice("alignment", SduiStackAlignment.entries) { it.rawValue } ?: SduiStackAlignment.TOP_START, repeatedEntries())
         "firstFit" -> SduiComponent.FirstFit(choice("axis", SduiAxis.entries) { it.rawValue } ?: SduiAxis.HORIZONTAL)
         "spacer" -> SduiComponent.Spacer(length("minLength") ?: 0.0)
         "scroll" -> scroll()
@@ -51,19 +51,26 @@ internal fun PropReader.component(
         "async" -> SduiComponent.Async
         "textField" -> textField()
         "toggle" -> SduiComponent.Toggle(
-            bind(),
+            bindOrValue(),
             text("label"),
             bool("disabled") ?: false,
             color("tint"),
             choice("variant", SduiToggleVariant.entries) { it.rawValue } ?: SduiToggleVariant.SWITCH,
+            showsValue = shownInputValue("toggle", props) != null,
         )
         "panel" -> SduiComponent.Panel(bind(), choice("edge", SduiPanelEdge.entries) { it.rawValue } ?: SduiPanelEdge.BOTTOM)
         "datePicker" -> {
             val (min, max) = dateRange()
-            SduiComponent.DatePicker(bind(), text("placeholder"), min, max, bool("disabled") ?: false, dateFormat())
+            SduiComponent.DatePicker(
+                bindOrValue(), text("placeholder"), min, max, bool("disabled") ?: false, dateFormat(),
+                showsValue = shownInputValue("datePicker", props) != null,
+            )
         }
         "calendar" -> calendar()
-        "picker" -> SduiComponent.Picker(bind(), pickerOptions(), text("placeholder"), bool("disabled") ?: false)
+        "picker" -> SduiComponent.Picker(
+            bindOrValue(), pickerOptions(), text("placeholder"), bool("disabled") ?: false,
+            showsValue = shownInputValue("picker", props) != null,
+        )
         "slider" -> slider()
         "skeleton" -> skeleton()
         "marquee" -> marquee()

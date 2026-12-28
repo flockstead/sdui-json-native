@@ -1,13 +1,14 @@
 // テーマ（仕様 15 節の JSON。`{appearance, colors, …}`）を、エディタで読む・書き換える道具。React に触らない。
 // キャンバスは、テーマの色（`@color/<名前>`）を見本の色に置き換え、テーマの見た目（ライト・ダーク）で描く。
 
-import { copyObject, isObject, put, type Json, type JsonObject } from "./json.ts";
-import { color } from "./preview-style.ts";
+import { copyObject, isObject, type Json, type JsonObject, objectOf, put } from "./json.ts";
+import { color } from "./preview-paint.ts";
+import { appAppearance, appearanceOf, themeInUse, type Appearance } from "./appearance.ts";
+
+export { appAppearance, appearanceOf, themeInUse, type Appearance };
 
 /** 描く見た目。 */
 export type Scheme = "light" | "dark";
-/** テーマの `appearance`（仕様 15.3 節）。 */
-export type Appearance = "system" | "light" | "dark";
 
 /** 見た目の決め方の呼び名。 */
 export const APPEARANCE_LABELS: Readonly<Record<Appearance, string>> = { system: "端末に合わせる", light: "いつもライト", dark: "いつもダーク" };
@@ -20,15 +21,9 @@ export function isColorName(name: string): boolean {
   return name.length > 0 && name.length <= 64 && name.trim() === name && !/[\n\r]/.test(name);
 }
 
-/** テーマの `appearance`。書いていない・読めない値は `system`（ライブラリと同じ）。 */
-export function appearanceOf(theme: Json | null): Appearance {
-  const value = isObject(theme) ? theme.appearance : undefined;
-  return value === "light" || value === "dark" ? value : "system";
-}
-
-/** キャンバスで描く見た目。固定したテーマならその見た目、`system` なら `device`（キャンバスで選んだ端末の見た目）。 */
-export function schemeOf(theme: Json | null, device: Scheme): Scheme {
-  const appearance = appearanceOf(theme);
+/** キャンバスで描く見た目。固定していればその見た目、`system` なら `device`（キャンバスで選んだ端末の見た目）。 */
+export function schemeOf(theme: Json | null, device: Scheme, app: Json | null = null): Scheme {
+  const appearance = appAppearance(app, theme);
   return appearance === "system" ? device : appearance;
 }
 
@@ -67,6 +62,12 @@ export function withNamedThemeColors(base: ReadonlyMap<string, string>, named: R
     for (const [name, color] of themeColors(entry.theme, scheme)) if (!result.has(name)) result.set(name, color);
   }
   return result;
+}
+
+/** 見た目（ライト・ダーク）ごとの、キャンバスの色の表。 */
+export function colorsByScheme(theme: Json | null, named: ReadonlyArray<{ name: string; theme: Json | null }>): Readonly<Record<Scheme, ReadonlyMap<string, string>>> {
+  const of = (scheme: Scheme) => withNamedThemeColors(themeColors(theme, scheme), named, scheme);
+  return { light: of("light"), dark: of("dark") };
 }
 
 const TOKEN = "@color/";
@@ -189,7 +190,7 @@ export function renameColor(theme: Json | null, from: string, to: string): JsonO
 
 /** 足す色の名前の案（`color`・`color2`…のうち、まだ無いもの）。 */
 export function nextColorName(theme: Json | null): string {
-  const colors = isObject(theme) && isObject(theme.colors) ? theme.colors : {};
+  const colors = objectOf(objectOf(theme).colors);
   for (let i = 1; ; i++) {
     const name = i === 1 ? "color" : `color${i}`;
     if (!Object.hasOwn(colors, name)) return name;

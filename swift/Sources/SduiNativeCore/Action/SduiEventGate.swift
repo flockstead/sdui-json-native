@@ -8,7 +8,7 @@
 /// - 時刻は単調な時計（`ContinuousClock` など）のミリ秒で、`trigger` と `tick` に同じ時計を使ってください。
 /// - 状態を持つので、イベントごとに 1 つを持ち続け、コピーを書き換えないでください。メインスレッドから呼びます。
 /// - 画面の JSON が差し替わって設定が変わったら、前のゲートで実行中のものを取り消してから作り直してください。
-public struct SduiEventGate: Sendable {
+@_spi(Renderer) public struct SduiEventGate: Sendable {
     /// レンダラへの指示。
     public enum Effect: Sendable, Hashable {
         /// 番号 `id` の実行を始める。

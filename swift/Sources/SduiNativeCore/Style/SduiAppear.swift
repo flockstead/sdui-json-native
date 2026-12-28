@@ -1,6 +1,6 @@
 /// ノードの `appear`（仕様 1.1 節「出現の動き」）の、純粋な判定。レンダラはノードの枠と窓を測って ``reached(frame:window:)`` に渡し、
 /// 真になった最初の 1 回だけ ``start(of:)`` の見た目から元の見た目へ動かす。窓のうちノードを見せている範囲（スクロールの見えている範囲など）は ``viewport(frame:visible:window:)`` で決める。表は `schema/samples/appear/visibility.json`。
-public enum SduiAppear {
+@_spi(Renderer) public enum SduiAppear {
     /// 見えたとみなす割合。縦・横それぞれで、窓に入っている長さが「枠の長さと窓の長さの小さい方」のこの割合以上なら見えた。
     public static let threshold: Double = 0.2
     /// `slide` で動き始める位置の、元の位置からの距離（pt / dp）。

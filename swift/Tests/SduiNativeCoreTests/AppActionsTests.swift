@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// 表の型（Kotlin の `AppActionsTest` と同じ宣言）。
 private enum TableAction: SduiAppAction, Equatable {
@@ -75,8 +75,7 @@ private enum RawAction: String, SduiAppAction {
 /// `schema/samples/app-types/actions.json`。Kotlin 側（`AppActionsTest`）と同じ表・同じ判定。
 final class AppActionsTests: XCTestCase {
     private func cases() throws -> [JsonValue] {
-        let file = try XCTUnwrap(Samples.files("app-types").first { $0.lastPathComponent == "actions.json" })
-        return try XCTUnwrap(Samples.load(file)["cases"]?.arrayValue)
+        return try Samples.rows("app-types/actions.json")
     }
 
     func testDecodesTheTable() throws {
@@ -134,11 +133,11 @@ extension AppActionsTests {
     /// 形が合わないときと、読めない形の型は、invalidAction を報告する（場所は custom:<名前>）。
     @MainActor
     func testReportsMismatchesAndUnsupportedTypes() async {
-        let issues = Collected()
-        let handler = SduiAppActions(TableAction.self, report: issues.add) { _ in }
+        let issues = CollectedIssues()
+        let handler = SduiAppActions(TableAction.self, report: issues.append) { _ in }
         _ = await handler.handle(.custom(name: "setCount", params: ["count": "3"]))
         _ = await handler.handle(.custom(name: "share", params: [:]))
-        let raw = SduiAppActions(RawAction.self, report: issues.add) { _ in XCTFail("must not run") }
+        let raw = SduiAppActions(RawAction.self, report: issues.append) { _ in XCTFail("must not run") }
         let result = await raw.handle(.custom(name: "logout", params: [:]))
         XCTAssertEqual(result, .notHandled)
         XCTAssertEqual(issues.keys, ["invalidAction@custom:setCount", "invalidAction@custom:logout"])
@@ -156,8 +155,8 @@ extension AppActionsTests {
     /// JSON にできない値は failed にして invalidAction を報告する。
     @MainActor
     func testReturnedValuesBecomeTheResult() async {
-        let issues = Collected()
-        let handler = SduiAppActions(TableAction.self, report: issues.add, result: { action in
+        let issues = CollectedIssues()
+        let handler = SduiAppActions(TableAction.self, report: issues.append, result: { action in
             switch action {
             case let .addFavorite(id): Address(label: id, zip: nil)
             case let .setCount(count): count == -1 ? Double.nan : Double(count)
@@ -206,18 +205,6 @@ extension AppActionsTests {
         XCTAssertEqual(r, .failed(SduiError("だめ", data: 1)))
         r = await throwing.handle(.custom(name: "setCount", params: ["count": 1]))
         XCTAssertEqual(r, .failed(SduiError("setCount failed")))
-    }
-}
-
-/// 報告を集める（報告の関数はどのスレッドからも呼ばれうる）。
-private final class Collected: @unchecked Sendable {
-    private let lock = NSLock()
-    private var items: [String] = []
-
-    var keys: [String] { lock.withLock { items } }
-
-    func add(_ issue: SduiIssue) {
-        lock.withLock { items.append(issue.key) }
     }
 }
 

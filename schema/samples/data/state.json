@@ -1,5 +1,5 @@
 {
-  "description": "データソース 1 つの状態の移り変わり。source は宣言（request は表では使わないので省く）。steps の event を順に与え、出る指示（fetch N・cancel N）と、そのあとに data.<名前> に出す値（published）を比べる。initial は何もしていないときの published。event は start（表示された）・startChanged（表示された。消えている間に reloadOn のどれかが変わっていた）・stop（消えた）・reload・changed（reloadOn のどれかが変わった）・{succeeded: N, value} / {failed: N, message, data}（N 番目の取得の結果）・{received: N, value}（N 番目の取得が値を 1 つ流した。取得は続く）・{finished: N}（N 番目の取得が値を流し終えた）。succeeded は 1 回きりの取得、received・finished は購読型の取得の出来事。取得の番号は 1 から",
+  "description": "データソース 1 つの状態の移り変わり。source は宣言（request は表では使わないので省く）。steps の event を順に与え、出る指示（fetch N・cancel N）と、そのあとに data.<名前> に出す値（published）を比べる。initial は何もしていないときの published。event は start（表示された）・startChanged（表示された。消えている間に reloadOn のどれかが変わっていた）・stop（消えた）・reload・changed（reloadOn のどれかが変わった）・{succeeded: N, value} / {failed: N, message, data}（N 番目の取得の結果）・{received: N, value}（N 番目の取得が値を 1 つ流した。取得は続く）・{finished: N}（N 番目の取得が値を流し終えた）。{write: value}（setData アクション。11.5 節）。succeeded は 1 回きりの取得、received・finished は購読型の取得の出来事。取得の番号は 1 から",
   "cases": [
     {
       "name": "onAppear: start fetches, success publishes the value",
@@ -2013,6 +2013,878 @@
             "value": {
               "name": "りんご🍎"
             },
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "stop: a fetch a reload is waiting for keeps going; its result is taken while not shown",
+      "source": {
+        "load": "manual"
+      },
+      "initial": {
+        "status": "idle",
+        "value": null,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [],
+          "published": {
+            "status": "idle",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": "reload",
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 1,
+            "value": "りんご🍎"
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": "りんご🍎",
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": "りんご🍎",
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "stop: a reload that is still waiting when shown again is not fetched twice",
+      "source": {},
+      "initial": {
+        "status": "idle",
+        "value": null,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": "reload",
+          "effects": [
+            "cancel 1",
+            "fetch 2"
+          ],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 2,
+            "value": 1
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": 1,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "stop: a change while a reload is waiting replaces the fetch, and the wait moves to the new one",
+      "source": {
+        "load": "manual"
+      },
+      "initial": {
+        "status": "idle",
+        "value": null,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [],
+          "published": {
+            "status": "idle",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": "reload",
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": "changed",
+          "effects": [
+            "cancel 1",
+            "fetch 2"
+          ],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": "startChanged",
+          "effects": [
+            "cancel 2",
+            "fetch 3"
+          ],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "failed": 3,
+            "message": "offline",
+            "data": null
+          },
+          "effects": [],
+          "published": {
+            "status": "error",
+            "value": null,
+            "error": {
+              "message": "offline",
+              "data": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "stop: a manual source stopped while a reloadOn change was loading fetches again on start",
+      "source": {
+        "load": "manual"
+      },
+      "initial": {
+        "status": "idle",
+        "value": null,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [],
+          "published": {
+            "status": "idle",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": "reload",
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 1,
+            "value": 1
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": 1,
+            "error": null
+          }
+        },
+        {
+          "event": "changed",
+          "effects": [
+            "fetch 2"
+          ],
+          "published": {
+            "status": "loading",
+            "value": 1,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [
+            "cancel 2"
+          ],
+          "published": {
+            "status": "idle",
+            "value": 1,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 2,
+            "value": 9
+          },
+          "effects": [],
+          "published": {
+            "status": "idle",
+            "value": 1,
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [
+            "fetch 3"
+          ],
+          "published": {
+            "status": "loading",
+            "value": 1,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 3,
+            "value": 3
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": 3,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": 3,
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": 3,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "stop: a subscription a reload is waiting for keeps going until its first value",
+      "source": {},
+      "initial": {
+        "status": "idle",
+        "value": null,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "reload",
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "received": 1,
+            "value": "が"
+          },
+          "effects": [
+            "cancel 1"
+          ],
+          "published": {
+            "status": "success",
+            "value": "が",
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [
+            "fetch 2"
+          ],
+          "published": {
+            "status": "loading",
+            "value": "が",
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "received": 2,
+            "value": 2
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": 2,
+            "error": null
+          }
+        },
+        {
+          "event": "changed",
+          "effects": [
+            "cancel 2",
+            "fetch 3"
+          ],
+          "published": {
+            "status": "loading",
+            "value": 2,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [
+            "cancel 3"
+          ],
+          "published": {
+            "status": "idle",
+            "value": 2,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "setData replaces the value without fetching, also after an error",
+      "source": {
+        "load": "onAppear"
+      },
+      "initial": {
+        "status": "idle",
+        "value": null,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 1,
+            "value": {
+              "count": 1
+            }
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": {
+              "count": 1
+            },
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "write": {
+              "count": 2
+            }
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": {
+              "count": 2
+            },
+            "error": null
+          }
+        },
+        {
+          "event": "reload",
+          "effects": [
+            "fetch 2"
+          ],
+          "published": {
+            "status": "loading",
+            "value": {
+              "count": 2
+            },
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "failed": 2,
+            "message": "圏外です"
+          },
+          "effects": [],
+          "published": {
+            "status": "error",
+            "value": {
+              "count": 2
+            },
+            "error": {
+              "message": "圏外です",
+              "data": null
+            }
+          }
+        },
+        {
+          "event": {
+            "write": {
+              "count": 3
+            }
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": {
+              "count": 3
+            },
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": {
+              "count": 3
+            },
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "write": null
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": null,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "setData while loading fetches again: the running result may be older than the write",
+      "source": {
+        "load": "onAppear"
+      },
+      "initial": {
+        "status": "idle",
+        "value": null,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "write": "書いた値"
+          },
+          "effects": [
+            "cancel 1",
+            "fetch 2"
+          ],
+          "published": {
+            "status": "loading",
+            "value": "書いた値",
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 1,
+            "value": "old"
+          },
+          "effects": [],
+          "published": {
+            "status": "loading",
+            "value": "書いた値",
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "succeeded": 2,
+            "value": "new"
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": "new",
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "setData before loading counts as loaded: start does not fetch, changed does",
+      "source": {
+        "load": "onAppear",
+        "reloadOn": [
+          "state.sort"
+        ],
+        "initial": 0
+      },
+      "initial": {
+        "status": "idle",
+        "value": 0,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": {
+            "write": 1
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": 1,
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": 1,
+            "error": null
+          }
+        },
+        {
+          "event": "changed",
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "status": "loading",
+            "value": 1,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "setData after stop interrupted the first load: the next start still fetches",
+      "source": {
+        "load": "onAppear"
+      },
+      "initial": {
+        "status": "idle",
+        "value": null,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [
+            "cancel 1"
+          ],
+          "published": {
+            "status": "idle",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "write": 1
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": 1,
+            "error": null
+          }
+        },
+        {
+          "event": "start",
+          "effects": [
+            "fetch 2"
+          ],
+          "published": {
+            "status": "loading",
+            "value": 1,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "setData while a subscription streams: the subscription goes on",
+      "source": {
+        "load": "onAppear"
+      },
+      "initial": {
+        "status": "idle",
+        "value": null,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "received": 1,
+            "value": 1
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": 1,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "write": 5
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": 5,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "received": 1,
+            "value": 6
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": 6,
+            "error": null
+          }
+        },
+        {
+          "event": "stop",
+          "effects": [
+            "cancel 1"
+          ],
+          "published": {
+            "status": "success",
+            "value": 6,
+            "error": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "setData in append mode: the next value is added to the written one",
+      "source": {
+        "load": "onAppear",
+        "mode": "append"
+      },
+      "initial": {
+        "status": "idle",
+        "value": null,
+        "error": null
+      },
+      "steps": [
+        {
+          "event": "start",
+          "effects": [
+            "fetch 1"
+          ],
+          "published": {
+            "status": "loading",
+            "value": null,
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "received": 1,
+            "value": [
+              1,
+              2
+            ]
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": [
+              1,
+              2
+            ],
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "write": [
+              9
+            ]
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": [
+              9
+            ],
+            "error": null
+          }
+        },
+        {
+          "event": {
+            "received": 1,
+            "value": [
+              3
+            ]
+          },
+          "effects": [],
+          "published": {
+            "status": "success",
+            "value": [
+              9,
+              3
+            ],
             "error": null
           }
         }

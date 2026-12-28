@@ -402,6 +402,68 @@
                 }
               }
             ]
+          },
+          {
+            "type": "column",
+            "props": {
+              "spacing": 8,
+              "width": "fill"
+            },
+            "children": [
+              {
+                "type": "text",
+                "props": {
+                  "text": "閉じる前に確かめる（navigation.confirmLeave）",
+                  "fontSize": 13,
+                  "fontWeight": "semibold",
+                  "color": "@color/textSecondary",
+                  "accessibilityHeading": true
+                }
+              },
+              {
+                "type": "column",
+                "props": {
+                  "spacing": 12,
+                  "padding": 16,
+                  "background": "@color/surface",
+                  "cornerRadius": 12,
+                  "width": "fill"
+                },
+                "children": [
+                  {
+                    "type": "button",
+                    "props": {
+                      "title": "積んで開く（書きかけなら確認）",
+                      "width": "fill"
+                    },
+                    "onTap": {
+                      "type": "navigate",
+                      "route": "catalog-confirm-leave"
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "props": {
+                      "title": "シートで開く（書きかけなら確認）",
+                      "width": "fill"
+                    },
+                    "onTap": {
+                      "type": "navigate",
+                      "route": "catalog-confirm-leave",
+                      "presentation": "sheet"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "props": {
+                  "text": "書きかけの入力がある間だけ、閉じる前に確認を出します。",
+                  "fontSize": 12,
+                  "color": "@color/textSecondary"
+                }
+              }
+            ]
           }
         ]
       }

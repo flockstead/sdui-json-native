@@ -1,8 +1,11 @@
 // 画面の中のタブの 2 つ目の中身のように、画面の state しだいで隠れている部品を選んだとき、それが出る state を見つける。
 // 出ないままだと、何を直しているのか見えない。キャンバスで描くときだけ使い、保存する JSON は変えない。React に触れない。
 
-import { copyObject, isObject, put, type Json, type JsonObject } from "./json.ts";
-import { evaluateParsed, MAX_DEPTH, parseExpression, pathText, segments, type ExpressionAst, type Scope } from "./sample.ts";
+import { childrenOf, copyObject, isObject, put, type Json, type JsonObject } from "./json.ts";
+import { segments } from "./embedded-text.ts";
+import { evaluateParsed, type Scope } from "./evaluate.ts";
+import { MAX_DEPTH, parseExpression, pathText, type ExpressionAst } from "./expression.ts";
+import { isQuestionItem, questionRole } from "./question-items.ts";
 import { nodeAt, type Path } from "./tree.ts";
 
 const PLAIN_KEY = /^[A-Za-z_]\w*$/;
@@ -111,6 +114,8 @@ export function stateToShow(root: Json, path: Path | null, scope: Scope): Json {
     const ast = onlyExpression(last.visible);
     if (ast !== null) conditions.push(ast);
   }
+  // 質問と答えの 1 組を選んだときも、答えを出す。
+  if (tappable === null && last !== null && isQuestionItem(last)) tappable = childrenOf(last).find((child) => isObject(child) && questionRole(child) === "question") as JsonObject;
   const apply = (from: Json): Json => conditions.reduce<Json>((current, ast) => {
     const next = solve(ast, true, scope, current);
     return next === undefined ? current : next;

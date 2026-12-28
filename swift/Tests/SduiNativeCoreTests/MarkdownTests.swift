@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import SduiNativeCore
+@_spi(Renderer) @testable import SduiNativeCore
 
 /// markdown の解析が、上限までの敵対的な入力でも長さにほぼ比例する時間で終わること（Kotlin の `MarkdownTest` と同じ入力）。
 final class MarkdownTests: XCTestCase {

@@ -1,6 +1,5 @@
 package io.github.flockstead.sdui.compose
 
-import android.provider.Settings
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
@@ -10,7 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import io.github.flockstead.sdui.core.component.SduiAlignment
@@ -28,10 +26,7 @@ import io.github.flockstead.sdui.core.component.SduiComponent
  */
 @Composable
 internal fun SduiMarqueeView(marquee: SduiComponent.Marquee, modifier: Modifier, children: @Composable () -> Unit) {
-    val context = LocalContext.current
-    val reduceMotion = remember(context) {
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }
+    val reduceMotion = sduiReduceMotion()
     val elapsedNanos = remember { mutableLongStateOf(0L) }
     // 大きさを測るだけの写し（firstFit）は描かないので、流さない。
     if (!reduceMotion && !LocalSduiMeasureOnly.current) {

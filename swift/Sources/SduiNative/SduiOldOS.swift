@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+@_spi(Renderer) import SduiNativeCore
 import Foundation
 
 /// 古い OS 向けの分岐（`if #available(…)` の `else`）を、新しい OS のシミュレータで通すための切り替え。

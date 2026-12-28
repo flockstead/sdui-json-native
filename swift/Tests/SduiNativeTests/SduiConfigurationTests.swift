@@ -1,8 +1,8 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 import XCTest
-@testable import SduiNative
+@_spi(Renderer) @testable import SduiNative
 
 /// `SduiConfiguration`: 指定した項目だけを環境に書き、`nil` は外側のものを残す。足す項目は外側に足す。
 @MainActor

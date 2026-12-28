@@ -187,6 +187,11 @@ tasks.withType<Test>().configureEach {
     }
 }
 
+// 描画を確かめるテストだけが、レンダラのための API（SduiRendererApi）を使う。アプリの本体（main）は使わずに書けることを、コンパイルで確かめる。
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    if ("Test" in name) compilerOptions.optIn.add("io.github.flockstead.sdui.core.SduiRendererApi")
+}
+
 // benchmark のビルドは、測るときだけ作る（-Psdui.benchmark=true。CI の build で毎回作らない）。
 androidComponents {
     beforeVariants(selector().withBuildType("benchmark")) { variant ->

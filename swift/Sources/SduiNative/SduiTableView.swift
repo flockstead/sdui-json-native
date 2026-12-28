@@ -1,19 +1,19 @@
 #if canImport(SwiftUI)
-import SduiNativeCore
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// `table`（行と列のある表。仕様 13 節）。Compose の `SduiTableView` と同じ並べ方。
 ///
 /// - 列の幅はコアの `SduiTableLayout.columnWidths` が決める。ここはセル（余白を含む）を 1 行で描いた幅を測って渡すだけ。
 /// - 行の高さは、その行のセルを列の幅で折り返したときの高さのうち最も高いもの。セルの文字は縦に中央、横は列の `align`。
-/// - 幅は親いっぱい（上限の無い横の中では中身の幅）。中身が入らなければ列を縮めて文字を折り返し、下限でも入らなければ
-///   親には使える幅を伝えて、中身は書き終わり側へはみ出す（Compose と同じ）。
+/// - 幅は親いっぱい（上限の無い横の中では中身の幅）。中身が入らなければ列を縮めて文字を折り返し、どの列も読める幅を
+///   取れなければ表が自分で横にスクロールする（Compose と同じ）。
 /// - ノードの `maxLines`・`minimumScaleFactor` はセルに効かせない（行を切らずに全部出す。仕様 13 節）。
 /// - セルの塗り・文字の色・太さ・線・アイコンはコアの `Table.lines()` が決めたものを描くだけ（見出しの行・縞・列・セルの塗りを重ねる）。
 ///   アイコンは文字の前に、文字の大きさ（Dynamic Type に従う）の `SduiTableCellAppearance.iconScale` 倍で置き、文字とは
 ///   `iconSpacing` 空ける。アイコンの色はセルの文字の色。
 /// - 区切りの線（太さ 1）は `gridLines` に従い、行の下（最後の行を除く）と、`all` なら列の右（最後の列を除く）に引く。
-/// - `frozenColumns` があり、中身の幅の和が使える幅に収まらないときは、列を中身の幅にして表が自分で横にスクロールし、
+/// - `frozenColumns` があり、中身の幅の和が使える幅に収まらないときは、列を縮めずに中身の幅で並べ、
 ///   書き始め側の列を止める（`frozenScroll`）。収まるときは今までどおり。
 /// - 読み上げでは、セルを行の順に 1 つずつ読み、見出しのセルは見出しとして読む。セルの `alt` があれば文字の代わりに読む。
 /// - `onRowTap` があれば、データの行のセルを押すとその行で `tapRow`（見出しの行は押せない）。読み上げではセルごとのボタン。
@@ -38,6 +38,8 @@ struct SduiTableView: View {
     private struct Cell: Identifiable {
         let id: Int
         let appearance: SduiTableCellAppearance
+        /// 途中で折り返さないセルか（文字をたどって決めるので、1 回だけ）。
+        let keepsOneLine: Bool
         let column: Int
         let bottomLine: Bool
         /// データの行の番号（見出しの行は `nil`）。
@@ -46,27 +48,33 @@ struct SduiTableView: View {
 
     var body: some View {
         let columns = table.columns
-        // セルは 1 回だけ作り、止める表の 3 つの grid（収まるか見る・スクロールする・止めた列の写し）で使い回す。
+        // セルは 1 回だけ作り、並べ方の候補で使い回す。
         let cells = self.cells
         if columns.isEmpty {
             // 枠は大きさ 0 で残す（ノードの padding・background は効く。Compose と同じ）。
             Color.clear.frame(width: 0, height: 0)
-        } else if table.frozenColumns > 0 {
-            // 中身の幅で収まれば今までどおり（ViewThatFits は上限なしの幅で収まるかを見る）。収まらなければ横にスクロールする。
-            ViewThatFits(in: .horizontal) {
-                grid(cells)
-                frozenScroll(cells)
-            }
         } else {
-            grid(cells)
+            // ViewThatFits は、幅を決めずに聞いた大きさが収まる最初のものを選ぶ。セルを作る手間は候補の数だけ掛かるので、折り返して収まる表も
+            // 1 つ目で済ませる（止める表は折り返さないので、中身の幅で収まるときだけ）。
+            SduiTableBounds {
+                ViewThatFits(in: .horizontal) {
+                    if table.frozenColumns > 0 {
+                        grid(cells, fit: .content)
+                        frozenScroll(cells)
+                    } else {
+                        grid(cells, fit: .readable)
+                        scroll(cells, fit: .scrolling)
+                    }
+                }
+            }
         }
     }
 
-    /// セル（`cells` を 1 回だけ作って渡す）を並べたもの。[unbounded] なら列は上限なしの幅（中身の幅）、[visibleColumns] なら枠の幅をその数の列の和にする。
-    private func grid(_ cells: [Cell], unbounded: Bool = false, visibleColumns: Int? = nil) -> some View {
+    /// セル（`cells` を 1 回だけ作って渡す）を並べたもの。[visibleColumns] なら枠の幅をその数の列の和にする。
+    private func grid(_ cells: [Cell], fit: SduiTableGrid.Fit, visibleColumns: Int? = nil) -> some View {
         SduiTableGrid(
-            columnCount: table.columns.count, fixed: table.columns.map(\.width), oneLine: cells.map(\.appearance.keepsOneLine),
-            unbounded: unbounded, visibleColumns: visibleColumns
+            columnCount: table.columns.count, fixed: table.columns.map(\.width), oneLine: cells.map(\.keepsOneLine),
+            fit: fit, visibleColumns: visibleColumns
         ) {
             ForEach(cells) { cell in
                 cellView(cell)
@@ -74,17 +82,22 @@ struct SduiTableView: View {
         }
     }
 
-    /// 横にスクロールする表。表全体をスクロールさせ、その上の書き始め側に、止めた列だけを切り出した同じ表を重ねる
-    /// （同じ表なので行の高さがそろう）。重ねた方は止めた列の地を敷き、書き終わり側に線を引き、読み上げと押す操作は下の表に任せる。
-    /// 止める列の数は、写しが受ける提案の幅（スクロールする表の幅）からコアが決める（止めた列が幅の半分を超えるなら減らす）。
-    /// 0 列になれば写しは幅 0 で、線も地も切れて見えない。高さは中身に合わせる（親が高さを広く渡しても、写しと行がずれない）。
-    private func frozenScroll(_ cells: [Cell]) -> some View {
+    /// 横にスクロールする表。高さは中身に合わせる（親が高さを広く渡しても伸びない）。
+    private func scroll(_ cells: [Cell], fit: SduiTableGrid.Fit) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            grid(cells, unbounded: true)
+            grid(cells, fit: fit)
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// 列を止めて横にスクロールする表。表全体をスクロールさせ、その上の書き始め側に、止めた列だけを切り出した同じ表を重ねる
+    /// （同じ表なので行の高さがそろう）。重ねた方は止めた列の地を敷き、書き終わり側に線を引き、読み上げと押す操作は下の表に任せる。
+    /// 止める列の数は、写しが受ける提案の幅（スクロールする表の幅）からコアが決める（止めた列が幅の半分を超えるなら減らす）。
+    /// 0 列になれば写しは幅 0 で、線も地も切れて見えない。
+    private func frozenScroll(_ cells: [Cell]) -> some View {
+        scroll(cells, fit: .unbounded)
         .overlay(alignment: .topLeading) {
-            grid(cells, unbounded: true, visibleColumns: table.frozenColumns)
+            grid(cells, fit: .unbounded, visibleColumns: table.frozenColumns)
                 .background(table.frozenBackground?.swiftUI ?? Self.screenBackground)
                 .overlay(alignment: .trailing) { (table.dividerColor?.swiftUI ?? Color.secondary.opacity(0.3)).frame(width: 1) }
                 .clipped()
@@ -110,8 +123,9 @@ struct SduiTableView: View {
         var out: [Cell] = []
         for (r, line) in lines.enumerated() {
             for c in table.columns.indices {
+                let appearance = c < line.count ? line[c] : SduiTableCellAppearance(text: "")
                 out.append(Cell(
-                    id: out.count, appearance: c < line.count ? line[c] : SduiTableCellAppearance(text: ""),
+                    id: out.count, appearance: appearance, keepsOneLine: appearance.keepsOneLine,
                     column: c, bottomLine: r < lines.count - 1,
                     dataRow: table.header ? (r == 0 ? nil : r - 1) : r
                 ))
@@ -223,6 +237,8 @@ struct SduiTableView: View {
                 )
                 if !a.text.isEmpty { text }
             }
+        } else if a.text.isEmpty {
+            sduiText("").accessibilityHidden(true).sduiTextStyle(style)
         } else {
             text
         }
@@ -269,14 +285,43 @@ extension SduiAlignment {
     }
 }
 
+/// 親の幅に上限が無いこと（横の scroll の中など）を、とても広い幅で中へ伝える。中の `ViewThatFits` が候補を選ぶために
+/// 幅を決めずに聞くのと、見分けられるようにするため。
+private struct SduiTableBounds: Layout {
+    static let unlimited: CGFloat = 1e7
+
+    private func bounded(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: min(proposal.width ?? Self.unlimited, Self.unlimited), height: proposal.height)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(bounded(proposal)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: bounded(proposal))
+    }
+}
+
 /// 表のセルを、列の幅と行の高さで並べる（子は行の順・列の順。数は列の数の倍数）。
 private struct SduiTableGrid: Layout {
+    /// 幅の決め方。
+    enum Fit {
+        /// 使える幅いっぱいに分ける。幅を決めずに聞かれたら、中身の幅を答える。
+        case content
+        /// 使える幅いっぱいに分ける。幅を決めずに聞かれたら、どの列も読める幅の和を答える（それが収まれば、折り返して収まる）。
+        case readable
+        /// 使える幅を見ず、読める幅を取れない表の幅（中身の幅。長い文の列は上限まで）にする（横にスクロールする表）。
+        case scrolling
+        /// 使える幅を見ず、列をいつも中身の幅にする（列を止めて横にスクロールする表）。
+        case unbounded
+    }
+
     let columnCount: Int
     let fixed: [Double?]
     /// 子ごとの、途中で折り返さないセルか（``SduiTableCellAppearance/keepsOneLine``。並びは子と同じ）。
     let oneLine: [Bool]
-    /// 提案の幅を見ず、列をいつも上限なしの幅（中身の幅）にする（横にスクロールする表）。
-    var unbounded = false
+    let fit: Fit
     /// 止めた列を切り出す写しにする。書いた `frozenColumns` を渡すと、提案の幅（下のスクロールする表の幅）でコアの
     /// `SduiTableLayout.frozenColumns` が決めた数の列の幅の和を枠の幅にする（中身はその外にも置く）。
     var visibleColumns: Int?
@@ -285,6 +330,8 @@ private struct SduiTableGrid: Layout {
     struct ColumnWidths {
         var natural: [Double]
         var words: [Double]
+        /// 子ごとの、1 行で描いた大きさ（固定の列は測らないので `nil`）。
+        var cells: [CGSize?]
     }
 
     struct Grid {
@@ -303,7 +350,12 @@ private struct SduiTableGrid: Layout {
     func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = Cache() }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
-        let grid = measure(width: unbounded ? nil : proposal.width, subviews: subviews, cache: &cache)
+        if fit == .readable, proposal.width == nil {
+            // ViewThatFits が見るのは幅だけなので、行の高さは測らない。コアの `columnWidths` と同じく、足し算の誤差は収まるとみなす。
+            let natural = naturalWidths(subviews: subviews, cache: &cache)
+            return CGSize(width: SduiTableLayout.readableWidth(natural: natural.natural, words: natural.words, fixed: fixed) - 1e-6, height: 0)
+        }
+        let grid = measure(width: available(proposal), subviews: subviews, cache: &cache)
         if let visibleColumns {
             let widths = grid.widths.map { Double($0) }
             let available = proposal.width.map { Double($0) }
@@ -312,14 +364,14 @@ private struct SduiTableGrid: Layout {
             return CGSize(width: CGFloat(width), height: grid.heights.reduce(0, +))
         }
         var width = grid.widths.reduce(0, +)
-        // 下限でも入らないとき、親に伝える幅は使える幅まで（中身は書き終わり側へはみ出す）。
+        // 親に伝える幅は使える幅まで（親が、収まる幅より狭い大きさで聞くことがある）。
         if let proposed = proposal.width, proposed.isFinite { width = min(width, max(proposed, 0)) }
         return CGSize(width: width, height: grid.heights.reduce(0, +))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         // sizeThatFits と同じ提案で測る（キャッシュに当たり、決め方もそろう）。
-        let grid = measure(width: unbounded ? nil : proposal.width, subviews: subviews, cache: &cache)
+        let grid = measure(width: available(proposal), subviews: subviews, cache: &cache)
         var y = bounds.minY
         for (r, height) in grid.heights.enumerated() {
             var x = bounds.minX
@@ -333,11 +385,19 @@ private struct SduiTableGrid: Layout {
         }
     }
 
-    private func measure(width: CGFloat?, subviews: Subviews, cache: inout Cache) -> Grid {
-        let key: CGFloat? = width.flatMap { $0.isFinite ? $0 : nil }
+    /// 列を分ける幅。`nil` なら上限なし。
+    private func available(_ proposal: ProposedViewSize) -> CGFloat? {
+        switch fit {
+        case .content, .readable: proposal.width.flatMap { $0 < SduiTableBounds.unlimited ? $0 : nil }
+        // 幅が 0 なら、コアはいつも「横にスクロールする表」の幅を返す。
+        case .scrolling: 0
+        case .unbounded: nil
+        }
+    }
+
+    private func measure(width key: CGFloat?, subviews: Subviews, cache: inout Cache) -> Grid {
         if let cached = cache.grids[key] { return cached }
-        let natural = cache.natural ?? naturalWidths(subviews: subviews)
-        cache.natural = natural
+        let natural = naturalWidths(subviews: subviews, cache: &cache)
         let grid = measure(width: key, natural: natural, subviews: subviews)
         // 提案の幅は数通りしか来ないが、念のため溜めすぎない。
         if cache.grids.count >= 8 { cache.grids.removeAll() }
@@ -346,19 +406,25 @@ private struct SduiTableGrid: Layout {
     }
 
     /// 中身から決める列の、見出しとセルを 1 行で描いた幅のうち最も広いもの（固定の列は 0）。
-    private func naturalWidths(subviews: Subviews) -> ColumnWidths {
-        guard columnCount > 0 else { return ColumnWidths(natural: [], words: []) }
+    private func naturalWidths(subviews: Subviews, cache: inout Cache) -> ColumnWidths {
+        if let natural = cache.natural { return natural }
+        guard columnCount > 0 else { return ColumnWidths(natural: [], words: [], cells: []) }
         let rowCount = subviews.count / columnCount
         var natural = [Double](repeating: 0, count: columnCount)
         var words = natural
+        var cells = [CGSize?](repeating: nil, count: subviews.count)
         for (i, subview) in subviews.enumerated() where i < rowCount * columnCount {
             let c = i % columnCount
             guard fixed.indices.contains(c), fixed[c] == nil else { continue }
-            let width = Double(subview.sizeThatFits(.unspecified).width)
+            let size = subview.sizeThatFits(.unspecified)
+            cells[i] = size
+            let width = Double(size.width)
             natural[c] = max(natural[c], width)
             if oneLine.indices.contains(i), oneLine[i] { words[c] = max(words[c], width) }
         }
-        return ColumnWidths(natural: natural, words: words)
+        let widths = ColumnWidths(natural: natural, words: words, cells: cells)
+        cache.natural = widths
+        return widths
     }
 
     /// 列の幅（コアが決める）と行の高さ。[width] が無ければ上限なし。
@@ -371,8 +437,10 @@ private struct SduiTableGrid: Layout {
         var heights = [CGFloat](repeating: 0, count: rowCount)
         for r in 0..<rowCount {
             for c in 0..<columnCount where c < widths.count {
-                let size = subviews[r * columnCount + c].sizeThatFits(ProposedViewSize(width: widths[c], height: nil))
-                heights[r] = max(heights[r], size.height)
+                let i = r * columnCount + c
+                // 1 行で入るセルは、もう測った高さを使う（行の多い表で、折り返すセルだけを測り直す）。
+                let measured = natural.cells[i].flatMap { $0.width <= widths[c] ? $0.height : nil }
+                heights[r] = max(heights[r], measured ?? subviews[i].sizeThatFits(ProposedViewSize(width: widths[c], height: nil)).height)
             }
         }
         return Grid(widths: widths, heights: heights)

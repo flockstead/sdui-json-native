@@ -35,3 +35,9 @@ test("template を繰り返す row は、項目ごとに評価した子の形に
   const shape = withSampledShape({ type: "row", children: [row] }, { state: { ws: ["fill", 40] } }) as { children: { children: { props: { width: unknown } }[] }[] };
   assert.deepEqual(shape.children[0]?.children.map((child) => child.props.width), ["fill", 40]);
 });
+
+test("template を繰り返す stack の印は、項目ごとに評価した割合の場所へ置く（#2065）", () => {
+  const marks = { type: "stack", props: { items: "${state.tags}" }, template: { type: "text", props: { text: "x", stackAlignment: { x: "${item.x}", y: "${item.y}" } } } };
+  const shape = withSampledShape(marks, { state: { tags: [{ x: 0.1, y: 0.2 }, { x: 0.8, y: 0.9 }] } }) as { children: { props: { stackAlignment: unknown } }[] };
+  assert.deepEqual(shape.children.map((child) => child.props.stackAlignment), [{ x: 0.1, y: 0.2 }, { x: 0.8, y: 0.9 }]);
+});

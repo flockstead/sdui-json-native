@@ -1,6 +1,9 @@
 // 表（table）の列の幅の決め方（仕様 13 節の「表の列の幅」）。端末のコアの SduiTableLayout.columnWidths と同じで、
 // 共有の表 schema/samples/table/columns.json・words.json で確かめる。React に触れない。
 
+/** 横に流す表の列の幅の上限（語がこれより広ければ語の幅）。 */
+const MAX_CONTENT_WIDTH = 240;
+
 /** これより（中身の幅がもっと狭ければ中身の幅より）細くしない。 */
 const MIN_COLUMN_WIDTH = 48;
 
@@ -10,12 +13,16 @@ const MIN_COLUMN_WIDTH = 48;
  * - words: 途中で折り返すと読めない短い語（keepsOneLine）のセルを 1 行で描いた幅のうち最も広いもの。無い列は 0。
  * - fixed: 固定の幅（width）。無ければ中身から決める。
  * - available: 表に使える幅。null（上限の無い横の中）なら、どの列も中身の幅。
+ * どの列も読める幅を取れなければ、中身の幅（240 まで）を返す（和が available を超え、表を横に流す）。
  */
 export function columnWidths(natural: readonly number[], words: ReadonlyArray<number | null>, fixed: ReadonlyArray<number | null | undefined>, available: number | null): number[] {
   const count = Math.max(natural.length, fixed.length);
   const naturals = Array.from({ length: count }, (_, i) => clean(natural[i]));
   const widths = naturals.map((width, i) => (fixed[i] == null ? width : clean(fixed[i])));
   if (available === null || !Number.isFinite(available)) return widths;
+  const needed = (limit: number) => widths.map((width, i) => (fixed[i] == null ? Math.min(width, Math.max(limit, clean(words[i]))) : width));
+  const floors = needed(MIN_COLUMN_WIDTH);
+  if (floors.reduce((total, width) => total + width, 0) > available + 1e-6) return needed(MAX_CONTENT_WIDTH);
   let rest = naturals.map((_, i) => i).filter((i) => fixed[i] == null);
   if (rest.length === 0) return widths;
   const width = (i: number) => naturals[i] ?? 0;
@@ -27,20 +34,7 @@ export function columnWidths(natural: readonly number[], words: ReadonlyArray<nu
     for (const i of rest) widths[i] = total > 0 ? width(i) + ((budget - total) * width(i)) / total : budget / rest.length;
     return widths;
   }
-  const least = (i: number) => Math.min(width(i), MIN_COLUMN_WIDTH);
-  for (const [i, share] of narrowed(rest, width, budget)) widths[i] = Math.max(share, least(i));
-  const floors = naturals.map((value, i) => Math.min(value, Math.max(MIN_COLUMN_WIDTH, clean(words[i]))));
   const floor = (i: number) => floors[i] ?? 0;
-  if (rest.every((i) => (widths[i] ?? 0) >= floor(i))) return widths;
-  // 語の幅が入りきらない間、いちばん広い語の列（同じ幅なら前の列）からあきらめる。1 回ごとに 1 列減るので止まる。
-  let kept = rest.filter((i) => floor(i) > least(i));
-  while (sum(rest, floor) > budget + 1e-6) {
-    const first = kept[0];
-    if (first === undefined) return widths;
-    const widest = kept.reduce((best, i) => (floor(i) > floor(best) ? i : best), first);
-    floors[widest] = least(widest);
-    kept = kept.filter((i) => i !== widest);
-  }
   // 語の幅に届かない列を語の幅に決め、残りの列で残りの幅を分け直す。1 回ごとに列が減るので止まる。
   while (rest.length > 0) {
     const shares = narrowed(rest, width, budget);

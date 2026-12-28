@@ -1,4 +1,5 @@
 #if canImport(SwiftUI) && DEBUG
+@_spi(Renderer) import SduiNativeCore
 import SwiftUI
 
 /// Xcode のプレビューで描き方を確かめるための見本。

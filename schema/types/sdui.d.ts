@@ -94,6 +94,19 @@ export type SduiNavigation = {
     /** 画像の幅 ÷ 高さ。 */
     aspectRatio: number;
   } | null;
+  /** 利用者がこの画面を閉じようとしたときに確かめる（書きかけの入力を失わないように。仕様 1.4 節）。戻る・× のボタン、端から払う・シートを払う操作、Android の戻る操作で効く。back アクションでは確かめない。 */
+  confirmLeave?: {
+    /** 確かめるか。null・false の間は確かめない（visible と同じ読み方）。"${state.draft != ''}" のように書く。 */
+    when: {};
+    /** 確認の題。${式} を書ける。 */
+    title: string | number | boolean;
+    /** 題の下の説明。${式} を書ける。省略・null・空文字は無し。 */
+    message?: string | number | boolean | null;
+    /** 閉じるボタンの文字（「破棄する」など）。${式} を書ける。 */
+    leave: string | number | boolean;
+    /** この画面に残るボタンの文字（「編集に戻る」など）。${式} を書ける。 */
+    stay: string | number | boolean;
+  } | null;
   /** バーの左側のボタン（戻る・閉じるボタンがあれば、その右に並べる）。形は actions と同じで、id は actions と合わせて一意にする。 */
   leadingActions?: SduiNavigationAction[] | null;
   /** バーの右側のボタン。id が同じものは先のものを使う。 */
@@ -140,6 +153,10 @@ export interface SduiNodeBase {
   appear?: SduiTransitionValue;
   /** 締め切りの時刻（仕様 1.1 節「締め切りのイベント」）。env.now がこの時刻に届くと onExpire を 1 度だけ走らせる。ミリ秒の数か、時差付きの日時の文字列か ${式}。onExpire が無ければ何もしない。 */
   expiresAt?: number | string | null;
+  /** 式に付けた名前（仕様 1.1 節「式に名前を付ける」）。名前 → 値（${式} を書ける）。値はこのノードの外側の範囲で評価し、並べた名前どうしも読める（自分と同じ名前は外側）。このノードの props・イベントと子孫の式から let.<名前> で読む。このノード自身の visible・sticky・swipeActions からは読めない。 */
+  let?: {
+    [key: string]: unknown;
+  } | null;
   data?: SduiDataSources;
   /** 押すと開くメニュー（仕様 13 節）。button・icon だけに書ける。項目のあるメニューを持つノードの onTap・onLongPress は走らない。 */
   menu?: SduiMenuItem[] | null;
@@ -224,6 +241,8 @@ export interface SduiRowNode extends SduiNodeBase {
 export interface SduiStackNode extends SduiNodeBase {
   type: "stack";
   props?: (SduiProps & SduiStackProps) | null;
+  /** props.items の数だけ繰り返して重ねるノード。中の式は item・index を読める。書いたときは children を書かない（仕様 13 節「並びの繰り返し」）。 */
+  template?: SduiNode | null;
 }
 
 export interface SduiFirstFitNode extends SduiNodeBase {
@@ -474,12 +493,14 @@ export interface SduiProps {
     horizontal?: SduiLengthValue;
     vertical?: SduiLengthValue;
   };
-  width?: SduiLengthValue | "fill";
+  width?: SduiLengthValue | ("fill" | "hug");
   height?: SduiLengthValue | "fill";
   minWidth?: SduiLengthValue;
   maxWidth?: SduiLengthValue;
   minHeight?: SduiLengthValue;
   maxHeight?: SduiLengthValue;
+  weight?: number | SduiUnset;
+  stackAlignment?: SduiStackPlaceValue;
   aspectRatio?: number | SduiUnset;
   background?: SduiBackgroundValue;
   cornerRadius?: SduiCornerRadiusValue;
@@ -490,6 +511,8 @@ export interface SduiProps {
   opacity?: number | SduiUnset;
   shadow?: SduiShadowValue;
   offset?: SduiOffsetValue;
+  /** 描いたものの傾き（度。時計回りが正。中心は枠の真ん中）。並びの大きさは変えず、描く所・押せる所・読み上げの枠だけを回す（仕様の 12 節）。 */
+  rotation?: number | SduiUnset;
   animation?: SduiAnimationValue;
   /** 背景と中身を枠の中でぼかす量（0〜100。ぼかしの標準偏差はこの半分）。Android 11 以前はぼかさない（仕様の 8 節）。 */
   blur?: number | SduiUnset;
@@ -517,10 +540,12 @@ export interface SduiProps {
   italic?: boolean | SduiUnset;
   /** 行の高さ（pt / sp）。 */
   lineHeight?: number | SduiUnset;
+  /** lineHeight の足し方（仕様の 12 節）。between は行と行の間だけ、box は 1 行だけの文字も含めてどの行も lineHeight の高さにする。text・button だけ。 */
+  lineHeightMode?: ("between" | "box") | SduiUnset;
   /** 文字の間隔（pt / sp）。負で詰める。 */
   letterSpacing?: number | SduiUnset;
   textDecoration?: ("none" | "underline" | "strikethrough") | SduiUnset;
-  /** 読み上げる名前（仕様の 12.1 節）。付けたノードは子孫と合わせて 1 つの要素になり、子孫の文字の代わりにこの名前を読む。 */
+  /** 読み上げる名前（仕様の 12.1 節）。付けたノードは子孫と合わせて 1 つの要素になり、子孫の文字の代わりにこの名前を読む。入力（textField・toggle・picker・datePicker・slider）では欄の名前になり、値と操作はそのまま読む。 */
   accessibilityLabel?: string | SduiUnset;
   /** 押したときに起きることの説明。button だけで使う（仕様の 12.1 節）。 */
   accessibilityHint?: string | SduiUnset;
@@ -639,6 +664,10 @@ export interface SduiRowProps {
 }
 
 export interface SduiStackProps {
+  /** template を繰り返す項目。100 個まで（仕様 13 節「並びの繰り返し」）。 */
+  items?: unknown[] | SduiUnset;
+  /** 項目を見分けるキーのパス（list の key と同じ）。 */
+  key?: SduiPath | null;
   alignment?: ("topStart" | "top" | "topEnd" | "start" | "center" | "end" | "bottomStart" | "bottom" | "bottomEnd") | SduiUnset;
 }
 
@@ -697,8 +726,13 @@ export interface SduiPanelProps {
   edge?: ("bottom" | "start" | "end") | SduiUnset;
 }
 
+/** bind か value のどちらかが要る。両方あれば bind を使い、value は使わない（仕様の 13.1 節「サーバの値を映す」）。 */
+export type SduiBindOrValue = unknown;
+
 export interface SduiToggleProps {
-  bind: SduiBind;
+  bind?: SduiBind | null;
+  /** bind の代わりに映す値（仕様の 13.1 節「サーバの値を映す」）。 */
+  value?: boolean | SduiUnset;
   label?: (string | number | boolean) | SduiUnset;
   disabled?: boolean | SduiUnset;
   /** オンのときのスイッチ（チェックボックスならチェックの箱）の色（仕様の 13.1 節）。省略は OS の既定。 */
@@ -709,7 +743,9 @@ export interface SduiToggleProps {
 
 export interface SduiSliderProps {
   /** 値を書く state の下のパス。range が偽なら数、真なら [下限, 上限]（仕様の 13.1 節）。 */
-  bind: SduiBind;
+  bind?: SduiBind | null;
+  /** bind の代わりに映す値（仕様の 13.1 節「サーバの値を映す」）。 */
+  value?: number | number[] | SduiUnset;
   /** 選べる最小の値（-1e15〜1e15）。省略は 0。 */
   min?: number | SduiUnset;
   /** 選べる最大の値（min 以上、1e15 まで）。省略は 1。 */
@@ -724,12 +760,18 @@ export interface SduiSliderProps {
 }
 
 export interface SduiPickerProps {
-  bind: SduiBind;
+  bind?: SduiBind | null;
+  /** bind の代わりに映す値（仕様の 13.1 節「サーバの値を映す」）。 */
+  value?: (string | number | boolean) | SduiUnset;
   /** 選択肢（仕様の 13.1 節）。value は選んだときに bind に書く値で、前の選択肢と式の == で等しいものは読まない。label が無ければ value を文字にして出す。 */
   options?: {
-    value: string | number | boolean;
+    value?: string | number | boolean;
     label?: string | number | boolean | null;
   }[] | SduiUnset;
+  /** データの一覧（{id, name} など）をそのまま選択肢にするとき、選んだ値を引くパス（既定は value）。 */
+  valueKey?: SduiPath | SduiUnset;
+  /** データの一覧をそのまま選択肢にするとき、出す文字を引くパス（既定は label）。 */
+  labelKey?: SduiPath | SduiUnset;
   placeholder?: (string | number | boolean) | SduiUnset;
   disabled?: boolean | SduiUnset;
 }
@@ -738,7 +780,9 @@ export interface SduiPickerProps {
 export type SduiDate = string;
 
 export interface SduiDatePickerProps {
-  bind: SduiBind;
+  bind?: SduiBind | null;
+  /** bind の代わりに映す値（仕様の 13.1 節「サーバの値を映す」）。 */
+  value?: SduiDate | SduiUnset;
   placeholder?: (string | number | boolean) | SduiUnset;
   min?: SduiDate | SduiUnset;
   max?: SduiDate | SduiUnset;
@@ -837,7 +881,7 @@ export interface SduiPagerProps {
   items?: unknown[] | SduiUnset;
   key?: SduiPath | null;
   bind?: SduiBind | null;
-  showsIndicator?: boolean | SduiUnset;
+  showsIndicators?: boolean | SduiUnset;
   indicatorColor?: SduiColorValue;
   indicatorActiveColor?: SduiColorValue;
 }
@@ -955,9 +999,9 @@ export interface SduiChartProps {
   /** 縦の軸の上端（省略時は値から）。min より大きくする。 */
   max?: number | SduiUnset;
   /** 凡例を出すか（既定は円か系列が 2 つ以上なら true）。 */
-  showLegend?: boolean | SduiUnset;
+  showsLegend?: boolean | SduiUnset;
   /** 目盛りの横の線を出すか（既定 true）。 */
-  showGrid?: boolean | SduiUnset;
+  showsGrid?: boolean | SduiUnset;
   /** 目盛り・読み上げの値の前に付ける文字（¥ など）。 */
   valuePrefix?: (string | number | boolean) | SduiUnset;
   /** 目盛り・読み上げの値の後ろに付ける文字（% など）。 */
@@ -1104,6 +1148,12 @@ export type SduiShadowValue = {
   y?: number | SduiUnset;
 } | SduiUnset;
 
+/** stack の中の置き場所（仕様の 12 節）。名前か、割合の {x, y}（子の真ん中を、stack の幅の x・高さの y の所に置く。0〜1、x は書字方向によらず左から。省略した向きは 0.5）。 */
+export type SduiStackPlaceValue = ("topStart" | "top" | "topEnd" | "start" | "center" | "end" | "bottomStart" | "bottom" | "bottomEnd") | {
+  x?: number | SduiUnset;
+  y?: number | SduiUnset;
+} | SduiUnset;
+
 /** 描く位置のずらし（仕様の 12 節）。並びの大きさ・位置は変えず、描く所・押せる所・読み上げの枠だけを動かす。x の正は書き終わり側、y の正は下。省略したキーは 0。 */
 export type SduiOffsetValue = {
   x?: number | SduiUnset;
@@ -1212,12 +1262,14 @@ export type SduiTheme = {
         horizontal?: SduiLengthValue;
         vertical?: SduiLengthValue;
       };
-      width?: SduiLengthValue | "fill";
+      width?: SduiLengthValue | ("fill" | "hug");
       height?: SduiLengthValue | "fill";
       minWidth?: SduiLengthValue;
       maxWidth?: SduiLengthValue;
       minHeight?: SduiLengthValue;
       maxHeight?: SduiLengthValue;
+      weight?: number | SduiUnset;
+      stackAlignment?: SduiStackPlaceValue;
       aspectRatio?: number | SduiUnset;
       background?: SduiBackgroundValue;
       cornerRadius?: SduiCornerRadiusValue;
@@ -1228,6 +1280,7 @@ export type SduiTheme = {
       opacity?: number | SduiUnset;
       shadow?: SduiShadowValue;
       offset?: SduiOffsetValue;
+      rotation?: number | SduiUnset;
       animation?: SduiAnimationValue;
       blur?: number | SduiUnset;
       material?: ("ultraThin" | "thin" | "regular" | "thick") | SduiUnset;
@@ -1251,6 +1304,8 @@ export type SduiTheme = {
       italic?: boolean | SduiUnset;
       /** 行の高さ（pt / sp）。 */
       lineHeight?: number | SduiUnset;
+      /** lineHeight の足し方（仕様の 12 節）。between は行と行の間だけ、box は 1 行だけの文字も含めてどの行も lineHeight の高さにする。text・button だけ。 */
+      lineHeightMode?: ("between" | "box") | SduiUnset;
       /** 文字の間隔（pt / sp）。負で詰める。 */
       letterSpacing?: number | SduiUnset;
       textDecoration?: ("none" | "underline" | "strikethrough") | SduiUnset;
@@ -1302,12 +1357,12 @@ export interface SduiDataSource {
   refreshInterval?: number | SduiUnset;
   /** 続きのページを足す取り方（loadMore。仕様 11.2 節）。パスは 1 ページ分の応答の中のパス。request の ${page.cursor}・${page.index} で次のページを指す。 */
   paging?: {
-    /** 項目の配列のパス。空文字なら応答そのものが配列。 */
-    items: string;
-    /** 次のページを指す値のパス（page.cursor に入る）。 */
-    cursor?: SduiPath | null;
-    /** 続きがあるかの真偽のパス。無ければ空のページが来るまで続きがあるとみなす。 */
-    hasMore?: SduiPath | null;
+    /** 項目の配列のパス。空文字なら応答そのものが配列。読み方で答えの形が変わる API には候補のパスの配列（1〜8 個）も書け、値が配列の最初の候補を使う（ライブラリ 0.4.0 から）。 */
+    items: string | string[];
+    /** 次のページを指す値のパス（page.cursor に入る）。候補のパスの配列なら null でない最初の候補（ライブラリ 0.4.0 から）。 */
+    cursor?: SduiPath | SduiPath[] | null;
+    /** 続きがあるかの真偽のパス。無ければ空のページが来るまで続きがあるとみなす。候補のパスの配列なら null でない最初の候補（ライブラリ 0.4.0 から）。 */
+    hasMore?: SduiPath | SduiPath[] | null;
     /** 続きのページを足す向き。append は今の項目の後ろ、prepend は前（チャットの古いメッセージを上へ読み返す一覧）。 */
     direction?: "append" | "prepend" | null;
   } | null;
@@ -1383,6 +1438,13 @@ export interface SduiReloadAction extends SduiActionBase {
 export interface SduiLoadMoreAction extends SduiActionBase {
   type: "loadMore";
   source: string;
+}
+
+export interface SduiSetDataAction extends SduiActionBase {
+  type: "setData";
+  source: string;
+  /** data.<名前>.value に入れる値（仕様 11.5 節）。データソースの応答と同じ形で書く。 */
+  value: unknown;
 }
 
 export interface SduiRequestAction extends SduiActionBase {
@@ -1483,7 +1545,7 @@ export interface SduiRequestReviewAction extends SduiActionBase {
 export interface SduiFocusAction extends SduiActionBase {
   type: "focus";
   /** フォーカスを移す textField のノードの id（${} で組み立てられる）。null ならフォーカスを外してキーボードを下げる（仕様の 9 節）。 */
-  id: string | null;
+  target: string | null;
 }
 
 export interface SduiScrollToAction extends SduiActionBase {
@@ -1512,6 +1574,7 @@ export type SduiAction =
   | SduiSetStateAction
   | SduiReloadAction
   | SduiLoadMoreAction
+  | SduiSetDataAction
   | SduiRequestAction
   | SduiNavigateAction
   | SduiOpenURLAction

@@ -1,39 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createApi } from "../src/api.ts";
 import { checkScreenTests, MAX_SCREEN_TESTS, MAX_SCREEN_TESTS_BYTES } from "../src/document.ts";
 import { exportBase, exportSnapshot } from "../src/export.ts";
 import { entryView, parseReleaseInput } from "../src/release-api.ts";
-import { Store } from "../src/store.ts";
-import { createTestDatabase } from "./sqlite-d1.ts";
+import { testApi } from "./test-api.ts";
 
 // 画面のテスト。札 `_tests.<画面名>` に、sdui-test.jar が読むファイルの形で置く。下書き・リリースでの公開・戻すは
 // 画面と同じ仕組みで、アプリには配らない（配信の API・manifest に出さない）。
 
-const ORIGIN = "https://hosting.example";
 const tests = (screen: string) => JSON.stringify({ screen, tests: [{ name: "押すと数が増える", steps: [{ tap: "plus" }, { expect: { state: { qty: 2 } } }] }] });
 
-function setup() {
-  const db = createTestDatabase();
-  const store = new Store(db);
-  let seed = 0;
-  const api = createApi({
-    store,
-    authenticate: async (request) => {
-      const user = request.headers.get("X-Test-User");
-      return user ? { ok: true, email: user } : { ok: false, reason: "Access の署名が無い" };
-    },
-    now: () => Date.UTC(2026, 11, 13, 0, 0, 0),
-    randomBytes: (length) => new Uint8Array(length).fill(++seed),
-  });
-  const call = (method: string, path: string, init: { body?: string; headers?: Record<string, string>; user?: string | null } = {}) => {
-    const headers: Record<string, string> = { ...init.headers };
-    if (init.user !== null) headers["X-Test-User"] = init.user ?? "me@example.com";
-    if (init.body !== undefined && headers["Content-Type"] === undefined) headers["Content-Type"] = "application/json";
-    return api(new Request(`${ORIGIN}${path}`, { method, headers, body: init.body }));
-  };
-  return { call, store };
-}
+const setup = () => testApi({ now: () => Date.UTC(2026, 11, 13) });
 
 test("画面のテストの下書き → リリースで公開 → 戻す。配信・manifest・画面の一覧には出ない", async () => {
   const { call } = setup();

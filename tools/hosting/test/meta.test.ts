@@ -1,32 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createApi } from "../src/api.ts";
 import { exportSnapshot } from "../src/export.ts";
 import { MAX_META_ENTRIES, MAX_TAG_LENGTH, MAX_TAGS_PER_ENTRY, normalizeInstant, normalizeTag, parseMetaPatches } from "../src/meta.ts";
-import { Store } from "../src/store.ts";
-import { createTestDatabase } from "./sqlite-d1.ts";
-
-const ORIGIN = "https://hosting.example";
+import { testApi } from "./test-api.ts";
 
 function setup() {
-  const store = new Store(createTestDatabase());
   let now = Date.UTC(2026, 11, 14);
-  const api = createApi({
-    store,
-    authenticate: async (request) => {
-      const user = request.headers.get("X-Test-User");
-      return user ? { ok: true, email: user } : { ok: false, reason: "Access の署名が無い" };
-    },
-    now: () => now,
-    randomBytes: (length) => new Uint8Array(length),
-  });
-  const call = (method: string, path: string, init: { body?: string; headers?: Record<string, string>; user?: string | null } = {}) => {
-    const headers: Record<string, string> = { ...init.headers };
-    if (init.user !== null) headers["X-Test-User"] = init.user ?? "me@example.com";
-    if (init.body !== undefined && headers["Content-Type"] === undefined) headers["Content-Type"] = "application/json";
-    return api(new Request(`${ORIGIN}${path}`, { method, headers, body: init.body }));
-  };
-  return { call, store, tick: () => (now += 60_000) };
+  return { ...testApi({ now: () => now }), tick: () => (now += 60_000) };
 }
 
 const screen = JSON.stringify({ body: { type: "text", props: { text: "画面" } } });

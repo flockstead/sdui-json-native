@@ -2,11 +2,14 @@
 // 名前は英語の識別子なので、EC の店でよく使う名前だけを訳し、分からない名前はそのまま出す（定義を書いた人の名前が正）。
 // React に触れない。
 
+import { LINK_URL } from "./inline-markdown.ts";
 import { matchesQuery, matchRank, searchWords } from "./part-words.ts";
 import { headedPage, headedTitle } from "./hiding-header.ts";
-import { isObject, perDocument, type Json, type JsonObject } from "./json.ts";
+import { childrenOf, escapeToken, isObject, type Json, type JsonObject, perDocument } from "./json.ts";
+import { withoutMarks } from "./plain-words.ts";
 import { isPlaceholderText } from "./placeholders.ts";
 import { NEW_SCREEN_TITLE } from "./workspace.ts";
+import { componentName } from "./component-type.ts";
 
 const COMPONENTS: Readonly<Record<string, string>> = {
   storeHeader: "店の頭（ロゴ・検索）",
@@ -21,6 +24,7 @@ const COMPONENTS: Readonly<Record<string, string>> = {
   recentShelf: "最近見た商品の棚",
   forYouShelf: "おすすめの商品の棚",
   productShelf: "商品の棚",
+  saleShelf: "セールの棚",
   relatedShelf: "関連する商品の棚",
   rankingGrid: "ランキング",
   ranking: "ランキング",
@@ -36,21 +40,32 @@ const COMPONENTS: Readonly<Record<string, string>> = {
   productOptions: "色・サイズの選び欄",
   productQuantity: "数の選び欄",
   productDescription: "商品の説明",
+  // お客さんのアプリが店のデータを直接読む作り。足す一覧には前の作りと並ばない（newer-parts.ts）ので、同じ名前で呼ぶ。
+  storefrontHeader: "店の頭（ロゴ・検索）",
+  storefrontHero: "大きな写真のページ送り",
+  storefrontShelf: "商品の棚",
+  storefrontRanking: "ランキング",
+  storefrontCard: "商品のカード",
   divider: "区切り線",
   footer: "画面の下",
   couponCard: "クーポンのカード",
   reviewList: "レビューの一覧",
+  card: "カード",
+  photo: "写真",
 };
 
-/** コンポーネントの呼び名。訳せないときは名前のまま。 */
+/** コンポーネントの呼び名。末尾の番号（別の画面から写して付いた shelf2 など）は残す。訳せないときは名前のまま。 */
 export function componentLabel(name: string): string {
-  return Object.hasOwn(COMPONENTS, name) ? (COMPONENTS[name] as string) : name;
+  const stem = name.replace(/\d+$/, "");
+  const known = [name, stem].find((key) => Object.hasOwn(COMPONENTS, key));
+  return known === undefined ? name : `${COMPONENTS[known] as string}${name.slice(known.length)}`;
 }
 
 /** 名前の言葉 → 部品のタブの絵。上から見て、初めに当てはまったもの（棚の種類など、細かいものを先に置く）。 */
 const ICONS: ReadonlyArray<readonly [RegExp, string]> = [
   [/ranking/i, "①"],
   [/recent/i, "↺"],
+  [/sale/i, "%"],
   [/forYou|recommend/i, "♡"],
   [/related/i, "∞"],
   [/gallery|hero|pager/i, "▨"],
@@ -139,28 +154,40 @@ export function screenTitleAt(document: Json | null): { title: string; path: Arr
     if (title !== null) return { title, path: ["navigation", "title"] };
   }
   let found: { title: string; path: Array<string | number> } | null = null;
-  // 置いたままの「テキスト」は画面の題にならない。ほかに文字が無いときだけ使う。
+  // 置いたままの「テキスト」と、数・記号だけの文字（手順の番号・「50%」など）は画面の題にならない。ほかに文字が無いときだけ使う。
   let untouched: { title: string; path: Array<string | number> } | null = null;
   // 文字の部品が無い画面は、初めのコンポーネントに渡した見出しで呼ぶ。
   let headed: { title: string; path: Array<string | number> } | null = null;
+  // 本文の上に固定した小さな文字（「5,000 円以上で送料無料」など）は、本文に見出しがあれば画面の題にしない。
+  let banded: { title: string; path: Array<string | number> } | null = null;
+  const band = bandAbove(document.body);
   let steps = 0;
   let inHeader = false;
   const visit = (value: Json | undefined, path: Array<string | number>): void => {
     if (found !== null || ++steps > 2000 || !isObject(value)) return;
     if (value.type === "text" && isObject(value.props)) {
-      const title = plain(value.props.text);
-      if (title === UNTOUCHED_TEXT) untouched ??= { title, path: [...path, "props", "text"] };
+      const written = plain(value.props.text);
+      const title = written !== null && value.props.format === "markdown" ? plain(withoutMarks(written)) : written;
+      if (title !== null && (title === UNTOUCHED_TEXT || !/\p{L}/u.test(title))) untouched ??= { title, path: [...path, "props", "text"] };
       // 重ねたヘッダーの「閉じる」などの押せる文字は題ではない。
       else if (title !== null && !(inHeader && value.onTap !== undefined)) {
-        found = { title, path: [...path, "props", "text"] };
+        const at = { title, path: [...path, "props", "text"] };
+        const size = value.props.fontSize;
+        if (path[1] === "children" && (path[2] as number) < band && typeof size === "number" && size < 17) {
+          banded ??= at;
+          return;
+        }
+        if (banded !== null && !(typeof size === "number" && size >= 20)) return;
+        found = at;
         return;
       }
     }
-    if (typeof value.type === "string" && value.type.startsWith("@component/") && isObject(value.args)) {
+    if (componentName(value.type) !== null && isObject(value.args)) {
       const title = plain(value.args.title);
       if (title !== null) headed ??= { title, path: [...path, "args", "title"] };
     }
-    if (!Array.isArray(value.children)) return;
+    // 流れる帯のお知らせは、題より上に固定してあっても画面の題ではない。
+    if (!Array.isArray(value.children) || value.type === "marquee") return;
     // ヘッダーを重ねた画面は、後ろに書いてあるヘッダーが上に見える。
     if (headedTitle(value) !== null || headerOnTop(value)) {
       inHeader = true;
@@ -170,7 +197,13 @@ export function screenTitleAt(document: Json | null): { title: string; path: Arr
     value.children.forEach((child, i) => visit(child, [...path, "children", i]));
   };
   visit(document.body, ["body"]);
-  return found ?? headed ?? untouched;
+  return found ?? banded ?? headed ?? untouched;
+}
+
+/** 画面の外枠が「上に固定した物・スクロールする本文」の並びなら、本文の番号（それより前が固定した物）。違えば 0。 */
+function bandAbove(body: Json | undefined): number {
+  if (!isObject(body) || body.type !== "column" || !Array.isArray(body.children)) return 0;
+  return Math.max(0, body.children.findIndex((child) => isObject(child) && (child.type === "scroll" || child.type === "list")));
 }
 
 /** 部品の一覧から置いたままのテキストの文字（part-catalog の見本）。 */
@@ -190,22 +223,52 @@ const SCREENS: Readonly<Record<string, string>> = {
   launch: "起動画面",
 };
 
-/** 画面の題。上の帯の題、よくある名前の呼び名、中身の初めの文字の順に見て、どれも無ければ画面の名前。お客さんに見える所へ書くときはこちらを使う。 */
+/** 開いた画面から受け取る題（`${env.route.name ?? 'レビュー'}`）の、何も受け取らなかったときの文字。それ以外の式なら null。 */
+function givenTitle(document: Json | null | undefined): string | null {
+  const title = isObject(document) && isObject(document.navigation) ? document.navigation.title : undefined;
+  const words = typeof title === "string" ? /^\s*\$\{\s*env\.route\.[\w.]+\s*\?\?\s*(?:'([^'\\{}]+)'|"([^"\\{}]+)")\s*\}\s*$/.exec(title) : null;
+  const given = (words?.[1] ?? words?.[2])?.trim() ?? "";
+  // 翻訳の名前（@text/…）は、読んでも分からないので使わない。
+  return given === "" || given.startsWith("@text/") ? null : given;
+}
+
+/** 画面の題。上の帯の題、よくある名前の呼び名、上の帯の題が式ならその控えの文字、中身の初めの文字の順に見て、どれも無ければ画面の名前。お客さんに見える所へ書くときはこちらを使う。 */
 export function screenName(name: string, document: Json | null | undefined): string {
   const at = screenTitleAt(document ?? null);
   if (at?.path[0] === "navigation") return at.title;
-  return (Object.hasOwn(SCREENS, name) ? SCREENS[name] : at?.title) ?? name;
+  return (Object.hasOwn(SCREENS, name) ? SCREENS[name] : (givenTitle(document) ?? at?.title)) ?? name;
 }
+
+/** 画面の呼び名を直すときに書き換える文字の場所（JSON Pointer）。文字がまだ無い画面は、上の帯の題。直しても呼び名が変わらない画面（商品のページなど）は null。 */
+export function namePlace(name: string, document: Json | null): string | null {
+  const at = screenTitleAt(document);
+  if (screenName(name, document) !== (at?.title ?? name)) return null;
+  if (at !== null && at.path[0] !== "navigation") return at.path.map((step) => `/${escapeToken(String(step))}`).join("");
+  return "/navigation/title";
+}
+
+/** 直したことで画面の呼び名が変わったら、そのことを伝える文（見出しを消した・動かしたとき。知らないうちに一覧の名前が変わって、探せなくならないように）。変わらなければ空。 */
+export function renamedNote(name: string, before: Json | null, after: Json | null): string {
+  const now = screenLabel(name, after);
+  return screenLabel(name, before) === now ? "" : `。この画面の呼び名も「${now}」に変わりました`;
+}
+
+/** エディタが新しい画面に付ける名前（workspace.ts の nextScreenName）。 */
+const GIVEN_NAME = /^screen\d*$/;
 
 /** 運営の人に見せる画面の呼び名。`screenName` に、題を付けていない画面なら中身の文字を添えたもの。 */
 export function screenLabel(name: string, document: Json | null | undefined): string {
   const title = screenName(name, document);
-  if (title !== NEW_SCREEN_TITLE) return title;
+  // 文字を全部消した画面は、エディタが付けた名前（screen2）しか残らない。読めない英字でなく、題を付けていない画面と同じに呼ぶ。
+  const wordless = title === name && isObject(document) && GIVEN_NAME.test(name);
+  if (title !== NEW_SCREEN_TITLE && !wordless) return title;
   // 題を付けていない画面がいくつも並ぶと、開くまで見分けられない。中に書いた文字か、置いた店の部品を添える。
   const inside = insideOf(document ?? null);
-  return inside === null ? title : `${title}（${inside}）`;
+  return inside === null ? NEW_SCREEN_TITLE : `${NEW_SCREEN_TITLE}（${inside}）`;
 }
 
+/** 部品を置いたときからのボタンの文字のうち、そのままでも通じるもの。どの画面にもあるので、画面を見分ける役には立たない。 */
+const COMMON_BUTTONS: ReadonlySet<string> = new Set(["続ける", "すべて見る", "閉じる", "コードをコピー"]);
 const INSIDE_LENGTH = 12;
 const insideOf = perDocument((document) => firstInside(isObject(document) ? document.body : undefined));
 const LETTERS = new Intl.Segmenter("ja");
@@ -216,14 +279,16 @@ function firstInside(body: Json | undefined): string | null {
   let steps = 0;
   const visit = (value: Json | undefined): string | null => {
     if (++steps > 2000 || !isObject(value)) return null;
-    if (typeof value.type === "string" && value.type.startsWith("@component/")) {
-      component ??= componentWords(value) ?? componentLabel(value.type.slice("@component/".length));
+    const name = componentName(value.type);
+    if (name !== null) {
+      component ??= componentWords(value) ?? componentLabel(name);
       return null;
     }
     const text = value.type === "text" ? writtenWord(value.props, ["text"]) : value.type === "button" ? writtenWord(value.props, ["title"]) : null;
+    if (value.type === "button" && text !== null && COMMON_BUTTONS.has(text.trim())) return null;
     // 翻訳の名前（@text/…）は、読んでも分からないので使わない。
     if (text !== null && !text.startsWith("@") && text.trim() !== NEW_SCREEN_TITLE && !isPlaceholderText(text)) return text.trim();
-    for (const child of Array.isArray(value.children) ? value.children : []) {
+    for (const child of childrenOf(value)) {
       const found = visit(child);
       if (found !== null) return found;
     }
@@ -231,10 +296,13 @@ function firstInside(body: Json | undefined): string | null {
   };
   const words = visit(body) ?? component;
   if (words === null) return null;
-  // 太字などの印は外す。絵文字を途中で切らない。長い文章は初めだけ見る。
-  const letters = [...LETTERS.segment(words.slice(0, 200).replace(/\*\*|~~|`/g, "").replace(/\s+/g, " "))].map((part) => part.segment);
+  // 太字などの印と、リンクの開く先は外す。絵文字を途中で切らない。長い文章は初めだけ見る。
+  const letters = [...LETTERS.segment(words.slice(0, 2000).replace(LINK, "$1").slice(0, 200).replace(/\*\*|~~|`/g, "").replace(/\s+/g, " "))].map((part) => part.segment);
   return letters.length > INSIDE_LENGTH ? `${letters.slice(0, INSIDE_LENGTH).join("")}…` : letters.join("");
 }
+
+/** 文の中のリンク（`[文字](開く先)`）。 */
+export const LINK = new RegExp(String.raw`\[([^[\]]*)\]\((${LINK_URL}*)\)`, "g");
 
 /** 画面の表 → 呼び名ごとの画面の数。表は書き換えない（画面を直すと新しい表になる）ので、表ごとに 1 度だけ数える。 */
 const labelCounts = new WeakMap<ReadonlyMap<string, Json | null>, Map<string, number>>();
@@ -254,4 +322,12 @@ export function distinctScreenLabel(name: string, documents: ReadonlyMap<string,
   }
   // 自分も表に入っていれば、ほかにもあるのは 2 つ以上のとき。
   return (counts.get(label) ?? 0) > (documents.has(name) ? 1 : 0) ? `${label}（${name}）` : label;
+}
+
+/** 店が 1 つだけ持つ束の名前（埋め込み先の店が付ける）。 */
+const STORE_LIBRARY = "store";
+
+/** 共通のコンポーネントの束の、公開の窓などでの呼び名。店に 1 つだけの束なら、英数字の名前は添えない。 */
+export function libraryLabel(name: string): string {
+  return name === STORE_LIBRARY ? "店の共通のコンポーネント" : `店の共通のコンポーネント「${name}」`;
 }

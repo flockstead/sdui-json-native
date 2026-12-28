@@ -24,9 +24,7 @@ final class SharePanelTests: XCTestCase {
           ]}
         ]}}
         """.utf8))
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
-            throw XCTSkip("窓の場面が無い（テストはアプリの中で回す）")
-        }
+        let scene = try Self.windowScene()
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: SduiView(document: document).sduiDataFetcher(SlowFetcher()))
         window.makeKeyAndVisible()
@@ -36,10 +34,10 @@ final class SharePanelTests: XCTestCase {
             window.rootViewController = nil
         }
         let deadline = Date().addingTimeInterval(15)
-        while !Self.shares(window.rootViewController), Date() < deadline { Self.wait(0.05) }
+        while !Self.shares(window.rootViewController), Date() < deadline { Self.wait(seconds: 0.05) }
         XCTAssertTrue(Self.shares(window.rootViewController), "共有シートが出ない（\(edge)）")
         // パネルが閉じ終わっても残る。
-        Self.wait(1.5)
+        Self.wait(seconds: 1.5)
         XCTAssertTrue(Self.shares(window.rootViewController), "共有シートがパネルと一緒に消えた（\(edge)）")
         XCTAssertTrue(
             window.rootViewController?.presentedViewController is UIActivityViewController, "パネルが閉じずに残った（\(edge)）"
@@ -53,10 +51,6 @@ final class SharePanelTests: XCTestCase {
             next = presented.presentedViewController
         }
         return false
-    }
-
-    private static func wait(_ seconds: TimeInterval) {
-        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 }
 

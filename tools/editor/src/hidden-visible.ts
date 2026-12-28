@@ -3,7 +3,7 @@
 // 条件の無い部品は `false`。もとの条件（公開期間など）があれば `${false && (もとの条件)}` にして、出すときにそのまま戻す。
 
 import { isObject, type Json, type JsonObject } from "./json.ts";
-import { segments } from "./sample.ts";
+import { segments } from "./embedded-text.ts";
 
 const HEAD = "${false && (";
 const TAIL = ")}";
@@ -44,6 +44,9 @@ export function shownOf(visible: Json | undefined): Json | undefined {
   return inner === null ? visible : `\${${inner}}`;
 }
 
+/** 作った写し。知らせの種類ごとに同じ画面で呼ばれるので使い回す（画面の JSON も写しも書き換えない）。 */
+const shownCopies = new WeakMap<object, Json>();
+
 /** 隠した部品を、何も出さない部品に置き換えた写し（場所はずれない）。お客さんに見えるものだけを調べる、公開の前の知らせに使う。 */
 export function withoutHidden<T extends Json>(value: T): T {
   const visit = (json: Json, depth: number): Json => {
@@ -53,5 +56,8 @@ export function withoutHidden<T extends Json>(value: T): T {
     if (typeof json.type === "string" && isHidden(json.visible)) return { type: "spacer" };
     return Object.fromEntries(Object.entries(json).map(([key, child]) => [key, visit(child as Json, depth + 1)])) as JsonObject;
   };
-  return visit(value, 0) as T;
+  if (typeof value !== "object" || value === null) return value;
+  const copy = shownCopies.get(value) ?? visit(value, 0);
+  shownCopies.set(value, copy);
+  return copy as T;
 }

@@ -3,11 +3,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import { flowAbsoluteRows } from "../src/html-absolute-row.ts";
+import { plainBody as body, plainBox as box } from "./html-page.ts";
 
-const box = (partial: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: {}, children: [], ...partial });
-const body = (children: SnapshotBox[]): SnapshotBox => box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children });
-
-function slider(gap = 12, y = (i: number) => 100 + i * 0): SnapshotBox {
+function slider(gap = 12, y = (_: number) => 100): SnapshotBox {
   const cards = [0, 1, 2, 3].map((i) => {
     const x = 12 + i * (230 + gap);
     return box({ tag: "li", name: "li.card", x, y: y(i), width: 230, height: 300, style: { position: "absolute", transform: `matrix(1, 0, 0, 1, ${x - 12}, 0)`, "background-color": "rgb(240, 240, 240)" }, children: [box({ kind: "text", tag: "h3", name: "h3", text: `商品 ${i + 1}`, x, y: y(i) + 250, width: 200, height: 20, style: { "font-size": "14px" } })] });

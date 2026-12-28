@@ -1,33 +1,22 @@
 // 描いた幅だけで決めた大きさを、大きさの上下限・折り返す row・入るほうを選ぶ並び（firstFit）に書き直す規則（html-limits.ts）。
 // 幅 390 で読んだページを、狭い・広い端末でもブラウザと同じ形にするためのもの。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
+import { type SnapshotBox } from "../src/html-import.ts";
 import { centeredLimit } from "../src/html-limits.ts";
 import { heldByMax } from "../src/html-min-size.ts";
 import type { JsonObject } from "../src/json.ts";
-import { createValidator } from "../src/validate.ts";
+import { box, section } from "./html-page.ts";
+import { kids, props } from "./node-paths.ts";
 
-const validate = createValidator(JSON.parse(readFileSync(new URL("../../../schema/sdui.schema.json", import.meta.url), "utf8")));
-
-const box = (p: Partial<SnapshotBox>): SnapshotBox => ({ tag: "div", name: "div", kind: "element", x: 0, y: 0, width: 390, height: 100, style: { display: "block" }, children: [], ...p });
 const words = (text: string, x: number, y: number, width: number, height: number, style: Record<string, string> = {}, more: Partial<SnapshotBox> = {}): SnapshotBox =>
   box({ tag: "p", name: "p", kind: "text", text, x, y, width, height, style: { display: "block", "font-size": "14px", "line-height": "20px", color: "rgb(0, 0, 0)", ...style }, ...more });
 
-/** 節 1 つのページを取り込み、節の中身（body の列）を返す。書き出したものはスキーマに通ることも見る。 */
-function section(child: SnapshotBox): JsonObject {
-  const document = htmlToDocument(box({ tag: "body", name: "body", height: 800, viewportWidth: 390, viewportHeight: 800, children: [child] })).document;
-  assert.deepEqual(validate(document as unknown as JsonObject), []);
-  return document.body as JsonObject;
-}
 function all(node: JsonObject, pick: (n: JsonObject) => boolean, out: JsonObject[] = []): JsonObject[] {
   if (pick(node)) out.push(node);
   for (const child of (node.children ?? []) as JsonObject[]) all(child, pick, out);
   return out;
 }
-const props = (node: JsonObject | undefined): JsonObject => (node?.props ?? {}) as JsonObject;
-const kids = (node: JsonObject | undefined): JsonObject[] => (node?.children ?? []) as JsonObject[];
 /** 文字 `text` を持つノードまでの道（外側から）。 */
 function trail(node: JsonObject, text: string): JsonObject[] {
   if (String(props(node).text ?? "").startsWith(text)) return [node];

@@ -81,7 +81,8 @@
             "type": "column",
             "props": {
               "width": "fill",
-              "alignment": "center"
+              "alignment": "center",
+              "accessibilitySelected": "${state.menu.section == 'drinks' || state.menu.section == null}"
             },
             "children": [
               {
@@ -117,7 +118,8 @@
             "type": "column",
             "props": {
               "width": "fill",
-              "alignment": "center"
+              "alignment": "center",
+              "accessibilitySelected": "${state.menu.section == 'sweets'}"
             },
             "children": [
               {
@@ -153,7 +155,8 @@
             "type": "column",
             "props": {
               "width": "fill",
-              "alignment": "center"
+              "alignment": "center",
+              "accessibilitySelected": "${state.menu.section == 'food'}"
             },
             "children": [
               {

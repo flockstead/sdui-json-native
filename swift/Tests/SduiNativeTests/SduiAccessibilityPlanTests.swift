@@ -1,13 +1,16 @@
 import XCTest
-import SduiNativeCore
-@testable import SduiNative
+@_spi(Renderer) import SduiNativeCore
+@_spi(Renderer) @testable import SduiNative
 
 /// 読み上げの指定を SwiftUI のどのモディファイアに置き換えるか（仕様 12.1 節・#109）。
 /// SwiftUI に依存しないので Linux でも回る。Compose の `SduiAccessibilityTest` と同じ場合を見る。
 final class SduiAccessibilityPlanTests: XCTestCase {
     /// レンダラと同じ順に、コアの `applied(toType:)` を通してから決める。
     private func plan(_ type: String, _ accessibility: SduiAccessibility) -> SduiAccessibilityPlan {
-        SduiAccessibilityPlan(accessibility.applied(toType: type), isButton: type == "button" || type == "progress", isImage: type == "image")
+        SduiAccessibilityPlan(
+            accessibility.applied(toType: type), isButton: type == "button" || type == "progress", isImage: type == "image",
+            isInput: SduiComponent.resolve(type: type, props: [:], location: "", report: nil).isNamedInput
+        )
     }
 
     func testNothingSpecifiedLeavesTheViewAlone() {
@@ -107,11 +110,39 @@ final class SduiAccessibilityPlanTests: XCTestCase {
     }
 
     func testInputsKeepTheirOwnAccessibility() {
-        // 入力はラベル・ヒント・見出しを使わない（入力の読み上げ・操作を消さない）。隠すことだけはできる。
+        // 入力のラベルは欄の側が足す（まとめ直すと入力の読み上げ・操作が消える）。ヒント・見出しは使わない。隠すことだけはできる。
         let all = SduiAccessibility(label: "名前", hint: "入力します", heading: true)
-        for type in ["textField", "toggle", "picker", "datePicker"] {
+        for type in ["textField", "toggle", "picker", "datePicker", "slider"] {
             XCTAssertEqual(plan(type, all), SduiAccessibilityPlan(element: .unchanged), type)
             XCTAssertEqual(plan(type, SduiAccessibility(hidden: true)), SduiAccessibilityPlan(element: .hidden), type)
         }
+    }
+
+    /// 式で変わる選択中は、値が無い間も同じまとめ方にする。
+    func testTheElementStaysTheSameWhileSelectionChanges() {
+        for isButton in [true, false] {
+            let plans = [true, false].map { selected in
+                SduiAccessibilityPlan(
+                    SduiAccessibility(selected: selected).applied(toType: "column"), isButton: isButton, isImage: false, keepsElement: true
+                )
+            }
+            XCTAssertEqual(plans[0].element, plans[1].element)
+            XCTAssertEqual(plans.map(\.isSelected), [true, false])
+        }
+    }
+
+    /// 中に別の要素として操作するものがあれば、選んでいない間にまとめない。
+    func testOperableDescendantsAreFound() throws {
+        func found(_ child: String) throws -> Bool {
+            SduiAccessibilityPlan.hasOperableDescendant(
+                try SduiDocument.parse(#"{"body": {"type": "column", "children": [{"type": "row", "children": [\#(child)]}]}}"#).body
+            )
+        }
+        XCTAssertFalse(try found(#"{"type": "text", "props": {"text": "a"}}, {"type": "icon", "props": {"name": "heart"}}"#))
+        XCTAssertFalse(try found(#"{"type": "text", "props": {"text": "a"}, "onAppear": {"type": "setState", "path": "a", "value": 1}}"#))
+        XCTAssertTrue(try found(#"{"type": "icon", "props": {"name": "heart"}, "onTap": {"type": "setState", "path": "a", "value": 1}}"#))
+        XCTAssertTrue(try found(#"{"type": "button", "props": {"title": "a"}}"#))
+        XCTAssertTrue(try found(#"{"type": "textField", "props": {"bind": "a"}}"#))
+        XCTAssertTrue(try found(#"{"type": "appPart"}"#))
     }
 }

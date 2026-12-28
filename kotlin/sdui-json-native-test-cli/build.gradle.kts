@@ -15,6 +15,8 @@ kotlin {
     explicitApi()
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
+        // レンダラのための API（SduiRendererApi）を使う。アプリは @OptIn を書かないと使えない。
+        optIn.add("io.github.flockstead.sdui.core.SduiRendererApi")
     }
 }
 

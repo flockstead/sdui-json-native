@@ -4,7 +4,7 @@
 /// `edit(_:)`（`textField`）で受け付けるかを決めて `SduiStore.set` で書き、その後で `onChange` を実行します。
 extension SduiComponent {
     /// 1 行の文字の入力。
-    public struct TextField: Sendable, Hashable {
+    @_spi(Renderer) public struct TextField: Sendable, Hashable {
         /// `maxLength` の上限。
         public static let maxLengthCap = 10_000
 
@@ -104,7 +104,7 @@ extension SduiComponent {
         ///   ただし `current` より短くなる入力は受け付ける（値がすでに超えていても消せるように）。
         /// 入力は正規化しません。
         public func edit(_ input: String, current: String) -> String? {
-            if input.unicodeScalars.elementsEqual(current.unicodeScalars) { return nil }
+            if sameText(input, current) { return nil }
             if let maxLength {
                 let count = input.unicodeScalars.count
                 if count > maxLength, count >= current.unicodeScalars.count { return nil }
@@ -131,7 +131,7 @@ extension SduiComponent {
         ///   （変換を壊さない）。確定したときに、もう一度 `composing` を偽にして呼ぶ。
         /// - `current` と同じ入力（表示を合わせただけ。コードポイントの並びで比べる）は何もしない。
         public func accept(_ input: String, current: String, composing: Bool) -> Acceptance {
-            if input.unicodeScalars.elementsEqual(current.unicodeScalars) { return Acceptance(write: nil, revert: nil) }
+            if sameText(input, current) { return Acceptance(write: nil, revert: nil) }
             guard let accepted = edit(input, current: current) else {
                 return Acceptance(write: nil, revert: composing ? nil : current)
             }
@@ -144,13 +144,37 @@ extension SduiComponent {
         /// - 変換中は、ほかのアクションが書いた（`outside`。その欄の入力・`onChange` の列ではない。`SduiChainActivity`）ときだけ
         ///   合わせ、変換を終える（送信のボタンで欄を空にしたときなど）。その欄の `onChange` が書き換えたときは打っている文字が勝つ。
         public static func syncsDisplay(shown: String, value: String, composing: Bool, outside: Bool) -> Bool {
-            if shown.unicodeScalars.elementsEqual(value.unicodeScalars) { return false }
+            if sameText(shown, value) { return false }
             return !composing || outside
+        }
+
+        /// 欄の表示 `shown` を `value` に置き換えるとき、`caret` にあったカーソルを置く所（13.1 節）。位置はどちらも UTF-16 で数える
+        /// （両 OS の欄の数え方。範囲の外なら端に収める）。
+        /// - カーソルの後ろの文字がそのまま残るなら、その手前（途中に打った文字を断ったとき、区切りを足したとき）。
+        /// - 前の文字がそのまま残るなら、その後ろ。
+        /// - 区切り（ASCII の英数字でない、空白・`-`・`,` など）だけが動いたなら、前と同じ数の文字の後ろ（電話番号の区切り直し）。
+        /// - 長さが同じ（大文字・半角にした）なら同じ位置。どれでもなければ末尾。
+        public static func caret(_ caret: Int, from shown: String, to value: String) -> Int {
+            let old = Array(shown.utf16)
+            let new = Array(value.utf16)
+            let place = min(max(caret, 0), old.count)
+            let tail = old[place...]
+            if new.count >= tail.count, new.suffix(tail.count).elementsEqual(tail) { return new.count - tail.count }
+            if new.starts(with: old[..<place]) { return place }
+            let isLetter: (UInt16) -> Bool = { unit in
+                !(0x20...0x7E).contains(unit) || (0x30...0x39).contains(unit) || (0x41...0x5A).contains(unit) || (0x61...0x7A).contains(unit)
+            }
+            let head = old[..<place].filter(isLetter)
+            let letters = new.indices.filter { isLetter(new[$0]) }
+            if let last = head.indices.last, letters.count > last, letters[...last].map({ new[$0] }) == head { return letters[last] + 1 }
+            guard new.count == old.count else { return new.count }
+            // サロゲートの間には置かない。
+            return place < new.count && (0xDC00...0xDFFF).contains(new[place]) ? place + 1 : place
         }
     }
 
     /// オン・オフの切り替え。
-    public struct Toggle: Sendable, Hashable {
+    @_spi(Renderer) public struct Toggle: Sendable, Hashable {
         /// 状態を書く Store のパス（`state.` から始まる）。読めなければ `nil` で、切り替えられない。
         public var bind: JsonPath?
         /// 横に出す文字。
@@ -161,15 +185,19 @@ extension SduiComponent {
         public var tint: SduiColor?
         /// 見た目（スイッチかチェックボックスか）。
         public var variant: SduiToggleVariant
+        /// `true` なら `bind` の代わりに `props.value` の値を映し、選んだ値は `onChange` に渡す（仕様 13.1 節「サーバの値を映す」）。
+        public var showsValue: Bool
 
         public init(
-            bind: JsonPath?, label: String = "", disabled: Bool = false, tint: SduiColor? = nil, variant: SduiToggleVariant = .switch
+            bind: JsonPath?, label: String = "", disabled: Bool = false, tint: SduiColor? = nil, variant: SduiToggleVariant = .switch,
+            showsValue: Bool = false
         ) {
             self.bind = bind
             self.label = label
             self.disabled = disabled
             self.tint = tint
             self.variant = variant
+            self.showsValue = showsValue
         }
 
         /// `bind` の値から、オンかを決めます。`null` はオフ。bool 以外は `invalidProp` を `location` に報告してオフ。
@@ -186,7 +214,7 @@ extension SduiComponent {
 }
 
 /// `toggle` の見た目（`variant`）。Kotlin の `SduiToggleVariant` と同じ。
-public enum SduiToggleVariant: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiToggleVariant: String, Sendable, Hashable, CaseIterable {
     /// スイッチ（既定）。文字を先頭、スイッチを末尾に置く。
     case `switch`
     /// チェックボックス。箱を先頭、文字を後ろに置く。
@@ -195,7 +223,7 @@ public enum SduiToggleVariant: String, Sendable, Hashable, CaseIterable {
 
 /// 自動の大文字化の種類（`textField` の `autocapitalize`）。iOS の `UITextAutocapitalizationType`、Android の
 /// `KeyboardCapitalization` に対応づける（13.1 節）。
-public enum SduiAutocapitalize: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiAutocapitalize: String, Sendable, Hashable, CaseIterable {
     case none
     case words
     case sentences
@@ -203,17 +231,17 @@ public enum SduiAutocapitalize: String, Sendable, Hashable, CaseIterable {
 }
 
 /// キーボードの確定キーの種類（`textField` の `submitLabel`）。iOS の `UIReturnKeyType`、Android の `ImeAction` に対応づける。
-public enum SduiSubmitLabel: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiSubmitLabel: String, Sendable, Hashable, CaseIterable {
     case done, next, send, search, go
 }
 
 /// キーボードの種類。
-public enum SduiKeyboard: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiKeyboard: String, Sendable, Hashable, CaseIterable {
     case text, email, number, decimal, phone, url
 }
 
 /// 自動入力の種類。iOS の `UITextContentType`、Android の autofill のヒントに対応づける。
-public enum SduiContentType: String, Sendable, Hashable, CaseIterable {
+@_spi(Renderer) public enum SduiContentType: String, Sendable, Hashable, CaseIterable {
     case name, givenName, familyName, email, username, password, newPassword, oneTimeCode
     case phone, postalCode, addressLine1, addressLine2, city, region, country, creditCardNumber
 }
@@ -252,6 +280,27 @@ extension PropReader {
             report?(SduiIssue(.invalidProp, at: "\(location).bind", "an input needs 'bind'"))
         }
         return path.map { JsonPath([SduiStore.stateScope] + $0.segments) }
+    }
+
+    /// `value` で値を映せる入力の `bind`。`value` で映すなら（`shownInputValue`）`nil`。どちらも無ければ報告する。
+    /// 両方あれば `value` を報告して `bind` を使う。
+    func bindOrValue() -> JsonPath? {
+        guard let value = props.exactValue(forKey: "value") else { return bind() }
+        if props.exactValue(forKey: "bind")?.isNull ?? true { return nil }
+        if !value.isNull { report?(SduiIssue(.invalidProp, at: "\(location).value", "'value' is not used when 'bind' is written")) }
+        return bind()
+    }
+}
+
+extension SduiComponent {
+    /// 値を `bind` の代わりに `value`（式）で映せる入力部品（仕様 13.1 節「サーバの値を映す」）。
+    static let valueInputs: Set<String> = ["toggle", "picker", "slider", "datePicker"]
+
+    /// 評価した `props` の `type` の部品が、`bind` の代わりに映す `value` の値。`value` を書いていない・`bind` も書いてある
+    /// （`bind` を使う）なら `nil`。式の結果が `null` なら `.null`（まだ選んでいない・取得する前）。
+    static func shownInputValue(type: String, props: [String: JsonValue]) -> JsonValue? {
+        guard valueInputs.contains(type), props.exactValue(forKey: "bind")?.isNull ?? true else { return nil }
+        return props.exactValue(forKey: "value")
     }
 }
 

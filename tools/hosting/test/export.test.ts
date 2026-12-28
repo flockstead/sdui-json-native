@@ -1,21 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createApi } from "../src/api.ts";
 import { exportBase, exportDump, exportFiles, exportSnapshot, isExportDump } from "../src/export.ts";
-import { Store } from "../src/store.ts";
-import { createTestDatabase } from "./sqlite-d1.ts";
+import { jsonCall, testApi, ticking } from "./test-api.ts";
 
 // 版の正本（D1）を Git に置くファイルに書き出す。
 
 function setup() {
-  const db = createTestDatabase();
-  const store = new Store(db);
-  let seed = 0;
-  let now = Date.UTC(2026, 11, 6, 0, 0, 0);
-  const api = createApi({ store, authenticate: async () => ({ ok: true, email: "me@example.com" }), now: () => (now += 1000), randomBytes: (n) => new Uint8Array(n).fill(++seed) });
-  const call = (method: string, path: string, body?: unknown) =>
-    api(new Request(`https://hosting.example${path}`, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) }));
-  return { store, call };
+  const { store, call } = testApi({ now: ticking(Date.UTC(2026, 11, 6)) });
+  return { store, call: jsonCall(call) };
 }
 
 async function draft(call: ReturnType<typeof setup>["call"], path: string, text: string): Promise<string> {

@@ -16,6 +16,14 @@
     "hasMore": false
   },
   "cart.add": {},
+  "catalog.stamps": {
+    "count": 3
+  },
+  "catalog.stamps.add": {
+    "stamps": {
+      "count": 4
+    }
+  },
   "catalog.history.1": {
     "items": [
       {

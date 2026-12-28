@@ -1,18 +1,17 @@
 // 空きの無い横並びで縮められた「…」の文字を、描いた幅でなく残りを取る幅にする。
 // test/html/shrink.html を Chromium で描いた結果（shrink.snapshot.json。描き直しは scripts/html-snapshots.ts）で確かめる。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
 import { shrunkBoxes } from "../src/html-shrink.ts";
+import { readSnapshot } from "./html-page.ts";
 
 type Node = { type: string; props?: Record<string, unknown>; children?: Node[] };
-const snapshot = JSON.parse(readFileSync(join(import.meta.dirname, "html", "shrink.snapshot.json"), "utf8")) as SnapshotBox;
+const snapshot = readSnapshot("shrink");
 const column = (htmlToDocument(snapshot).document.body as unknown as Node).children![0]!.children!;
 
 test("著者名＋日付の行: 縮められた名前と、それを含む行を残りの幅にし、日付は中身なりのまま", () => {
-  const by = column[0]!.children![0]!;
+  const by = column[0]!; // 幅を決めただけの枠は外れる（html-tidy.ts）
   const meta = by.children![1]!;
   assert.equal(meta.props!.width, "fill");
   const [name, date] = meta.children!;
@@ -22,10 +21,10 @@ test("著者名＋日付の行: 縮められた名前と、それを含む行を
   assert.equal(date!.props!.width, undefined);
 });
 
-test("空きのある行・間を空けて寄せる行・縮められる子が 2 つの行は、今までどおり描いた幅", () => {
+test("空きのある行・間を空けて寄せる行は描いた幅、等分に伸びる子（flex: 1）が 2 つの行は残りを等分する", () => {
   assert.equal(column[1]!.children![0]!.props!.width, 48.28);
   assert.equal(column[2]!.children![0]!.props!.width, 176);
-  assert.deepEqual(column[3]!.children!.map((c) => c.props!.width), [80, 80]);
+  assert.deepEqual(column[3]!.children!.map((c) => c.props!.width), ["fill", "fill"]);
 });
 
 test("縮められた子の集まり: 名前と、名前を 1 つだけ含む行と、その行を包むだけの枠", () => {

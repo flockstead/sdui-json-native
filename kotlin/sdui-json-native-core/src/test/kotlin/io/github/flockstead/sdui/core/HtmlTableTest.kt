@@ -4,7 +4,6 @@ import io.github.flockstead.sdui.core.component.SduiComponent
 import io.github.flockstead.sdui.core.component.SduiHtmlTableLayout
 import io.github.flockstead.sdui.core.component.SduiMarkdownBlock
 import io.github.flockstead.sdui.core.component.SduiTextSpan
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -12,7 +11,7 @@ import kotlin.test.fail
 
 /** `html` の表。並べ方は共有の表 `schema/samples/table/html-layout.json`（読み方は `html.json`）。Swift の `HtmlTableTests` と同じ。 */
 class HtmlTableTest {
-    private val samples = JsonValue.parse(File(Samples.root, "table/html-layout.json").readBytes())
+    private val samples = Samples.table("table/html-layout.json")
 
     private fun table(value: JsonValue?): SduiMarkdownBlock.Table {
         fun JsonValue?.int(key: String) = this?.get(key)?.numberValue?.toInt() ?: fail(key)

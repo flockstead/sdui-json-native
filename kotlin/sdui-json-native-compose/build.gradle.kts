@@ -14,8 +14,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
     }
 
     buildFeatures {
@@ -37,6 +37,10 @@ android {
 
 kotlin {
     explicitApi()
+    compilerOptions {
+        // レンダラのための API（SduiRendererApi）を使う。アプリは @OptIn を書かないと使えない。
+        optIn.add("io.github.flockstead.sdui.core.SduiRendererApi")
+    }
     // 公開 API の互換を確かめる（sdui-json-native-core と同じ）。check で api/sdui-json-native-compose.api と比べ、変えたら ./gradlew :sdui-json-native-compose:updateKotlinAbi で書き直す。
     // AGP の組み込みの Kotlin では KGP の設定の後半が走らないので、その分は kotlin/build.gradle.kts で補う。
     @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)

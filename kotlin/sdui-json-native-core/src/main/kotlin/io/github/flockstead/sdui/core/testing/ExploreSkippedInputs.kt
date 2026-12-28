@@ -52,11 +52,11 @@ internal class ExploreSkippedInputs {
     /** [ExploreInputs.of] が候補を作らなかった訳（同じ順で調べる）。 */
     private fun reason(type: String, props: Map<String, JsonValue>, location: String): SduiScreenExploreSkippedInput.Reason? {
         val bound = when (val c = SduiComponent.resolve(type, props, location, report = null)) {
-            is SduiComponent.Toggle -> c.bind != null
-            is SduiComponent.Picker -> c.bind != null
-            is SduiComponent.Slider -> if (c.isRange) return SduiScreenExploreSkippedInput.Reason.RANGE else c.bind != null
+            is SduiComponent.Toggle -> c.bind != null || c.showsValue
+            is SduiComponent.Picker -> c.bind != null || c.showsValue
+            is SduiComponent.Slider -> if (c.isRange) return SduiScreenExploreSkippedInput.Reason.RANGE else c.bind != null || c.showsValue
             is SduiComponent.TextField -> c.bind != null
-            is SduiComponent.DatePicker -> c.bind != null
+            is SduiComponent.DatePicker -> c.bind != null || c.showsValue
             is SduiComponent.Calendar -> if (c.isRange) return SduiScreenExploreSkippedInput.Reason.RANGE else c.bind != null
             else -> return null
         }

@@ -1,14 +1,13 @@
 // 横並びの 1 つの子にだけ付いた margin のすき間（html-row-margins.ts）。
 // test/html/row-margin.html を Chromium で描いた結果（row-margin.snapshot.json。描き直しは scripts/html-snapshots.ts）で確かめる。
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import type { FigmaNode } from "../src/layout-tree.ts";
 import { htmlToDocument, type SnapshotBox } from "../src/html-import.ts";
-import { dropFilledGaps, marginGaps } from "../src/html-row-margins.ts";
+import { trackGaps, dropFilledGaps, marginGaps } from "../src/html-row-margins.ts";
+import { readSnapshot } from "./html-page.ts";
 
-const snapshot = JSON.parse(readFileSync(join(import.meta.dirname, "html", "row-margin.snapshot.json"), "utf8")) as SnapshotBox;
+const snapshot = readSnapshot("row-margin");
 type Out = { type?: string; props?: Record<string, unknown>; children?: Out[] };
 const [bar, price] = ((htmlToDocument(snapshot).document.body as unknown as Out).children?.[0]?.children ?? []) as Out[];
 
@@ -46,4 +45,13 @@ test("dropFilledGaps: ほかに残りを取る子があれば残りを取るす�
   const alone: FigmaNode = { type: "FRAME", name: "行", width: 300, height: 20, layoutMode: "HORIZONTAL", children: [arrow, fillGap, arrow] };
   dropFilledGaps(alone, new Set([fillGap]));
   assert.equal(alone.children?.length, 3);
+});
+
+test("列より狭い子の後ろの空きだけを、間隔に足す分として返す", () => {
+  const cell = (x: number, width: number): { box: { x: number; width: number } } => ({ box: { x, width } });
+  assert.deepEqual(trackGaps([cell(0, 40), cell(200, 44), cell(252, 50)], 8), [152, 0]);
+  assert.deepEqual(trackGaps([cell(0, 40), cell(50, 44)], 8), [0]); // 2px までは丸めの差
+  assert.deepEqual(trackGaps([cell(0, 40), cell(51, 44)], 8), [3]);
+  assert.deepEqual(trackGaps([cell(0, 40)], 8), []);
+  assert.deepEqual(trackGaps([], 8), []);
 });

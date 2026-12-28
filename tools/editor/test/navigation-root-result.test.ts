@@ -6,13 +6,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { scanNavigations } from "../src/board.ts";
+import { scanNavigations } from "../src/screen-links.ts";
 import { isObject, type Json, type JsonObject } from "../src/json.ts";
 import { setPresentation, valueAtPointer } from "../src/navigation.ts";
-import { createValidator } from "../src/validate.ts";
-
-const repo = join(import.meta.dirname, "..", "..", "..");
-const validate = createValidator(JSON.parse(readFileSync(join(repo, "schema", "sdui.schema.json"), "utf8")) as Json);
+import { validate } from "./schema.ts";
 
 const onResult: Json = [{ type: "setState", path: "picked", value: "${result.name} ❤️" }];
 const screen = (onTap: Json): Json => ({ version: 1, state: { picked: null }, body: { type: "button", props: { title: "果物を選ぶ ☕" }, onTap } });

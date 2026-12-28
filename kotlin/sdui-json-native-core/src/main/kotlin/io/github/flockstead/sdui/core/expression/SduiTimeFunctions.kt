@@ -2,7 +2,9 @@ package io.github.flockstead.sdui.core.expression
 
 import io.github.flockstead.sdui.core.JsonValue
 import io.github.flockstead.sdui.core.component.SduiDateFormat
+import io.github.flockstead.sdui.core.component.SduiDatePatternPiece
 import io.github.flockstead.sdui.core.component.SduiDateWords
+import io.github.flockstead.sdui.core.component.sduiDatePatternPieces
 import kotlin.math.abs
 import kotlin.math.floor
 
@@ -65,12 +67,6 @@ internal object SduiTimeFunctions {
     /** 書式の字・その単位の秒の数・続けて書ける数の上限。大きい順。 */
     private val UNITS: List<Triple<Char, Long, Int>> = listOf(Triple('d', 86400L, 1), Triple('H', 3600L, 2), Triple('m', 60L, 2), Triple('s', 1L, 2))
 
-    private sealed interface Piece {
-        data class Literal(val text: String) : Piece
-
-        data class Unit(val index: Int, val count: Int) : Piece
-    }
-
     /**
      * `formatDuration(差, 書式)`: `d`（日）・`H`/`HH`（時）・`m`/`mm`（分）・`s`/`ss`（秒）と `'…'`。
      * 各単位は、書式にあるそれより大きい単位で割った余り（大きい単位が無ければ全部。`'mm:ss'` で 90 分は `90:00`）。
@@ -79,17 +75,18 @@ internal object SduiTimeFunctions {
         if (args.size != 2) return JsonValue.Null
         val t = seconds(args[0]) ?: return JsonValue.Null
         val pattern = (args[1] as? JsonValue.Str)?.value ?: return JsonValue.Null
-        val pieces = parse(pattern) ?: return JsonValue.Null
-        val present = pieces.filterIsInstance<Piece.Unit>().map { it.index }.toSet()
+        val pieces = sduiDatePatternPieces(pattern) ?: return JsonValue.Null
+        val present = pieces.filterIsInstance<SduiDatePatternPiece.Letters>().map { unitOf(it) ?: return JsonValue.Null }.toSet()
         val out = StringBuilder()
         for (piece in pieces) {
             when (piece) {
-                is Piece.Literal -> out.append(piece.text)
-                is Piece.Unit -> {
-                    val size = UNITS[piece.index].second
+                is SduiDatePatternPiece.Literal -> out.append(piece.text)
+                is SduiDatePatternPiece.Letters -> {
+                    val index = unitOf(piece) ?: return JsonValue.Null
+                    val size = UNITS[index].second
                     var value = t / size
                     // 書式にある、すぐ上の単位で割った余りにする。
-                    val larger = (0 until piece.index).reversed().firstOrNull { it in present }
+                    val larger = (0 until index).reversed().firstOrNull { it in present }
                     if (larger != null) value %= UNITS[larger].second / size
                     out.append(value.toString().padStart(piece.count, '0'))
                 }
@@ -98,55 +95,9 @@ internal object SduiTimeFunctions {
         return JsonValue.Str(out.toString())
     }
 
-    /** 書式を読む。使えない英字・数、閉じていない `'`、空の文字列は `null`（`formatDate` と同じ引用の規則）。 */
-    private fun parse(pattern: String): List<Piece>? {
-        if (pattern.isEmpty()) return null
-        val pieces = mutableListOf<Piece>()
-        var i = 0
-        while (i < pattern.length) {
-            val c = pattern[i]
-            if (c == '\'') {
-                if (i + 1 < pattern.length && pattern[i + 1] == '\'') {
-                    pieces += Piece.Literal("'")
-                    i += 2
-                    continue
-                }
-                i += 1
-                val text = StringBuilder()
-                var closed = false
-                while (i < pattern.length) {
-                    if (pattern[i] == '\'') {
-                        if (i + 1 < pattern.length && pattern[i + 1] == '\'') {
-                            text.append('\'')
-                            i += 2
-                            continue
-                        }
-                        closed = true
-                        i += 1
-                        break
-                    }
-                    text.append(pattern[i])
-                    i += 1
-                }
-                if (!closed) return null
-                pieces += Piece.Literal(text.toString())
-                continue
-            }
-            if (c !in 'A'..'Z' && c !in 'a'..'z') {
-                // サロゲートの組もそのまま 1 文字ずつ写す（並びは変わらない）。
-                pieces += Piece.Literal(c.toString())
-                i += 1
-                continue
-            }
-            var count = 1
-            while (i + count < pattern.length && pattern[i + count] == c) count += 1
-            val index = UNITS.indexOfFirst { it.first == c }
-            if (index < 0 || count > UNITS[index].third) return null
-            pieces += Piece.Unit(index, count)
-            i += count
-        }
-        return pieces
-    }
+    /** 書式の英字が指す単位の [UNITS] の中の番号。使えない英字・数は `null`。 */
+    private fun unitOf(letters: SduiDatePatternPiece.Letters): Int? =
+        UNITS.indexOfFirst { it.first == letters.letter && letters.count <= it.third }.takeIf { it >= 0 }
 
     /** `relativeTime(時刻, 今, 言語?)`: `時刻` が `今` からどれだけ前・後か（「3分前」「in 2 hours」）。 */
     fun relativeTime(args: List<JsonValue>): JsonValue {

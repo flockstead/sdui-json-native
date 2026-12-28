@@ -51,10 +51,10 @@ internal class SduiFocusTargets {
     /** 表の番号 → この中の番号。 */
     private val byRegistryToken = HashMap<Int, Int>()
 
-    /** 欄を載せる。返した番号で、消えたときに [unregister] を呼ぶ。[id] が `null` の欄は、外すときにだけ見る。 */
-    fun register(id: String?, field: Field): Int {
+    /** 欄を載せる。返した番号で、消えたときに [unregister] を呼ぶ。[id] が `null` の欄は、外すときにだけ見る。[scopedId] は、部品の中の欄を使う側の `id` とつないで指す名前。 */
+    fun register(id: String?, scopedId: String?, field: Field): Int {
         val token = next++
-        val registryToken = id?.let { registry.register(it) }
+        val registryToken = id?.let { registry.register(it, scopedId) }
         entries[token] = Entry(field, registryToken)
         if (registryToken != null) byRegistryToken[registryToken] = token
         return token
@@ -115,7 +115,7 @@ internal class SduiFocusTargets {
 }
 
 /** `textField` が、どの画面の [SduiFocusTargets] に自分を載せるか。[id] は `id` で選べる欄（ノードに `id` があり、`template` の中でない）だけ持つ。 */
-internal data class SduiFocusSlot(val id: String?, val targets: SduiFocusTargets)
+internal data class SduiFocusSlot(val id: String?, val scopedId: String?, val targets: SduiFocusTargets)
 
 /** 欄を [slot] の画面に載せ、その欄に付ける Modifier を返す。[enabled] は欄がフォーカスを受けられるか。 */
 @Composable
@@ -127,7 +127,7 @@ internal fun Modifier.sduiFocusTarget(slot: SduiFocusSlot, enabled: Boolean): Mo
     SideEffect { field.enabled = enabled }
     DisposableEffect(slot, field) {
         field.enabled = enabled
-        val token = slot.targets.register(slot.id, field)
+        val token = slot.targets.register(slot.id, slot.scopedId, field)
         onDispose { slot.targets.unregister(token) }
     }
     return focusRequester(field.requester).onFocusChanged { field.focused = it.isFocused }

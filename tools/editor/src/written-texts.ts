@@ -5,7 +5,7 @@
 // 比べる相手（`== 'sale'`）・関数に渡す文字・`[ ]` の中の名前は、直すと動きが変わるので出さない。
 
 import type { Json } from "./json.ts";
-import { MAX_LENGTH, parseExpression, type ExpressionAst } from "./sample.ts";
+import { MAX_LENGTH, parseExpression, type ExpressionAst } from "./expression.ts";
 
 /** 抜き出した文字 1 つ。start・end は値の中の場所（式の中の文字なら前後の `'` を含む）。 */
 export interface WrittenText {

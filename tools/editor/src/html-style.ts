@@ -310,9 +310,28 @@ export function innerHeight(box: SnapshotBox): number {
   return box.height - (px(box.style["padding-top"]) ?? 0) - (px(box.style["padding-bottom"]) ?? 0) - border(box.style, "top") - border(box.style, "bottom");
 }
 
+/** 文字の 1 行の高さ（line-height、無ければ字の大きさの 1.2 倍）。 */
+export function lineOf(style: SnapshotStyle): number {
+  const size = px(style["font-size"]) ?? 16;
+  return Math.max(px(style["line-height"]) ?? 0, size * 1.2);
+}
+
 export function border(style: SnapshotStyle, side: "top" | "right" | "bottom" | "left"): number {
   if (style[`border-${side}-style`] === "none" || style[`border-${side}-style`] === "hidden") return 0;
   return px(style[`border-${side}-width`]) ?? 0;
+}
+
+/** 地の色・背景の画像・影のどれかを描くか（枠線は見ない）。 */
+export function paintsGround(style: SnapshotStyle): boolean {
+  const background = style["background-color"];
+  if (background !== undefined && background !== "transparent" && !/^rgba\([^)]*,\s*0\)$/.test(background)) return true;
+  return [style["background-image"], style["box-shadow"]].some((value) => value !== undefined && value !== "none");
+}
+
+/** computed の transform の行列（a, b, c, d, tx, ty）。無い・3 次元・読めないものは null。 */
+export function matrixOf(transform: string | undefined): readonly [number, number, number, number, number, number] | null {
+  const v = /^matrix\(([^)]*)\)$/.exec(transform?.trim() ?? "")?.[1]?.split(",").map(Number) ?? [];
+  return v.length === 6 && v.every(Number.isFinite) ? (v as [number, number, number, number, number, number]) : null;
 }
 
 export function hasBox(style: SnapshotStyle): boolean {
@@ -406,4 +425,16 @@ export function paints(value: string | undefined, path: string[], mapper: { warn
 
 export function background(style: SnapshotStyle, path: string[], mapper: { warnings: HtmlImportWarning[] }): FigmaPaint[] {
   return paints(style["background-color"], path, mapper, "背景");
+}
+
+/** 並びの中に場所を取るか（重ねて置いていない）。 */
+export const inFlow = (box: SnapshotBox): boolean => box.style.position !== "absolute" && box.style.position !== "fixed";
+
+/** 大きさがあって見えているか。 */
+export const shown = (box: SnapshotBox): boolean => box.style.display !== "none" && box.style.visibility !== "hidden" && box.width > 0 && box.height > 0;
+
+/** 横にはみ出した中身を、見せずに切るかスクロールさせるか。 */
+export function clipsX(box: SnapshotBox): boolean {
+  const value = box.style["overflow-x"];
+  return value === "hidden" || value === "clip" || value === "auto" || value === "scroll";
 }
